@@ -77,6 +77,23 @@ export const main = async (): Promise<void> => {
   // UNKNOWN_TOPIC_OR_PARTITION instead of retrying, so provider events (tbank drafts) would be lost.
   await queue.createTopic(QueueTopic.Subscription, 1)
   await queue.createTopic(QueueTopic.PaymentOperation, 1)
+
+  // Payment is global, but workspace lifecycle events live in regional topics: consume them from
+  // every region known to account.
+  const token = generateToken(systemAccountUuid, undefined, { service: 'payment' })
+  let regions: string[] = []
+  while (true) {
+    try {
+      regions = (await getAccountClient(config.AccountsUrl, token).getRegionInfo()).map((it) => it.region)
+      if (regions.length === 0) {
+        regions = ['']
+      }
+      break
+    } catch (err) {
+      console.error('failed to fetch region list from account, retrying', err)
+      await new Promise((resolve) => setTimeout(resolve, 5000))
+    }
+  }
   const producer = queue.getProducer<QueueSubscriptionMessage>(metricsContext, QueueTopic.Subscription)
   const publish: SubscriptionPublisher = async (ctx, data, trigger, canceled) => {
     const msg =
@@ -136,13 +153,16 @@ export const main = async (): Promise<void> => {
   const mailProducer = queue.getProducer<EmailNotification>(metricsContext, QueueTopic.NotificationQueue)
   const sendMail = createQueueSender(mailProducer, config.MailFrom)
 
+  // Ready once both consumers joined their groups, so a rolling update stops the old pod only then.
+  let consumersReady = false
   const { app, ensureInitialSubscription, createFreeIfNoActiveTier, persistSubscription, close } = await createServer(
     metricsContext,
     config,
     publish,
     logOperation,
     publishPurchaseActivated,
-    sendMail
+    sendMail,
+    () => consumersReady
   )
   const server = listen(app, config.Port)
 
@@ -161,7 +181,7 @@ export const main = async (): Promise<void> => {
           await ensureInitialSubscription(msg.workspace)
         }
       },
-      { batchSize: 20, batchTimeout: 500 }
+      { batchSize: 20, batchTimeout: 500, regions }
     )
     // 2) Provider subscription events (stripe/polar/tbank webhook+reconcile+scheduler). This is the
     // SINGLE writer to the account DB for async provider events: bake limits + upsert via persistSubscription.
@@ -204,6 +224,9 @@ export const main = async (): Promise<void> => {
       },
       { batchSize: 20, batchTimeout: 500 }
     )
+    void Promise.all([wsConsumer.waitReady?.(), subConsumer.waitReady?.()]).then(() => {
+      consumersReady = true
+    })
     queueClose = async () => {
       await wsConsumer.close()
       await subConsumer.close()
