@@ -16,7 +16,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import { configureAnalytics, createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
-import { newMetrics, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
+import { newMetrics, systemAccountUuid, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 import { getPlatformQueue } from '@hcengineering/kafka'
 import { setMetadata } from '@hcengineering/platform'
 import serverClient from '@hcengineering/server-client'
@@ -33,9 +33,9 @@ import {
   type QueuePaymentOperationMessage
 } from '@hcengineering/server-core'
 import { SubscriptionType, type SubscriptionData } from '@hcengineering/account-client'
-import { isFinalizedUserCancel } from './utils'
+import { getAccountClient, isFinalizedUserCancel } from './utils'
 import type { SubscriptionPublisher } from './providers'
-import serverToken, { canRunPayment } from '@hcengineering/server-token'
+import serverToken, { canRunPayment, generateToken } from '@hcengineering/server-token'
 import { join } from 'path'
 import { createQueueSender, type EmailNotification } from '@hcengineering/billing-mail'
 import config from './config'
