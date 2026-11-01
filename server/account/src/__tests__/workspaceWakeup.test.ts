@@ -42,6 +42,8 @@ jest.mock('@hcengineering/platform', () => {
 
 jest.mock('@hcengineering/server-token', () => ({
   decodeTokenVerbose: jest.fn(),
+  decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
+  isLicenseExpired: jest.fn().mockReturnValue(false),
   generateToken: jest.fn(),
   // Service tokens here, so no admin OTP path.
   isHumanAdmin: () => false
@@ -286,6 +288,8 @@ describe('performWorkspaceOperation delete', () => {
       })
     ).rejects.toThrow()
 
+    expect(mockDb.workspaceStatus.find).toHaveBeenCalled()
+    expect(mockDb.workspaceStatus.update).not.toHaveBeenCalled()
     expect(mockProducer.send).not.toHaveBeenCalled()
   })
 })
