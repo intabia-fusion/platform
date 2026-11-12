@@ -987,6 +987,9 @@ export class PostgresAccountDB implements AccountDB {
           } else {
             console.error(`Error in migration ${name}: ${err.code} - ${err.message}`)
           }
+          if (!this.isRetryableError(err)) {
+            throw err
+          }
 
           if (updateInterval !== null) {
             clearInterval(updateInterval)
@@ -1068,7 +1071,7 @@ export class PostgresAccountDB implements AccountDB {
     }
   }
 
-  private isRetryableError (err: any): boolean {
+  isRetryableError (err: any): boolean {
     const msg: string = err?.message ?? ''
 
     return (

@@ -154,6 +154,10 @@ export async function getAccountDB (
         error = false
       } catch (e: any) {
         console.error('Error while initializing postgres account db2:', e.message)
+        if (!pgAccount.isRetryableError(e)) {
+          client.close()
+          throw e
+        }
         error = true
         await new Promise((resolve) => setTimeout(resolve, 1000))
       }

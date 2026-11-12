@@ -96,7 +96,11 @@ const KEEP_ALIVE_HEADERS = {
 /**
  * @public
  */
-export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap, onClose?: () => void): void {
+export async function serveAccount (
+  measureCtx: MeasureContext,
+  brandings: BrandingMap,
+  onClose?: () => void
+): Promise<void> {
   console.log('Starting account service with brandings: ', brandings)
   const ACCOUNT_PORT = parseInt(process.env.ACCOUNT_PORT ?? '3000')
   const dbUrl = process.env.DB_URL
@@ -215,6 +219,7 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
 
   const dbNs = process.env.DB_NS
   const accountsDb = getAccountDB(dbUrl, dbNs)
+  await accountsDb
 
   // Regional wiring: users are consumed from every known region (one consumer, multi-topic
   // subscription); presence notifications go back to the region of each workspace. Ensure regional
@@ -285,12 +290,7 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     measureCtx,
     app,
     router,
-    new Promise((resolve) => {
-      void accountsDb.then((res) => {
-        const [db] = res
-        resolve(db)
-      })
-    }),
+    accountsDb.then(([db]) => db),
     serverSecret,
     frontURL,
     brandings,

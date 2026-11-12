@@ -68,6 +68,9 @@ const userEmail = 'user@example.com'
 const personUuid = 'person-uuid' as PersonUuid
 const accountUuid = personUuid as unknown as AccountUuid
 const forbidden = new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+const invalidEmail = new PlatformError(
+  new Status(Severity.ERROR, platform.status.BadRequest, { field: 'email', reason: 'format' })
+)
 
 function emailSocialId (value: string): SocialId {
   return {
@@ -152,21 +155,24 @@ describe('ai-bot sign in', () => {
         async () => {
           storedEmail(botEmail)
           await loginOtp(ctx, db, null, 'token', { email: botEmail })
-        }
+        },
+        invalidEmail
       ],
       [
         'code request through sign up',
         async () => {
           ;(db.socialId.findOne as jest.Mock).mockResolvedValue(null)
           await requestEmailOtp(ctx, db, null, 'token', { email: botEmail })
-        }
+        },
+        invalidEmail
       ],
       [
         'code check',
         async () => {
           storedEmail(botEmail)
           await validateOtp(ctx, db, null, 'token', { email: botEmail, code: '123456' })
-        }
+        },
+        invalidEmail
       ],
       [
         'identity provider',
@@ -177,8 +183,8 @@ describe('ai-bot sign in', () => {
           })
         }
       ]
-    ])('%s is refused for the bot: no token, no code, no person', async (_name, enter) => {
-      await expect(enter()).rejects.toThrow(forbidden)
+    ])('%s is refused for the bot: no token, no code, no person', async (_name, enter, error = forbidden) => {
+      await expect(enter()).rejects.toThrow(error)
 
       expect(generateToken).not.toHaveBeenCalled()
       expect(utils.sendOtp).not.toHaveBeenCalled()

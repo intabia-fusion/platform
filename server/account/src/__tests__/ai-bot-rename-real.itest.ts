@@ -116,12 +116,13 @@ describe.each(realDbFlavors)('real-ai-bot-rename [$flavor]', ({ flavor, adminUri
     expect(await emailOf(legacyEmail)).toBeNull()
   })
 
-  it('keeps the bot on the old address when a real account already owns the new one', async () => {
+  it('fails when another account already owns the new address', async () => {
     await seed(squatterUuid, renamedEmail)
 
-    await runMigration()
+    const sql = getMigrations(dbUuid, flavor).find(([id]) => id === 'account_db_v66_ai_bot_email_rename')?.[1] as string
+    await expect(accountDb.migrate('test_v66_collision', sql)).rejects.toMatchObject({ code: '23505' })
 
     expect(await emailOf(legacyEmail)).not.toBeNull()
     expect(await emailOf(renamedEmail)).not.toBeNull()
-  })
+  }, 2000)
 })

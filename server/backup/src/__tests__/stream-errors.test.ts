@@ -15,11 +15,12 @@
 
 import { MeasureMetricsContext, type Doc, type Domain, type Ref } from '@hcengineering/core'
 import { PassThrough, Readable, Writable } from 'stream'
-import { gunzipSync } from 'zlib'
+import { gzipSync, gunzipSync } from 'zlib'
+import { pack } from 'tar-stream'
 import { type BackupStorage, type FileInfo } from '../storage'
-import { collectAccountObjects } from '../restore'
+import { collectAccountObjects, restore } from '../restore'
 import { type BackupSnapshot, type DomainData, type Snapshot } from '../types'
-import { verifyDocsFromSnapshot, watchStreamErrors, writeChanges } from '../utils'
+import { toAccountDomain, verifyDocsFromSnapshot, watchStreamErrors, writeChanges } from '../utils'
 
 /** Storage whose write stream fails, so a missing error path shows up as a hang. */
 class FailingWriteStorage implements BackupStorage {
@@ -236,4 +237,73 @@ describe('backup stream error handling', () => {
 
     await expect(collectAccountObjects(ctx, storage, [s], domain, 1)).rejects.toThrow('storage read failed')
   }, 10000)
+})
+
+describe('restoreSocialIds', () => {
+  const ctx = new MeasureMetricsContext('test', {})
+  const bot = {
+    _id: 'bot-id',
+    personUuid: 'bot-person',
+    type: 'email',
+    value: 'huly.ai.bot@hc.engineering',
+    key: 'email:huly.ai.bot@hc.engineering'
+  }
+
+  async function restoreBots (db: any, bots: any[]): Promise<boolean> {
+    const storage = new MemStorage('')
+    const domain = toAccountDomain('socialId')
+    const snapshot = { date: 1, domains: { [domain]: { storage: ['data.gz'], snapshots: ['digest.gz'] } } }
+    storage.files.set('backup.json.gz', gzipSync(JSON.stringify({ snapshots: [snapshot] })))
+    const changes: Snapshot = { added: new Map(bots.map((bot) => [bot._id, 'hash'])), updated: new Map(), removed: [] }
+    await writeChanges(storage, 'digest.gz', changes)
+    const archive = pack()
+    for (const bot of bots) archive.entry({ name: `${bot._id}.json` }, JSON.stringify(bot))
+    archive.finalize()
+    const chunks: Buffer[] = []
+    for await (const chunk of archive) chunks.push(chunk as Buffer)
+    storage.files.set('data.gz', gzipSync(Buffer.concat(chunks)))
+    const pipeline = { context: { hierarchy: { domains: () => [] }, lowLevelStorage: {} } }
+    return await restore(ctx, pipeline as any, { uuid: 'workspace' } as any, storage, db, { date: 1 })
+  }
+
+  it('restores the legacy bot with the current email and the original identifiers', async () => {
+    const db = {
+      socialId: { find: jest.fn().mockResolvedValue([]), insertMany: jest.fn() },
+      person: { find: jest.fn().mockResolvedValue([{ uuid: bot.personUuid }]) }
+    }
+    expect(await restoreBots(db, [bot])).toBe(true)
+    expect(db.socialId.find).toHaveBeenCalledWith({ key: { $in: ['email:ai.bot@platform'] } })
+    expect(db.socialId.insertMany).toHaveBeenCalledWith([
+      {
+        _id: bot._id,
+        personUuid: bot.personUuid,
+        type: 'email',
+        value: 'ai.bot@platform'
+      }
+    ])
+  })
+
+  it('rejects a current bot key owned by another person', async () => {
+    const db = {
+      socialId: {
+        find: jest.fn().mockResolvedValue([{ key: 'email:ai.bot@platform', personUuid: 'other' }]),
+        insertMany: jest.fn()
+      }
+    }
+    expect(await restoreBots(db, [bot])).toBe(false)
+    expect(db.socialId.insertMany).not.toHaveBeenCalled()
+  })
+
+  it('rejects two bot identities with different ids for the same person', async () => {
+    const db = { socialId: { find: jest.fn().mockResolvedValue([]), insertMany: jest.fn() } }
+    const current = { ...bot, _id: 'other-id', value: 'ai.bot@platform', key: 'email:ai.bot@platform' }
+    const others = Array.from({ length: 499 }, (_, i) => ({
+      ...bot,
+      _id: `other-${i}`,
+      value: `user-${i}@example.com`,
+      key: `email:user-${i}@example.com`
+    }))
+    expect(await restoreBots(db, [bot, ...others, current])).toBe(false)
+    expect(db.socialId.insertMany).not.toHaveBeenCalled()
+  })
 })
