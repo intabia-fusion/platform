@@ -84,6 +84,7 @@ import { get, writable } from 'svelte/store'
 import { type KeyedAttribute } from '.'
 import { OptimizeQueryMiddleware, type PresentationPipeline, PresentationPipelineImpl } from './pipeline'
 import plugin, { type ClientHook } from './plugin'
+import { setPublicFileCookie } from './publicFiles'
 
 export { reduceCalls } from '@hcengineering/core'
 
@@ -1155,6 +1156,10 @@ export function setPresentationCookie (token: string, workspaceUuid: WorkspaceUu
     } catch {}
     const normalized = path.startsWith('/') ? path : `/${path}`
     paths.push(normalized)
+    const extra = decodeTokenPayload(token).extra
+    if (extra?.guest === 'true' && typeof extra.linkId === 'string') {
+      setPublicFileCookie(cookieName, cookieValue, workspaceUuid, extra.linkId)
+    }
   }
 
   const previewUrl = getMetadata(plugin.metadata.PreviewUrl)
