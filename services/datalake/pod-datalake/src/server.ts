@@ -28,6 +28,7 @@ import morgan from 'morgan'
 import onHeaders from 'on-headers'
 
 import { publicFileAccessRouter } from './handlers/publicFileAccess'
+import { publicBlobRouter } from './handlers/publicBlob'
 import { cacheControl } from './const'
 import { createDb } from './datalake/db'
 import { ApiError } from './error'
@@ -197,6 +198,7 @@ export async function createServer (
   }
 
   app.use('/internal/public-links', publicFileAccessRouter(db.publicFileAccess))
+  app.use('/blob/public', publicBlobRouter(ctx, datalake, db.publicFileAccess))
 
   app.post('/admin/storage/cleanup', withSystemAuthorization, (_req, res, next) => {
     void cleanupDatalake(ctx, db, buckets)
