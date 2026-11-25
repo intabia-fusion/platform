@@ -51,6 +51,7 @@
   export let singleCategoryLimit: number | undefined = undefined
   export let readonly: boolean = false
   export let empty: boolean = false
+  export let suppliedDocs: Doc[] | undefined = undefined
 
   const limiter = new RateLimiter(10)
 
@@ -147,7 +148,7 @@
     }
   }
 
-  $: if (sortReady) {
+  $: if (sortReady && suppliedDocs === undefined) {
     docsQuery.query(
       _class,
       queryNoLookup,
@@ -160,7 +161,7 @@
     )
   }
 
-  $: if (sortReady && fastDocs.length === 1000 && queryNoLookup.$search == null) {
+  $: if (suppliedDocs === undefined && sortReady && fastDocs.length === 1000 && queryNoLookup.$search == null) {
     docsQuerySlow.query(
       _class,
       queryNoLookup,
@@ -174,7 +175,11 @@
     slowDocs = []
   }
 
-  $: docs = [...fastDocs, ...slowDocs.filter((it) => !fastQueryIds.has(it._id))]
+  $: docs = suppliedDocs ?? [...fastDocs, ...slowDocs.filter((it) => !fastQueryIds.has(it._id))]
+  $: if (suppliedDocs !== undefined) {
+    docsQuery.unsubscribe()
+    docsLoaded = true
+  }
 
   // Build lookups for category references to avoid individual presenter queries
   let categoryRefsMap = new Map<string, Map<Ref<Doc>, Doc>>()
@@ -353,6 +358,7 @@
     {resultQuery}
     {resultOptions}
     {readonly}
+    staticDocs={suppliedDocs !== undefined}
   />
 </div>
 

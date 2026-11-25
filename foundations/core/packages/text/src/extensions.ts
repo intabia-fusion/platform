@@ -14,5 +14,9 @@
 //
 
 import { ServerKit } from './kits/server-kit'
+import { MermaidExtension, mermaidOptions } from './nodes/mermaid'
+import { ReportNode } from './nodes/report'
 
 export const defaultExtensions = [ServerKit]
+
+export const embeddedSchemaExtensions = [MermaidExtension.configure(mermaidOptions), ReportNode]

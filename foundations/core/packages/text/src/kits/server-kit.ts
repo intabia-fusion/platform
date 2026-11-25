@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -22,6 +23,7 @@ import { ImageNode } from '../nodes/image'
 import { ReferenceNode } from '../nodes/reference'
 
 import { EmbedNode } from '../nodes/embed'
+import { ReportNode } from '../nodes/report'
 
 import { ExtensionFactory, extensionKit } from '../kit'
 import { HardBreak } from '../tiptapExtensions'
@@ -45,6 +47,7 @@ export const ServerKitFactory = (e: ExtensionFactory) =>
     image: e(ImageNode),
     embed: e(EmbedNode),
     emoji: e(EmojiNode),
+    report: e(ReportNode),
 
     inlineNote: e(NoteBaseExtension), // Semi-deprecated, should be removed in the future
     qmsInlineCommentMark: e(QMSInlineCommentMark) // Semi-deprecated, should be removed in the future

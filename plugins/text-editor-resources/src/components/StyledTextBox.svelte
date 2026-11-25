@@ -198,11 +198,6 @@
       case 'separator-line':
         insertion().setHorizontalRule().run()
         break
-      case 'mermaid':
-        insertion()
-          .command(insertEditableBlock({ type: 'mermaid' }))
-          .run()
-        break
     }
   }
 
@@ -349,8 +344,7 @@
                 { id: 'image', label: textEditor.string.Image, icon: view.icon.Image },
                 { id: 'table', label: textEditor.string.Table, icon: view.icon.Table2 },
                 { id: 'code-block', label: textEditor.string.CodeBlock, icon: view.icon.CodeBlock },
-                { id: 'separator-line', label: textEditor.string.SeparatorLine, icon: view.icon.SeparatorLine },
-                { id: 'mermaid', label: textEditor.string.MermaidDiargram, icon: view.icon.Model }
+                { id: 'separator-line', label: textEditor.string.SeparatorLine, icon: view.icon.SeparatorLine }
               ],
               handleSelect: handleCommandSelected
             }

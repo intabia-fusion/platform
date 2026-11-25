@@ -15,7 +15,7 @@
 // limitations under the License.
 //
 
-import { Extension } from '@tiptap/core'
+import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { type EditorView } from '@tiptap/pm/view'
 import { type Asset, getMetadata } from '@hcengineering/platform'
@@ -29,7 +29,7 @@ export interface LeftMenuOptions {
   icon: Asset
   iconProps: any
   items: Array<{ id: string, label: string, icon: Asset }>
-  handleSelect: (id: string, pos: number, event: MouseEvent) => Promise<void>
+  handleSelect: (id: string, pos: number, event: MouseEvent, editor: Editor) => Promise<void>
 }
 
 function nodeDOMAtCoords (coords: { x: number, y: number }): Element | undefined {
@@ -58,7 +58,7 @@ function posAtLeftMenuElement (view: EditorView, leftMenuElement: HTMLElement, o
   return $pos.depth === 0 ? $pos.pos : $pos.before($pos.depth)
 }
 
-function LeftMenu (options: LeftMenuOptions): Plugin {
+function LeftMenu (options: LeftMenuOptions, editor: Editor): Plugin {
   let leftMenuElement: HTMLElement | null = null
   const offsetX = options.width + options.marginX
   let rafId: number | null = null
@@ -133,7 +133,7 @@ function LeftMenu (options: LeftMenuOptions): Plugin {
           getEventPositionElement(e),
           async (val) => {
             if (leftMenuElement === null || val === undefined) return
-            await options.handleSelect(val, pos, e)
+            await options.handleSelect(val, pos, e, editor)
           }
         )
       })
@@ -256,6 +256,6 @@ export const LeftMenuExtension = Extension.create<LeftMenuOptions>({
   name: 'leftMenu',
 
   addProseMirrorPlugins () {
-    return [LeftMenu(this.options)]
+    return [LeftMenu(this.options, this.editor)]
   }
 })

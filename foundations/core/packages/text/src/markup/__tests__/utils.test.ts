@@ -33,6 +33,7 @@ import {
   nodeText
 } from '@hcengineering/text-core'
 import { Editor, getSchema } from '@tiptap/core'
+import { DOMParser as ProseMirrorDOMParser, DOMSerializer } from '@tiptap/pm/model'
 import { ServerKit } from '../../kits/server-kit'
 import { getMarkup, htmlToJSON, htmlToMarkup, jsonToHTML, jsonToPmNode, jsonToText, pmNodeToJSON } from '../utils'
 
@@ -284,6 +285,36 @@ describe('pmNodeToJSON', () => {
 })
 
 describe('jsonToPmNode', () => {
+  it('preserves report diagram dimensions in ServerKit', () => {
+    const schema = getSchema(extensions)
+    const report = schema.nodeFromJSON({
+      type: 'report',
+      attrs: {
+        source: '{"template":"mindmap"}',
+        diagramWidth: 480,
+        diagramHeight: 320,
+        reportId: 'report-1',
+        selectedSnapshot: 'snapshot-1'
+      }
+    })
+    expect(report.toJSON().attrs).toEqual({
+      source: '{"template":"mindmap"}',
+      diagramWidth: 480,
+      diagramHeight: 320,
+      reportId: 'report-1',
+      selectedSnapshot: 'snapshot-1',
+      frozenData: null
+    })
+    const container = document.createElement('div')
+    container.appendChild(DOMSerializer.fromSchema(schema).serializeNode(report))
+    expect(ProseMirrorDOMParser.fromSchema(schema).parse(container).firstChild?.attrs).toEqual(report.attrs)
+    const oldReport = schema.nodeFromJSON({ type: 'report', attrs: { source: '' } })
+    expect(oldReport.attrs.reportId).toBeNull()
+    expect(oldReport.attrs.selectedSnapshot).toBeNull()
+    expect(oldReport.attrs.frozenData).toBeNull()
+    expect(oldReport.attrs.diagramWidth).toBeNull()
+    expect(oldReport.attrs.diagramHeight).toBeNull()
+  })
   it('converts json to ProseMirrorNode', () => {
     const markup = '{"type":"paragraph","content":[{"type":"text","text":"Hello, world!"}]}'
     const node = jsonToPmNode(markupToJSON(markup))

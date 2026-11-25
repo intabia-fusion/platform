@@ -71,7 +71,7 @@
     dispatch('selected', value as Selected)
   }
 
-  function open (): void {
+  function open (event: MouseEvent): void {
     if (popup !== undefined) return
     if (autoSelectSingle && !multiselect && items.length === 1) {
       select(items[0].id)
@@ -81,10 +81,11 @@
     shownProps = popupProps
     popup = showPopup(
       ModernPopup,
-      popupProps,
+      event.detail === 0 ? { ...popupProps, focusFirst: true } : popupProps,
       element,
       (result: Id | undefined) => {
         popup = undefined
+        if (event.detail === 0) element?.focus()
         if (!multiselect && result !== undefined) select(result)
       },
       (result: Id[] | undefined) => {

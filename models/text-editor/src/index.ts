@@ -20,6 +20,7 @@ import { getEmbeddedLabel, type Asset, type IntlString, type Resource } from '@h
 import {
   type ActiveDescriptor,
   type ExtensionCreator,
+  type EditorInsertCommandFactory,
   type RefInputAction,
   type RefInputActionItem,
   type TextActionActiveFunction,
@@ -51,6 +52,7 @@ export class TRefInputActionItem extends TDoc implements RefInputActionItem {
 export class TTextEditorExtensionFactory extends TDoc implements TextEditorExtensionFactory {
   index!: number
   create!: Resource<ExtensionCreator>
+  insertCommand?: Resource<EditorInsertCommandFactory>
 }
 
 @Model(textEditor.class.TextEditorAction, core.class.Doc, DOMAIN_MODEL)

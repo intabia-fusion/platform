@@ -116,6 +116,7 @@ export async function start (ctx: MeasureContext, config: Config, storageAdapter
       connectionId: generateId(),
       wsIds,
       clientFactory: simpleClientFactory(token),
+      rawToken,
       ...(silent === true ? { meta: { silent: true } } : {})
     }
   }

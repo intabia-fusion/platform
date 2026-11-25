@@ -38,6 +38,7 @@ import {
   CollectionPresenter,
   CustomObjectLinkProvider,
   FilterMode,
+  ReportFilterSession,
   FilteredView,
   FilteredViewPreference,
   Groupping,
@@ -189,6 +190,8 @@ const view = plugin(viewId, {
     RelationshipTable: '' as Ref<ViewletDescriptor>
   },
   component: {
+    FilterConditions: '' as AnyComponent,
+    ReportViewlet: '' as AnyComponent,
     ActionsPopup: '' as AnyComponent,
     ObjectPresenter: '' as AnyComponent,
     EditDoc: '' as AnyComponent,
@@ -394,6 +397,7 @@ const view = plugin(viewId, {
     PositionElementAlignment: '' as Resource<(e?: Event) => PopupAlignment | undefined>
   },
   function: {
+    CreateReportFilterSession: '' as Resource<() => ReportFilterSession>,
     OpenDocument: '' as Resource<OpenDocumentFunction>
   },
   actionImpl: {

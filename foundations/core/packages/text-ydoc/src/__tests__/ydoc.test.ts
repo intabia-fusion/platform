@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -206,6 +207,17 @@ const markups: Array<{ name: string, markup: Markup, skipYdocCompare?: boolean }
 ]
 
 describe('markupToYDoc', () => {
+  it.each([null, 'snapshot-1'])('preserves report attributes through Y.Doc with snapshot %s', (selectedSnapshot) => {
+    const source = '{"name":"issues","class":"tracker:class:Issue","filter":{},"template":"{{issues.count}}"}'
+    const frozenData = JSON.stringify({ results: { issues: [{ title: 'Отчёт <b>"задача"</b>' }] } })
+    const attrs = { source, reportId: 'report-1', selectedSnapshot, frozenData, diagramWidth: 640, diagramHeight: 480 }
+    const input = { type: 'doc', content: [{ type: 'report', attrs }] }
+    const schemaNode = jsonToPmNode(input as MarkupNode)
+    const markup = jsonToMarkup(schemaNode.toJSON() as MarkupNode)
+    const output = markupToJSON(yDocToMarkup(markupToYDoc(markup, 'test'), 'test'))
+    expect(output.content?.[0]).toEqual({ type: 'report', attrs })
+  })
+
   describe.each(markups)('compare with reference', ({ name, markup, skipYdocCompare }) => {
     if (skipYdocCompare !== true) {
       it(name, () => {

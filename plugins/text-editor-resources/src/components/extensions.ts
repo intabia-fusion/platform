@@ -1,5 +1,6 @@
 //
 // Copyright © 2023, 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -86,14 +87,7 @@ export const mInsertTable = [
   }
 ]
 
-export type InlineCommandId =
-  | 'image'
-  | 'table'
-  | 'code-block'
-  | 'separator-line'
-  | 'todo-list'
-  | 'drawing-board'
-  | 'mermaid'
+export type InlineCommandId = 'image' | 'table' | 'code-block' | 'separator-line' | 'todo-list' | 'drawing-board'
 
 /**
  * @public
@@ -111,8 +105,7 @@ export function inlineCommandsConfig (
           { id: 'code-block', label: textEditor.string.CodeBlock, icon: view.icon.CodeBlock },
           { id: 'separator-line', label: textEditor.string.SeparatorLine, icon: view.icon.SeparatorLine },
           { id: 'todo-list', label: textEditor.string.TodoItem, icon: view.icon.TodoList },
-          { id: 'drawing-board', label: textEditor.string.DrawingBoard, icon: ui.icon.Scribble },
-          { id: 'mermaid', label: textEditor.string.MermaidDiargram, icon: view.icon.Model }
+          { id: 'drawing-board', label: textEditor.string.DrawingBoard, icon: ui.icon.Scribble }
         ].filter(({ id }) => !excludedCommands.includes(id as InlineCommandId))
       },
       command: ({ editor, range, props }: { editor: Editor, range: Range, props: any }) => {

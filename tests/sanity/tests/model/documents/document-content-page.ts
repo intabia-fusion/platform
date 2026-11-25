@@ -12,6 +12,11 @@ export class DocumentContentPage extends CommonPage {
     this.page = page
   }
 
+  async chooseReportPreset (name: string): Promise<void> {
+    await this.page.locator('.wizard .preset-picker button').click()
+    await this.page.locator('.hulyPopup-container').getByRole('button', { name, exact: true }).click()
+  }
+
   readonly buttonDocumentTitle = (): Locator => this.page.locator('div[class*="main-content"] div.title input')
   readonly buttonOpenInSidebar = (): Locator => this.page.locator('button[data-id="btnOpenInSidebar"]')
   readonly inputContent = (): Locator => this.page.locator('div.textInput div.tiptap')

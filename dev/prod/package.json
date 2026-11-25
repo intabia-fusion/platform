@@ -309,6 +309,12 @@
     "@hcengineering/rating-assets": "workspace:^0.7.0",
     "@hcengineering/rating-resources": "workspace:^0.7.0",
     "readable-stream": "^4.7.0",
-    "svelte": "catalog:"
+    "svelte": "catalog:",
+    "@hcengineering/mermaid": "workspace:^0.7.0",
+    "@hcengineering/mermaid-resources": "workspace:^0.7.0",
+    "@hcengineering/reports": "workspace:^0.7.0",
+    "@hcengineering/reports-resources": "workspace:^0.7.0",
+    "@hcengineering/mermaid-assets": "workspace:^0.7.0",
+    "@hcengineering/reports-assets": "workspace:^0.7.0"
   }
 }

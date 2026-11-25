@@ -1,6 +1,7 @@
 <!--
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -73,6 +74,7 @@
   export let config: Array<BuildModelKey | string>
   export let tableId: string | undefined = undefined
   export let readonly = false
+  export let suppliedDocs: Doc[] | undefined = undefined
   export let showFooter = false
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let viewOptions: ViewOptions | undefined = undefined
@@ -120,6 +122,7 @@
   const refs: HTMLElement[] = []
 
   let rowLimit = 1
+  $: if (suppliedDocs !== undefined && rowLimit < 50) rowLimit = 50
 
   const oldClass = _class
   $: if (oldClass !== _class) {
@@ -157,11 +160,13 @@
     options: FindOptions<Doc> | undefined
   ) {
     const p = await getResultQuery(hierarchy, query, viewOptionsConfig, viewOptions)
+    if (suppliedDocs !== undefined) return
     const resultQuery = mergeQueries(p, query)
     loading += q.query(
       _class,
       resultQuery,
       (result) => {
+        if (suppliedDocs !== undefined) return
         if (sortingFunction !== undefined) {
           const sf = sortingFunction
           objects = result.sort((a, b) => -1 * sortOrder * sf(a, b))
@@ -176,7 +181,14 @@
       ? 1
       : 0
   })
-  $: void update(_class, query, _sortKey, sortOrder, lookup, associations, limit, resultOptions)
+  $: if (suppliedDocs === undefined) {
+    void update(_class, query, _sortKey, sortOrder, lookup, associations, limit, resultOptions)
+  } else {
+    q.unsubscribe()
+    objects = suppliedDocs
+    objectsRecieved = true
+    loading = 0
+  }
 
   $: void getResultOptions(options, viewOptionsConfig, viewOptions).then((p) => {
     resultOptions = p
@@ -185,24 +197,32 @@
   $: dispatch('content', objects)
 
   const qSlow = createQuery()
-  $: qSlow.query(
-    _class,
-    query,
-    (result) => {
-      total = result.total
-      if (totalQuery === undefined) {
-        gtotal = total
-      }
-    },
-    { limit: 1, ...resultOptions, sort: getSort(_sortKey), lookup, associations, total: true }
-  )
+  $: if (suppliedDocs === undefined) {
+    qSlow.query(
+      _class,
+      query,
+      (result) => {
+        if (suppliedDocs !== undefined) return
+        total = result.total
+        if (totalQuery === undefined) {
+          gtotal = total
+        }
+      },
+      { limit: 1, ...resultOptions, sort: getSort(_sortKey), lookup, associations, total: true }
+    )
+  } else {
+    qSlow.unsubscribe()
+    total = suppliedDocs.length
+    gtotal = total
+  }
 
   const totalQueryQ = createQuery()
-  $: if (totalQuery !== undefined) {
+  $: if (suppliedDocs === undefined && totalQuery !== undefined) {
     totalQueryQ.query(
       _class,
       totalQuery,
       (result) => {
+        if (suppliedDocs !== undefined) return
         gtotal = result.total === -1 ? 0 : result.total
       },
       {
@@ -445,6 +465,7 @@
             class:checking={checkedSet.has(object._id)}
             class:fixed={row === selection}
             class:selected={row === selection}
+            style:height={suppliedDocs !== undefined && row >= rowLimit ? '2.5rem' : undefined}
             on:mouseover={mouseAttractor(() => {
               onRow(object)
             })}

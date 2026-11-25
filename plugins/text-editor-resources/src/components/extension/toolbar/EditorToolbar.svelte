@@ -66,7 +66,7 @@
 
   $: categories = actions.reduce<[number, TextEditorAction][][]>((acc, action) => {
     const { category, index } = action
-    if (acc[category] === undefined) acc[category] = []
+    acc[category] ??= []
     acc[category].push([index, action])
     return acc
   }, [])

@@ -30,7 +30,8 @@ import { createLowlight } from 'lowlight'
 import type { MermaidConfig } from 'mermaid'
 import { createRelativePositionFromTypeIndex, type RelativePosition, type Doc as YDoc } from 'yjs'
 
-import { isChangeEditable } from '../hooks/editable'
+import { isChangeEditable } from '@hcengineering/text-editor-resources'
+import { mermaidConfig } from './mermaidConfig'
 
 import MermaidPopup from './MermaidPopup.svelte'
 
@@ -466,7 +467,7 @@ interface MermaidRenderResult {
   theme: MermaidConfig['theme']
 }
 
-async function renderMermaidDiagram (code: string, theme: MermaidConfig['theme']): Promise<MermaidRenderResult> {
+export async function renderMermaidDiagram (code: string, theme: MermaidConfig['theme']): Promise<MermaidRenderResult> {
   // Has no practical effect now, but in case the Webpack
   // configuration gets changed to split the vendor bundle, it might come in handy
   const mermaid = (
@@ -476,29 +477,7 @@ async function renderMermaidDiagram (code: string, theme: MermaidConfig['theme']
     )
   ).default
 
-  const useMaxWidth = false
-
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'antiscript',
-    logLevel: 5,
-    theme,
-    suppressErrorRendering: true,
-    fontFamily: 'var(--font-family)',
-    fontSize: 16,
-    flowchart: { useMaxWidth },
-    sequence: { useMaxWidth },
-    gantt: { useMaxWidth },
-    journey: { useMaxWidth },
-    timeline: { useMaxWidth },
-    class: { useMaxWidth },
-    state: { useMaxWidth },
-    er: { useMaxWidth },
-    pie: { useMaxWidth },
-    quadrantChart: { useMaxWidth },
-    xyChart: { useMaxWidth },
-    requirement: { useMaxWidth }
-  })
+  mermaid.initialize(mermaidConfig(theme))
 
   const id = `mermaid-diagram-${Math.random().toString(36).substring(2, 9)}`
 

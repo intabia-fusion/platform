@@ -69,7 +69,7 @@ describe('left menu insertion target', () => {
     hitTest.mockReturnValue(null)
     await onClose?.('mermaid')
     expect(hitTest).toHaveBeenCalledTimes(1)
-    expect(handleSelect).toHaveBeenCalledWith('mermaid', pos, expect.any(MouseEvent))
+    expect(handleSelect).toHaveBeenCalledWith('mermaid', pos, expect.any(MouseEvent), editor)
   })
 
   it('does not substitute the document start when hit testing fails', () => {

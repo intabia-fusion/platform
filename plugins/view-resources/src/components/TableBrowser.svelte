@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -43,6 +44,7 @@
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let viewlet: Viewlet | undefined = undefined
   export let readonly = false
+  export let suppliedDocs: Doc[] | undefined = undefined
 
   // If defined, will show a number of dummy items before real data will appear.
   export let loadingProps: LoadingProps | undefined = undefined
@@ -88,7 +90,7 @@
   }
 
   onMount(() => {
-    ;(document.activeElement as HTMLElement)?.blur()
+    if (suppliedDocs === undefined) (document.activeElement as HTMLElement)?.blur()
   })
 
   onDestroy(() => {
@@ -134,6 +136,7 @@
     viewOptionsConfig={viewOptionsConfig ?? viewlet?.viewOptions?.other}
     selection={listProvider.current($focusStore)}
     {readonly}
+    {suppliedDocs}
     on:row-focus={(evt) => {
       listProvider.updateFocus(evt.detail)
     }}

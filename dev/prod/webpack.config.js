@@ -484,6 +484,13 @@ module.exports = [
             priority: 14, // Высокий приоритет, чтобы перехватить модули до других групп
           },
 
+          'report-mermaid': {
+            test: /[\\/]node_modules[\\/]mermaid[\\/]dist[\\/](mermaid\.esm\.min\.mjs|chunks[\\/]mermaid\.esm\.min[\\/])/,
+            name: 'report-mermaid',
+            reuseExistingChunk: true,
+            chunks: 'all',
+            priority: 16,
+          },
           'mermaid': {
             test: /[\\/]node_modules[\\/](mermaid|@mermaid-js|khroma|dayjs|katex|cytoscape)[\\/]/,
             name: 'mermaid',
@@ -540,6 +547,10 @@ module.exports = [
     },
     module: {
       rules: [
+        {
+          test: /emscripten-module\.WASM_.*\.js$/,
+          resolve: { fallback: { fs: false, path: false } }
+        },
         {
           test: /\.m?js$/,
           resolve: {

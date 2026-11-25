@@ -62,6 +62,8 @@ import telegram, { telegramId } from '@hcengineering/telegram'
 import { templatesId } from '@hcengineering/templates'
 import { testManagementId } from '@hcengineering/test-management'
 import textEditor, { textEditorId } from '@hcengineering/text-editor'
+import { mermaidId } from '@hcengineering/mermaid'
+import { reportsId } from '@hcengineering/reports'
 import { timeId } from '@hcengineering/time'
 import tracker, { trackerId } from '@hcengineering/tracker'
 import { trainingId } from '@hcengineering/training'
@@ -261,6 +263,8 @@ const configs: Record<string, string> = {
 
 import presentationStrings from '@hcengineering/presentation/src/lang'
 import textEditorStrings from '@hcengineering/text-editor-assets/lang'
+import mermaidStrings from '@hcengineering/mermaid-assets/lang'
+import reportsStrings from '@hcengineering/reports-assets/lang'
 import uiStrings from '@hcengineering/ui/src/lang'
 import uiIcons from '@hcengineering/ui/src/icons'
 import uploaderStrings from '@hcengineering/uploader-assets/lang'
@@ -355,6 +359,8 @@ function configureI18n(): void {
   addStringsLoader(coreId, async (lang: string) => await (coreLangs[lang] ?? coreLangs.en)())
   presentationStrings()
   textEditorStrings()
+  mermaidStrings()
+  reportsStrings()
   uiStrings()
   uiIcons()
   uploaderStrings()
@@ -709,6 +715,8 @@ export async function configurePlatform() {
     textEditorId,
     async () => await import(/* webpackChunkName: "text-editor" */ '@hcengineering/text-editor-resources')
   )
+  addLocation(mermaidId, async () => await import(/* webpackChunkName: "mermaid-plugin" */ '@hcengineering/mermaid-resources'))
+  addLocation(reportsId, async () => await import(/* webpackChunkName: "reports-plugin" */ '@hcengineering/reports-resources'))
   addLocation(
     uploaderId,
     async () => await import(/* webpackChunkName: "uploader" */ '@hcengineering/uploader-resources')

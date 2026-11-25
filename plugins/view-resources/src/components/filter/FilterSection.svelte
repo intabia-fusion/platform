@@ -87,7 +87,7 @@
     } else {
       filter = e
     }
-    dispatch('change')
+    dispatch('change', filter)
   }
 
   onDestroy(() => {
@@ -112,7 +112,7 @@
         } else {
           filter.mode = res
         }
-        dispatch('change')
+        dispatch('change', filter)
         if (typeFilterChanged) {
           setTimeout(async () => {
             await tick()

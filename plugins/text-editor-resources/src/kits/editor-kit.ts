@@ -23,10 +23,16 @@ import {
   CommonKitFactory,
   CommonListKitFactory,
   extensionKit,
+  embeddedSchemaExtensions,
   mergeKitOptions,
   TextColorStylingKit
 } from '@hcengineering/text'
-import textEditor, { type ActionContext, type ExtensionCreator, type TextEditorMode } from '@hcengineering/text-editor'
+import textEditor, {
+  type ActionContext,
+  type ExtensionCreator,
+  type EditorInsertCommand,
+  type TextEditorMode
+} from '@hcengineering/text-editor'
 import { type AnyExtension, Extension } from '@tiptap/core'
 import { TableHeader } from '@tiptap/extension-table'
 import 'prosemirror-codemark/dist/codemark.css'
@@ -34,7 +40,6 @@ import 'prosemirror-codemark/dist/codemark.css'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCursor from '@tiptap/extension-collaboration-caret'
 import { CodeBlockHighlighExtension, codeBlockHighlightOptions } from '../components/extension/codeSnippets/codeblock'
-import { MermaidExtension, mermaidOptions } from '../components/extension/codeSnippets/mermaid'
 import { DrawingBoardExtension } from '../components/extension/drawingBoard'
 import { EmbedNode } from '../components/extension/embed/embed'
 import { defaultDriveEmbedOptions, DriveEmbedProvider } from '../components/extension/embed/providers/drive'
@@ -68,6 +73,7 @@ import { ToolbarExtension } from '../components/extension/toolbar/toolbar'
 import { ListKeymapExtension } from '../components/extension/shortcuts/listKeymap'
 import { I18nPlaceholderExtension } from '../components/extension/i18nPlaceholder'
 import { EditorContextExtension } from '../components/extension/editorContext'
+import { configureExtensionMenus } from './editor-menu'
 
 export interface EditorKitContext {
   mode?: 'full' | 'compact'
@@ -75,6 +81,9 @@ export interface EditorKitContext {
   objectId?: Ref<Doc>
   objectClass?: Ref<Class<Doc>>
   objectSpace?: Ref<Space>
+  objectAttr?: string
+  ydoc?: import('yjs').Doc
+  ydocContentField?: string
 }
 
 export type EditorKitOptions = EditorKitContext & (typeof StaticEditorKit)['options']
@@ -123,7 +132,8 @@ const StaticEditorKit = extensionKit(
       editorContext: e(EditorContextExtension, {
         objectId: context.objectId,
         objectClass: context.objectClass,
-        objectSpace: context.objectSpace
+        objectSpace: context.objectSpace,
+        objectAttr: context.objectAttr
       }),
 
       collaboration: e(subKits.collaboration, false),
@@ -159,8 +169,7 @@ const subKits = {
     (e) =>
       ({
         codeBlock: e(CodeBlockHighlighExtension, codeBlockHighlightOptions),
-        codeInline: e(CodeExtension, codeOptions),
-        codeBlockMermaid: e(MermaidExtension, mermaidOptions)
+        codeInline: e(CodeExtension, codeOptions)
       }) as const
   ),
 
@@ -217,13 +226,14 @@ const subKits = {
   )
 }
 
-async function getModelKitFactories (): Promise<ExtensionCreator[]> {
+async function getModelKitFactories (): Promise<Array<{ create: ExtensionCreator, command?: EditorInsertCommand }>> {
   const client = getClient()
   const extensionFactories = client.getModel().findAllSync(textEditor.class.TextEditorExtensionFactory, {})
 
   const factories = await Promise.all(
-    extensionFactories.map(async ({ index, create }) => {
-      return [index, await getResource(create)] as const
+    extensionFactories.map(async ({ index, create, insertCommand }) => {
+      const command = insertCommand !== undefined ? (await getResource(insertCommand))() : undefined
+      return [index, { create: await getResource(create), command }] as const
     })
   )
 
@@ -239,29 +249,25 @@ async function buildEditorKit (): Promise<Extension<EditorKitOptions, any>> {
     addExtensions () {
       const mode: TextEditorMode = this.options.mode ?? 'full'
       const modelKit: AnyExtension[] = modelKitFactories
-        .map((factory) =>
-          factory(mode, {
-            objectId: this.options.objectId,
-            objectClass: this.options.objectClass,
-            objectSpace: this.options.objectSpace
-          })
-        )
+        .map(({ create }) => create(mode, this.options))
         .filter((e) => e != null)
 
-      const extensions = [StaticEditorKit.configure(this.options), ...modelKit]
+      const commands = modelKitFactories.flatMap(({ command }) =>
+        command?.modes.includes(mode) === true ? [command] : []
+      )
+      const options = configureExtensionMenus(this.options, commands)
+      const registered = new Set(modelKit.map((extension) => extension.name))
+      const schemaExtensions = embeddedSchemaExtensions.filter((extension) => !registered.has(extension.name))
+      const extensions = [StaticEditorKit.configure(options), ...modelKit, ...schemaExtensions]
       return extensions
     }
   })
 }
 
-let editorKitPromise: Promise<Extension<EditorKitOptions, any>>
-
 export async function getEditorKit (
   ...options: Array<Partial<EditorKitOptions>>
 ): Promise<Extension<EditorKitOptions, any>> {
-  editorKitPromise ??= buildEditorKit()
-
-  const kit = await editorKitPromise
+  const kit = await buildEditorKit()
   if ((options ?? []).length < 1) return kit
 
   let newOptions: Partial<EditorKitOptions> = {

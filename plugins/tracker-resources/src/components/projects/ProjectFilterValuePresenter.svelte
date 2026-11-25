@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -22,7 +23,6 @@
 
   export let value: [Ref<Project>, Ref<Project>[]][]
 
-  const MAX_VISIBLE_PROJECTS = 5
   const projectsQuery = createQuery()
 
   let projects: Project[] = []
@@ -30,26 +30,38 @@
   $: projectsQuery.query(tracker.class.Project, { _id: { $in: value.map(([_, values]) => values[0]) } }, (res) => {
     projects = res
   })
+  $: selected = value.flatMap(([_, ids]) => projects.filter((project) => project._id === ids[0]))
 </script>
 
-<div class="flex-presenter flex-gap-1-5">
-  {#each projects as project, i}
-    {#if value && i < MAX_VISIBLE_PROJECTS}
-      {@const icon = project.icon === view.ids.IconWithEmoji ? IconWithEmoji : (project.icon ?? tracker.icon.Home)}
-      {@const iconProps =
-        project.icon === view.ids.IconWithEmoji
-          ? { icon: project.color }
-          : {
-              fill:
-                getPaletteColorDef(project.color, $themeStore.dark)?.icon ??
-                getPlatformColorForTextDef(project.name ?? '', $themeStore.dark).icon
-            }}
-      <Icon {icon} {iconProps} size="small" />
-    {/if}
+<div class="flex-presenter flex-gap-1-5 project-filter" title={selected.map((project) => project.name).join(', ')}>
+  {#each selected.slice(0, 1) as project}
+    {@const icon = project.icon === view.ids.IconWithEmoji ? IconWithEmoji : (project.icon ?? tracker.icon.Home)}
+    {@const iconProps =
+      project.icon === view.ids.IconWithEmoji
+        ? { icon: project.color }
+        : {
+            fill:
+              getPaletteColorDef(project.color, $themeStore.dark)?.icon ??
+              getPlatformColorForTextDef(project.name ?? '', $themeStore.dark).icon
+          }}
+    <Icon {icon} {iconProps} size="small" />
+    <span class="project-name">{project.name}</span>
   {/each}
-  {#if projects.length > MAX_VISIBLE_PROJECTS}
+  {#if selected.length > 1}
     <div>
-      +{projects.length - MAX_VISIBLE_PROJECTS}
+      +{selected.length - 1}
     </div>
   {/if}
 </div>
+
+<style lang="scss">
+  .project-filter {
+    min-width: 0;
+    max-width: 14rem;
+  }
+  .project-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 // Copyright © 2022, 2023, 2024 Hardcore Engineering Inc.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
@@ -111,7 +112,6 @@ export default plugin(textEditorId, {
     TodoList: '' as IntlString,
     TodoItem: '' as IntlString,
     DrawingBoard: '' as IntlString,
-    MermaidDiargram: '' as IntlString,
 
     TableOptions: '' as IntlString,
     SelectTable: '' as IntlString,

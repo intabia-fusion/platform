@@ -93,7 +93,10 @@
       {space}
       {spaces}
       hideRemove={!removable}
-      on:change={emit}
+      on:change={(event) => {
+        filters = filters.map((item) => (item.index === event.detail.index ? event.detail : item))
+        emit()
+      }}
       on:remove={() => {
         remove(filter)
       }}

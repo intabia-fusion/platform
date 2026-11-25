@@ -97,6 +97,7 @@
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit: number | undefined = undefined
   export let readonly: boolean = false
+  export let staticDocs = false
   export let empty: boolean = false
 
   $: requestedGroupByKey = viewOptions.groupBy[level] ?? noCategory
@@ -518,6 +519,7 @@
     {resultOptions}
     {limiter}
     {readonly}
+    {staticDocs}
     {listProvider}
     on:check
     on:uncheckAll
@@ -581,6 +583,7 @@
         {resultOptions}
         {limiter}
         {readonly}
+        {staticDocs}
         {listProvider}
         bind:dragItem
         on:dragItem

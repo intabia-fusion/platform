@@ -18,7 +18,6 @@ import { markdownToMarkup } from '@hcengineering/text-markdown'
 import { Extension } from '@tiptap/core'
 import { Node, type Schema } from '@tiptap/pm/model'
 import { NodeSelection, Plugin } from '@tiptap/pm/state'
-import { CodeBlockHighlighExtension } from '../codeSnippets/codeblock'
 
 export const SmartPasteExtension = Extension.create({
   name: 'transformPastedContent',
@@ -38,16 +37,14 @@ export function PasteTextAsMarkdownPlugin (): Plugin {
         const pastedText = clipboardData.getData('text/plain')
         const pastedMarkdown = clipboardData.getData('text/markdown')
 
-        // Ignore smart paste inside code blocks / mermaid blocks (keep default paste behavior).
         const selection = view.state.selection
-        const ignoredNodeTypes = new Set<string>([CodeBlockHighlighExtension.name, 'mermaid'])
-        if (selection instanceof NodeSelection && ignoredNodeTypes.has(selection.node.type.name)) {
+        if (selection instanceof NodeSelection && selection.node.type.spec.code === true) {
           return false
         }
         const { $from } = selection
         for (let d = $from.depth; d > 0; d--) {
           const node = $from.node(d)
-          if (ignoredNodeTypes.has(node.type.name)) {
+          if (node.type.spec.code === true) {
             return false
           }
         }

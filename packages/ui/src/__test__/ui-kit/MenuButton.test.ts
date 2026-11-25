@@ -80,7 +80,7 @@ describe('ui-kit MenuButton', () => {
 
   it('opens the list next to the button and reports it open', async () => {
     const { button } = mount({ items: ITEMS, selected: 'board', itemParams: { count: 2 } })
-    button.click()
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
     await tick()
 
     expect(popups.showPopup).toHaveBeenCalledTimes(1)
@@ -89,6 +89,14 @@ describe('ui-kit MenuButton', () => {
     expect(anchor).toBe(button)
     expect(button.getAttribute('aria-expanded')).toBe('true')
     expect(button.classList.contains('button--pressed')).toBe(true)
+  })
+
+  it('requests focus for keyboard opening and restores it after closing', () => {
+    const { button } = mount({ items: ITEMS })
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+    expect(popups.showPopup.mock.calls[0][1].focusFirst).toBe(true)
+    lastOnClose()(undefined)
+    expect(document.activeElement).toBe(button)
   })
 
   it('keeps the popup state its own even if pressed slips through untyped', () => {

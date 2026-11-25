@@ -30,7 +30,7 @@
   export let space: Ref<Space> | undefined = undefined
   export let query: DocumentQuery<Doc> = {}
   export let options: FindOptions<Doc> | undefined = undefined
-  export let viewlet: Viewlet
+  export let viewlet: Viewlet | undefined = undefined
   export let config: Array<string | BuildModelKey>
 
   // Per _class configuration, if supported.
@@ -44,6 +44,8 @@
   export let props: Record<string, any> = {}
   export let baseMenuClass: Ref<Class<Doc>> | undefined = undefined
   export let emptyState: BlankViewProps | undefined = undefined
+  export let suppliedDocs: Doc[] | undefined = undefined
+  export let readonly = false
 
   let empty = false
 
@@ -61,7 +63,7 @@
   const selection = listProvider.selection
 
   onMount(() => {
-    ;(document.activeElement as HTMLElement)?.blur()
+    if (suppliedDocs === undefined) (document.activeElement as HTMLElement)?.blur()
   })
 </script>
 
@@ -86,7 +88,7 @@
     bind:divScroll
     fade={{ multipler: { top: 2.75 * viewOptions.groupBy.length, bottom: 0 } }}
     padding="0 1rem"
-    horizontal={viewlet.props?.columnWidths !== undefined}
+    horizontal={viewlet?.props?.columnWidths !== undefined}
     noFade
     checkForHeaders
   >
@@ -100,16 +102,18 @@
       {configurations}
       {options}
       {viewlet}
+      {suppliedDocs}
+      {readonly}
       {createItemDialog}
       {createItemDialogProps}
       {baseMenuClass}
       {createItemLabel}
       {createItemEvent}
       {viewOptions}
-      props={{ ...props, columnWidths: viewlet.props?.columnWidths, minRowWidth: viewlet.props?.minRowWidth }}
+      props={{ ...props, columnWidths: viewlet?.props?.columnWidths, minRowWidth: viewlet?.props?.minRowWidth }}
       {listProvider}
-      compactMode={viewlet.props?.columnWidths === undefined && listWidth <= 800}
-      viewOptionsConfig={viewOptionsConfig ?? viewlet.viewOptions?.other}
+      compactMode={viewlet?.props?.columnWidths === undefined && listWidth <= 800}
+      viewOptionsConfig={viewOptionsConfig ?? viewlet?.viewOptions?.other}
       selectedObjectIds={$selection ?? []}
       selection={listProvider.current($focusStore)}
       on:row-focus={(event) => {

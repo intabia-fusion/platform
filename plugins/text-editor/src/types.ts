@@ -146,7 +146,26 @@ export type AwarenessClientId = number
 export type AwarenessStateMap = Map<AwarenessClientId, AwarenessState>
 
 export type TextEditorMode = 'full' | 'compact'
-export type ExtensionCreator = (mode: TextEditorMode, ctx: any) => AnyExtension
+export interface ExtensionCreatorContext {
+  objectId?: Ref<Doc>
+  objectClass?: Ref<Class<Doc>>
+  objectSpace?: Ref<Space>
+  objectAttr?: string
+  ydoc?: import('yjs').Doc
+  ydocContentField?: string
+}
+
+export type ExtensionCreator = (mode: TextEditorMode, ctx: ExtensionCreatorContext) => AnyExtension
+
+export interface EditorInsertCommand {
+  id: string
+  label: IntlString
+  icon: Asset
+  modes: TextEditorMode[]
+  insert: (editor: Editor, position: number, target?: MouseEvent | HTMLElement) => Promise<void>
+}
+
+export type EditorInsertCommandFactory = () => EditorInsertCommand
 
 /**
  * Extension to tiptap document editor
@@ -155,6 +174,7 @@ export type ExtensionCreator = (mode: TextEditorMode, ctx: any) => AnyExtension
 export interface TextEditorExtensionFactory extends Doc {
   index: number
   create: Resource<ExtensionCreator>
+  insertCommand?: Resource<EditorInsertCommandFactory>
 }
 
 /**

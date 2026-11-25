@@ -22,6 +22,7 @@ export interface Context {
   connectionId: string
   wsIds: WorkspaceIds
   clientFactory: ClientFactory
+  rawToken?: string
 
   content?: Ref<Blob>
   meta?: TxMeta

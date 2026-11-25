@@ -1,8 +1,8 @@
 import hljs from 'highlight.js'
 import { highlightLines, highlightText } from '../index'
 
-// highlight.js already includes its built-in grammars; skip lowlight's ESM registry in Jest.
-jest.mock('lowlight', () => ({ all: {} }))
+// Load the grammars used by the report without lowlight's ESM registry in Jest.
+jest.mock('lowlight', () => ({ all: { django: jest.requireActual('highlight.js/lib/languages/django') } }))
 
 const script = `    <script type="text/javascript">
       (function (m, e, t, r, i, k, a) {
@@ -82,6 +82,23 @@ describe('highlightText', () => {
     expect(html).toBe(hljs.highlight(text, { language: 'javascript' }).value)
     expect(html).toContain('class="hljs-keyword"')
     expect(textContent(html)).toBe(text)
+  })
+
+  it.each([
+    ['report-markdown', '# Heading\n{% for item in issues %}\n{{item.title}}\n{% endfor %}', 'hljs-section'],
+    ['report-mermaid', 'xychart-beta\n  x-axis ["Jan", "Feb"]\n  bar [1, 2]\n{{issues.count}}', 'hljs-keyword']
+  ])('highlights report syntax and template expressions in %s', (language, text, token) => {
+    const html = highlightText(text, { language })
+    expect(html).toContain(token)
+    expect(html).toContain('hljs-template-variable')
+    expect(textContent(html)).toBe(text)
+  })
+
+  it('keeps the jinja alias and excludes report grammars from auto detection', () => {
+    expect(hljs.getLanguage('jinja')).toBe(hljs.getLanguage('django'))
+    expect(hljs.autoDetection('report-markdown')).toBe(false)
+    expect(hljs.autoDetection('report-mermaid')).toBe(false)
+    expect(hljs.autoDetection('report-mermaid-base')).toBe(false)
   })
 
   it('keeps automatic detection opt-in', () => {

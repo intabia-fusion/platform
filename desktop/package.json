@@ -288,7 +288,13 @@
     "electron-updater": "catalog:",
     "livekit-client": "catalog:",
     "@hcengineering/server-backup": "workspace:^0.7.0",
-    "ws": "catalog:"
+    "ws": "catalog:",
+    "@hcengineering/mermaid": "workspace:^0.7.0",
+    "@hcengineering/mermaid-resources": "workspace:^0.7.0",
+    "@hcengineering/reports": "workspace:^0.7.0",
+    "@hcengineering/reports-resources": "workspace:^0.7.0",
+    "@hcengineering/mermaid-assets": "workspace:^0.7.0",
+    "@hcengineering/reports-assets": "workspace:^0.7.0"
   },
   "productName": "Platform Desktop",
   "description": "Platform Desktop experience",

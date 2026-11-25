@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount, tick } from 'svelte'
   import { translate, type IntlString } from '@hcengineering/platform'
 
   import { deviceOptionsStore, languageStore, resizeObserver } from '..'
@@ -33,6 +33,7 @@
   export let withSearch: boolean = false
   export let searchPlaceholder: IntlString = ui.string.SearchDots
   export let popupClass: string | undefined = undefined
+  export let focusFirst: boolean = false
 
   const dispatch = createEventDispatcher<{
     update: DropdownIntlItem['id'] | Array<DropdownIntlItem['id']>
@@ -44,6 +45,14 @@
   let btns: HTMLButtonElement[] = []
   let search = ''
   let searchMap: Record<string, string> = {}
+
+  onMount(() => {
+    if (focusFirst) {
+      void tick().then(() => {
+        btns[0]?.focus()
+      })
+    }
+  })
 
   $: lowerSearch = search.toLowerCase().trim()
 

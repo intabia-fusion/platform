@@ -401,11 +401,6 @@
           .insertContent({ type: 'drawingBoard', attrs: { id: generateId() } })
           .run()
         break
-      case 'mermaid':
-        insertion()
-          .command(insertEditableBlock({ type: 'mermaid' }))
-          .run()
-        break
     }
   }
 
@@ -458,6 +453,7 @@
         objectId,
         objectClass,
         objectSpace,
+        objectAttr,
 
         history: false,
         shortcuts: {
@@ -469,9 +465,8 @@
           boundary,
           popupContainer: editorPopupContainer
         },
-        codeSnippets: {
-          codeBlockMermaid: { ydoc, ydocContentField: field }
-        },
+        ydoc,
+        ydocContentField: field,
         drawingBoard: { getSavedBoard },
         leftMenu: withSideMenu && {
           width: 20,
@@ -489,8 +484,7 @@
             { id: 'code-block', label: textEditor.string.CodeBlock, icon: view.icon.CodeBlock },
             { id: 'separator-line', label: textEditor.string.SeparatorLine, icon: view.icon.SeparatorLine },
             { id: 'todo-list', label: textEditor.string.TodoItem, icon: view.icon.TodoList },
-            { id: 'drawing-board', label: textEditor.string.DrawingBoard, icon: ui.icon.Scribble },
-            { id: 'mermaid', label: textEditor.string.MermaidDiargram, icon: view.icon.Model }
+            { id: 'drawing-board', label: textEditor.string.DrawingBoard, icon: ui.icon.Scribble }
           ],
           handleSelect: handleLeftMenuClick
         },

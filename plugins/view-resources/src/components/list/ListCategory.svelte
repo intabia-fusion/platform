@@ -86,6 +86,7 @@
   export let listProvider: SelectionFocusProvider
   export let singleCategoryLimit = 50
   export let readonly: boolean = false
+  export let staticDocs = false
 
   $: lastLevel = level + 1 >= viewOptions.groupBy.length
 
@@ -130,14 +131,20 @@
         })
       : resultQuery
 
-  $: if (lastLevel) {
+  $: if (staticDocs) {
+    docsQuery.unsubscribe()
+    items = itemProj
+    loading = false
+  } else if (lastLevel) {
     // Do not set loading here on expand — loading will be set when user explicitly requests more items (Show More).
     void limiter.add(async () => {
       try {
+        if (staticDocs) return
         loading = docsQuery.query(
           _class,
           { ...finalResultQuery, ...docKeys },
           (res) => {
+            if (staticDocs) return
             items = res
             loading = false
             const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)

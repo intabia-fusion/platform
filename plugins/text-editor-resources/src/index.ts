@@ -56,6 +56,7 @@ export { default as FullDescriptionBox } from './components/FullDescriptionBox.s
 export { default as MarkupDiffViewer } from './components/MarkupDiffViewer.svelte'
 export { getRegisteredEditor, registeredEditor, registerEditor, unregisterEditor } from './editorRegistry'
 export * from './components/node-view'
+export { insertEditableBlock, saveInsertionSelection } from './components/extension/insertion-selection'
 export { default as ReferenceInput } from './components/ReferenceInput.svelte'
 export { default as StringDiffViewer } from './components/StringDiffViewer.svelte'
 export { default as StyledTextArea } from './components/StyledTextArea.svelte'
@@ -143,3 +144,7 @@ export default async (): Promise<Resources> => ({
     SetTextColor: openTextColorOptions
   }
 })
+
+export { NodeViewWrapper, SvelteNodeViewRenderer, type NodeViewProps } from './components/node-view'
+export { editorContextPluginKey } from './components/extension/editorContext'
+export { isChangeEditable } from './components/extension/hooks/editable'

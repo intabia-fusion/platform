@@ -92,6 +92,7 @@ import DateFilter from './components/filter/DateFilter.svelte'
 import DateFilterPresenter from './components/filter/DateFilterPresenter.svelte'
 import FilterBar from './components/filter/FilterBar.svelte'
 import FilterConditions from './components/filter/FilterConditions.svelte'
+import ReportViewlet from './components/ReportViewlet.svelte'
 import FilterTypePopup from './components/filter/FilterTypePopup.svelte'
 import ObjectFilter from './components/filter/ObjectFilter.svelte'
 import PersonIdFilter from './components/filter/PersonIdFilter.svelte'
@@ -126,6 +127,7 @@ import VideoViewer from './components/viewer/VideoViewer.svelte'
 import RelationshipTableBrowser from './components/RelationshipTableBrowser.svelte'
 
 import { blobImageMetadata, blobVideoMetadata } from './blob'
+import { createReportFilterSession } from './reportFilters'
 
 import {
   afterResult,
@@ -292,6 +294,8 @@ function PositionElementAlignment (e?: Event): PopupAlignment | undefined {
 export default async (): Promise<Resources> => ({
   actionImpl,
   component: {
+    FilterConditions,
+    ReportViewlet,
     AddRelationPopup,
     ArrayFilter,
     ArrayEditor,
@@ -379,6 +383,7 @@ export default async (): Promise<Resources> => ({
     PositionElementAlignment
   },
   function: {
+    CreateReportFilterSession: createReportFilterSession,
     FilterArrayAllResult: arrayAllResult,
     FilterArrayAnyResult: arrayAnyResult,
     FilterObjectInResult: objectInResult,

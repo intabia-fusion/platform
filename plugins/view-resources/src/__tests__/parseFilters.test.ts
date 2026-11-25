@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { parseFilters } from '../filter'
+import { containsResult, filtersToQuery, parseFilters, valueInResult } from '../filter'
 
 // The parser is pure; the UI packages the module imports need a browser
 jest.mock('@hcengineering/presentation', () => ({}))
@@ -65,4 +65,41 @@ describe('parseFilters', () => {
     expect(new Set(parsed.map((f) => f.index)).size).toBe(3)
     expect(parsed.every((f) => typeof f.index === 'number')).toBe(true)
   })
+})
+
+it('stops a cancelled query before invoking a filter resource', async () => {
+  let finish: () => void = () => {}
+  let active = true
+  const client = {
+    getHierarchy: () => ({ clone: (query: unknown) => query }),
+    findOne: async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    }
+  }
+  const pending = filtersToQuery(
+    client as any,
+    {},
+    [filter(1) as any],
+    () => {},
+    () => active
+  )
+  active = false
+  finish()
+  await expect(pending).rejects.toThrow('Filter query cancelled')
+})
+
+it('keeps all selected values and the contains operator', async () => {
+  expect(
+    await valueInResult(
+      filter(1, {
+        value: [
+          [1, [1]],
+          [2, [2]]
+        ]
+      }) as any
+    )
+  ).toEqual({ $in: [1, 2] })
+  expect(await containsResult(filter(1, { value: ['hello'] }) as any)).toEqual({ $like: '%hello%' })
 })

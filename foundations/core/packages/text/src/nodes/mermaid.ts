@@ -14,6 +14,7 @@
 //
 
 import CodeBlock, { CodeBlockOptions } from '@tiptap/extension-code-block'
+import { mergeAttributes } from '@tiptap/core'
 import { codeBlockOptions } from './codeblock'
 
 export const mermaidOptions: CodeBlockOptions = {
@@ -33,6 +34,26 @@ export const MermaidExtension = CodeBlock.extend({
         preserveWhitespace: 'full'
       }
     ]
+  },
+
+  renderHTML ({ node, HTMLAttributes }) {
+    return [
+      'div',
+      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { class: 'mermaid-diagram' }),
+      [
+        'code',
+        { class: node.attrs.language !== undefined ? this.options.languageClassPrefix + node.attrs.language : null },
+        0
+      ]
+    ]
+  },
+
+  addCommands () {
+    return {}
+  },
+
+  addInputRules () {
+    return []
   },
 
   addAttributes () {

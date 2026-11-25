@@ -85,6 +85,8 @@ packages:
   - models/document
   - models/drive
   - models/emoji
+  - models/mermaid
+  - models/reports
   - models/export
   - models/gmail
   - models/guest
@@ -233,6 +235,12 @@ packages:
   - plugins/drive-assets
   - plugins/drive-resources
   - plugins/emoji
+  - plugins/mermaid
+  - plugins/mermaid-assets
+  - plugins/mermaid-resources
+  - plugins/reports
+  - plugins/reports-assets
+  - plugins/reports-resources
   - plugins/emoji-assets
   - plugins/emoji-resources
   - plugins/export

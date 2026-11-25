@@ -135,6 +135,8 @@
     "@hcengineering/model-ai-assistant": "workspace:^0.7.0",
     "@hcengineering/model-rating": "workspace:^0.7.0",
     "@hcengineering/model-server-process": "workspace:^0.7.0",
-    "@hcengineering/model-emoji": "workspace:^0.7.0"
+    "@hcengineering/model-emoji": "workspace:^0.7.0",
+    "@hcengineering/model-mermaid": "workspace:^0.7.0",
+    "@hcengineering/model-reports": "workspace:^0.7.0"
   }
 }

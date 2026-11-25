@@ -107,6 +107,15 @@ export interface Filter {
   onRemove?: () => void
 }
 
+/** @public */
+export interface ReportFilterSession {
+  normalize: (_class: Ref<Class<Doc>>, filters: Filter[]) => Filter[]
+  query: (_class: Ref<Class<Doc>>, filters: Filter[], onUpdate: () => void) => Promise<DocumentQuery<Doc>>
+  fromEquality: (_class: Ref<Class<Doc>>, query: DocumentQuery<Doc>) => Filter[]
+  clear: () => void
+  dispose: () => void
+}
+
 /**
  * @public
  */

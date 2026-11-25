@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -28,6 +29,26 @@ export const grammars: Record<string, LanguageFn> = {
 Object.entries(grammars).forEach((grammar) => {
   hljs.registerLanguage(...grammar)
 })
+
+hljs.registerLanguage('report-mermaid-base', () => ({
+  disableAutodetect: true,
+  contains: [
+    { className: 'comment', begin: /%%/, end: /$/ },
+    { className: 'string', begin: /"/, end: /"/ },
+    { className: 'number', begin: /\b\d+(?:\.\d+)?\b/ },
+    {
+      className: 'keyword',
+      begin: /^[ \t]*(?:xychart-beta|quadrantChart|mindmap|pie|title|x-axis|y-axis|bar|line|quadrant-[1-4])(?![\w-])/m
+    }
+  ]
+}))
+
+for (const [name, subLanguage] of [
+  ['report-markdown', 'markdown'],
+  ['report-mermaid', 'report-mermaid-base']
+]) {
+  hljs.registerLanguage(name, (api) => ({ ...grammars.django(api), aliases: [], disableAutodetect: true, subLanguage }))
+}
 
 /** @public */
 export interface HighlightOptions {

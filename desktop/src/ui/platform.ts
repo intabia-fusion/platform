@@ -161,6 +161,8 @@ import presentation, { createFileStorage, presentationId } from '@hcengineering/
 import print, { printId } from '@hcengineering/print'
 import sign from '@hcengineering/sign'
 import textEditor, { textEditorId } from '@hcengineering/text-editor'
+import { mermaidId } from '@hcengineering/mermaid'
+import { reportsId } from '@hcengineering/reports'
 import { workflowId } from '@hcengineering/workflow'
 
 import { AccentColorType, initThemeStore, setDefaultLanguage, setForceAccent } from '@hcengineering/theme'
@@ -174,6 +176,8 @@ import '@hcengineering/github-assets'
 
 import presentationStrings from '@hcengineering/presentation/src/lang'
 import textEditorStrings from '@hcengineering/text-editor-assets/lang'
+import mermaidStrings from '@hcengineering/mermaid-assets/lang'
+import reportsStrings from '@hcengineering/reports-assets/lang'
 import uiStrings from '@hcengineering/ui/src/lang'
 import uiIcons from '@hcengineering/ui/src/icons'
 import mediaStrings from '@hcengineering/media-assets/lang'
@@ -269,6 +273,8 @@ function configureI18n (): void {
   addStringsLoader(coreId, async (lang: string) => await (coreLangs[lang] ?? coreLangs.en)())
   presentationStrings()
   textEditorStrings()
+  mermaidStrings()
+  reportsStrings()
   uiStrings()
   uiIcons()
   mediaStrings()
@@ -536,6 +542,8 @@ export async function configurePlatform (onWorkbenchConnect?: () => Promise<void
   addLocation(printId, () => import(/* webpackChunkName: "print" */ '@hcengineering/print-resources'))
   addLocation(exportId, () => import(/* webpackChunkName: "export" */ '@hcengineering/export-resources'))
   addLocation(textEditorId, () => import(/* webpackChunkName: "text-editor" */ '@hcengineering/text-editor-resources'))
+  addLocation(mermaidId, () => import(/* webpackChunkName: "mermaid-plugin" */ '@hcengineering/mermaid-resources'))
+  addLocation(reportsId, () => import(/* webpackChunkName: "reports-plugin" */ '@hcengineering/reports-resources'))
   addLocation(workflowId, () => import(/* webpackChunkName: "workflow" */ '@hcengineering/workflow-resources'))
   addLocation(
     testManagementId,

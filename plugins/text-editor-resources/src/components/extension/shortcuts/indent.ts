@@ -24,7 +24,7 @@ export interface IndendOptions {
 
 export const indentExtensionOptions: IndendOptions = {
   indentUnit: '  ',
-  allowedNodes: ['mermaid', 'codeBlock']
+  allowedNodes: ['codeBlock']
 }
 
 export const IndentExtension = Extension.create<IndendOptions>({
@@ -59,7 +59,9 @@ function IndentTabFocusFixer (options: IndendOptions): Plugin {
         if (event.key !== 'Tab' || !(selection instanceof TextSelection)) return false
 
         const lines = getLinesInSelection(view.state, selection)
-        const haveForbiddenNode = lines.some((line) => !options.allowedNodes.some((n) => n === line.node.type.name))
+        const haveForbiddenNode = lines.some(
+          (line) => line.node.type.spec.code !== true && !options.allowedNodes.includes(line.node.type.name)
+        )
 
         const shouldBlockEvent = lines.length > 0 && !haveForbiddenNode
         if (shouldBlockEvent) {
@@ -86,8 +88,8 @@ export function adjustSelectionIndent (
   direction: -1 | 1,
   options: IndendOptions
 ): Transaction | undefined {
-  const ranges = getLinesInSelection(state, selection).filter((range) =>
-    options.allowedNodes.some((n) => n === range.node.type.name)
+  const ranges = getLinesInSelection(state, selection).filter(
+    (range) => range.node.type.spec.code === true || options.allowedNodes.includes(range.node.type.name)
   )
 
   if (ranges.length === 0) return

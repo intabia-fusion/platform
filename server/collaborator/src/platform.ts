@@ -30,7 +30,7 @@ import { getClient as getAccountClient } from '@hcengineering/account-client'
 
 import config from './config'
 
-async function connect (token: string): Promise<Client> {
+export async function connect (token: string): Promise<Client> {
   const endpoint = await getTransactorEndpoint(token)
   return await createClient(endpoint, token)
 }

@@ -77,6 +77,8 @@ import { workflowId, createModel as workflowModel } from '@hcengineering/model-w
 import telegram, { telegramId, createModel as telegramModel } from '@hcengineering/model-telegram'
 import { templatesId, createModel as templatesModel } from '@hcengineering/model-templates'
 import { textEditorId, createModel as textEditorModel } from '@hcengineering/model-text-editor'
+import { mermaidId, createModel as mermaidModel } from '@hcengineering/model-mermaid'
+import { reportsId, createModel as reportsModel } from '@hcengineering/model-reports'
 import { timeId, createModel as timeModel } from '@hcengineering/model-time'
 import tracker, { trackerId, createModel as trackerModel } from '@hcengineering/model-tracker'
 import { uploaderId, createModel as uploaderModel } from '@hcengineering/model-uploader'
@@ -300,6 +302,8 @@ export default function buildModel (): Builder {
     [presentationModel, presentationId],
     [templatesModel, templatesId],
     [textEditorModel, textEditorId],
+    [mermaidModel, mermaidId],
+    [reportsModel, reportsId],
     [uploaderModel, uploaderId],
     [recorderModel, recorderId],
     [mediaModel, mediaId],

@@ -84,6 +84,7 @@ function makeSchema (): Schema {
         parseDOM: [{ tag: 'p' }]
       },
       codeBlock: {
+        code: true,
         group: 'block',
         content: 'text*',
         marks: '',
@@ -92,6 +93,7 @@ function makeSchema (): Schema {
         parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }]
       },
       mermaid: {
+        code: true,
         group: 'block',
         content: 'text*',
         marks: '',

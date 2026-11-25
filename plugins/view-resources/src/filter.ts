@@ -205,6 +205,7 @@ export async function getRefs (filter: Filter, onUpdate: () => void): Promise<Ar
   if (mode === undefined) return []
   const result = await getResource(mode.result)
   const newValue = await result(filter, () => {})
+  if (FilterQuery.queries.get(filter.index) !== lq) return []
   const promise = new Promise<Array<Ref<Doc>>>((resolve, reject) => {
     const refresh = lq.query(
       filter.key._class,
@@ -280,7 +281,7 @@ interface FilterModes {
   mode: Ref<FilterMode>
 }
 
-function getFilterModes (component: AnyComponent): FilterModes | undefined {
+export function getFilterModes (component: AnyComponent, attribute?: AnyAttribute): FilterModes | undefined {
   if (component === view.component.ObjectFilter) {
     return {
       modes: [view.filter.FilterObjectIn, view.filter.FilterObjectNin],
@@ -305,6 +306,33 @@ function getFilterModes (component: AnyComponent): FilterModes | undefined {
       mode: view.filter.FilterContains
     }
   }
+  if (component === view.component.ArrayFilter) {
+    return { modes: [view.filter.FilterArrayAll, view.filter.FilterArrayAny], mode: view.filter.FilterArrayAll }
+  }
+  if (component === view.component.PersonIdFilter) {
+    return { modes: [view.filter.FilterObjectIn, view.filter.FilterObjectNin], mode: view.filter.FilterObjectIn }
+  }
+  if (component === view.component.DateFilter) {
+    const modes = [
+      view.filter.FilterDateToday,
+      view.filter.FilterDateYesterday,
+      view.filter.FilterDateWeek,
+      view.filter.FilterDateM,
+      view.filter.FilterDateCustom,
+      view.filter.FilterBefore,
+      view.filter.FilterAfter,
+      view.filter.FilterDateBetween
+    ]
+    if (attribute?.type._class === core.class.TypeDate) {
+      modes.push(
+        view.filter.FilterDateOutdated,
+        view.filter.FilterDateNextW,
+        view.filter.FilterDateNextM,
+        view.filter.FilterDateNotSpecified
+      )
+    }
+    return { modes, mode: modes[0] }
+  }
 }
 
 export function createFilter (_class: Ref<Class<Doc>>, key: string, value: any[]): Filter | undefined {
@@ -314,7 +342,7 @@ export function createFilter (_class: Ref<Class<Doc>>, key: string, value: any[]
   const filterKey = buildFilterKey(hierarchy, _class, key, attribute)
   if (filterKey === undefined) return
 
-  const modes = getFilterModes(filterKey.component)
+  const modes = getFilterModes(filterKey.component, attribute)
   if (modes === undefined) return
   return {
     key: filterKey,
@@ -376,14 +404,22 @@ export async function filtersToQuery (
   client: TxOperations,
   query: DocumentQuery<Doc>,
   filters: Filter[],
-  onUpdate: () => void
+  onUpdate: () => void,
+  isActive: () => boolean = () => true,
+  strict: boolean = false
 ): Promise<DocumentQuery<Doc>> {
   const hierarchy = client.getHierarchy()
   const newQuery = hierarchy.clone(query)
   for (const filter of filters) {
+    if (!isActive()) throw new Error('Filter query cancelled')
     const mode = await client.findOne(view.class.FilterMode, { _id: filter.mode })
-    if (mode === undefined) continue
+    if (!isActive()) throw new Error('Filter query cancelled')
+    if (mode === undefined) {
+      if (strict) throw new Error('Unknown filter mode')
+      continue
+    }
     const result = await getResource(mode.result)
+    if (!isActive()) throw new Error('Filter query cancelled')
     const newValue = await result(filter, onUpdate)
 
     if (Object.keys(newValue).length === 0) continue

@@ -181,6 +181,13 @@ function defineNotifications (builder: Builder): void {
  */
 function defineFilters (builder: Builder): void {
   //
+  // Time reports
+  //
+  builder.mixin(tracker.class.TimeSpendReport, core.class.Class, view.mixin.ClassFilters, {
+    filters: ['attachedTo', 'employee', 'date', 'value', 'description']
+  })
+
+  //
   // Issue
   //
   builder.mixin(tracker.class.Issue, core.class.Class, view.mixin.ClassFilters, {
