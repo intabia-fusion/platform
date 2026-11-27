@@ -228,6 +228,32 @@ it('persists failed reductions and repairs them after a pipeline restart', async
   const [repaired] = await reopenedStorage.rawFindAll<Doc>('guest' as Domain, { _id: link })
   expect((repaired as any).publicFileSyncPending).toBe(false)
 })
+it('restores a persisted revoke job after restarting the real PostgreSQL pipeline', async () => {
+  const { link } = await publish()
+  mockFail = true
+  await expect(client().removeDoc(publicLink, space, link)).rejects.toThrow()
+  expect(await client().findOne(publicLink, { _id: link })).toBeUndefined()
+  const domain = 'public_file_sync' as Domain
+  expect(await pipeline.context.lowLevelStorage?.rawFindAll(domain, { _id: link })).toHaveLength(1)
+
+  // A worker may already have retried while the API was down. Make that
+  // persisted retry due without waiting a minute in the integration suite.
+  await pipeline.close()
+  mockFail = false
+  await reopen()
+  await pipeline.context.lowLevelStorage?.rawUpdate<Doc & { readyAt: number }>(
+    domain,
+    { _id: link },
+    { readyAt: Date.now() }
+  )
+  for (let attempt = 0; attempt < 30; attempt++) {
+    if ((await pipeline.context.lowLevelStorage?.rawFindAll(domain, { _id: link }))?.length === 0) break
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  expect(await pipeline.context.lowLevelStorage?.rawFindAll(domain, { _id: link })).toHaveLength(0)
+  expect(mockStates.get(link)?.revoked).toBe(true)
+})
+
 it('revokes deletion of the public link', async () => {
   const { link } = await publish()
   await client().removeDoc(publicLink, space, link)
