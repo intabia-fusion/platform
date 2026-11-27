@@ -18,6 +18,8 @@ import drive from '@hcengineering/drive'
 import { getClient } from '../client'
 
 const getSubscriptionsMock = jest.fn()
+const decodeAdminTokenMock = jest.fn()
+const readTokenMock = jest.fn()
 
 jest.mock('@hcengineering/account-client', () => ({
   getClient: jest.fn(() => ({ getSubscriptions: getSubscriptionsMock })),
@@ -42,12 +44,16 @@ jest.mock('@hcengineering/account-client', () => ({
 }))
 jest.mock('@hcengineering/server-token', () => ({
   generateToken: jest.fn(() => 'tok'),
+  decodeAdminToken: (...args: any[]) => decodeAdminTokenMock(...args),
   isHumanAdmin: (token: any) => token.extra?.admin === 'true',
-  hasAdminSession: (token: any) => token.extra?.fresh === 'true'
+  // Mirrors the real check: a fresh `mfaAt` is what makes an admin session valid.
+  hasAdminSession: (token: any) =>
+    token.extra?.mfaAt != null && Math.floor(Date.now() / 1000) - Number(token.extra.mfaAt) <= 43200
 }))
 const getLoginInfoByTokenMock = jest.fn()
 jest.mock('@hcengineering/server-client', () => ({
   extractToken: jest.fn(),
+  readToken: (...args: any[]) => readTokenMock(...args),
   getAccountClient: () => ({ getLoginInfoByToken: getLoginInfoByTokenMock })
 }))
 const datalakeClientMock = jest.fn()
@@ -75,7 +81,7 @@ const {
   clearWorkspacePlanCache,
   collectDatalakeStats
 } = require('../billing')
-const { withOwner, withWorkspaceMember } = require('../middleware')
+const { withAdminRead, withAdminReadToken, withOwner, withToken, withWorkspaceMember } = require('../middleware')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const WS = '123e4567-e89b-12d3-a456-426614174000' as WorkspaceUuid
@@ -375,6 +381,7 @@ describe('collectDatalakeStats', () => {
 
 describe('handleGetWorkspaceLimitStates', () => {
   it('returns persisted exhausted states and allows categories with no state', async () => {
+    getSubscriptionsMock.mockResolvedValue([])
     const db = makeDb({
       getLimitState: jest.fn(async (_ctx, _ws, category) => (category === 'disk' ? { exhausted: true } : undefined))
     })
@@ -386,6 +393,18 @@ describe('handleGetWorkspaceLimitStates', () => {
       { category: 'transcript', exhausted: false }
     ])
     expect(db.getLimitState).toHaveBeenCalledWith(ctx, WS, 'disk')
+  })
+
+  it('ignores persisted exhaustion for the self-host tier', async () => {
+    getSubscriptionsMock.mockResolvedValue([{ type: 'tier', provider: 'selfhost', status: 'active' }])
+    const db = makeDb({ getLimitState: jest.fn(async () => ({ exhausted: true })) })
+    const res = makeRes()
+    await handleGetWorkspaceLimitStates(ctx, db, [], makeReq(), res)
+    expect(res.json).toHaveBeenCalledWith([
+      { category: 'disk', exhausted: false },
+      { category: 'tokens', exhausted: false },
+      { category: 'transcript', exhausted: false }
+    ])
   })
 })
 
@@ -441,13 +460,32 @@ describe('workspace limit state access', () => {
     expect((await authorize(withOwner, { workspace: WS, role: AccountRole.Owner })).next).toHaveBeenCalledTimes(1)
   })
 
-  it.each([{ account: systemAccountUuid }, { extra: { admin: 'true', fresh: 'true' } }])(
+  const fresh = String(Math.floor(Date.now() / 1000))
+  it.each([{ account: systemAccountUuid }, { extra: { admin: 'true', mfaAt: fresh } }])(
     'preserves privileged access %p',
     async (token) => {
       const { next } = await authorize(withWorkspaceMember, null, 'other' as WorkspaceUuid, token)
       expect(next).toHaveBeenCalledTimes(1)
     }
   )
+})
+
+test('scoped billing token opens admin read but not ordinary token middleware', () => {
+  const mfaAt = String(Math.floor(Date.now() / 1000))
+  const token = { account: 'billing', extra: { adminSession: 'true', billingAdmin: 'true', mfaAt } }
+  readTokenMock.mockReturnValue('billing-token')
+  decodeAdminTokenMock.mockReturnValue(token)
+  const req: any = { headers: { authorization: 'Bearer billing-token' } }
+  const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis(), end: jest.fn() }
+  const next = jest.fn()
+  withAdminReadToken(req, res, next)
+  expect(next).toHaveBeenCalledTimes(1)
+  withAdminRead(req, res, next)
+  expect(next).toHaveBeenCalledTimes(2)
+  const ordinaryNext = jest.fn()
+  withToken({ headers: req.headers }, res, ordinaryNext)
+  expect(ordinaryNext).not.toHaveBeenCalled()
+  expect(res.status).toHaveBeenCalledWith(401)
 })
 
 describe('handleGetLargestSpaces', () => {

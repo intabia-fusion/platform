@@ -1,5 +1,15 @@
 {
   "string": {
+    "CreateAccount": "アカウントを作成",
+    "AccountCsvImport": "CSVをインポート",
+    "AccountCsvInvalid": "CSVが無効です。email,password,firstName,lastNameを使用してください。",
+    "AccountAdd": "アカウントを追加",
+    "CreateAccountBlocked": "無効なアカウントを作成",
+    "LicenseWriteAccess": "編集可能",
+    "LicenseReadOnlyAccess": "読み取り専用",
+    "AccountFirstName": "名",
+    "AccountLastName": "姓",
+    "AccountPassword": "パスワード",
     "Workspaces": "ワークスペース",
     "Accounts": "アカウント",
     "AdminPanelTitle": "管理パネル",
@@ -62,6 +72,7 @@
     "AutoRefresh": "自動更新",
     "UpdatedAt": "更新日時",
     "AccountsAdminTitle": "アカウント管理パネル",
+    "ActiveAccountsUsage": "有効なアカウント / 編集可能な人数の上限",
     "EnableDeletion": "削除を有効にする",
     "ShowActive": "アクティブなワークスペースを表示",
     "ShowArchived": "アーカイブ済みワークスペースを表示",

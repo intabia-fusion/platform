@@ -1,5 +1,15 @@
 {
   "string": {
+    "CreateAccount": "创建账户",
+    "AccountCsvImport": "导入 CSV",
+    "AccountCsvInvalid": "CSV 无效。请使用 email,password,firstName,lastName。",
+    "AccountAdd": "添加账户",
+    "CreateAccountBlocked": "创建未启用的账号",
+    "LicenseWriteAccess": "可编辑",
+    "LicenseReadOnlyAccess": "只读",
+    "AccountFirstName": "名",
+    "AccountLastName": "姓",
+    "AccountPassword": "密码",
     "Workspaces": "工作区",
     "Accounts": "账户",
     "AdminPanelTitle": "管理面板",
@@ -62,6 +72,7 @@
     "AutoRefresh": "自动刷新",
     "UpdatedAt": "更新于",
     "AccountsAdminTitle": "账户管理面板",
+    "ActiveAccountsUsage": "活跃账号 / 可编辑人数上限",
     "EnableDeletion": "启用删除",
     "ShowActive": "显示活跃工作区",
     "ShowArchived": "显示已归档工作区",

@@ -26,6 +26,9 @@ import {
   AccountRole,
   roleOrder,
   aiBotAccountEmail,
+  systemAccountUuid,
+  configUserAccountUuid,
+  readOnlyGuestAccountUuid,
   type WorkspaceUuid,
   type AccountUuid,
   type PersonUuid,
@@ -35,8 +38,9 @@ import {
 
 import { getMigrations } from './migrations'
 import { AccountEventType, SubscriptionStatus, SubscriptionType } from '../../types'
-import { getFreePlanLimits } from '../../freeLimits'
+import { getFreePlanLimits, isPaymentDisabled } from '../../freeLimits'
 import { apiKeyKind, type ApiKeySecret } from '../../apiKeys'
+import { isLicenseExpired } from '@hcengineering/server-token'
 import type {
   DbCollection,
   Query,
@@ -726,6 +730,147 @@ export class PostgresAccountDB implements AccountDB {
     return `${this.ns}.${this.pendingWorkspaceLockName}`
   }
 
+  private licensedAccountFilter (): string {
+    return `a.blocked_on IS NULL AND a.uuid NOT IN ($1, $2, $3)
+       AND NOT EXISTS (SELECT 1 FROM ${this.socialId.getTableName()} s
+         WHERE s.person_uuid = a.uuid AND s.type = 'email' AND s.value = $4)
+       AND NOT (EXISTS (SELECT 1 FROM ${this.socialId.getTableName()} s
+         WHERE s.person_uuid = a.uuid AND s.type = 'webhook')
+         AND NOT EXISTS (SELECT 1 FROM ${this.socialId.getTableName()} s
+           WHERE s.person_uuid = a.uuid AND (s.type NOT IN ('huly', 'webhook') OR
+             (s.type = 'huly' AND s.verified_on IS NOT NULL))))`
+  }
+
+  async countLicensedAccounts (tx: SqlClient = this.client): Promise<number> {
+    const [row] = await tx.unsafe(
+      `SELECT COUNT(*) AS count FROM ${this.account.getTableName()} a WHERE ${this.licensedAccountFilter()}`,
+      [systemAccountUuid, configUserAccountUuid, readOnlyGuestAccountUuid, aiBotAccountEmail]
+    )
+    return Number(row.count)
+  }
+
+  private accountRegistrationDate (uuid: string): string {
+    return `COALESCE(
+      (SELECT MIN(e.time) FROM ${this.accountEvent.getTableName()} e WHERE e.account_uuid = ${uuid} AND e.event_type = '${AccountEventType.ACCOUNT_CREATED}'),
+      (SELECT MIN(s.created_on) FROM ${this.socialId.getTableName()} s WHERE s.person_uuid = ${uuid})
+    )`
+  }
+
+  async getLicenseAccess (accounts: AccountUuid[], maxUsers: number): Promise<Map<AccountUuid, 'write' | 'readonly'>> {
+    if (accounts.length === 0 || maxUsers <= 0) return new Map()
+    const rows = await this.client.unsafe(
+      `WITH ranked AS (
+        SELECT a.uuid, ROW_NUMBER() OVER (
+          ORDER BY ${this.accountRegistrationDate('a.uuid')}
+            ASC NULLS LAST, a.uuid ASC
+        ) AS position
+        FROM ${this.account.getTableName()} a WHERE ${this.licensedAccountFilter()}
+      )
+      SELECT uuid, position FROM ranked WHERE uuid = ANY($5::uuid[])`,
+      [systemAccountUuid, configUserAccountUuid, readOnlyGuestAccountUuid, aiBotAccountEmail, accounts]
+    )
+    return new Map(
+      rows.map((row) => [row.uuid as AccountUuid, Number(row.position) <= maxUsers ? 'write' : 'readonly'])
+    )
+  }
+
+  private checkLicenseExpiry (): void {
+    if (isLicenseExpired()) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { reason: 'license-expired' }))
+    }
+  }
+
+  async insertLicensedAccount (account: Account, technical = false): Promise<void> {
+    await this.withRetry(async (tx) => {
+      if (!technical) this.checkLicenseExpiry()
+      await this.account.insertOne(account, tx)
+    })
+  }
+
+  async createEmailAccount (data: {
+    email: string
+    firstName: string
+    lastName: string
+    confirmed: boolean
+    automatic: boolean
+    consentAccepted: boolean
+    blocked: boolean
+    password?: { hash: Buffer, salt: Buffer }
+  }): Promise<{ account: AccountUuid, socialId: PersonId }> {
+    return await this.withRetry(async (tx) => {
+      this.checkLicenseExpiry()
+      const existing = await this.socialId.findOne({ type: SocialIdType.EMAIL, value: data.email }, tx)
+      let account: AccountUuid
+      let socialId: PersonId
+      const now = Date.now()
+      if (existing !== null) {
+        account = existing.personUuid as AccountUuid
+        if ((await this.account.findOne({ uuid: account }, tx)) !== null) {
+          throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountAlreadyExists, {}))
+        }
+        socialId = existing._id
+        if (data.confirmed && existing.verifiedOn == null) {
+          await this.socialId.update({ _id: socialId }, { verifiedOn: now }, tx)
+        }
+        await this.person.update({ uuid: account }, { firstName: data.firstName, lastName: data.lastName }, tx)
+      } else {
+        account = (await this.person.insertOne(
+          { firstName: data.firstName, lastName: data.lastName },
+          tx
+        )) as AccountUuid
+        socialId = await this.socialId.insertOne(
+          {
+            type: SocialIdType.EMAIL,
+            value: data.email,
+            personUuid: account as unknown as PersonUuid,
+            ...(data.confirmed ? { verifiedOn: now } : {})
+          },
+          tx
+        )
+      }
+      await this.account.insertOne(
+        {
+          uuid: account,
+          automatic: data.automatic,
+          ...(data.blocked ? { blockedOn: now } : {}),
+          ...(data.consentAccepted ? { consentAcceptedOn: now } : {})
+        },
+        tx
+      )
+      await this.socialId.insertOne(
+        {
+          type: SocialIdType.HULY,
+          value: account,
+          personUuid: account as unknown as PersonUuid,
+          ...(data.confirmed ? { verifiedOn: now } : {})
+        },
+        tx
+      )
+      await this.accountEvent.insertOne(
+        { accountUuid: account, eventType: AccountEventType.ACCOUNT_CREATED, time: now },
+        tx
+      )
+      await this.userProfile.insertOne({ personUuid: account as unknown as PersonUuid, isPublic: false }, tx)
+      if (data.password !== undefined) {
+        await tx`INSERT INTO ${this.client(this.account.getPasswordsTableName())} (account_uuid, hash, salt) VALUES (${account}, ${data.password.hash.buffer as any}::bytea, ${data.password.salt.buffer as any}::bytea)`
+        await this.accountEvent.insertOne(
+          { accountUuid: account, eventType: AccountEventType.PASSWORD_CHANGED, time: now },
+          tx
+        )
+      }
+      return { account, socialId }
+    })
+  }
+
+  async setLicensedAccountBlocked (account: AccountUuid, blocked: boolean): Promise<void> {
+    await this.withRetry(async (tx) => {
+      await tx.unsafe(`SELECT uuid FROM ${this.account.getTableName()} WHERE uuid = $1 FOR UPDATE`, [account])
+      const existing = await this.account.findOne({ uuid: account }, tx)
+      if (existing == null) throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+      await this.account.update({ uuid: account }, { blockedOn: blocked ? Date.now() : undefined }, tx)
+    })
+  }
+
   async init (): Promise<void> {
     await this._init()
 
@@ -1093,7 +1238,7 @@ export class PostgresAccountDB implements AccountDB {
       let seatOverflow = false
       const seatlessRoles = [AccountRole.Admin, AccountRole.Guest, AccountRole.DocGuest, AccountRole.ReadOnlyGuest]
       const newOnboarding = onboarding != null && onboarding.stage !== 'complete' && oldRole == null
-      if (oldRole == null && !seatlessRoles.includes(invite.role)) {
+      if (!isPaymentDisabled() && oldRole == null && !seatlessRoles.includes(invite.role)) {
         const subscriptions = await this.subscription.find(
           { workspaceUuid: invite.workspaceUuid },
           undefined,
@@ -1618,11 +1763,11 @@ export class PostgresAccountDB implements AccountDB {
           up.country,
           up.city,
           p.migrated_to,
-          (
-            SELECT MIN(s.created_on)
-            FROM ${this.socialId.getTableName()} s
-            WHERE s.person_uuid = p.uuid
-          ) as registered_on,
+          ${
+            isPaymentDisabled()
+              ? this.accountRegistrationDate('p.uuid')
+              : `(SELECT MIN(s.created_on) FROM ${this.socialId.getTableName()} s WHERE s.person_uuid = p.uuid)`
+          } as registered_on,
           (
             SELECT jsonb_agg(jsonb_build_object(
               'socialId', i.social_id,
@@ -1739,7 +1884,9 @@ export class PostgresAccountDB implements AccountDB {
     // Names and emails read A-Z by default, the rest newest/biggest first.
     const dir = order ?? (sort === undefined || sort === 'name' || sort === 'email' ? 'asc' : 'desc')
     const dirSql = dir === 'asc' ? 'ASC' : 'DESC'
-    sqlChunks.push(`ORDER BY ${orderBy[sort ?? 'name'] ?? orderBy.name} ${dirSql} NULLS LAST`)
+    sqlChunks.push(
+      `ORDER BY ${orderBy[sort ?? 'name'] ?? orderBy.name} ${dirSql} NULLS LAST${sort === 'registeredOn' && isPaymentDisabled() ? ', uuid ASC' : ''}`
+    )
 
     if (limit !== undefined) {
       sqlChunks.push(`LIMIT $${paramIndex}`)
@@ -2156,6 +2303,7 @@ export class PostgresAccountDB implements AccountDB {
         if (account === null) {
           if (!allowSignUp) return null
           const uuid = socialId.personUuid as AccountUuid
+          this.checkLicenseExpiry()
           await this.socialId.insertOne(
             { type: SocialIdType.HULY, value: uuid, personUuid: uuid, verifiedOn: Date.now() },
             tx

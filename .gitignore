@@ -123,6 +123,8 @@ get-model-bundle.js
 # CI cache
 .cache
 tests/sanity/step-report.ndjson
+/selfhost-tests/test-results/
+/selfhost-tests/.stand/
 
 .profile-tests
 .tmp-shots/

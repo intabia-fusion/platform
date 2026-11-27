@@ -168,6 +168,9 @@
     "AsrByModel": "By model (ASR)",
     "DirectProvider": "Direct provider",
     "SetUsed": "Set used",
-    "ResetAllUsedConfirm": "Usage will be cleared for every model pool. Continue?"
+    "ResetAllUsedConfirm": "Usage will be cleared for every model pool. Continue?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "Corporate",
+    "Dev": "Dev"
   }
 }

@@ -53,6 +53,7 @@ describe('api key token ttl', () => {
   const owner = '22222222-2222-4222-8222-222222222222' as AccountUuid
   const callerToken = generateToken(owner, workspace, undefined)
 
+  const accountInsert = jest.fn()
   const mockDb = {
     workspace: { findOne: jest.fn().mockResolvedValue({ uuid: workspace, name: 'Test WS', url: 'test-ws' }) },
     getWorkspaceRole: jest.fn().mockResolvedValue(AccountRole.Owner),
@@ -65,7 +66,8 @@ describe('api key token ttl', () => {
     },
     person: { findOne: jest.fn().mockResolvedValue({ firstName: 'Jane', lastName: 'Doe' }) },
     ensurePerson: jest.fn().mockResolvedValue({ uuid: 'key-person-uuid' as PersonUuid, socialId: 'key-social-id' }),
-    account: { insertOne: jest.fn() },
+    account: { insertOne: accountInsert },
+    insertLicensedAccount: accountInsert,
     accountEvent: { insertOne: jest.fn() },
     userProfile: { insertOne: jest.fn() },
     assignWorkspace: jest.fn(),

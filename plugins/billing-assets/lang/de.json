@@ -168,6 +168,9 @@
     "AsrByModel": "Nach Modell (ASR)",
     "DirectProvider": "Direkter Anbieter",
     "SetUsed": "Verbrauch setzen",
-    "ResetAllUsedConfirm": "Der Verbrauch aller Modell-Pools wird zurückgesetzt. Fortfahren?"
+    "ResetAllUsedConfirm": "Der Verbrauch aller Modell-Pools wird zurückgesetzt. Fortfahren?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "Corporate",
+    "Dev": "Dev"
   }
 }

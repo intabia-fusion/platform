@@ -164,6 +164,9 @@
     "SectionASR": "ASR",
     "AsrByModel": "Podle modelu (ASR)",
     "SetUsed": "Nastavit spotřebu",
-    "ResetAllUsedConfirm": "Spotřeba všech poolů modelů bude vynulována. Pokračovat?"
+    "ResetAllUsedConfirm": "Spotřeba všech poolů modelů bude vynulována. Pokračovat?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "Korporátní",
+    "Dev": "Dev"
   }
 }

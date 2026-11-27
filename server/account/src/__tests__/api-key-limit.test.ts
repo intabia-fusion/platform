@@ -70,6 +70,7 @@ describe('api key limit per workspace', () => {
       url: 'test-ws',
       maxApiKeys
     }
+    const accountInsert = jest.fn()
     return {
       workspace: { findOne: jest.fn().mockResolvedValue(wsRow), update: jest.fn() },
       getWorkspaceRole: jest.fn().mockResolvedValue(AccountRole.Owner),
@@ -82,7 +83,8 @@ describe('api key limit per workspace', () => {
       },
       person: { findOne: jest.fn().mockResolvedValue({ firstName: 'Jane', lastName: 'Doe' }) },
       ensurePerson: jest.fn().mockResolvedValue({ uuid: 'key-person-uuid' as PersonUuid, socialId: 'key-social-id' }),
-      account: { insertOne: jest.fn() },
+      account: { insertOne: accountInsert },
+      insertLicensedAccount: accountInsert,
       accountEvent: { insertOne: jest.fn() },
       userProfile: { insertOne: jest.fn() },
       assignWorkspace: jest.fn(),

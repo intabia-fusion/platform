@@ -22,10 +22,12 @@
 
   import adminRes from '../../plugin'
   import AccountDetails from '../AccountDetails.svelte'
+  import CreateAccountDialog from '../CreateAccountDialog.svelte'
   import { downloadReport, type ReportFormat } from '../../reports'
   import { getAccountClient, requestAdminOtpCode, requestAdminOtpConfirm, runAdminAction } from '../../utils'
 
   export let refreshTick: number = 0
+  export let canRunPayment: boolean
 
   const accountClient = getAccountClient()
 
@@ -33,11 +35,11 @@
   const readOnly = isBillingAdminUser() && !isAdminUser()
 
   let accountSuperAdminMode = false
-
   let accountSearch = ''
   let accountSkip = 0
   const accountLimit = 25
   let accounts: AccountAggregatedInfo[] = []
+  let licenseUsage: { activeUsers: number, maxUsers: number } | undefined
 
   let sortKey: AccountsSortKey = 'lastVisit'
   let sortAsc = false
@@ -87,6 +89,14 @@
   const loadAccounts = reduceCalls(async (search?: string, skip?: number, limit?: number): Promise<void> => {
     accounts = await accountClient.listAccounts(search, skip, limit, sortKey, filter, sortAsc ? 'asc' : 'desc')
   })
+
+  const loadLicenseUsage = reduceCalls(async (): Promise<void> => {
+    if (canRunPayment) return
+    const license = await accountClient.getLicenseInfo(true)
+    licenseUsage = { activeUsers: license.activeUsers, maxUsers: license.maxUsers }
+  })
+
+  $: if (refreshTick >= 0) void loadLicenseUsage()
 
   let prevKey = ''
   $: key = [
@@ -188,6 +198,7 @@
         return true
       })
       await loadAccounts(accountSearch, accountSkip, accountLimit)
+      await loadLicenseUsage()
     } finally {
       deletingAccounts.delete(uuid)
       deletingAccounts = deletingAccounts
@@ -232,6 +243,26 @@
     </div>
   {/if}
 </div>
+{#if licenseUsage !== undefined}
+  <div class="p-3">
+    <Label label={adminRes.string.ActiveAccountsUsage} />: {licenseUsage.activeUsers} / {#if licenseUsage.maxUsers > 0}{licenseUsage.maxUsers}{:else}&infin;{/if}
+  </div>
+{/if}
+{#if !readOnly}
+  <div class="p-3">
+    <Button
+      label={adminRes.string.CreateAccount}
+      on:click={() => {
+        showPopup(CreateAccountDialog, {}, undefined, (created) => {
+          if (created === true) {
+            void loadAccounts(accountSearch, accountSkip, accountLimit)
+            void loadLicenseUsage()
+          }
+        })
+      }}
+    />
+  </div>
+{/if}
 <div class="fs-title p-3 flex-no-shrink" data-testid="account-search-container">
   <SearchEdit bind:value={accountSearch} width="100%" on:change={accountSearchChanged} />
 </div>
@@ -408,6 +439,11 @@
                 {#if account.blockedOn != null}
                   <span class="error-color ml-1"><Label label={adminRes.string.Blocked} /></span>
                 {/if}
+                {#if account.licenseAccess === 'write'}
+                  <span class="content-dark-color ml-1"><Label label={adminRes.string.LicenseWriteAccess} /></span>
+                {:else if account.licenseAccess === 'readonly'}
+                  <span class="content-dark-color ml-1"><Label label={adminRes.string.LicenseReadOnlyAccess} /></span>
+                {/if}
               </div>
               <div class="content-dark-color flex-row-center">
                 {account.uuid}
@@ -434,8 +470,9 @@
                   label={adminRes.string.Details}
                   on:click={() => {
                     // The dialog is where blocking and deletion live now - reload on the way back.
-                    showPopup(AccountDetails, { account }, undefined, () => {
+                    showPopup(AccountDetails, { account, canRunPayment }, undefined, () => {
                       void loadAccounts(accountSearch, accountSkip, accountLimit)
+                      void loadLicenseUsage()
                     })
                   }}
                 />

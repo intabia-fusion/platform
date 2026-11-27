@@ -16,7 +16,7 @@
 import { get } from 'svelte/store'
 
 import login from '@hcengineering/login'
-import { getMetadata } from '@hcengineering/platform'
+import { type IntlString, getMetadata } from '@hcengineering/platform'
 import presentation, { getClient } from '@hcengineering/presentation'
 import billing from '@hcengineering/billing'
 import contact from '@hcengineering/contact'
@@ -24,6 +24,7 @@ import { aiBotEmailSocialKey } from '@hcengineering/ai-bot'
 import {
   getClient as getAccountClientRaw,
   type AccountClient,
+  type LicenseInfo,
   type SubscriptionData,
   SubscriptionType,
   grantsPlan,
@@ -45,6 +46,12 @@ import { type PlanItem, type PackageItem, type PlanConfig, type LocalizedString 
 
 import { setSubscriptionState, updateLimitExceeded, subscriptionStore, setIsLimited } from './stores/subscription'
 import SubscriptionsModal from './components/SubscriptionsModal.svelte'
+
+export function installationName (license: LicenseInfo): IntlString | undefined {
+  if (license.edition === 'community') return billing.string.CommunityEdition
+  if (license.canRunPayment) return undefined
+  return license.edition === 'licensed' ? billing.string.Corporate : billing.string.Dev
+}
 
 // Scope subscription reads to the active workspace: admin/service tokens return ALL workspaces'
 // subscriptions when the uuid is omitted, so an admin would otherwise see other workspaces' plans.
@@ -138,6 +145,7 @@ export async function isLimitExceeded (): Promise<boolean> {
     if (subscription == null) {
       return true
     }
+    if (subscription.provider === 'selfhost') return false
 
     const config = await getPlanConfig()
     const plan = config.plans[subscription.plan] ?? null
@@ -178,7 +186,8 @@ export async function checkWorkspaceLimits (): Promise<void> {
       subscriptions
         .filter((p) => p.type === SubscriptionType.Tier && !isCheckoutDraft(p))
         .sort((a, b) => (b.createdOn ?? 0) - (a.createdOn ?? 0))[0]
-    const config = await getPlanConfig()
+    const config: PlanConfig =
+      subscription?.provider === 'selfhost' ? { plans: {}, packages: {} } : await getPlanConfig()
     const plan = subscription != null ? (config.plans[subscription.plan] ?? null) : null
     const packageSubscription = activePackages.find(
       (p) => (config.packages[p.plan]?.category ?? 'storage') === 'storage'
@@ -257,7 +266,7 @@ export function checkUsageAgainstLimits (
   tierSub?: SubscriptionData,
   pkgSub?: SubscriptionData
 ): boolean {
-  if (usageInfo == null) return false
+  if (usageInfo == null || tierSub?.provider === 'selfhost') return false
   const limits = calculateLimits(plan, pkg, tierSub, pkgSub)
   if (limits == null) return false // no real limits -> don't flag anything
 
@@ -267,7 +276,6 @@ export function checkUsageAgainstLimits (
 
   const { storageLimit, meetingMinutesLimit, usersLimit } = limits
   const usersExceeded = usersLimit > 0 && membersCount > usersLimit
-
   return storageUsedBytes > storageLimit || meetingMinutes > meetingMinutesLimit || usersExceeded
 }
 

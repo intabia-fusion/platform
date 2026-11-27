@@ -52,7 +52,10 @@ import {
   validateOtp
 } from '../operations'
 import { accountPlugin } from '../plugin'
-import { SubscriptionStatus, SubscriptionType, type SocialId } from '../types'
+import * as adminOp from '../adminOp'
+import { adminCreateAccount } from '../serviceOperations'
+import * as accountUtils from '../utils'
+import { AccountEventType, SubscriptionStatus, SubscriptionType, type SocialId } from '../types'
 import {
   consumeLoginLink,
   createAccount,
@@ -201,6 +204,83 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
 
   afterEach(() => {
     jest.restoreAllMocks()
+  })
+
+  it('skips existing accounts without changing passwords and permits repeated imports', async () => {
+    const authorize = jest.spyOn(adminOp, 'requireAdminOp').mockResolvedValue({ account: personUuid } as any)
+    const audit = jest.spyOn(accountUtils, 'logAdminAction').mockResolvedValue()
+    await setPassword(ctx, accountDb, null, personUuid, 'Original123!')
+    const before = await accountDb.account.findOne({ uuid: personUuid })
+    expect(before?.hash).toBeDefined()
+    expect(before?.salt).toBeDefined()
+    const data = { firstName: 'Batch', lastName: 'User', password: 'Imported123!' }
+    const accounts = [
+      { ...data, email: 'batch-first@example.com' },
+      { ...data, email },
+      { ...data, email: 'batch-last@example.com' }
+    ]
+    await adminCreateAccount(ctx, accountDb, null, 'token', { accounts, otpCode: '123456' })
+    const after = await accountDb.account.findOne({ uuid: personUuid })
+    expect(after?.hash).toEqual(before?.hash)
+    expect(after?.salt).toEqual(before?.salt)
+    expect(await accountDb.socialId.findOne({ type: SocialIdType.EMAIL, value: accounts[0].email })).not.toBeNull()
+    expect(await accountDb.socialId.findOne({ type: SocialIdType.EMAIL, value: accounts[2].email })).not.toBeNull()
+    expect(audit).toHaveBeenCalledTimes(2)
+    await adminCreateAccount(ctx, accountDb, null, 'token', { accounts, otpCode: '654321' })
+    expect(authorize).toHaveBeenCalledTimes(2)
+    expect(audit).toHaveBeenCalledTimes(2)
+    const concurrent = [{ ...data, email: 'batch-concurrent@example.com' }]
+    await Promise.all([
+      adminCreateAccount(ctx, accountDb, null, 'token', { accounts: concurrent, otpCode: '111111' }),
+      adminCreateAccount(ctx, accountDb, null, 'token', { accounts: concurrent, otpCode: '222222' })
+    ])
+    expect(await accountDb.socialId.findOne({ type: SocialIdType.EMAIL, value: concurrent[0].email })).not.toBeNull()
+    expect(audit).toHaveBeenCalledTimes(3)
+  })
+
+  it('allows concurrent account creation above the installation limit', async () => {
+    const newPerson = await accountDb.person.insertOne({ firstName: 'New', lastName: 'User' })
+    const results = await Promise.all([
+      accountDb.insertLicensedAccount({ uuid: newPerson as AccountUuid }),
+      accountDb.withEmailOtp('quota-race@example.com', async (_state, resolve) => await resolve(true))
+    ])
+    expect(results).toHaveLength(2)
+    expect(await accountDb.countLicensedAccounts()).toBe(3)
+    const access = await accountDb.getLicenseAccess([personUuid, newPerson as AccountUuid], 1)
+    expect(access.get(personUuid)).toBe('write')
+    expect(access.get(newPerson as AccountUuid)).toBe('readonly')
+  })
+
+  it('ranks accounts by creation event before older identities and shows the same registration date', async () => {
+    const olderPerson = await accountDb.person.insertOne({ firstName: 'Older', lastName: 'Account' })
+    await accountDb.insertLicensedAccount({ uuid: olderPerson as AccountUuid })
+    await accountDb.socialId.insertOne({
+      type: SocialIdType.EMAIL,
+      value: 'older@example.com',
+      personUuid: olderPerson,
+      createdOn: 3000
+    })
+    await accountDb.socialId.update({ _id: social._id }, { createdOn: 1000 })
+    await accountDb.accountEvent.update(
+      { accountUuid: personUuid, eventType: AccountEventType.ACCOUNT_CREATED },
+      { time: 4000 }
+    )
+    await accountDb.accountEvent.insertOne({
+      accountUuid: olderPerson as AccountUuid,
+      eventType: AccountEventType.ACCOUNT_CREATED,
+      time: 2000
+    })
+    setMetadata(accountPlugin.metadata.LicenseCanRunPayment, false)
+    try {
+      const access = await accountDb.getLicenseAccess([personUuid, olderPerson as AccountUuid], 1)
+      expect(access.get(olderPerson as AccountUuid)).toBe('write')
+      expect(access.get(personUuid)).toBe('readonly')
+      const accounts = await accountDb.listAccounts(undefined, undefined, undefined, 'registeredOn', undefined, 'asc')
+      expect(accounts.find((account) => account.uuid === olderPerson)?.registeredOn).toBe(2000)
+      expect(accounts.find((account) => account.uuid === personUuid)?.registeredOn).toBe(4000)
+    } finally {
+      setMetadata(accountPlugin.metadata.LicenseCanRunPayment, true)
+    }
   })
 
   it('serializes email OTP state across transactions and rolls back failures', async () => {

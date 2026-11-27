@@ -28,6 +28,7 @@
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
   import presentation, {
     copyTextToClipboard,
+    decodeTokenPayload,
     isAdminUser,
     isBillingAdminUser,
     MessageBox,
@@ -69,9 +70,11 @@
   } from '../../utils'
 
   export let refreshTick: number = 0
+  export let canRunPayment: boolean
 
   // Read-only billing admin: hide all mutating controls (server also rejects).
   const readOnly = isBillingAdminUser() && !isAdminUser()
+  const adminSession = decodeTokenPayload(getMetadata(presentation.metadata.Token) ?? '').extra?.adminSession === 'true'
 
   $: now = $ticker
 
@@ -244,9 +247,11 @@
   // Paid-only view of a tier: 'business' plus this gives Business without the trials.
   let excludeTrialing = false
   let plans: PlanOptions | null = null
-  void loadPlanOptions($themeStore.language ?? 'en').then((p) => {
-    plans = p
-  })
+  if (canRunPayment) {
+    void loadPlanOptions($themeStore.language ?? 'en').then((p) => {
+      plans = p
+    })
+  }
 
   let loadFailed = false
 
@@ -524,7 +529,7 @@
   <div class="flex-between">
     <div class="fs-title p-3"><Label label={adminRes.string.WorkspacesAdminTitle} /></div>
     <div class="flex-row-center">
-      {#if !readOnly}
+      {#if !readOnly && !adminSession}
         <Button
           label={adminRes.string.CreateWorkspace}
           kind="primary"
@@ -634,26 +639,28 @@
       }}
     />
 
-    <span class="ml-4 mr-1"><Label label={adminRes.string.Plan} /></span>
-    <MenuButton
-      selected={billingPlanFilter === '' ? '#' : billingPlanFilter}
-      label={billingPlanFilter === ''
-        ? adminRes.string.AllPlans
-        : getEmbeddedLabel(plans?.labels[billingPlanFilter] ?? billingPlanFilter)}
-      items={[
-        { id: '#', label: adminRes.string.AllPlans },
-        ...(plans?.keys ?? []).map((k) => ({ id: k, label: getEmbeddedLabel(`${plans?.labels[k] ?? k} (${k})`) }))
-      ]}
-      on:selected={(it) => {
-        billingPlanFilter = it.detail === '#' ? '' : it.detail
-      }}
-    />
-    <span class="ml-3 mr-1"><Label label={adminRes.string.TrialingOnly} /></span>
-    <CheckBox bind:checked={showTrialingOnly} />
-    <span class="ml-3 mr-1"><Label label={adminRes.string.NoTrial} /></span>
-    <CheckBox bind:checked={excludeTrialing} />
-    <span class="ml-3 mr-1"><Label label={adminRes.string.BillingExpired} /></span>
-    <CheckBox bind:checked={showBillingExpired} />
+    {#if canRunPayment}
+      <span class="ml-4 mr-1"><Label label={adminRes.string.Plan} /></span>
+      <MenuButton
+        selected={billingPlanFilter === '' ? '#' : billingPlanFilter}
+        label={billingPlanFilter === ''
+          ? adminRes.string.AllPlans
+          : getEmbeddedLabel(plans?.labels[billingPlanFilter] ?? billingPlanFilter)}
+        items={[
+          { id: '#', label: adminRes.string.AllPlans },
+          ...(plans?.keys ?? []).map((k) => ({ id: k, label: getEmbeddedLabel(`${plans?.labels[k] ?? k} (${k})`) }))
+        ]}
+        on:selected={(it) => {
+          billingPlanFilter = it.detail === '#' ? '' : it.detail
+        }}
+      />
+      <span class="ml-3 mr-1"><Label label={adminRes.string.TrialingOnly} /></span>
+      <CheckBox bind:checked={showTrialingOnly} />
+      <span class="ml-3 mr-1"><Label label={adminRes.string.NoTrial} /></span>
+      <CheckBox bind:checked={excludeTrialing} />
+      <span class="ml-3 mr-1"><Label label={adminRes.string.BillingExpired} /></span>
+      <CheckBox bind:checked={showBillingExpired} />
+    {/if}
   </div>
   <div class="p-1 select-text-i">
     <div class="table-scroll">
@@ -722,7 +729,9 @@
               <Label label={adminRes.string.Members} />{sortMark(SortingRule.Members)}
             </th>
             <th><Label label={adminRes.string.Mode} /></th>
-            <th><Label label={adminRes.string.Plan} /></th>
+            {#if canRunPayment}
+              <th><Label label={adminRes.string.Plan} /></th>
+            {/if}
             <th
               class="sortable"
               class:sorted={sortingRule === SortingRule.Tokens}
@@ -799,7 +808,7 @@
               <!-- svelte-ignore a11y-click-events-have-key-events -->
               <!-- svelte-ignore a11y-no-static-element-interactions -->
               <tr class="group-row cursor-pointer" on:click={() => (expandedGroups[k] = !expanded)}>
-                <td colspan="15">
+                <td colspan={canRunPayment ? 15 : 14}>
                   <div class="flex-row-center flex-gap-2">
                     <span class="fs-title">
                       {expanded ? '▾' : '▸'}
@@ -908,7 +917,7 @@
                           size="small"
                           kind="ghost"
                           on:click={() => {
-                            showPopup(WorkspaceDetails, { workspace })
+                            showPopup(WorkspaceDetails, { workspace, canRunPayment })
                           }}
                           showTooltip={{ label: adminRes.string.Details }}
                         />
@@ -929,16 +938,18 @@
                       {workspace.usageInfo?.usage.membersCount ?? '-'}
                     </td>
                     <td>{workspace.mode ?? '-'}</td>
-                    <td>
-                      {#if workspace.billingPlan != null}
-                        {plans?.labels[workspace.billingPlan] ?? workspace.billingPlan}
-                        {#if workspace.billingStatus !== 'active'}
-                          <span class="ml-1 content-dark-color">({workspace.billingStatus})</span>
+                    {#if canRunPayment}
+                      <td>
+                        {#if workspace.billingPlan != null}
+                          {plans?.labels[workspace.billingPlan] ?? workspace.billingPlan}
+                          {#if workspace.billingStatus !== 'active'}
+                            <span class="ml-1 content-dark-color">({workspace.billingStatus})</span>
+                          {/if}
+                        {:else}
+                          -
                         {/if}
-                      {:else}
-                        -
-                      {/if}
-                    </td>
+                      </td>
+                    {/if}
                     <td title="Rolling 30-day usage (not aligned to billing period)">
                       {fmtTokens(aiTokensByWs.get(workspace.uuid) ?? 0)}
                     </td>

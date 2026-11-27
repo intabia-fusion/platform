@@ -1,0 +1,28 @@
+services:
+  nginx:
+    # Dropping the nginx-payments mount on purpose: an installation without a payment service must
+    # not proxy to it.
+    volumes: !override
+      - ../dev/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+  account:
+    environment:
+      # Without an admin address nobody can enter the panel, so the installation refuses to start.
+      ADMIN_EMAILS: ${ADMIN_EMAILS:?set ADMIN_EMAILS to the addresses allowed into the admin panel}
+      BILLING_EMAILS: ${BILLING_EMAILS:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      BILLING_PASSWORD: ${BILLING_PASSWORD:-}
+      USE_OTP: ${USE_OTP:-true}
+      DISABLE_SIGNUP: "true"
+      ADMIN_OTP_DEV_CODE: ""
+      ALLOW_SKIP_OTP_PASSWORD_SIGNUP: "false"
+      LICENSE_KEY: ${LICENSE_KEY:-}
+  front:
+    environment:
+      USE_OTP: ${USE_OTP:-true}
+      DISABLE_SIGNUP: "true"
+  payment:
+    profiles: [payments]
+  tbank-subscriptions:
+    profiles: [payments]
+  elastic-plugins:
+    image: "intabiafusion/elastic-plugins:8.19.1-slim"

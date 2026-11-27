@@ -1,5 +1,6 @@
 packages:
   - common/scripts
+  - selfhost-tests
   - desktop
   - desktop-package
   - dev/api
@@ -655,6 +656,7 @@ catalog:
   cors: ^2.8.5
   cross-env: ~7.0.3
   css-loader: ^5.2.1
+  csv-parse: ~5.1.0
   date-fns: ^2.30.0
   date-fns-tz: ^2.0.0
   dotenv: ^16.6.1

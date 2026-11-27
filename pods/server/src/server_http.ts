@@ -37,7 +37,7 @@ import {
   type SessionManager,
   type StorageAdapter
 } from '@hcengineering/server-core'
-import { decodeToken, hasAdminSession, isHumanAdmin, type Token } from '@hcengineering/server-token'
+import { decodeAdminToken, decodeToken, hasAdminSession, isHumanAdmin, type Token } from '@hcengineering/server-token'
 import 'bufferutil'
 import cors from 'cors'
 import express from 'express'
@@ -155,7 +155,7 @@ export function startHttpServer (
 
   app.get('/api/v1/statistics', (req, res) => {
     try {
-      const payload = decodeToken(bearerToken(req))
+      const payload = decodeAdminToken(bearerToken(req))
       const admin = isOperator(payload)
       const jsonData = {
         ...getStatistics(ctx, sessions, admin),
@@ -180,7 +180,7 @@ export function startHttpServer (
 
   app.get('/api/v1/profiling', (req, res) => {
     try {
-      const payload = decodeToken(bearerToken(req))
+      const payload = decodeAdminToken(bearerToken(req))
       if (!isOperator(payload)) {
         res.writeHead(404, {})
         res.end()
@@ -201,7 +201,7 @@ export function startHttpServer (
   })
   app.put('/api/v1/manage', (req, res) => {
     try {
-      const payload = decodeToken(bearerToken(req))
+      const payload = decodeAdminToken(bearerToken(req))
 
       if (!isOperator(payload)) {
         console.warn('Non admin attempt to maintenance action', { payload })

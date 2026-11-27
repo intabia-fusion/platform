@@ -529,7 +529,12 @@ export class TSessionManager implements SessionManager {
     }
   }
 
-  createSession (token: Token, workspace: WorkspaceIds, info: LoginInfoWithWorkspaces): Session {
+  createSession (
+    token: Token,
+    workspace: WorkspaceIds,
+    info: LoginInfoWithWorkspaces,
+    readOnlySession = false
+  ): Session {
     let primarySocialId: PersonId
     let role: AccountRole = info.workspaces[workspace.uuid]?.role ?? AccountRole.User
     switch (info.account) {
@@ -560,7 +565,8 @@ export class TSessionManager implements SessionManager {
       },
       info,
       token.extra?.mode === 'backup',
-      this.counters
+      this.counters,
+      readOnlySession
     )
   }
 
@@ -912,7 +918,7 @@ export class TSessionManager implements SessionManager {
           await this.close(ctx, oldSession.socket, workspace.wsId.uuid)
         }
 
-        const session = this.createSession(token, workspace.wsId, account)
+        const session = this.createSession(token, workspace.wsId, account, account.readonly === true)
 
         session.sessionId = sessionId !== undefined && (sessionId ?? '').trim().length > 0 ? sessionId : generateId()
         session.sessionInstanceId = generateId()

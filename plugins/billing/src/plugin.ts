@@ -104,7 +104,10 @@ export const billingPlugin = plugin(billingId, {
     SectionLLM: '' as IntlString,
     SectionASR: '' as IntlString,
     AsrByModel: '' as IntlString,
-    DirectProvider: '' as IntlString
+    DirectProvider: '' as IntlString,
+    CommunityEdition: '' as IntlString,
+    Corporate: '' as IntlString,
+    Dev: '' as IntlString
   },
   icon: {
     Billing: '' as Asset,

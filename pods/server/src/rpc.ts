@@ -116,6 +116,14 @@ function rtcEtag (entity: Buffer): string {
   return '"' + len.toString(16) + '-' + hash + '"'
 }
 
+function getWriteOps (ctx: ClientSessionCtx, session: Session): TxOperations {
+  if (session.isReadOnly()) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceReadOnly, {}))
+  }
+  const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
+  return new TxOperations(client, session.getRawAccount().primarySocialId)
+}
+
 async function sendJson (
   req: Request,
   res: ExpressResponse,
@@ -274,7 +282,9 @@ export function registerRPC (
             ? 400
             : err.status.code === platform.status.Unauthorized
               ? 401
-              : err.status.code === platform.status.Forbidden || err.status.code === platform.status.PlanLimitExceeded
+              : err.status.code === platform.status.Forbidden ||
+                  err.status.code === platform.status.PlanLimitExceeded ||
+                  err.status.code === platform.status.WorkspaceReadOnly
                 ? 403
                 : 500
         sendError(res, statusCode, { message: err.message, error: err.status })
@@ -365,8 +375,7 @@ export function registerRPC (
 
       const pid = session.getRawAccount().primarySocialId
       session.includeSessionContext(ctx)
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const ops = new TxOperations(client, pid)
+      const ops = getWriteOps(ctx, session)
 
       await sendJson(
         req,
@@ -402,8 +411,7 @@ export function registerRPC (
 
       const pid = session.getRawAccount().primarySocialId
       session.includeSessionContext(ctx)
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const ops = new TxOperations(client, pid)
+      const ops = getWriteOps(ctx, session)
 
       await sendJson(
         req,
@@ -442,8 +450,7 @@ export function registerRPC (
 
       const pid = session.getRawAccount().primarySocialId
       session.includeSessionContext(ctx)
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const rops = new TxOperations(client, pid)
+      const rops = getWriteOps(ctx, session)
 
       const hierarchy = ctx.pipeline.context.hierarchy
       async function doOp (): Promise<any> {
@@ -489,8 +496,7 @@ export function registerRPC (
 
       const pid = session.getRawAccount().primarySocialId
       session.includeSessionContext(ctx)
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const ops = new TxOperations(client, pid)
+      const ops = getWriteOps(ctx, session)
 
       await sendJson(
         req,
@@ -522,8 +528,7 @@ export function registerRPC (
 
       const pid = session.getRawAccount().primarySocialId
       session.includeSessionContext(ctx)
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const ops = new TxOperations(client, pid)
+      const ops = getWriteOps(ctx, session)
 
       await sendJson(
         req,
@@ -558,8 +563,7 @@ export function registerRPC (
 
       const pid = session.getRawAccount().primarySocialId
       session.includeSessionContext(ctx)
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const ops = new TxOperations(client, pid)
+      const ops = getWriteOps(ctx, session)
 
       if (ctx.pipeline.context.hierarchy.isDerived(request._class, core.class.AttachedDoc)) {
         await sendJson(
@@ -605,14 +609,12 @@ export function registerRPC (
       }
       const payload = ((await retrieveJson(req)) ?? {}) as Record<string, unknown>
 
-      const pid = session.getRawAccount().primarySocialId
       // Run as the caller, not as the pipeline's system identity - otherwise ApiKeyPermissionsMiddleware
       // and SpaceSecurityMiddleware see an admin system account and every grant on the key is ignored.
       session.includeSessionContext(ctx)
       // Operation names are checked here, so this is the only route a key carrying them may write on.
       ctx.ctx.contextData.opsApi = true
-      const client = wrapPipeline(ctx.ctx, ctx.pipeline, session.workspace, true, ctx.ctx.contextData)
-      const ops = new TxOperations(client, pid)
+      const ops = getWriteOps(ctx, session)
       const uploadMarkup = makeUploadMarkup(ctx.ctx, storageAdapter, session.workspace)
 
       await sendJson(req, res, await executor(ops, payload, uploadMarkup), rateLimitToHeaders(rateLimit))

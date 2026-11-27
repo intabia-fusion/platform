@@ -46,7 +46,7 @@ import {
   handleGetPricing
 } from './billing'
 import { Config } from './config'
-import { withAdmin, withOwner, withToken, withWorkspaceMember } from './middleware'
+import { withAdmin, withAdminRead, withAdminReadToken, withOwner, withToken, withWorkspaceMember } from './middleware'
 import { BillingDB } from './types'
 
 import cors from 'cors'
@@ -211,8 +211,8 @@ export async function createServer (
   )
   app.get(
     '/api/v1/admin/transcript-usage',
-    withToken,
-    withAdmin,
+    withAdminReadToken,
+    withAdminRead,
     wrapRequest(ctx, 'getTranscriptUsage', handleGetTranscriptUsage)
   )
 
@@ -258,8 +258,8 @@ export async function createServer (
   app.get('/api/v1/admin/token-usage', withToken, withAdmin, wrapRequest(ctx, 'getTokenUsage', handleGetTokenUsage))
   app.get(
     '/api/v1/admin/workspace-breakdown',
-    withToken,
-    withAdmin,
+    withAdminReadToken,
+    withAdminRead,
     wrapRequest(ctx, 'getWorkspaceBreakdown', handleGetWorkspaceBreakdown)
   )
 

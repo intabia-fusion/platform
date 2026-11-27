@@ -103,7 +103,6 @@ export default plugin(loginId, {
     DeleteAccountBlocked: '' as IntlString<{ workspaces: string }>,
     DeleteAccountBlockedAdmin: '' as IntlString,
     CodeSent: '' as IntlString,
-    CommunityEdition: '' as IntlString,
     ChangePassword: '' as IntlString,
     CurrentPassword: '' as IntlString,
     NewPassword: '' as IntlString,

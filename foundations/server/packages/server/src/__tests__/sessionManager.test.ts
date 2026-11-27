@@ -55,31 +55,34 @@ jest.mock('@hcengineering/analytics', () => ({
 }))
 
 jest.mock('../client', () => ({
-  ClientSession: jest.fn().mockImplementation((token, workspace, account, info, allowUpload, counter) => ({
-    token,
-    workspace,
-    account,
-    info,
-    allowUpload,
-    counter,
-    createTime: Date.now(),
-    requests: new Map(),
-    binaryMode: false,
-    useCompression: false,
-    sessionId: '',
-    sessionInstanceId: '',
-    lastRequest: Date.now(),
-    lastPing: Date.now(),
-    total: { find: 0, tx: 0 },
-    current: { find: 0, tx: 0 },
-    mins5: { find: 0, tx: 0 },
-    getUser: jest.fn().mockReturnValue(token.account),
-    getRawAccount: jest.fn().mockReturnValue(account),
-    getSocialIds: jest.fn().mockReturnValue(info.socialIds ?? []),
-    getUserSocialIds: jest.fn().mockReturnValue((info.socialIds ?? []).map((it: any) => it._id)),
-    updateLast: jest.fn(),
-    broadcast: jest.fn()
-  }))
+  ClientSession: jest
+    .fn()
+    .mockImplementation((token, workspace, account, info, allowUpload, counter, readOnlySession) => ({
+      token,
+      workspace,
+      account,
+      info,
+      allowUpload,
+      counter,
+      createTime: Date.now(),
+      requests: new Map(),
+      binaryMode: false,
+      useCompression: false,
+      sessionId: '',
+      sessionInstanceId: '',
+      lastRequest: Date.now(),
+      lastPing: Date.now(),
+      total: { find: 0, tx: 0 },
+      current: { find: 0, tx: 0 },
+      mins5: { find: 0, tx: 0 },
+      getUser: jest.fn().mockReturnValue(token.account),
+      getRawAccount: jest.fn().mockReturnValue(account),
+      getSocialIds: jest.fn().mockReturnValue(info.socialIds ?? []),
+      getUserSocialIds: jest.fn().mockReturnValue((info.socialIds ?? []).map((it: any) => it._id)),
+      isReadOnly: jest.fn().mockReturnValue(readOnlySession === true),
+      updateLast: jest.fn(),
+      broadcast: jest.fn()
+    }))
 }))
 
 jest.mock('../workspace', () => ({
@@ -1104,6 +1107,27 @@ describe('TSessionManager', () => {
 
       expect(sessionManager.sessions.has('sock-1')).toBe(false)
       expect(workspace.sessions.size).toBe(0)
+    })
+
+    it('passes the read-only flag from the account to the session factory', async () => {
+      const wsUuid = 'ws-1' as WorkspaceUuid
+      const user = 'user-1' as AccountUuid
+      const account: any = {
+        account: user,
+        readonly: true,
+        socialIds: [{ _id: 'p1', type: 'email', value: 'a@b.c' }],
+        workspaces: { [wsUuid]: { role: AccountRole.User } }
+      }
+      const workspace: any = { sessions: new Map(), wsId: { uuid: wsUuid }, context: {} }
+      jest.spyOn(sessionManager, 'getLoginWithWorkspaceInfo').mockResolvedValue(account)
+      jest.spyOn(sessionManager, 'getWorkspace').mockResolvedValue({ workspace } as any)
+      mockUsersProducer.send.mockResolvedValue(undefined)
+      const ws: any = { id: 'sock-1', send: jest.fn() }
+      const token = { account: user, workspace: wsUuid } as unknown as Token
+
+      await sessionManager.addSession(mockContext, ws, token, 'raw', undefined)
+
+      expect(sessionManager.sessions.get('sock-1')?.session.isReadOnly()).toBe(true)
     })
   })
 

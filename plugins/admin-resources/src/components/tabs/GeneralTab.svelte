@@ -27,11 +27,13 @@
 
   let generating = false
   let reportFormat: ReportFormat = 'csv'
-  const reportItems: Array<DropdownIntlItem<ReportId>> = [
-    { id: 'accounts', label: adminRes.string.ReportAccounts },
-    { id: 'workspaces', label: adminRes.string.ReportWorkspaces },
-    { id: 'paid', label: adminRes.string.ReportPaidWorkspaces }
-  ]
+  $: reportItems = (
+    [
+      { id: 'accounts', label: adminRes.string.ReportAccounts },
+      { id: 'workspaces', label: adminRes.string.ReportWorkspaces },
+      { id: 'paid', label: adminRes.string.ReportPaidWorkspaces }
+    ] as Array<DropdownIntlItem<ReportId>>
+  ).filter((item) => canRunPayment || item.id !== 'paid')
   async function runReport (id: ReportId): Promise<void> {
     generating = true
     try {
@@ -44,6 +46,7 @@
   }
 
   export let refreshTick: number = 0
+  export let canRunPayment: boolean
 
   let summary: WorkspacesSummary | null = null
   let summaryLoading = true
@@ -70,9 +73,11 @@
   }
 
   let plans: PlanOptions | null = null
-  void loadPlanOptions($themeStore.language ?? 'en').then((p) => {
-    plans = p
-  })
+  if (canRunPayment) {
+    void loadPlanOptions($themeStore.language ?? 'en').then((p) => {
+      plans = p
+    })
+  }
 
   let prevTick = -1
   $: if (refreshTick !== prevTick) {
@@ -153,97 +158,99 @@
     </div>
   </div>
 
-  <div class="fs-title mt-4 mb-1"><Label label={adminRes.string.SubscriptionSnapshot} /></div>
-  <div class="content-dark-color mb-3"><Label label={adminRes.string.SubscriptionSnapshotHint} /></div>
-  {#if summaryLoading}
-    <Loading />
-  {:else if summary === null}
-    <div class="content-dark-color"><Label label={adminRes.string.LoadError} /></div>
-  {:else}
-    <div class="overview-grid subscriptions">
-      {#each subscriptionGroups as group}
-        <div
-          class="overview-card"
-          class:paid={group.id === 'paid'}
-          class:manual={group.id === 'manual'}
-          class:trial={group.id === 'trial'}
-        >
-          <div class="content-dark-color">
-            <Label label={group.id === 'manual' ? adminRes.string.ManualIncluded : group.label} />
+  {#if canRunPayment}
+    <div class="fs-title mt-4 mb-1"><Label label={adminRes.string.SubscriptionSnapshot} /></div>
+    <div class="content-dark-color mb-3"><Label label={adminRes.string.SubscriptionSnapshotHint} /></div>
+    {#if summaryLoading}
+      <Loading />
+    {:else if summary === null}
+      <div class="content-dark-color"><Label label={adminRes.string.LoadError} /></div>
+    {:else}
+      <div class="overview-grid subscriptions">
+        {#each subscriptionGroups as group}
+          <div
+            class="overview-card"
+            class:paid={group.id === 'paid'}
+            class:manual={group.id === 'manual'}
+            class:trial={group.id === 'trial'}
+          >
+            <div class="content-dark-color">
+              <Label label={group.id === 'manual' ? adminRes.string.ManualIncluded : group.label} />
+            </div>
+            <div class="metric">{group.workspaces} <span><Label label={adminRes.string.Workspaces} /></span></div>
+            <div>
+              <Label label={group.id === 'manual' ? adminRes.string.ActualSeats : adminRes.string.Seats} />: {group.seats}
+            </div>
           </div>
-          <div class="metric">{group.workspaces} <span><Label label={adminRes.string.Workspaces} /></span></div>
+        {/each}
+      </div>
+      <div class="subscription-tables mt-3">
+        {#if billing.length > 0}
           <div>
-            <Label label={group.id === 'manual' ? adminRes.string.ActualSeats : adminRes.string.Seats} />: {group.seats}
-          </div>
-        </div>
-      {/each}
-    </div>
-    <div class="subscription-tables mt-3">
-      {#if billing.length > 0}
-        <div>
-          <div class="fs-title mb-1"><Label label={adminRes.string.Subscriptions} /></div>
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th><Label label={adminRes.string.Plan} /></th>
-                  <th><Label label={adminRes.string.Type} /></th>
-                  <th><Label label={adminRes.string.Status} /></th>
-                  <th class="number"><Label label={adminRes.string.Workspaces} /></th>
-                  <th class="number"><Label label={adminRes.string.Seats} /></th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each billing as row}
+            <div class="fs-title mb-1"><Label label={adminRes.string.Subscriptions} /></div>
+            <div class="table-scroll">
+              <table>
+                <thead>
                   <tr>
-                    <td>{plans?.labels[row.plan] ?? row.plan}</td>
-                    <td
-                      ><Label
-                        label={categories.find((category) => category.id === row.category)?.label ??
-                          adminRes.string.OtherSubscriptions}
-                      /></td
-                    >
-                    <td>{row.status ?? '-'}</td>
-                    <td class="number">{row.workspaces}</td>
-                    <td class="number">{row.seats}</td>
+                    <th><Label label={adminRes.string.Plan} /></th>
+                    <th><Label label={adminRes.string.Type} /></th>
+                    <th><Label label={adminRes.string.Status} /></th>
+                    <th class="number"><Label label={adminRes.string.Workspaces} /></th>
+                    <th class="number"><Label label={adminRes.string.Seats} /></th>
                   </tr>
-                {/each}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {#each billing as row}
+                    <tr>
+                      <td>{plans?.labels[row.plan] ?? row.plan}</td>
+                      <td
+                        ><Label
+                          label={categories.find((category) => category.id === row.category)?.label ??
+                            adminRes.string.OtherSubscriptions}
+                        /></td
+                      >
+                      <td>{row.status ?? '-'}</td>
+                      <td class="number">{row.workspaces}</td>
+                      <td class="number">{row.seats}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      {/if}
-      {#if (summary.manualWorkspaces?.length ?? 0) > 0}
-        <div>
-          <div class="fs-title mb-1"><Label label={adminRes.string.ManualWorkspaces} /></div>
-          <div class="content-dark-color table-caption mb-2"><Label label={adminRes.string.ManualSeatsHint} /></div>
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th><Label label={adminRes.string.Workspace} /></th>
-                  <th><Label label={adminRes.string.Plan} /></th>
-                  <th><Label label={adminRes.string.Status} /></th>
-                  <th class="number"><Label label={adminRes.string.ActualSeats} /></th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each (summary.manualWorkspaces ?? [])
-                  .slice()
-                  .sort((a, b) => a.name.localeCompare(b.name)) as workspace}
+        {/if}
+        {#if (summary.manualWorkspaces?.length ?? 0) > 0}
+          <div>
+            <div class="fs-title mb-1"><Label label={adminRes.string.ManualWorkspaces} /></div>
+            <div class="content-dark-color table-caption mb-2"><Label label={adminRes.string.ManualSeatsHint} /></div>
+            <div class="table-scroll">
+              <table>
+                <thead>
                   <tr>
-                    <td title={workspace.url}>{workspace.name}</td>
-                    <td>{plans?.labels[workspace.plan] ?? workspace.plan}</td>
-                    <td>{workspace.status}</td>
-                    <td class="number">{workspace.seats}</td>
+                    <th><Label label={adminRes.string.Workspace} /></th>
+                    <th><Label label={adminRes.string.Plan} /></th>
+                    <th><Label label={adminRes.string.Status} /></th>
+                    <th class="number"><Label label={adminRes.string.ActualSeats} /></th>
                   </tr>
-                {/each}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {#each (summary.manualWorkspaces ?? [])
+                    .slice()
+                    .sort((a, b) => a.name.localeCompare(b.name)) as workspace}
+                    <tr>
+                      <td title={workspace.url}>{workspace.name}</td>
+                      <td>{plans?.labels[workspace.plan] ?? workspace.plan}</td>
+                      <td>{workspace.status}</td>
+                      <td class="number">{workspace.seats}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      {/if}
-    </div>
+        {/if}
+      </div>
+    {/if}
   {/if}
   <div class="overview-grid mt-4">
     {#each [{ label: adminRes.string.Region, values: summary?.byRegion ?? {} }, { label: adminRes.string.Version, values: summary?.byVersion ?? {} }] as distribution}

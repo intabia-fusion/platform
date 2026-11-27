@@ -28,6 +28,7 @@ describe('API key incoming flag', () => {
 
   function makeDb (): AccountDB {
     const wsRow: Partial<Workspace> & { uuid: WorkspaceUuid } = { uuid: workspace, name: 'Test WS', url: 'test-ws' }
+    const accountInsert = jest.fn()
     return {
       workspace: { findOne: jest.fn().mockResolvedValue(wsRow) },
       getWorkspaceRole: jest.fn().mockResolvedValue(AccountRole.Owner),
@@ -44,7 +45,8 @@ describe('API key incoming flag', () => {
       },
       person: { findOne: jest.fn().mockResolvedValue({ firstName: 'Jane', lastName: 'Doe' }) },
       ensurePerson: jest.fn().mockResolvedValue({ uuid: 'key-person-uuid', socialId: 'key-social-id' }),
-      account: { insertOne: jest.fn() },
+      account: { insertOne: accountInsert },
+      insertLicensedAccount: accountInsert,
       accountEvent: { insertOne: jest.fn() },
       userProfile: { insertOne: jest.fn() },
       assignWorkspace: jest.fn(),

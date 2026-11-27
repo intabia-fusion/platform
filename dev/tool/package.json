@@ -161,7 +161,7 @@
     "@hcengineering/s3": "workspace:^0.7.17",
     "@hcengineering/kvs-client": "workspace:^0.7.0",
     "commander": "catalog:",
-    "csv-parse": "~5.1.0",
+    "csv-parse": "catalog:",
     "email-addresses": "catalog:",
     "fast-equals": "catalog:",
     "libphonenumber-js": "catalog:",

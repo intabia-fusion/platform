@@ -15,6 +15,7 @@
 //
 import {
   AccountRole,
+  SocialIdType,
   type Data,
   type Version,
   type AccountUuid,
@@ -24,6 +25,13 @@ import {
 } from '@hcengineering/core'
 import { AccountPostgresDbCollection, PostgresAccountDB, PostgresDbCollection } from '../collections/postgres/postgres'
 import { type Sql } from 'postgres'
+import { AccountEventType } from '../types'
+import { isLicenseExpired } from '@hcengineering/server-token'
+
+jest.mock('@hcengineering/server-token', () => ({
+  ...jest.requireActual('@hcengineering/server-token'),
+  isLicenseExpired: jest.fn(() => false)
+}))
 
 interface TestWorkspace {
   uuid: WorkspaceUuid
@@ -486,6 +494,7 @@ describe('PostgresAccountDB', () => {
   let spyValue: any = []
 
   beforeEach(() => {
+    jest.mocked(isLicenseExpired).mockReturnValue(false)
     // Create a spy that returns a Promise
     spyTag = jest.fn().mockImplementation(() => Promise.resolve(spyValue))
 
@@ -501,6 +510,146 @@ describe('PostgresAccountDB', () => {
 
   afterEach(() => {
     spyValue = []
+  })
+
+  it('inserts the account row without a seat guard of its own', async () => {
+    const insert = jest.spyOn(accountDb.account, 'insertOne').mockResolvedValue('account' as any)
+    await expect(accountDb.insertLicensedAccount({ uuid: 'account' as AccountUuid })).resolves.toBeUndefined()
+    expect(insert).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects inactive human creation after license expiry but permits technical accounts', async () => {
+    jest.mocked(isLicenseExpired).mockReturnValue(true)
+    const insert = jest.spyOn(accountDb.account, 'insertOne').mockResolvedValue('account' as any)
+    const account = { uuid: 'account' as AccountUuid, blockedOn: Date.now() }
+    await expect(accountDb.insertLicensedAccount(account)).rejects.toThrow()
+    expect(insert).not.toHaveBeenCalled()
+    await expect(accountDb.insertLicensedAccount(account, true)).resolves.toBeUndefined()
+    expect(insert).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects inactive email account creation after license expiry', async () => {
+    jest.mocked(isLicenseExpired).mockReturnValue(true)
+    const insertPerson = jest.spyOn(accountDb.person, 'insertOne')
+    await expect(
+      accountDb.createEmailAccount({
+        email: 'blocked@example.com',
+        firstName: 'A',
+        lastName: 'B',
+        confirmed: false,
+        automatic: false,
+        consentAccepted: false,
+        blocked: true
+      })
+    ).rejects.toThrow()
+    expect(insertPerson).not.toHaveBeenCalled()
+  })
+
+  it('allows unblocking when the active account limit is full', async () => {
+    jest.spyOn(accountDb.account, 'findOne').mockResolvedValue({ uuid: 'account' as AccountUuid, blockedOn: 1 })
+    jest.spyOn(accountDb.account, 'update').mockResolvedValue(undefined as any)
+    await expect(accountDb.setLicensedAccountBlocked('account' as AccountUuid, false)).resolves.toBeUndefined()
+    expect(mockClient.unsafe).toHaveBeenCalledWith(
+      'SELECT uuid FROM global_account.account WHERE uuid = $1 FOR UPDATE',
+      ['account']
+    )
+  })
+
+  describe('createEmailAccount', () => {
+    const data = {
+      email: 'a@example.com',
+      firstName: 'A',
+      lastName: 'B',
+      confirmed: true,
+      automatic: false,
+      consentAccepted: false,
+      blocked: false
+    }
+
+    function mockWrites (existing: any = null): void {
+      jest.spyOn(accountDb.socialId, 'findOne').mockResolvedValue(existing)
+      jest.spyOn(accountDb.account, 'findOne').mockResolvedValue(null)
+      jest.spyOn(accountDb.person, 'insertOne').mockResolvedValue('person-id' as any)
+      jest.spyOn(accountDb.person, 'update').mockResolvedValue(undefined as any)
+      jest.spyOn(accountDb.socialId, 'insertOne').mockResolvedValue('social-id' as any)
+      jest.spyOn(accountDb.socialId, 'update').mockResolvedValue(undefined as any)
+      jest.spyOn(accountDb.account, 'insertOne').mockResolvedValue('person-id' as any)
+      jest.spyOn(accountDb.accountEvent, 'insertOne').mockResolvedValue(undefined as any)
+      jest.spyOn(accountDb.userProfile, 'insertOne').mockResolvedValue(undefined as any)
+    }
+
+    test('creates the person, identities and event in one transaction', async () => {
+      mockWrites()
+      await expect(accountDb.createEmailAccount(data)).resolves.toEqual({ account: 'person-id', socialId: 'social-id' })
+      expect(mockClient.begin).toHaveBeenCalledTimes(1)
+      expect(jest.spyOn(accountDb.person, 'insertOne')).toHaveBeenCalledWith(
+        { firstName: 'A', lastName: 'B' },
+        mockClient
+      )
+      expect(jest.spyOn(accountDb.socialId, 'insertOne')).toHaveBeenCalledWith(
+        {
+          type: SocialIdType.EMAIL,
+          value: data.email,
+          personUuid: 'person-id',
+          verifiedOn: expect.any(Number)
+        },
+        mockClient
+      )
+      expect(jest.spyOn(accountDb.socialId, 'insertOne')).toHaveBeenCalledWith(
+        {
+          type: SocialIdType.HULY,
+          value: 'person-id',
+          personUuid: 'person-id',
+          verifiedOn: expect.any(Number)
+        },
+        mockClient
+      )
+      expect(jest.spyOn(accountDb.account, 'insertOne')).toHaveBeenCalledWith(
+        { uuid: 'person-id', automatic: false },
+        mockClient
+      )
+      expect(jest.spyOn(accountDb.accountEvent, 'insertOne')).toHaveBeenCalledWith(
+        {
+          accountUuid: 'person-id',
+          eventType: AccountEventType.ACCOUNT_CREATED,
+          time: expect.any(Number)
+        },
+        mockClient
+      )
+    })
+
+    test('reuses an existing identity without an account', async () => {
+      mockWrites({ _id: 'existing-social', personUuid: 'person-id' })
+      await expect(accountDb.createEmailAccount(data)).resolves.toEqual({
+        account: 'person-id',
+        socialId: 'existing-social'
+      })
+      expect(jest.spyOn(accountDb.person, 'insertOne')).not.toHaveBeenCalled()
+      expect(jest.spyOn(accountDb.socialId, 'update')).toHaveBeenCalledWith(
+        { _id: 'existing-social' },
+        { verifiedOn: expect.any(Number) },
+        mockClient
+      )
+      expect(jest.spyOn(accountDb.person, 'update')).toHaveBeenCalledWith(
+        { uuid: 'person-id' },
+        { firstName: 'A', lastName: 'B' },
+        mockClient
+      )
+    })
+
+    test('preserves an already confirmed identity', async () => {
+      mockWrites({ _id: 'existing-social', personUuid: 'person-id', verifiedOn: 123 })
+      await accountDb.createEmailAccount(data)
+      expect(jest.spyOn(accountDb.socialId, 'update')).not.toHaveBeenCalled()
+    })
+
+    test('rejects an existing account before creating anything', async () => {
+      mockWrites({ _id: 'existing-social', personUuid: 'person-id' })
+      ;(accountDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: 'person-id' })
+      await expect(accountDb.createEmailAccount(data)).rejects.toThrow('platform:status:AccountAlreadyExists')
+      expect(jest.spyOn(accountDb.person, 'update')).not.toHaveBeenCalled()
+      expect(jest.spyOn(accountDb.account, 'insertOne')).not.toHaveBeenCalled()
+    })
   })
 
   describe('init', () => {

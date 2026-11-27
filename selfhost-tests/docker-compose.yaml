@@ -1,0 +1,114 @@
+services:
+  # The operator stack names the front service `front`, the test stack `front0`.
+  front: !reset
+  stream:
+    environment:
+      STREAM_BASE_URL: ${SELFHOST_BASE_URL}/_stream
+  transactor0:
+    environment:
+      FRONT_URL: ${SELFHOST_BASE_URL}
+  notifications:
+    environment:
+      FRONT_URL: ${SELFHOST_BASE_URL}
+  postgres:
+    ports: !override ["127.0.0.1:5433:5433"]
+    volumes:
+      - selfhost-postgres:/var/lib/postgresql
+  redpanda:
+    ports: !override ["127.0.0.1:19093:19093"]
+    volumes:
+      - selfhost-redpanda:/var/lib/redpanda/data
+    command: !override
+      - redpanda
+      - start
+      - --kafka-addr
+      - internal://0.0.0.0:9093,external://0.0.0.0:19093
+      - --advertise-kafka-addr
+      - internal://redpanda:9093,external://localhost:19093
+      - --mode
+      - dev-container
+      - --smp
+      - "1"
+      - --memory
+      - 1G
+      - --reserve-memory
+      - 0M
+      - --overprovisioned
+  elastic:
+    ports: !reset []
+  elastic-plugins:
+    image: intabiafusion/elastic-plugins:8.19.1-slim
+  minio:
+    volumes:
+      - selfhost-minio:/data
+  datalake:
+    ports: !reset []
+  analytics:
+    ports: !reset []
+  redis-test:
+    ports: !reset []
+    volumes:
+      - selfhost-redis:/data
+  nginx:
+    ports: !override ["127.0.0.1:8083:8083"]
+    volumes: !override
+      - ${SELFHOST_TMP}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: !override
+      - front0
+      - account
+      - transactor0
+      - collaborator0
+      - stats
+      - rekoni
+      - datalake
+      - stream
+      - fulltext
+      - billing
+      - sign
+      - preview
+      - link-preview
+      - webhook-mock
+  mailpit:
+    ports: !override ["127.0.0.1:8025:8025"]
+  payment:
+    profiles: [payments]
+  tbank-subscriptions:
+    profiles: [payments]
+  account:
+    environment:
+      ADMIN_EMAILS: ${SELFHOST_ADMIN_EMAIL}
+      BILLING_EMAILS: ${SELFHOST_BILLING_EMAIL}
+      ADMIN_PASSWORD: ${SELFHOST_ADMIN_PASSWORD}
+      BILLING_PASSWORD: ${SELFHOST_BILLING_PASSWORD}
+      ADMIN_OTP_DEV_CODE: ""
+      ALLOW_SKIP_OTP_PASSWORD_SIGNUP: "false"
+      DISABLE_SIGNUP: "true"
+      USE_OTP: ${SELFHOST_USE_OTP}
+      LICENSE_KEY: ${LICENSE_KEY:-}
+      FRONT_URL: ${SELFHOST_BASE_URL}
+  front0:
+    environment:
+      USE_OTP: ${SELFHOST_USE_OTP}
+      DISABLE_SIGNUP: "true"
+      ACCOUNTS_URL: ${SELFHOST_BASE_URL}/_account
+      REKONI_URL: ${SELFHOST_BASE_URL}/_rekoni
+      BRANDING_URL: ${SELFHOST_BASE_URL}/branding-test.json
+      STATS_API: ${SELFHOST_BASE_URL}/_stats
+      STREAM_URL: ${SELFHOST_BASE_URL}/_stream/recording
+      FILES_URL: ${SELFHOST_BASE_URL}/_datalake/blob/:workspace/:blobId/:filename
+      UPLOAD_URL: ${SELFHOST_BASE_URL}/_datalake/upload/form-data/:workspace
+      DATALAKE_URL: ${SELFHOST_BASE_URL}/_datalake
+      PRINT_URL: ${SELFHOST_BASE_URL}/_print
+      BILLING_URL: ${SELFHOST_BASE_URL}/_billing
+      PAYMENT_URL: ${SELFHOST_BASE_URL}/_payment
+      WEBHOOK_SERVICE_URL: ${SELFHOST_BASE_URL}/_webhook
+      AI_URL: ${SELFHOST_BASE_URL}/_ai
+      PREVIEW_URL: ${SELFHOST_BASE_URL}/_preview
+      LINK_PREVIEW_URL: ${SELFHOST_BASE_URL}/_link-preview
+      LOVE_ENDPOINT: ${SELFHOST_BASE_URL}/_love
+
+volumes:
+  selfhost-postgres:
+  selfhost-redpanda:
+  selfhost-minio:
+  selfhost-redis:

@@ -1,5 +1,15 @@
 {
   "string": {
+    "CreateAccount": "Hesap oluştur",
+    "AccountCsvImport": "CSV içe aktar",
+    "AccountCsvInvalid": "Geçersiz CSV. email,password,firstName,lastName kullanın.",
+    "AccountAdd": "Hesap ekle",
+    "CreateAccountBlocked": "Etkin olmayan hesap oluştur",
+    "LicenseWriteAccess": "Düzenleyebilir",
+    "LicenseReadOnlyAccess": "Salt okunur",
+    "AccountFirstName": "Ad",
+    "AccountLastName": "Soyad",
+    "AccountPassword": "Parola",
     "Workspaces": "Çalışma alanları",
     "Accounts": "Hesaplar",
     "AdminPanelTitle": "Yönetim paneli",
@@ -62,6 +72,7 @@
     "AutoRefresh": "Otomatik yenileme",
     "UpdatedAt": "Güncellendi",
     "AccountsAdminTitle": "Hesap yönetim paneli",
+    "ActiveAccountsUsage": "Etkin hesaplar / düzenleme sınırı",
     "EnableDeletion": "Silmeyi etkinleştir",
     "ShowActive": "Aktif çalışma alanlarını göster",
     "ShowArchived": "Arşivlenmiş çalışma alanlarını göster",

@@ -18,6 +18,7 @@ import http from 'http'
 import { type AddressInfo } from 'net'
 import Koa from 'koa'
 
+import { getMethods } from '@hcengineering/account'
 import { serveAccount } from '../index'
 import { authLimiter } from '../rateLimit'
 
@@ -27,7 +28,17 @@ jest.mock('@hcengineering/account', () => ({
   ...jest.requireActual('@hcengineering/account'),
   __esModule: true,
   getAccountDB: jest.fn(async () => [{ cleanExpiredEmailOtp: jest.fn(async () => {}) }, jest.fn()]),
-  getMethods: jest.fn(() => ({ login: mockLogin })),
+  getMethods: jest.fn(() => ({
+    login: mockLogin,
+    requestEmailOtp: async (_ctx: any, _db: any, _branding: any, request: any) =>
+      request.params.email === 'admin@example.com'
+        ? await mockLogin()
+        : { id: request.id, error: { code: 'platform:status:UnknownMethod', params: { method: request.method } } },
+    confirmEmailOtp: async (_ctx: any, _db: any, _branding: any, request: any) =>
+      request.params.email === 'admin@example.com'
+        ? await mockLogin()
+        : { id: request.id, error: { code: 'platform:status:UnknownMethod', params: { method: request.method } } }
+  })),
   initRegionConfig: jest.fn(),
   cleanExpiredOtp: jest.fn(),
   sweepScheduledDeletions: jest.fn(async () => {})
@@ -60,6 +71,7 @@ describe('account rpc dispatch', () => {
     process.env.DB_URL = 'postgresql://localhost/account'
     process.env.TRANSACTOR_URL = 'ws://localhost:3333'
     process.env.SERVER_SECRET = 'secret'
+    process.env.USE_OTP = 'false'
 
     // serveAccount listens on its own port and hooks the process; take its koa app and serve it here.
     const listen = jest
@@ -93,6 +105,7 @@ describe('account rpc dispatch', () => {
 
   afterAll(async () => {
     await new Promise((resolve) => server.close(resolve))
+    delete process.env.USE_OTP
   })
 
   beforeEach(() => {
@@ -104,6 +117,19 @@ describe('account rpc dispatch', () => {
     const res = await call({ id: 7, method: 'login', params: {} })
 
     expect(res).toEqual({ status: 200, body: { id: 1, result: 'ok' } })
+    expect(mockLogin).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['requestEmailOtp', 'confirmEmailOtp'])('gates public %s when OTP is disabled', async (method) => {
+    // The flag reaches the method map: with USE_OTP=false the public OTP handlers are absent.
+    expect(getMethods).toHaveBeenCalledWith(true, false)
+    const publicResponse = await call({ id: 7, method, params: { email: 'user@example.com' } })
+    expect(publicResponse.status).toBe(400)
+    expect(publicResponse.body.error.code).toBe(platform.status.UnknownMethod)
+    expect(mockLogin).not.toHaveBeenCalled()
+
+    const adminResponse = await call({ id: 8, method, params: { email: 'admin@example.com' } })
+    expect(adminResponse.status).toBe(200)
     expect(mockLogin).toHaveBeenCalledTimes(1)
   })
 

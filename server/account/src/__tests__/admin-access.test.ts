@@ -25,6 +25,7 @@ import { decodeTokenVerbose } from '@hcengineering/server-token'
 
 import { type AccountDB } from '../types'
 import * as utils from '../utils'
+import { getLicenseInfo } from '../operations'
 import {
   listWorkspaces,
   listWorkspacesPaged,
@@ -35,7 +36,8 @@ import {
   performWorkspaceOperation,
   listAdminActions,
   adminReleaseSocialId,
-  adminDeletePerson
+  adminDeletePerson,
+  getServiceMethods
 } from '../serviceOperations'
 
 jest.mock('@hcengineering/platform', () => {
@@ -49,10 +51,12 @@ jest.mock('@hcengineering/platform', () => {
 })
 
 jest.mock('@hcengineering/server-token', () => ({
+  TokenError: jest.requireActual('@hcengineering/server-token').TokenError,
   isHumanAdmin: jest.requireActual('@hcengineering/server-token').isHumanAdmin,
   hasAdminSession: jest.requireActual('@hcengineering/server-token').hasAdminSession,
   ADMIN_SESSION_TTL_SEC: jest.requireActual('@hcengineering/server-token').ADMIN_SESSION_TTL_SEC,
   decodeTokenVerbose: jest.fn(),
+  decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
   generateToken: jest.fn()
 }))
 
@@ -77,6 +81,8 @@ const REGULAR = { account: 'acc', workspace: 'ws', extra: {} }
 function limiterDb (rest: object = {}): AccountDB {
   return {
     adminAction: { find: jest.fn().mockResolvedValue([]) },
+    account: { findOne: jest.fn().mockResolvedValue({ uuid: 'admin-acc' }) },
+    socialId: { find: jest.fn().mockResolvedValue([{ value: 'admin@example.com' }]) },
     ...rest
   } as unknown as AccountDB
 }
@@ -87,9 +93,31 @@ function setToken (payload: object): void {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  process.env.ADMIN_EMAILS = 'admin@example.com'
 })
 
 describe('billing read-only admin - read access', () => {
+  test('license account count requires an admin session and explicit request', async () => {
+    const db = limiterDb({ countLicensedAccounts: jest.fn().mockResolvedValue(7) })
+    setToken(REGULAR)
+    expect(await getLicenseInfo(mockCtx, db, null, mockToken)).not.toHaveProperty('activeUsers')
+    expect(await getLicenseInfo(mockCtx, db, null, mockToken, null)).not.toHaveProperty('activeUsers')
+    await expect(getLicenseInfo(mockCtx, db, null, mockToken, { includeActiveUsers: true })).rejects.toThrow(forbidden)
+    setToken(NO_SESSION)
+    await expect(getLicenseInfo(mockCtx, db, null, mockToken, { includeActiveUsers: true })).rejects.toThrow(forbidden)
+    setToken(ADMIN)
+    expect(await getLicenseInfo(mockCtx, db, null, mockToken)).toEqual({
+      edition: 'dev',
+      canRunPayment: false,
+      maxUsers: 0
+    })
+    expect(await getLicenseInfo(mockCtx, db, null, mockToken, { includeActiveUsers: true })).toEqual({
+      maxUsers: 0,
+      activeUsers: 7
+    })
+    expect(db.countLicensedAccounts).toHaveBeenCalledTimes(1)
+  })
+
   const getWorkspacesSpy = jest.spyOn(utils, 'getWorkspaces')
 
   afterAll(() => {
@@ -141,9 +169,9 @@ describe('billing read-only admin - read access', () => {
   })
 
   test('listWorkspacesPaged: billing allowed, regular forbidden', async () => {
-    const db = {
+    const db = limiterDb({
       listWorkspacesPaged: jest.fn().mockResolvedValue({ workspaces: [], total: 0 })
-    } as unknown as AccountDB
+    })
 
     setToken(BILLING)
     await expect(listWorkspacesPaged(mockCtx, db, mockBranding, mockToken, {} as any)).resolves.toEqual({
@@ -157,7 +185,7 @@ describe('billing read-only admin - read access', () => {
   })
 
   test('getWorkspacesSummary: billing allowed, regular forbidden', async () => {
-    const db = { getWorkspacesSummary: jest.fn().mockResolvedValue({}) } as unknown as AccountDB
+    const db = limiterDb({ getWorkspacesSummary: jest.fn().mockResolvedValue({}) })
 
     setToken(BILLING)
     await expect(getWorkspacesSummary(mockCtx, db, mockBranding, mockToken, {})).resolves.toEqual({})
@@ -167,7 +195,7 @@ describe('billing read-only admin - read access', () => {
   })
 
   test('listAccounts: billing allowed, regular forbidden', async () => {
-    const db = { listAccounts: jest.fn().mockResolvedValue([]) } as unknown as AccountDB
+    const db = limiterDb({ listAccounts: jest.fn().mockResolvedValue([]) })
 
     setToken(BILLING)
     await expect(listAccounts(mockCtx, db, mockBranding, mockToken, {})).resolves.toEqual([])
@@ -178,7 +206,7 @@ describe('billing read-only admin - read access', () => {
 
   test('listAccounts: filter is passed through to db', async () => {
     const listFn = jest.fn().mockResolvedValue([])
-    const db = { listAccounts: listFn } as unknown as AccountDB
+    const db = limiterDb({ listAccounts: listFn })
 
     setToken(BILLING)
     const filter = { noWorkspaces: true, inactiveDays: 7 }
@@ -188,7 +216,7 @@ describe('billing read-only admin - read access', () => {
   })
 
   test('getPaymentOperations: billing allowed, regular forbidden', async () => {
-    const db = { getPaymentOperations: jest.fn().mockResolvedValue([]) } as unknown as AccountDB
+    const db = limiterDb({ getPaymentOperations: jest.fn().mockResolvedValue([]) })
 
     setToken(BILLING)
     await expect(getPaymentOperations(mockCtx, db, mockBranding, mockToken, {} as any)).resolves.toEqual([])
@@ -198,7 +226,7 @@ describe('billing read-only admin - read access', () => {
   })
 
   test('getPaymentMonthlyStats: billing allowed, regular forbidden', async () => {
-    const db = { getPaymentMonthlyStats: jest.fn().mockResolvedValue([]) } as unknown as AccountDB
+    const db = limiterDb({ getPaymentMonthlyStats: jest.fn().mockResolvedValue([]) })
 
     setToken(BILLING)
     await expect(getPaymentMonthlyStats(mockCtx, db, mockBranding, mockToken, { from: 0, to: 1 })).resolves.toEqual([])
@@ -228,7 +256,7 @@ describe('admin account actions', () => {
   })
 
   test('listAdminActions: billing allowed, regular forbidden', async () => {
-    const db = { listAdminActions: jest.fn().mockResolvedValue({ actions: [], total: 0 }) } as unknown as AccountDB
+    const db = limiterDb({ listAdminActions: jest.fn().mockResolvedValue({ actions: [], total: 0 }) })
 
     setToken(BILLING)
     await expect(listAdminActions(mockCtx, db, mockBranding, mockToken, {})).resolves.toEqual({
@@ -264,7 +292,13 @@ describe('admin account actions', () => {
     const db = limiterDb({
       person: { findOne: jest.fn().mockResolvedValue({ uuid: 'p1', firstName: 'A', lastName: 'B' }) },
       account: { findOne: jest.fn().mockResolvedValue({ uuid: 'p1' }) },
-      socialId: { find: jest.fn().mockResolvedValue([]) },
+      socialId: {
+        find: jest
+          .fn()
+          .mockImplementation(async ({ personUuid }) =>
+            personUuid === 'admin-acc' ? [{ value: 'admin@example.com' }] : []
+          )
+      },
       deletePerson
     })
 
@@ -275,7 +309,7 @@ describe('admin account actions', () => {
     expect(deletePerson).not.toHaveBeenCalled()
 
     // Unfinished signup: no account row -> purged and audited
-    ;(db.account.findOne as jest.Mock).mockResolvedValue(null)
+    ;(db.account.findOne as jest.Mock).mockImplementation(async ({ uuid }) => (uuid === 'admin-acc' ? { uuid } : null))
     await adminDeletePerson(mockCtx, db, mockBranding, mockToken, { personUuid: 'p1' as any, otpCode: '1' })
     expect(deletePerson).toHaveBeenCalledWith('p1')
     expect(logSpy).toHaveBeenCalledWith(mockCtx, db, mockToken, 'delete_person', 'p1', 'A B', { socialIds: [] })
@@ -283,8 +317,26 @@ describe('admin account actions', () => {
 })
 
 describe('admin session freshness', () => {
+  test('admin-only token cannot reach workspace, payment, audit or account creation methods', async () => {
+    const methods = getServiceMethods()
+    setToken({ account: 'admin-acc', extra: { adminOnly: 'true', mfaAt: freshMfa() } })
+    for (const name of [
+      'listWorkspacesPaged',
+      'getRegistrationStats',
+      'getPaymentOperations',
+      'listAdminActions',
+      'adminCreateAccount',
+      'performWorkspaceOperation'
+    ] as const) {
+      const method = methods[name]
+      if (method === undefined) throw new Error(`Missing ${name}`)
+      const result = await method(mockCtx, limiterDb(), null, { id: 'req', params: {} }, mockToken)
+      expect(result.error.code).toBe(platform.status.Forbidden)
+    }
+  })
+
   test('reads require a stamped, unexpired second factor', async () => {
-    const db = { listAdminActions: jest.fn().mockResolvedValue({ actions: [], total: 0 }) } as unknown as AccountDB
+    const db = limiterDb({ listAdminActions: jest.fn().mockResolvedValue({ actions: [], total: 0 }) })
 
     setToken(NO_SESSION)
     await expect(listAdminActions(mockCtx, db, mockBranding, mockToken, {})).rejects.toThrow(forbidden)
@@ -323,10 +375,10 @@ describe('admin session freshness', () => {
       createdOn: Date.now()
     }))
     const deleteMany = jest.fn()
-    const db = {
+    const db = limiterDb({
       adminAction: { find: jest.fn().mockResolvedValue(failures) },
       otp: { deleteMany }
-    } as unknown as AccountDB
+    })
     // The caller's email resolves, so the row could be deleted if the gate tried.
     const sidSpy = jest.spyOn(utils, 'getCallerEmailSocialId').mockResolvedValue({ _id: 'sid' } as any)
     const verifySpy = jest.spyOn(utils, 'verifyOperationOtp').mockResolvedValue(undefined)

@@ -36,6 +36,7 @@ import {
 } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type {
+  AdminAccountInput,
   AccountAggregatedInfo,
   AccountsFilter,
   AdminActionsQuery,
@@ -187,7 +188,10 @@ export interface AccountClient {
   getWorkspacesInfo: (workspaces: WorkspaceUuid[]) => Promise<WorkspaceInfoWithStatus[]>
   updateLastVisit: (workspaces: WorkspaceUuid[]) => Promise<void>
   getRegionInfo: () => Promise<RegionInfo[]>
-  getLicenseInfo: () => Promise<LicenseInfo>
+  getLicenseInfo: {
+    (): Promise<LicenseInfo>
+    (includeActiveUsers: true): Promise<{ maxUsers: number, activeUsers: number }>
+  }
   getPasswordPolicy: () => Promise<PasswordPolicy>
   createWorkspace: (
     name: string,
@@ -273,6 +277,7 @@ export interface AccountClient {
   ) => Promise<WorkspaceInfoWithStatus[]>
   listWorkspacesPaged: (query: WorkspacesPagedQuery) => Promise<WorkspacesPagedResult>
   getWorkspacesSummary: () => Promise<WorkspacesSummary>
+  getAdminLoginInfo: () => Promise<{ account: AccountUuid, token: string }>
   getRegistrationStats: (from: number, to: number) => Promise<RegistrationStats>
   getWorkspaceActivityStats: (workspace: WorkspaceUuid, from: number) => Promise<WorkspaceActivityPoint[]>
   getWorkspaceMembersInfo: (workspace: WorkspaceUuid) => Promise<WorkspaceMemberDetails[]>
@@ -318,6 +323,7 @@ export interface AccountClient {
   adminUpdateWorkspaceUrl: (workspace: WorkspaceUuid, url: string, otpCode: string) => Promise<void>
   adminReleaseSocialId: (personUuid: PersonUuid, type: SocialIdType, value: string, otpCode: string) => Promise<void>
   adminDeletePerson: (personUuid: PersonUuid, otpCode: string) => Promise<void>
+  adminCreateAccount: (accounts: AdminAccountInput[], otpCode: string) => Promise<void>
   adminSetAccountBlocked: (accountUuid: AccountUuid, blocked: boolean, otpCode: string) => Promise<void>
   adminUpdateAccountWorkspaceLimit: (
     accountUuid: AccountUuid,
@@ -904,10 +910,12 @@ class AccountClientImpl implements AccountClient {
     return await this.rpc(request)
   }
 
-  async getLicenseInfo (): Promise<LicenseInfo> {
+  async getLicenseInfo (): Promise<LicenseInfo>
+  async getLicenseInfo (includeActiveUsers: true): Promise<{ maxUsers: number, activeUsers: number }>
+  async getLicenseInfo (includeActiveUsers?: true): Promise<LicenseInfo | { maxUsers: number, activeUsers: number }> {
     const request = {
       method: 'getLicenseInfo' as const,
-      params: {}
+      params: { includeActiveUsers }
     }
 
     return await this.rpc(request)
@@ -1193,6 +1201,10 @@ class AccountClientImpl implements AccountClient {
     return await this.rpc({ method: 'getWorkspacesSummary' as const, params: {} })
   }
 
+  async getAdminLoginInfo (): Promise<{ account: AccountUuid, token: string }> {
+    return await this.rpc({ method: 'getAdminLoginInfo' as const, params: {} })
+  }
+
   async getRegistrationStats (from: number, to: number): Promise<RegistrationStats> {
     return await this.rpc({ method: 'getRegistrationStats' as const, params: { from, to } })
   }
@@ -1342,6 +1354,10 @@ class AccountClientImpl implements AccountClient {
 
   async adminDeletePerson (personUuid: PersonUuid, otpCode: string): Promise<void> {
     await this.rpc({ method: 'adminDeletePerson' as const, params: { personUuid, otpCode } })
+  }
+
+  async adminCreateAccount (accounts: AdminAccountInput[], otpCode: string): Promise<void> {
+    await this.rpc({ method: 'adminCreateAccount' as const, params: { accounts, otpCode } })
   }
 
   async adminSetAccountBlocked (accountUuid: AccountUuid, blocked: boolean, otpCode: string): Promise<void> {

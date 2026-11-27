@@ -19,10 +19,10 @@ import { Buffer } from 'node:buffer'
 // `process.env.LICENSE_PUBLIC_KEY` at build time only when it's the global, not a module binding.
 
 // Self-host edition gating, not DRM - just a nudge for growing installs to get a key.
-// dev: no baked key (unlimited, payment free); community: key set, no license (capped);
+// dev: no baked key (unlimited seats, payment enabled); community: key set, no license (capped);
 // licensed: valid license key (maxUsers from key).
 
-export const COMMUNITY_MAX_USERS = 15
+export const COMMUNITY_MAX_USERS = 10
 
 export type LicenseEdition = 'dev' | 'community' | 'licensed'
 
@@ -55,7 +55,7 @@ export function isLicensedBuild (): boolean {
  * Verify a license key against the baked public key.
  * Key format: base64url(JSON payload) + '.' + base64url(RSA-SHA256 signature).
  * Returns the License on success, or null on: no public key (dev), missing/malformed key,
- * bad signature, or expiry.
+ * bad signature, or invalid fields.
  */
 export function verifyLicense (licenseKey: string | undefined): License | null {
   const pem = publicKeyPem()
@@ -90,10 +90,33 @@ export function verifyLicense (licenseKey: string | undefined): License | null {
   } catch {
     return null
   }
-  if (typeof payload.maxUsers !== 'number' || typeof payload.canRunPayment !== 'boolean') return null
-  if (payload.expiresAt !== undefined && Date.now() > payload.expiresAt) return null
+  if (
+    payload == null ||
+    !Number.isSafeInteger(payload.maxUsers) ||
+    payload.maxUsers < 0 ||
+    typeof payload.canRunPayment !== 'boolean'
+  ) {
+    return null
+  }
+  if (
+    payload.expiresAt !== undefined &&
+    (!Number.isSafeInteger(payload.expiresAt) || Math.abs(payload.expiresAt) > 8640000000000000)
+  ) {
+    return null
+  }
 
   return payload
+}
+
+/** Payment is available in dev and with a signed license that permits it. */
+export function canRunPayment (licenseKey?: string): boolean {
+  return !isLicensedBuild() || verifyLicense(licenseKey ?? process.env.LICENSE_KEY)?.canRunPayment === true
+}
+
+/** Expiry restricts account creation and deletion only for Corporate licenses. */
+export function isLicenseExpired (licenseKey?: string): boolean {
+  const license = verifyLicense(licenseKey ?? process.env.LICENSE_KEY)
+  return license !== null && !license.canRunPayment && license.expiresAt !== undefined && Date.now() > license.expiresAt
 }
 
 /** Resolve the running edition from the baked public key + the LICENSE_KEY env var. */

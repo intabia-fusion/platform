@@ -168,6 +168,9 @@
     "AsrByModel": "По модели (ASR)",
     "DirectProvider": "Прямой провайдер",
     "SetUsed": "Задать расход",
-    "ResetAllUsedConfirm": "Расход по всем пулам моделей будет обнулён. Продолжить?"
+    "ResetAllUsedConfirm": "Расход по всем пулам моделей будет обнулён. Продолжить?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "Корпоративная",
+    "Dev": "Dev"
   }
 }

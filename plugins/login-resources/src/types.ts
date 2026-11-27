@@ -26,6 +26,8 @@ export interface Field {
   maxLength?: number
   short?: boolean
   disabled?: boolean
+  // Stable hook for e2e tests: set on the wrapper around the input.
+  testId?: string
   rules?: Array<{
     rule: RegExp | ((value: string) => boolean)
     notMatch: boolean

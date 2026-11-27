@@ -106,7 +106,8 @@ export class ClientSession implements Session {
     readonly account: Account,
     readonly info: LoginInfoWithWorkspaces,
     readonly allowUpload: boolean,
-    readonly counter: OneSecondCounters
+    readonly counter: OneSecondCounters,
+    private readonly readOnlySession: boolean = false
   ) {
     this.isAdmin = this.token.extra?.admin === 'true'
     const dataId = workspace.dataId ?? (workspace.uuid as unknown as WorkspaceDataId)
@@ -164,6 +165,10 @@ export class ClientSession implements Session {
 
   isUpgradeClient (): boolean {
     return this.token.extra?.model === 'upgrade'
+  }
+
+  isReadOnly (): boolean {
+    return this.readOnlySession || this.token.extra?.readonly === 'true'
   }
 
   getMode (): string {
@@ -294,9 +299,10 @@ export class ClientSession implements Session {
     broadcastPromise: Promise<void>
     asyncsPromise: Promise<void> | undefined
   }> {
-    // Read-only sessions (guests, impersonation, a workspace archived or scheduled for deletion)
-    // never write, not even derived tx. Its own status: this is not a missing permission.
-    if (this.token.extra?.readonly === 'true') {
+    // Read-only sessions (guests, impersonation, a workspace archived or scheduled for deletion,
+    // or the account over the license limit) never write, not even derived tx. Its own status:
+    // this is not a missing permission.
+    if (this.isReadOnly()) {
       throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceReadOnly, {}))
     }
     this.lastRequest = Date.now()

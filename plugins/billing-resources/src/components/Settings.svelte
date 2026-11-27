@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -29,13 +30,14 @@
     twoPanelsSeparators
   } from '@hcengineering/ui'
   import presentation from '@hcengineering/presentation'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
 
   import ResourceUsage from './ResourceUsage.svelte'
   import Subscriptions from './Subscriptions.svelte'
 
   import plugin from '../plugin'
   import LargestSpaces from './LargestSpaces.svelte'
+  import { getAccountClient } from '../utils'
 
   interface SettingGroup {
     key: string
@@ -65,10 +67,8 @@
     }
   ]
 
-  // Only include subscriptions group if payment URL is configured
   const paymentUrl = getMetadata(presentation.metadata.PaymentUrl)
-  const groups =
-    paymentUrl != null && paymentUrl !== '' ? baseGroups : baseGroups.filter((g) => g.key !== 'subscriptions')
+  let groups = baseGroups.filter((g) => g.key !== 'subscriptions')
 
   let currentGroupKey = groups[0]?.key
   let currentGroup = groups[0]
@@ -79,6 +79,21 @@
       currentGroup = groups.find((g) => g.key === key) ?? groups[0]
       currentGroupKey = currentGroup?.key
     })(loc)
+  })
+
+  onMount(() => {
+    void getAccountClient()
+      ?.getLicenseInfo()
+      .then((license) => {
+        if (!license.canRunPayment || paymentUrl == null || paymentUrl === '') return
+        groups = baseGroups
+        const key = getCurrentResolvedLocation().path[5]
+        currentGroup = groups.find((group) => group.key === key) ?? groups[0]
+        currentGroupKey = currentGroup.key
+      })
+      .catch((error) => {
+        console.error('Error fetching license:', error)
+      })
   })
 
   onDestroy(() => {

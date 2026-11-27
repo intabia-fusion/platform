@@ -28,9 +28,10 @@ import {
 } from '@hcengineering/core'
 import platform, { PlatformError, Status, Severity, getMetadata, translate } from '@hcengineering/platform'
 import { MAX_EMAIL_LENGTH, MAX_PERSON_NAME_LENGTH } from '@hcengineering/account-client'
-import { decodeToken, decodeTokenVerbose } from '@hcengineering/server-token'
+import { decodeToken, decodeTokenVerbose, generateToken, isLicenseExpired } from '@hcengineering/server-token'
 
 import * as utils from '../utils'
+import * as admin from '../admin'
 import { type AccountDB, type SocialId } from '../types'
 import {
   createInvite,
@@ -39,6 +40,7 @@ import {
   createWorkspace,
   sendInvite,
   getLoginInfoByToken,
+  getLoginWithWorkspaceInfo,
   releaseSocialId,
   loginAsGuest,
   loginOtp,
@@ -58,6 +60,7 @@ import {
   getAccountInfo,
   createAccessLink,
   getSubscriptions,
+  getLicenseInfo,
   getSubscriptionById,
   leaveWorkspace,
   getWorkspaceMembers,
@@ -67,10 +70,41 @@ import {
   completeOnboardingInvite,
   mergeSpecifiedPersons,
   canMergeSpecifiedPersons,
-  getPasswordPolicy
+  getPasswordPolicy,
+  getMethods
 } from '../operations'
 import { accountPlugin } from '../plugin'
 import { assertPasswordPolicy, passwordRequirements } from '../password'
+import { isPaymentDisabled } from '../freeLimits'
+
+describe('getLicenseInfo expiry', () => {
+  afterEach(() => {
+    jest.useRealTimers()
+    ;(getMetadata as jest.Mock).mockReset()
+  })
+
+  it('keeps payment available over time', async () => {
+    jest.useFakeTimers().setSystemTime(1000)
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'user', extra: {} })
+    ;(getMetadata as jest.Mock).mockImplementation((key) => {
+      if (key === accountPlugin.metadata.LicenseEdition) return 'licensed'
+      if (key === accountPlugin.metadata.LicenseCanRunPayment) return true
+      if (key === accountPlugin.metadata.LicenseMaxUsers) return 3
+    })
+    const db = Object.create(null) as AccountDB
+    const ctx = Object.create(null) as MeasureContext
+    const read = async (): Promise<boolean> => {
+      const info = await getLicenseInfo(ctx, db, null, 'token')
+      return 'canRunPayment' in info && info.canRunPayment
+    }
+    expect(await read()).toBe(true)
+    jest.setSystemTime(2000)
+    expect(await read()).toBe(true)
+    jest.setSystemTime(2001)
+    expect(await read()).toBe(true)
+    expect(isPaymentDisabled()).toBe(false)
+  })
+})
 
 // Mock platform
 jest.mock('@hcengineering/platform', () => {
@@ -85,11 +119,13 @@ jest.mock('@hcengineering/platform', () => {
 
 // Mock server-token
 jest.mock('@hcengineering/server-token', () => ({
+  isLicenseExpired: jest.fn(() => false),
   TokenError: jest.requireActual('@hcengineering/server-token').TokenError,
   isHumanAdmin: jest.requireActual('@hcengineering/server-token').isHumanAdmin,
   hasAdminSession: jest.requireActual('@hcengineering/server-token').hasAdminSession,
   ADMIN_SESSION_TTL_SEC: jest.requireActual('@hcengineering/server-token').ADMIN_SESSION_TTL_SEC,
   decodeTokenVerbose: jest.fn(),
+  decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
   decodeToken: jest.fn(),
   generateToken: jest.fn().mockImplementation((account, workspace, extra, _, options) => {
     let token = `mocked-token-${account}`
@@ -699,6 +735,7 @@ describe('account operations', () => {
     const mockPersonId = 'test-person-id'
 
     const mockDb = {
+      insertLicensedAccount: jest.fn(),
       account: {
         findOne: jest.fn(),
         insertOne: jest.fn()
@@ -1246,6 +1283,71 @@ describe('account operations', () => {
     })
   })
 
+  describe('getLoginWithWorkspaceInfo', () => {
+    const mockCtx = {
+      error: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn()
+    } as unknown as MeasureContext
+
+    const mockAccountId = 'account-uuid'
+    const mockDb = {
+      socialId: {
+        find: jest.fn().mockResolvedValue([{ _id: 'social-id-1' }])
+      },
+      person: {
+        findOne: jest.fn().mockResolvedValue({ uuid: mockAccountId, firstName: 'John', lastName: 'Doe' })
+      },
+      workspaceStatus: {
+        update: jest.fn()
+      },
+      getAccountWorkspaces: jest.fn().mockResolvedValue([]),
+      getWorkspaceRoles: jest.fn().mockResolvedValue(new Map()),
+      getLicenseAccess: jest.fn()
+    } as unknown as AccountDB
+
+    afterEach(() => {
+      ;(getMetadata as jest.Mock).mockReset()
+    })
+
+    test('returns readonly when the account is over the license limit', async () => {
+      const endpointInfoSpy = jest.spyOn(utils, 'getEndpointInfo').mockReturnValue(new Map())
+      try {
+        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: mockAccountId, extra: {} })
+        ;(getMetadata as jest.Mock).mockImplementation((key) => {
+          if (key === accountPlugin.metadata.LicenseCanRunPayment) return false
+          if (key === accountPlugin.metadata.LicenseMaxUsers) return 1
+          return undefined
+        })
+        ;(mockDb.getLicenseAccess as jest.Mock).mockResolvedValue(new Map([[mockAccountId, 'readonly']]))
+
+        const result = await getLoginWithWorkspaceInfo(mockCtx, mockDb, null, 'test-token')
+
+        expect(result.readonly).toBe(true)
+      } finally {
+        endpointInfoSpy.mockRestore()
+      }
+    })
+
+    test('does not mark a service token readonly', async () => {
+      const endpointInfoSpy = jest.spyOn(utils, 'getEndpointInfo').mockReturnValue(new Map())
+      try {
+        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+          account: mockAccountId,
+          extra: { service: 'transactor' }
+        })
+        ;(mockDb.getLicenseAccess as jest.Mock).mockClear()
+
+        const result = await getLoginWithWorkspaceInfo(mockCtx, mockDb, null, 'test-token')
+
+        expect(result.readonly).toBe(false)
+        expect(mockDb.getLicenseAccess).not.toHaveBeenCalled()
+      } finally {
+        endpointInfoSpy.mockRestore()
+      }
+    })
+  })
+
   describe('releaseSocialId', () => {
     const mockCtx = {
       error: jest.fn()
@@ -1609,6 +1711,36 @@ describe('account operations', () => {
       const mockPassword = 'test-password'
       const mockAccountId = 'account-uuid' as AccountUuid
       const mockPersonId = 'person-uuid' as PersonUuid
+
+      test('active billing administrator keeps read-only scope on admin login', async () => {
+        const sid: SocialId = {
+          _id: 'sid' as PersonId,
+          personUuid: mockAccountId,
+          type: SocialIdType.EMAIL,
+          value: mockEmail,
+          key: `email:${mockEmail}`,
+          verifiedOn: 1
+        }
+        const billingSpy = jest.spyOn(admin, 'isBillingAdminEmail').mockReturnValue(true)
+        jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(sid)
+        jest.spyOn(utils, 'verifyPassword').mockReturnValue(true)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId })
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Billing', lastName: '' })
+        try {
+          const result = await login(mockCtx, mockDb, null, mockToken, {
+            email: mockEmail,
+            password: mockPassword
+          })
+          expect(result.token).toContain('"billingAdmin":"true"')
+          expect(result.token).not.toContain('adminOnly')
+          ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId, blockedOn: 1 })
+          await expect(
+            login(mockCtx, mockDb, null, mockToken, { email: mockEmail, password: mockPassword })
+          ).rejects.toThrow()
+        } finally {
+          billingSpy.mockRestore()
+        }
+      })
 
       test('should successfully login with correct credentials', async () => {
         const mockSocialId: SocialId = {
@@ -2454,6 +2586,97 @@ describe('account operations', () => {
     })
 
     describe('requestEmailOtp', () => {
+      test.each(['requestEmailOtp', 'loginOtp'] as const)(
+        'closed signup does not issue %s for an unknown or unfinished account',
+        async (name) => {
+          const method = getMethods(false)[name]
+          if (method === undefined) throw new Error(`Missing ${name}`)
+          for (const socialId of [null, { personUuid: mockPersonId }]) {
+            jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(socialId as SocialId | null)
+            ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(null)
+            const result = await method(
+              mockCtx,
+              mockDb,
+              mockBranding,
+              { id: 1, params: { email: mockEmail } },
+              mockToken
+            )
+            expect(result.result).toEqual({ sent: true, retryOn: expect.any(Number) })
+            expect(otpState.code).toBeNull()
+            expect(utils.sendOtpEmail).not.toHaveBeenCalled()
+          }
+        }
+      )
+
+      test('expired license suppresses signup OTP but permits known accounts', async () => {
+        ;(isLicenseExpired as jest.Mock).mockReturnValue(true)
+        try {
+          jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(null)
+          await requestEmailOtp(mockCtx, mockDb, mockBranding, mockToken, { email: mockEmail })
+          expect(otpState.code).toBeNull()
+          expect(utils.sendOtpEmail).not.toHaveBeenCalled()
+
+          const socialId: SocialId = {
+            _id: 'id' as PersonId,
+            personUuid: mockPersonId,
+            type: SocialIdType.EMAIL,
+            value: mockEmail,
+            key: `email:${mockEmail}`
+          }
+          jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(socialId)
+          ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockPersonId })
+          await requestEmailOtp(mockCtx, mockDb, mockBranding, mockToken, { email: mockEmail })
+          expect(otpState.code).not.toBeNull()
+          expect(utils.sendOtpEmail).toHaveBeenCalled()
+        } finally {
+          ;(isLicenseExpired as jest.Mock).mockReturnValue(false)
+        }
+      })
+
+      test('both OTP RPC names are available', () => {
+        const methods = getMethods(false)
+        expect(methods.loginOtp).toBeDefined()
+        expect(methods.requestEmailOtp).toBeDefined()
+      })
+
+      test('disables public OTP methods when configured', async () => {
+        const methods = getMethods(false, false)
+        expect(methods.requestEmailOtp).toBeDefined()
+        expect(methods.loginOtp).toBeUndefined()
+        expect(methods.confirmEmailOtp).toBeDefined()
+        const validate = methods.validateOtp
+        if (validate === undefined) throw new Error('Missing validateOtp')
+        const result = await validate(
+          mockCtx,
+          mockDb,
+          mockBranding,
+          { id: 1, params: { email: mockEmail, code: '123456' } },
+          mockToken
+        )
+        expect(result.error.code).toBe(platform.status.Forbidden)
+      })
+
+      test.each(['requestEmailOtp', 'loginOtp'] as const)(
+        'closed signup permits %s for existing accounts',
+        async (name) => {
+          const socialId: SocialId = {
+            _id: 'id' as PersonId,
+            personUuid: mockPersonId,
+            type: SocialIdType.EMAIL,
+            value: mockEmail,
+            key: `email:${mockEmail}`
+          }
+          jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(socialId)
+          ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockPersonId })
+          const method = getMethods(false)[name]
+          if (method === undefined) throw new Error(`Missing ${name}`)
+          const result = await method(mockCtx, mockDb, mockBranding, { id: 1, params: { email: mockEmail } }, mockToken)
+          expect(result.result).toEqual({ sent: true, retryOn: expect.any(Number) })
+          expect(otpState.code).not.toBeNull()
+          expect(utils.sendOtpEmail).toHaveBeenCalled()
+        }
+      )
+
       test('rejects incomplete consent before issuing an OTP', async () => {
         for (const consent of [null, {}, { personalData: true }, { personalData: true, rules: false }]) {
           await expect(
@@ -2994,6 +3217,27 @@ describe('account operations', () => {
         })
       })
 
+      test('should give the reset token a one hour expiry', async () => {
+        const mockSocialId = {
+          _id: 'social-id' as PersonId,
+          personUuid: mockAccountId,
+          type: SocialIdType.EMAIL,
+          value: mockEmail,
+          key: `email:${mockEmail}`
+        }
+
+        jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(mockSocialId)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId })
+
+        await requestPasswordReset(mockCtx, mockDb, mockBranding, mockToken, { email: mockEmail })
+
+        expect(generateToken).toHaveBeenCalledWith(mockAccountId, undefined, { restoreEmail: mockEmail }, undefined, {
+          exp: expect.any(Number)
+        })
+        const options = (generateToken as jest.Mock).mock.calls.at(-1)?.[4]
+        expect(options.exp).toBeGreaterThan(Math.floor(Date.now() / 1000))
+      })
+
       test('should send the sign up letter for an unknown email or a person without an account', async () => {
         jest.spyOn(utils, 'sendNoAccountEmail').mockResolvedValue({ sent: true, retryOn: 1 })
         const mockSocialId = {
@@ -3100,6 +3344,71 @@ describe('account operations', () => {
             })
           )
         )
+      })
+
+      test('rejects password recovery for a blocked administrator', async () => {
+        const previous = process.env.ADMIN_EMAILS
+        process.env.ADMIN_EMAILS = mockEmail
+        const mockSocialId = {
+          _id: 'social-id' as PersonId,
+          personUuid: mockAccountId,
+          type: SocialIdType.EMAIL,
+          value: mockEmail,
+          key: `email:${mockEmail}`,
+          verifiedOn: 1
+        }
+        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+          account: mockAccountId,
+          extra: { restoreEmail: mockEmail }
+        })
+        jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(mockSocialId)
+        jest.spyOn(utils, 'setPassword').mockResolvedValue()
+        jest.spyOn(utils, 'verifyPassword').mockReturnValue(true)
+        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Admin', lastName: '' })
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId, blockedOn: 1 })
+        try {
+          const methods = getMethods()
+          if (methods.restorePassword === undefined) throw new Error('Missing method')
+          const response = await methods.restorePassword(
+            mockCtx,
+            mockDb,
+            mockBranding,
+            { id: 1, params: { password: mockNewPassword } },
+            mockToken
+          )
+          expect(response.error.code).toBe(platform.status.AccountBlocked)
+          expect(utils.setPassword).not.toHaveBeenCalled()
+        } finally {
+          if (previous === undefined) delete process.env.ADMIN_EMAILS
+          else process.env.ADMIN_EMAILS = previous
+        }
+      })
+
+      test('rejects a blocked non-admin recovery token', async () => {
+        const previous = process.env.ADMIN_EMAILS
+        process.env.ADMIN_EMAILS = 'admin@example.com'
+        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+          account: mockAccountId,
+          extra: { restoreEmail: mockEmail }
+        })
+        jest.spyOn(utils, 'setPassword').mockResolvedValue()
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId, blockedOn: 1 })
+        try {
+          const methods = getMethods()
+          if (methods.restorePassword === undefined) throw new Error('Missing method')
+          const response = await methods.restorePassword(
+            mockCtx,
+            mockDb,
+            mockBranding,
+            { id: 1, params: { password: mockNewPassword } },
+            mockToken
+          )
+          expect(response.error.code).toBe(platform.status.AccountBlocked)
+          expect(utils.setPassword).not.toHaveBeenCalled()
+        } finally {
+          if (previous === undefined) delete process.env.ADMIN_EMAILS
+          else process.env.ADMIN_EMAILS = previous
+        }
       })
     })
 
@@ -3570,6 +3879,66 @@ describe('getSubscriptions', () => {
       status: { $in: ['active', 'trialing'] }
     })
     expect(mockDb.getWorkspaceRole).toHaveBeenCalledWith(accountUuid, workspaceUuid)
+  })
+
+  test('returns the licensed self-host tier without stored subscriptions', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: accountUuid, workspace: workspaceUuid, extra: {} })
+    ;(getMetadata as jest.Mock).mockImplementation((key) => {
+      if (key === accountPlugin.metadata.LicenseEdition) return 'licensed'
+      if (key === accountPlugin.metadata.LicenseCanRunPayment) return false
+      if (key === accountPlugin.metadata.LicenseMaxUsers) return 3
+    })
+    mockDb.getWorkspaceRole.mockResolvedValue(AccountRole.Owner)
+    const result = await getSubscriptions(mockCtx, mockDb, mockBranding, 'test-token', {})
+    expect(result).toMatchObject([
+      {
+        plan: 'corporate',
+        provider: 'selfhost',
+        status: 'active',
+        limits: { usersLimit: 0, storageLimitGB: 0, tokenLimit: 0, windowMonthLimit: 0 }
+      }
+    ])
+    expect(mockDb.subscription.find).not.toHaveBeenCalled()
+    ;(getMetadata as jest.Mock).mockReset()
+  })
+
+  test.each([
+    ['licensed', true],
+    ['dev', true]
+  ])('keeps subscriptions for edition %s and payment %s', async (edition, canRunPayment) => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: accountUuid, workspace: workspaceUuid, extra: {} })
+    ;(getMetadata as jest.Mock).mockImplementation((key) => {
+      if (key === accountPlugin.metadata.LicenseEdition) return edition
+      if (key === accountPlugin.metadata.LicenseCanRunPayment) return canRunPayment
+    })
+    mockDb.getWorkspaceRole.mockResolvedValue(AccountRole.Owner)
+    mockDb.subscription.find.mockResolvedValue([])
+    await expect(getSubscriptions(mockCtx, mockDb, mockBranding, 'test-token', {})).resolves.toEqual([])
+    expect(mockDb.subscription.find).toHaveBeenCalled()
+    ;(getMetadata as jest.Mock).mockReset()
+  })
+
+  test.each([
+    ['community', 10],
+    ['dev', 0]
+  ])('uses Dev limits for %s without payment', async (edition, maxUsers) => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: accountUuid, workspace: workspaceUuid, extra: {} })
+    ;(getMetadata as jest.Mock).mockImplementation((key) => {
+      if (key === accountPlugin.metadata.LicenseEdition) return edition
+      if (key === accountPlugin.metadata.LicenseCanRunPayment) return false
+      if (key === accountPlugin.metadata.LicenseMaxUsers) return maxUsers
+    })
+    mockDb.getWorkspaceRole.mockResolvedValue(AccountRole.Owner)
+    mockDb.subscription.find.mockResolvedValue([{ plan: 'business', status: 'active' }])
+    await expect(getSubscriptions(mockCtx, mockDb, mockBranding, 'test-token', {})).resolves.toMatchObject([
+      {
+        plan: 'dev',
+        provider: 'selfhost',
+        limits: { usersLimit: 0, storageLimitGB: 0, windowMonthLimit: 0 }
+      }
+    ])
+    expect(mockDb.subscription.find).not.toHaveBeenCalled()
+    ;(getMetadata as jest.Mock).mockReset()
   })
 
   test('should return all subscriptions when activeOnly=false', async () => {

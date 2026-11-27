@@ -53,14 +53,18 @@ import validateEmail from 'validator/lib/isEmail'
 import { Analytics } from '@hcengineering/analytics'
 import { type OnboardingState, type PasswordAgingStatus } from '@hcengineering/account-client'
 import {
+  decodeAdminToken,
   decodeTokenVerbose,
   generateToken,
   isHumanAdmin,
+  isLicenseExpired,
   type PermissionsGrant,
+  type Token,
   TokenError
 } from '@hcengineering/server-token'
 import { PostgresAccountDB } from './collections/postgres/postgres'
 import { accountPlugin } from './plugin'
+import { isPaymentDisabled } from './freeLimits'
 import {
   getRegionsFromConfig,
   loadRegionConfig,
@@ -171,7 +175,8 @@ export function isGuest (account: AccountUuid, extra: Record<string, any> | unde
 }
 
 export function wrap (
-  accountMethod: (ctx: MeasureContext, db: AccountDB, branding: Branding | null, ...args: any[]) => Promise<any>
+  accountMethod: (ctx: MeasureContext, db: AccountDB, branding: Branding | null, ...args: any[]) => Promise<any>,
+  allowAdminSession = false
 ): AccountMethodHandler {
   return async function (
     ctx: MeasureContext,
@@ -181,7 +186,41 @@ export function wrap (
     token?: string,
     meta?: Meta
   ): Promise<any> {
-    return await accountMethod(ctx, db, branding, token, { ...request.params }, meta)
+    return await Promise.resolve()
+      .then(async () => {
+        let decoded: Token | undefined
+        if (token !== undefined) {
+          try {
+            decoded = decodeAdminToken(token)
+          } catch {}
+        }
+        if (decoded?.extra?.adminOnly === 'true') {
+          throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+        }
+        if (decoded?.extra?.adminSession === 'true' && !allowAdminSession) {
+          throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+        }
+        if (
+          decoded != null &&
+          decoded.extra?.adminSession !== 'true' &&
+          !isServiceToken(decoded.extra, decoded.account) &&
+          decoded.account !== systemAccountUuid &&
+          decoded.account !== GUEST_ACCOUNT
+        ) {
+          ensureNotBlocked(await db.account.findOne({ uuid: decoded.account }))
+        }
+        if (decoded != null && decoded.extra?.adminSession !== 'true' && isHumanAdmin(decoded)) {
+          const emails = await db.socialId.find({
+            personUuid: decoded.account,
+            type: SocialIdType.EMAIL,
+            verifiedOn: { $gt: 0 }
+          })
+          if (!emails.some((email) => isAdminEmail(email.value))) {
+            throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+          }
+        }
+        return await accountMethod(ctx, db, branding, token, { ...request.params }, meta)
+      })
       .then((result) => ({ id: request.id, result }))
       .catch((err: Error) => {
         const status =
@@ -858,8 +897,14 @@ export async function sendOtpEmail (
 
   const to = email
 
+  if (notificationProducer == null) {
+    // Nothing will be delivered, and the "queued" line below would claim otherwise.
+    ctx.warn('No mail queue configured, the OTP email is not sent', { to })
+    return
+  }
+
   ctx.info('Sending OTP email to mail queue', { to })
-  await notificationProducer?.send(
+  await notificationProducer.send(
     ctx,
     '' as WorkspaceUuid,
     [
@@ -912,11 +957,15 @@ export async function logAdminAction (
   data?: Record<string, any>
 ): Promise<void> {
   try {
-    const { account } = decodeTokenVerbose(ctx, token)
-    const emails = await db.socialId.find({ personUuid: account, type: SocialIdType.EMAIL })
+    const { account, extra } = decodeAdminToken(token)
+    const emails =
+      extra?.adminSession === 'true' ? [] : await db.socialId.find({ personUuid: account, type: SocialIdType.EMAIL })
     await db.adminAction.insertOne({
       actor: account,
-      actorEmail: emails.sort((a, b) => (a.createdOn ?? 0) - (b.createdOn ?? 0))[0]?.value,
+      actorEmail:
+        extra?.adminSession === 'true'
+          ? extra.adminEmail
+          : emails.sort((a, b) => (a.createdOn ?? 0) - (b.createdOn ?? 0))[0]?.value,
       action,
       target,
       targetLabel,
@@ -937,8 +986,13 @@ export function getAdminOtpDevCode (): string | undefined {
   return code != null && code !== '' ? code : undefined
 }
 
-export async function getCallerEmailSocialId (ctx: MeasureContext, db: AccountDB, token: string): Promise<SocialId> {
-  const { account } = decodeTokenVerbose(ctx, token)
+export async function getCallerEmailSocialId (
+  ctx: MeasureContext,
+  db: AccountDB,
+  token: string,
+  admin = false
+): Promise<SocialId> {
+  const { account } = admin ? decodeAdminToken(token) : decodeTokenVerbose(ctx, token)
   // Deterministic: pick the earliest verified email so OTP always goes to a trusted address.
   const emails = (
     await db.socialId.find({ personUuid: account, type: SocialIdType.EMAIL, verifiedOn: { $gt: 0 } })
@@ -961,14 +1015,15 @@ export async function sendOperationOtp (
   token: string,
   kind: Exclude<OtpKind, 'login'> = 'operation'
 ): Promise<OtpInfo> {
-  const audit = isHumanAdmin(decodeTokenVerbose(ctx, token))
+  const decoded = kind === 'admin' ? decodeAdminToken(token) : decodeTokenVerbose(ctx, token)
+  const audit = isHumanAdmin(decoded)
   if (getAdminOtpDevCode() !== undefined) {
     if (audit) {
       await logAdminAction(ctx, db, token, 'otp_issued')
     }
     return { sent: true, retryOn: Date.now() }
   }
-  const sid = await getCallerEmailSocialId(ctx, db, token)
+  const sid = await getCallerEmailSocialId(ctx, db, token, kind === 'admin')
   const newestQuery = { socialId: sid._id, purpose: 'operation' as const }
   const before = (await db.otp.find(newestQuery, { createdOn: 'descending' }, 1))[0]?.createdOn
   const info = await sendOtp(ctx, db, branding, sid, ADMIN_OTP_TTL_SEC, kind)
@@ -984,7 +1039,8 @@ export async function verifyOperationOtp (
   ctx: MeasureContext,
   db: AccountDB,
   token: string,
-  otpCode: string
+  otpCode: string,
+  admin = false
 ): Promise<void> {
   if (otpCode == null || otpCode === '') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
@@ -996,7 +1052,7 @@ export async function verifyOperationOtp (
     }
     return
   }
-  const sid = await getCallerEmailSocialId(ctx, db, token)
+  const sid = await getCallerEmailSocialId(ctx, db, token, admin)
   // Atomic consume: only the caller that deletes the row succeeds. Prevents one code
   // confirming two concurrent ops. Wrong guesses are counted and capped by isOtpValid.
   const ok = (await isOtpValid(db, sid._id, otpCode)) && (await db.consumeOtp(sid._id, 'operation', otpCode))
@@ -1016,7 +1072,8 @@ export async function createAccount (
   automatic = false,
   createdOn = Date.now(),
   consentAccepted = false,
-  onboarding?: OnboardingState
+  onboarding?: OnboardingState,
+  technical = false
 ): Promise<PersonId> {
   // Create Huly social id and account
   const socialId = await db.socialId.insertOne({
@@ -1025,12 +1082,15 @@ export async function createAccount (
     personUuid,
     ...(confirmed ? { verifiedOn: Date.now() } : {})
   })
-  await db.account.insertOne({
-    uuid: personUuid as AccountUuid,
-    automatic,
-    ...(consentAccepted ? { consentAcceptedOn: createdOn } : {}),
-    ...(onboarding !== undefined ? { onboarding } : {})
-  })
+  await db.insertLicensedAccount(
+    {
+      uuid: personUuid as AccountUuid,
+      automatic,
+      ...(consentAccepted ? { consentAcceptedOn: createdOn } : {}),
+      ...(onboarding !== undefined ? { onboarding } : {})
+    },
+    technical || personUuid === readOnlyGuestAccountUuid
+  )
   await db.accountEvent.insertOne({
     accountUuid: personUuid as AccountUuid,
     eventType: AccountEventType.ACCOUNT_CREATED,
@@ -1056,43 +1116,20 @@ export async function signUpByEmail (
   lastName: string,
   confirmed = false,
   automatic = false,
-  consentAccepted = false
+  consentAccepted = false,
+  blocked = false
 ): Promise<{ account: AccountUuid, socialId: PersonId }> {
-  const normalizedEmail = cleanEmail(email)
-
-  const emailSocialId = await getEmailSocialId(db, normalizedEmail)
-  let account: AccountUuid
-  let socialId: PersonId
-
-  if (emailSocialId !== null) {
-    const existingAccount = await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
-
-    if (existingAccount !== null) {
-      ctx.error('An account with the provided email already exists', { email })
-      throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountAlreadyExists, {}))
-    }
-
-    account = emailSocialId.personUuid as AccountUuid
-    socialId = emailSocialId._id
-    // Person exists, but may have different name, need to update with what's been provided
-    await db.person.update({ uuid: account }, { firstName, lastName })
-  } else {
-    // There's no person we can link to this email, so we need to create a new one
-    account = await db.person.insertOne({ firstName, lastName })
-    socialId = await db.socialId.insertOne({
-      type: SocialIdType.EMAIL,
-      value: normalizedEmail,
-      personUuid: account,
-      ...(confirmed ? { verifiedOn: Date.now() } : {})
-    })
-  }
-
-  await createAccount(db, account, confirmed, automatic, Date.now(), consentAccepted)
-  if (password != null) {
-    await setPassword(ctx, db, branding, account, password)
-  }
-
-  return { account, socialId }
+  const salt = password != null && password !== '' ? randomBytes(32) : undefined
+  return await db.createEmailAccount({
+    email: cleanEmail(email),
+    firstName,
+    lastName,
+    confirmed,
+    automatic,
+    consentAccepted,
+    blocked,
+    ...(salt !== undefined && password !== null ? { password: { hash: hashWithSalt(password, salt), salt } } : {})
+  })
 }
 
 export async function signUpByGrant (
@@ -1118,6 +1155,10 @@ export async function signUpByGrant (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountAlreadyExists, {}))
   }
 
+  if (isLicenseExpired()) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { reason: 'license-expired' }))
+  }
+
   const existingPerson = await db.person.findOne({ uuid: accountUuid })
 
   if (existingPerson == null) {
@@ -1130,6 +1171,13 @@ export async function signUpByGrant (
   const socialId = await createAccount(db, accountUuid, true, true)
 
   return { account: accountUuid, socialId }
+}
+
+export async function isLicenseReadonly (db: AccountDB, account: AccountUuid): Promise<boolean> {
+  const maxUsers = getMetadata(accountPlugin.metadata.LicenseMaxUsers) ?? 0
+  if (!isPaymentDisabled() || maxUsers <= 0) return false
+  const access = await db.getLicenseAccess([account], maxUsers)
+  return access.get(account) === 'readonly'
 }
 
 export async function selectWorkspace (
@@ -1982,6 +2030,7 @@ function grantsPlan (sub: Pick<Subscription, 'status' | 'trialEnd'>): boolean {
  * (no cap at all). Counts ws_members only - pending invites are deliberately not reserved.
  */
 export async function getSeatsAvailable (db: AccountDB, workspace: WorkspaceUuid): Promise<number | undefined> {
+  if (isPaymentDisabled()) return undefined
   const tier = (await db.subscription.find({ workspaceUuid: workspace })).find(
     (s) => s.type === SubscriptionType.Tier && grantsPlan(s)
   )
@@ -2102,6 +2151,9 @@ export async function loginOrSignUpWithProvider (
     const account = personUuid == null ? null : await db.account.findOne({ uuid: personUuid as AccountUuid })
 
     if (account == null) {
+      if (isLicenseExpired()) {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { reason: 'license-expired' }))
+      }
       if (signUpDisabled || !consentAccepted) {
         return null
       }

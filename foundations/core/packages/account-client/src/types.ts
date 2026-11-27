@@ -66,6 +66,8 @@ export interface LoginInfoWithWorkspaces extends LoginInfo {
   // Information necessary to handle user <--> transactor connectivity.
   workspaces: Record<WorkspaceUuid, LoginInfoWorkspace>
   socialIds: SocialId[]
+  // The account is over the license limit: the transactor refuses client tx for this session.
+  readonly?: boolean
 }
 
 export type LoginInfoByToken = LoginInfo | WorkspaceLoginInfo | LoginInfoRequest | null
@@ -119,8 +121,8 @@ export interface RegionInfo {
   name: string
 }
 
-// Self-host edition, resolved by account (single license-key holder). Other pods fetch this instead
-// of verifying a key themselves. maxUsers 0 = unlimited.
+// Self-host edition, resolved by account (the single license-key holder); payment verifies the
+// same key locally before it starts. maxUsers 0 = unlimited.
 export interface LicenseInfo {
   edition: 'dev' | 'community' | 'licensed'
   canRunPayment: boolean
@@ -193,6 +195,7 @@ export interface AccountAggregatedInfo extends AccountInfo, Person {
   primaryEmail?: string
   // Set while the admin keeps the account out: no login, no workspace access
   blockedOn?: number
+  licenseAccess?: 'write' | 'readonly'
   // Максимальное кол-во пространств: null означает, что действует лимит платформы
   maxWorkspaces?: number | null
   // Созданные аккаунтом воркспейсы, занимающие слот лимита
@@ -689,3 +692,13 @@ export interface ApiKeyCheck {
 }
 
 export type PasswordAgingStatus = 'ok' | 'warn' | 'expired'
+
+export const ADMIN_CREATE_ACCOUNTS_LIMIT = 100
+
+export interface AdminAccountInput {
+  email: string
+  password: string
+  firstName: string
+  lastName: string
+  blocked?: boolean
+}

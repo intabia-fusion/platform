@@ -22,6 +22,8 @@ import {
   type MeasureContext
 } from '@hcengineering/core'
 
+import { isLicenseExpired } from '@hcengineering/server-token'
+
 import { AccountEventType, type AccountDB, type WorkspaceInfoWithStatus } from './types'
 import { getWorkspaceInfoWithStatusById, notifyAccountDeletion, notifyWorkspaceDeletionScheduled } from './utils'
 
@@ -115,6 +117,8 @@ export async function sweepScheduledDeletions (
       ctx.warn('Failed to notify about an expired workspace deferral', { workspace: status.workspaceUuid, err })
     }
   }
+
+  if (isLicenseExpired()) return
 
   for (const account of await db.account.find({ deleteOn: { $lte: now } })) {
     await purgeAccount(ctx, db, account.uuid)

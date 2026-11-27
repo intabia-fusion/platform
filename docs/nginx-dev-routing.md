@@ -8,7 +8,7 @@ All external traffic goes through nginx on port 8087 (`dev/docker-compose.yaml`,
 
 ## Nginx Config Location
 
-`dev/nginx.conf` mounted into nginx container as `/etc/nginx/conf.d/default.conf`.
+`dev/nginx.conf` is mounted as `/etc/nginx/conf.d/default.conf`. The dev compose also mounts `dev/nginx-payments`; the self-host overlay omits it.
 
 ## Route Map
 
@@ -25,8 +25,8 @@ All external traffic goes through nginx on port 8087 (`dev/docker-compose.yaml`,
 | `/_stream` | stream:1080 (no `/` required in capture) |
 | `/_preview` | preview:4040 (no `/` required in capture) |
 | `/_billing` | billing:4041 |
-| `/_payment` | payment:4040 |
-| `/_tbank_subscriptions` | tbank-subscriptions:4042 |
+| `/_payment` | payment:4040 (dev only) |
+| `/_tbank_subscriptions` | tbank-subscriptions:4042 (dev only) |
 | `/_ai` | aibot:4010 (WebSocket) |
 | `/_love` | love:8096 (WebSocket) |
 | `/_fulltext` | fulltext:4702 |

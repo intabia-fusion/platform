@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-// admin.ts reads env once at module load, so set before importing and reset modules per case.
+// BILLING_EMAILS is read at module load; ADMIN_EMAILS on every call. Reset modules so each case starts clean.
 describe('billing/admin email resolution', () => {
   const OLD_ENV = process.env
 
@@ -46,6 +46,24 @@ describe('billing/admin email resolution', () => {
     expect(isBillingAdminEmail('root@x.com')).toBe(false)
     expect(isBillingAdminEmail('billing@x.com')).toBe(true)
     expect(isAdminEmail('billing@x.com')).toBe(false)
+  })
+
+  test('admin addresses follow the current list, ignoring case and whitespace', async () => {
+    const { isAdminEmail } = await import('../admin')
+    process.env.ADMIN_EMAILS = 'First@x.com, ROOT@x.com '
+    expect(isAdminEmail(' root@x.com ')).toBe(true)
+    process.env.ADMIN_EMAILS = 'first@x.com'
+    expect(isAdminEmail('root@x.com')).toBe(false)
+    expect(isAdminEmail('')).toBe(false)
+  })
+
+  test('only the first ten unique nonempty admin addresses are accepted', async () => {
+    const { getAdminEmails, isAdminEmail } = await import('../admin')
+    process.env.ADMIN_EMAILS =
+      ' , FIRST@x.com, first@x.com, ' + Array.from({ length: 10 }, (_, i) => `user${i}@x.com`).join(',')
+    expect(getAdminEmails()).toHaveLength(10)
+    expect(isAdminEmail('USER8@x.com')).toBe(true)
+    expect(isAdminEmail('user9@x.com')).toBe(false)
   })
 
   test('empty BILLING_EMAILS -> nobody matches', async () => {

@@ -606,6 +606,20 @@ export type { DBFlavor } from '@hcengineering/postgres'
 
 /* ========= D A T A B A S E  C O L L E C T I O N S ========= */
 export interface AccountDB {
+  createEmailAccount: (data: {
+    email: string
+    firstName: string
+    lastName: string
+    confirmed: boolean
+    automatic: boolean
+    consentAccepted: boolean
+    blocked: boolean
+    password?: { hash: Buffer, salt: Buffer }
+  }) => Promise<{ account: AccountUuid, socialId: PersonId }>
+  insertLicensedAccount: (account: Account, technical?: boolean) => Promise<void>
+  setLicensedAccountBlocked: (account: AccountUuid, blocked: boolean) => Promise<void>
+  countLicensedAccounts: () => Promise<number>
+  getLicenseAccess: (accounts: AccountUuid[], maxUsers: number) => Promise<Map<AccountUuid, 'write' | 'readonly'>>
   setOnboardingName: (
     account: AccountUuid,
     first: string,
@@ -860,6 +874,8 @@ export interface LoginInfoWithWorkspaces extends LoginInfo {
   // Information necessary to handle user <--> transactor connectivity.
   workspaces: Record<WorkspaceUuid, LoginInfoWorkspace>
   socialIds: SocialId[]
+  // The account is over the license limit: the transactor refuses client tx for this session.
+  readonly?: boolean
 }
 
 export interface WorkspaceLoginInfo extends LoginInfo {
@@ -928,6 +944,7 @@ export interface AccountAggregatedInfo extends Omit<Account, 'hash' | 'salt'>, P
   lastVisit?: number
   // Earliest social id creation time - when the person first appeared
   registeredOn?: number
+  licenseAccess?: 'write' | 'readonly'
   // False for an unfinished signup: person + social ids exist, but no account row yet
   hasAccount?: boolean
   blockedOn?: number

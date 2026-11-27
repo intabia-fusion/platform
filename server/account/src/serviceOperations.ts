@@ -36,7 +36,13 @@ import {
   readOnlyGuestAccountUuid
 } from '@hcengineering/core'
 import platform, { getMetadata, PlatformError, Severity, Status, unknownError } from '@hcengineering/platform'
-import { decodeTokenVerbose, generateToken, isHumanAdmin, type Token } from '@hcengineering/server-token'
+import {
+  decodeAdminToken,
+  decodeTokenVerbose,
+  generateToken,
+  isHumanAdmin,
+  type Token
+} from '@hcengineering/server-token'
 
 import {
   LimitCategory,
@@ -46,10 +52,25 @@ import {
   type QueueWorkspaceMessage
 } from '@hcengineering/server-core'
 
-import { isHumanAdminLogin, requireAdminOp, requireAdminSession, verifyAdminOtpLimited } from './adminOp'
+import {
+  checkAdminIdentity,
+  isHumanAdminLogin,
+  requireAdminOp,
+  requireAdminSession,
+  verifyAdminOtpLimited
+} from './adminOp'
 import { deletionDeadline, getDeletionReadonlyDays } from './deletion'
+import { sendAdminOtp } from './adminLogin'
 
+import { isPaymentDisabled } from './freeLimits'
 import { accountPlugin } from './plugin'
+import { assertPasswordPolicy } from './password'
+import {
+  ADMIN_CREATE_ACCOUNTS_LIMIT,
+  MAX_EMAIL_LENGTH,
+  MAX_PERSON_NAME_LENGTH,
+  type AdminAccountInput
+} from '@hcengineering/account-client'
 import { getWorkspaceOwnerEmails, holdsWorkspaceSlot, maxWorkspacesLimit, workspaceLimitPerUser } from './operations'
 import {
   type ApiKeyCheck,
@@ -104,6 +125,10 @@ import {
   integrationServices,
   findExistingIntegration,
   cleanEmail,
+  checkEmailFormat,
+  checkFieldLength,
+  ensureNotAiBot,
+  signUpByEmail,
   getAccount,
   getEmailSocialId,
   getRegionConfig,
@@ -179,25 +204,50 @@ export async function listWorkspaces (
   return await getWorkspaces(db, isDisabled, region, mode, visited)
 }
 
-function checkAdmin (ctx: MeasureContext, token: string): void {
-  const { extra } = requireAdminSession(ctx, token)
-  if (extra?.admin !== 'true') {
+async function checkAdmin (ctx: MeasureContext, db: AccountDB, token: string): Promise<void> {
+  const decoded = requireAdminSession(ctx, token)
+  await checkAdminIdentity(db, decoded)
+  if (decoded.extra?.admin !== 'true') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 }
 
 // Read-only admin gate: full admin OR billing (view-only) tokens pass.
-function checkAdminRead (ctx: MeasureContext, token: string): void {
-  requireAdminSession(ctx, token)
+async function checkAdminRead (ctx: MeasureContext, db: AccountDB, token: string): Promise<void> {
+  const decoded = requireAdminSession(ctx, token)
+  await checkAdminIdentity(db, decoded)
+}
+
+export async function checkAdminSession (
+  ctx: MeasureContext,
+  db: AccountDB,
+  _branding: Branding | null,
+  token: string
+): Promise<boolean> {
+  await checkAdminRead(ctx, db, token)
+  return true
 }
 
 // Before the session exists: the caller may still ask for an OTP and open one.
-function checkHumanAdminLogin (ctx: MeasureContext, token: string): Token {
-  const decoded = decodeTokenVerbose(ctx, token)
+async function checkHumanAdminLogin (ctx: MeasureContext, db: AccountDB, token: string): Promise<Token> {
+  const decoded = decodeAdminToken(token)
   if (!isHumanAdminLogin(decoded)) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
+  await checkAdminIdentity(db, decoded)
   return decoded
+}
+
+export async function getAdminLoginInfo (
+  ctx: MeasureContext,
+  db: AccountDB,
+  _branding: Branding | null,
+  token: string
+): Promise<{ account: AccountUuid, token: string }> {
+  const decoded = await checkHumanAdminLogin(ctx, db, token)
+  if (decoded.extra?.adminSession === 'true') requireAdminSession(ctx, token)
+  const { account } = decoded
+  return { account, token }
 }
 
 export async function listWorkspacesPaged (
@@ -207,7 +257,7 @@ export async function listWorkspacesPaged (
   token: string,
   params: WorkspacesPagedQuery
 ): Promise<WorkspacesPagedResult> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.listWorkspacesPaged(params)
 }
 
@@ -218,7 +268,7 @@ export async function getWorkspacesSummary (
   token: string,
   _params: Record<string, unknown>
 ): Promise<WorkspacesSummary> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.getWorkspacesSummary()
 }
 
@@ -229,7 +279,7 @@ export async function getRegistrationStats (
   token: string,
   params: { from: Timestamp, to: Timestamp }
 ): Promise<RegistrationStats> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.getRegistrationStats(params.from, params.to)
 }
 
@@ -240,7 +290,7 @@ export async function getWorkspaceActivityStats (
   token: string,
   params: { workspace: WorkspaceUuid, from: Timestamp }
 ): Promise<WorkspaceActivityPoint[]> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.getWorkspaceActivityStats(params.workspace, params.from)
 }
 
@@ -251,7 +301,7 @@ export async function getWorkspaceMembersInfo (
   token: string,
   params: { workspace: WorkspaceUuid }
 ): Promise<WorkspaceMemberDetails[]> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.getWorkspaceMembersInfo(params.workspace)
 }
 
@@ -262,7 +312,7 @@ export async function getAccountActivityStats (
   token: string,
   params: { account: AccountUuid, from: Timestamp }
 ): Promise<AccountActivityStats> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.getAccountActivityStats(params.account, params.from)
 }
 
@@ -273,7 +323,11 @@ export async function requestAdminOperationOtp (
   token: string,
   _params: Record<string, unknown>
 ): Promise<OtpInfo> {
-  checkHumanAdminLogin(ctx, token)
+  const decoded = await checkHumanAdminLogin(ctx, db, token)
+  if (decoded.extra?.adminSession === 'true') {
+    requireAdminSession(ctx, token)
+    return await sendAdminOtp(ctx, db, branding, decoded.extra.adminEmail, 'operation')
+  }
   return await sendOperationOtp(ctx, db, branding, token, 'admin')
 }
 
@@ -288,7 +342,7 @@ export async function verifyAdminSession (
   token: string,
   params: { otpCode: string }
 ): Promise<{ account: AccountUuid, token: string }> {
-  const { account, extra } = checkHumanAdminLogin(ctx, token)
+  const { account, extra } = await checkHumanAdminLogin(ctx, db, token)
   await verifyAdminOtpLimited(ctx, db, token, params.otpCode)
   const mfaAt = String(Math.floor(Date.now() / 1000))
   await logAdminAction(ctx, db, token, 'admin_session')
@@ -317,7 +371,7 @@ export async function listAdminActions (
   token: string,
   params: AdminActionsQuery
 ): Promise<AdminActionsResult> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
   return await db.listAdminActions(params)
 }
 
@@ -329,8 +383,7 @@ export async function adminReleaseSocialId (
   token: string,
   params: { personUuid: PersonUuid, type: SocialIdType, value: string, otpCode: string }
 ): Promise<void> {
-  await requireAdminOp(ctx, db, token, 'release_social_id', params.otpCode)
-  const { account } = decodeTokenVerbose(ctx, token)
+  const { account } = await requireAdminOp(ctx, db, token, 'release_social_id', params.otpCode)
   const { personUuid, type, value } = params
 
   if (personUuid === account) {
@@ -373,6 +426,72 @@ export async function adminDeletePerson (
   ctx.info('admin: unfinished signup purged', { personUuid })
 }
 
+export async function adminCreateAccount (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  params: { accounts: AdminAccountInput[], otpCode: string }
+): Promise<void> {
+  const items = params.accounts
+  if (!Array.isArray(items) || items.length === 0 || items.length > ADMIN_CREATE_ACCOUNTS_LIMIT) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+  const emails = new Set<string>()
+  const accounts = items.map((item) => {
+    if (
+      item == null ||
+      typeof item.email !== 'string' ||
+      typeof item.password !== 'string' ||
+      typeof item.firstName !== 'string' ||
+      typeof item.lastName !== 'string' ||
+      item.email === '' ||
+      item.password === '' ||
+      item.firstName.trim() === '' ||
+      (item.blocked !== undefined && typeof item.blocked !== 'boolean')
+    ) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+    }
+    const email = cleanEmail(item.email)
+    checkFieldLength(ctx, 'email', email, MAX_EMAIL_LENGTH)
+    checkEmailFormat(email)
+    checkFieldLength(ctx, 'firstName', item.firstName, MAX_PERSON_NAME_LENGTH)
+    checkFieldLength(ctx, 'lastName', item.lastName, MAX_PERSON_NAME_LENGTH)
+    ensureNotAiBot(email)
+    assertPasswordPolicy(item.password)
+    if (emails.has(email)) throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+    emails.add(email)
+    return { ...item, email }
+  })
+  await requireAdminOp(ctx, db, token, 'create_account', params.otpCode ?? '')
+  for (const item of accounts) {
+    let account: AccountUuid
+    try {
+      ;({ account } = await signUpByEmail(
+        ctx,
+        db,
+        branding,
+        item.email,
+        item.password,
+        item.firstName,
+        item.lastName,
+        true,
+        false,
+        false,
+        item.blocked === true
+      ))
+    } catch (err: any) {
+      if (err instanceof PlatformError && err.status.code === platform.status.AccountAlreadyExists) continue
+      if (err?.code === '23505') {
+        const social = await getEmailSocialId(db, item.email)
+        if (social !== null && (await db.account.findOne({ uuid: social.personUuid as AccountUuid })) !== null) continue
+      }
+      throw err
+    }
+    await logAdminAction(ctx, db, token, 'create_account', account, item.email)
+  }
+}
+
 /** Admin block/unblock. A blocked account cannot log in and cannot open a workspace. */
 export async function adminSetAccountBlocked (
   ctx: MeasureContext,
@@ -385,10 +504,10 @@ export async function adminSetAccountBlocked (
   const action = blocked ? 'block_account' : 'unblock_account'
   const { account: actor } = await requireAdminOp(ctx, db, token, action, otpCode, accountUuid)
 
-  if (typeof accountUuid !== 'string' || accountUuid === '') {
+  if (typeof accountUuid !== 'string' || accountUuid === '' || typeof blocked !== 'boolean') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
-  if (accountUuid === actor) {
+  if (accountUuid === actor && blocked) {
     // Blocking yourself would lock the admin panel along with the account.
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
@@ -401,7 +520,7 @@ export async function adminSetAccountBlocked (
   const person = await db.person.findOne({ uuid: accountUuid })
   const label = `${person?.firstName ?? ''} ${person?.lastName ?? ''}`.trim()
 
-  await db.account.update({ uuid: accountUuid }, { blockedOn: blocked ? Date.now() : undefined })
+  await db.setLicensedAccountBlocked(accountUuid, blocked)
   await logAdminAction(ctx, db, token, action, accountUuid, label)
   ctx.info(blocked ? 'admin: account blocked' : 'admin: account unblocked', { accountUuid })
 }
@@ -992,7 +1111,7 @@ export async function getTransactorEndpoints (
   branding: Branding | null,
   token: string
 ): Promise<TransactorEndpointInfo[]> {
-  checkAdmin(ctx, token)
+  await checkAdmin(ctx, db, token)
   const config = getRegionConfig()
   const res: TransactorEndpointInfo[] = []
   for (const [region, eps] of Object.entries(config.regions)) {
@@ -1017,17 +1136,24 @@ export async function listAccounts (
     order?: 'asc' | 'desc'
   }
 ): Promise<AccountAggregatedInfo[]> {
-  const { extra } = decodeTokenVerbose(ctx, token)
+  const { extra } = decodeAdminToken(token)
 
   if (extra?.service !== 'workspace') {
-    checkAdminRead(ctx, token)
+    await checkAdminRead(ctx, db, token)
   }
 
   const { skip, limit, search, sort, filter, order } = params
 
   const accounts = await db.listAccounts(search, skip, limit, sort, filter, order)
-
   if (extra?.service === undefined) {
+    const maxUsers = getMetadata(accountPlugin.metadata.LicenseMaxUsers) ?? 0
+    if (isPaymentDisabled() && maxUsers > 0) {
+      const access = await db.getLicenseAccess(
+        accounts.map((account) => account.uuid),
+        maxUsers
+      )
+      for (const account of accounts) account.licenseAccess = access.get(account.uuid)
+    }
     // Reading other people's emails and activity is PII access: record who looked at what.
     await logAdminAction(ctx, db, token, 'read_accounts', undefined, search, { filter, count: accounts.length })
     // The slot counts only feed the admin UI. Service callers (`extra.service`) never render them,
@@ -1071,7 +1197,8 @@ export async function performWorkspaceOperation (
   }
 ): Promise<boolean> {
   const { workspaceId, event, params, otpCode } = parameters
-  const { extra, workspace, account } = decodeTokenVerbose(ctx, token)
+  const { extra, workspace, account } = decodeAdminToken(token)
+  if (extra?.adminSession === 'true') await checkAdmin(ctx, db, token)
 
   const isAdminUser = isHumanAdmin({ account, extra })
 
@@ -2602,11 +2729,9 @@ export async function getPaymentOperationStats (
   token: string,
   params: { from: number, to: number }
 ): Promise<PaymentOperationStats> {
-  const { extra } = decodeTokenVerbose(ctx, token)
+  const { extra } = decodeAdminToken(token)
   // payment service writes/reads for the daily summary; admin reads for the audit page.
-  if (extra?.service !== 'payment' && extra?.admin !== 'true' && extra?.billingAdmin !== 'true') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-  }
+  if (extra?.service !== 'payment') await checkAdminRead(ctx, db, token)
   return await db.getPaymentOperationStats(params.from, params.to)
 }
 
@@ -2617,10 +2742,8 @@ export async function getPaymentOperations (
   token: string,
   params: PaymentOperationFilter
 ): Promise<PaymentOperation[]> {
-  const { extra } = decodeTokenVerbose(ctx, token)
-  if (extra?.service !== 'payment' && extra?.admin !== 'true' && extra?.billingAdmin !== 'true') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-  }
+  const { extra } = decodeAdminToken(token)
+  if (extra?.service !== 'payment') await checkAdminRead(ctx, db, token)
   return await db.getPaymentOperations(params)
 }
 
@@ -2631,11 +2754,8 @@ export async function getPaymentMonthlyStats (
   token: string,
   params: { from: number, to: number }
 ): Promise<PaymentMonthlyStats[]> {
-  const { extra } = decodeTokenVerbose(ctx, token)
   // Admin-only: the finance overview is not needed by service tokens.
-  if (extra?.admin !== 'true' && extra?.billingAdmin !== 'true') {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
-  }
+  await checkAdminRead(ctx, db, token)
   return await db.getPaymentMonthlyStats(params.from, params.to)
 }
 
@@ -2675,7 +2795,8 @@ export async function getPurchases (
   token: string,
   params: { workspaceUuid?: WorkspaceUuid }
 ): Promise<WorkspacePurchase[]> {
-  const { account, extra, workspace: tokenWorkspace } = decodeTokenVerbose(ctx, token)
+  const { account, extra, workspace: tokenWorkspace } = decodeAdminToken(token)
+  if (extra?.adminSession === 'true') await checkAdminRead(ctx, db, token)
   // Payment ledger is sensitive: only payment/billing services or admins may target an arbitrary
   // workspace. A plain service token must not read another workspace's purchase history.
   const isService =
@@ -2770,7 +2891,7 @@ export async function getAllSubscriptions (
   token: string,
   params: Record<string, unknown>
 ): Promise<any[]> {
-  checkAdminRead(ctx, token)
+  await checkAdminRead(ctx, db, token)
 
   const subscriptions = await db.subscription.find({})
 
@@ -2939,6 +3060,8 @@ export type AccountServiceMethods =
   | 'listWorkspaces'
   | 'listWorkspacesPaged'
   | 'getWorkspacesSummary'
+  | 'checkAdminSession'
+  | 'getAdminLoginInfo'
   | 'getRegistrationStats'
   | 'getWorkspaceActivityStats'
   | 'getWorkspaceMembersInfo'
@@ -2962,6 +3085,7 @@ export type AccountServiceMethods =
   | 'adminUpdateWorkspaceUrl'
   | 'adminReleaseSocialId'
   | 'adminDeletePerson'
+  | 'adminCreateAccount'
   | 'adminSetAccountBlocked'
   | 'adminUpdateAccountWorkspaceLimit'
   | 'listAdminActions'
@@ -3027,36 +3151,39 @@ export function getServiceMethods (): Partial<Record<AccountServiceMethods, Acco
     updateUsageInfo: wrap(updateUsageInfo),
     assignWorkspace: wrap(assignWorkspace),
     listWorkspaces: wrap(listWorkspaces),
-    listWorkspacesPaged: wrap(listWorkspacesPaged),
-    getWorkspacesSummary: wrap(getWorkspacesSummary),
-    getRegistrationStats: wrap(getRegistrationStats),
-    getTransactorEndpoints: wrap(getTransactorEndpoints),
-    getWorkspaceActivityStats: wrap(getWorkspaceActivityStats),
-    getWorkspaceMembersInfo: wrap(getWorkspaceMembersInfo),
-    getAccountActivityStats: wrap(getAccountActivityStats),
-    requestAdminOperationOtp: wrap(requestAdminOperationOtp),
+    listWorkspacesPaged: wrap(listWorkspacesPaged, true),
+    getWorkspacesSummary: wrap(getWorkspacesSummary, true),
+    checkAdminSession: wrap(checkAdminSession, true),
+    getAdminLoginInfo: wrap(getAdminLoginInfo, true),
+    getRegistrationStats: wrap(getRegistrationStats, true),
+    getTransactorEndpoints: wrap(getTransactorEndpoints, true),
+    getWorkspaceActivityStats: wrap(getWorkspaceActivityStats, true),
+    getWorkspaceMembersInfo: wrap(getWorkspaceMembersInfo, true),
+    getAccountActivityStats: wrap(getAccountActivityStats, true),
+    requestAdminOperationOtp: wrap(requestAdminOperationOtp, true),
     verifyAdminSession: wrap(verifyAdminSession),
-    adminSetMaintenance: wrap(adminSetMaintenance),
-    adminForceCloseWorkspace: wrap(adminForceCloseWorkspace),
-    adminConfirmExport: wrap(adminConfirmExport),
-    adminImpersonate: wrap(adminImpersonate),
-    adminUpdateWorkspaceRole: wrap(adminUpdateWorkspaceRole),
-    adminAddWorkspaceMember: wrap(adminAddWorkspaceMember),
-    adminRemoveWorkspaceMember: wrap(adminRemoveWorkspaceMember),
-    adminReindexWorkspace: wrap(adminReindexWorkspace),
-    adminReindexAllWorkspaces: wrap(adminReindexAllWorkspaces),
-    adminUpdateSubscription: wrap(adminUpdateSubscription),
-    adminCancelSubscription: wrap(adminCancelSubscription),
-    adminUpdateWorkspaceName: wrap(adminUpdateWorkspaceName),
-    adminUpdateWorkspaceDisabledFeatures: wrap(adminUpdateWorkspaceDisabledFeatures),
-    adminUpdateApiKeyLimit: wrap(adminUpdateApiKeyLimit),
-    adminUpdateWorkspaceUrl: wrap(adminUpdateWorkspaceUrl),
-    adminReleaseSocialId: wrap(adminReleaseSocialId),
-    adminDeletePerson: wrap(adminDeletePerson),
-    adminSetAccountBlocked: wrap(adminSetAccountBlocked),
-    adminUpdateAccountWorkspaceLimit: wrap(adminUpdateAccountWorkspaceLimit),
-    listAdminActions: wrap(listAdminActions),
-    performWorkspaceOperation: wrap(performWorkspaceOperation),
+    adminSetMaintenance: wrap(adminSetMaintenance, true),
+    adminForceCloseWorkspace: wrap(adminForceCloseWorkspace, true),
+    adminConfirmExport: wrap(adminConfirmExport, true),
+    adminImpersonate: wrap(adminImpersonate, true),
+    adminUpdateWorkspaceRole: wrap(adminUpdateWorkspaceRole, true),
+    adminAddWorkspaceMember: wrap(adminAddWorkspaceMember, true),
+    adminRemoveWorkspaceMember: wrap(adminRemoveWorkspaceMember, true),
+    adminReindexWorkspace: wrap(adminReindexWorkspace, true),
+    adminReindexAllWorkspaces: wrap(adminReindexAllWorkspaces, true),
+    adminUpdateSubscription: wrap(adminUpdateSubscription, true),
+    adminCancelSubscription: wrap(adminCancelSubscription, true),
+    adminUpdateWorkspaceName: wrap(adminUpdateWorkspaceName, true),
+    adminUpdateWorkspaceDisabledFeatures: wrap(adminUpdateWorkspaceDisabledFeatures, true),
+    adminUpdateApiKeyLimit: wrap(adminUpdateApiKeyLimit, true),
+    adminUpdateWorkspaceUrl: wrap(adminUpdateWorkspaceUrl, true),
+    adminReleaseSocialId: wrap(adminReleaseSocialId, true),
+    adminDeletePerson: wrap(adminDeletePerson, true),
+    adminCreateAccount: wrap(adminCreateAccount, true),
+    adminSetAccountBlocked: wrap(adminSetAccountBlocked, true),
+    adminUpdateAccountWorkspaceLimit: wrap(adminUpdateAccountWorkspaceLimit, true),
+    listAdminActions: wrap(listAdminActions, true),
+    performWorkspaceOperation: wrap(performWorkspaceOperation, true),
     updateWorkspaceRoleBySocialKey: wrap(updateWorkspaceRoleBySocialKey),
     addSocialIdToPerson: wrap(addSocialIdToPerson),
     updateSocialId: wrap(updateSocialId),
@@ -3078,7 +3205,7 @@ export function getServiceMethods (): Partial<Record<AccountServiceMethods, Acco
     findFullSocialIds: wrap(findFullSocialIds),
     mergeSpecifiedAccounts: wrap(mergeSpecifiedAccounts),
     findPersonBySocialKey: wrap(findPersonBySocialKey),
-    listAccounts: wrap(listAccounts),
+    listAccounts: wrap(listAccounts, true),
     getSubscriptionByProviderId: wrap(getSubscriptionByProviderId),
     getSubscriptionsByProvider: wrap(getSubscriptionsByProvider),
     claimIntent: wrap(claimIntent),
@@ -3089,18 +3216,18 @@ export function getServiceMethods (): Partial<Record<AccountServiceMethods, Acco
     deleteCheckoutIntentByPaymentId: wrap(deleteCheckoutIntentByPaymentId),
     deleteCheckoutIntentById: wrap(deleteCheckoutIntentById),
     logPaymentOperation: wrap(logPaymentOperation),
-    getPaymentOperationStats: wrap(getPaymentOperationStats),
-    getPaymentOperations: wrap(getPaymentOperations),
-    getPaymentMonthlyStats: wrap(getPaymentMonthlyStats),
+    getPaymentOperationStats: wrap(getPaymentOperationStats, true),
+    getPaymentOperations: wrap(getPaymentOperations, true),
+    getPaymentMonthlyStats: wrap(getPaymentMonthlyStats, true),
     createPurchase: wrap(createPurchase),
     updatePurchaseStatus: wrap(updatePurchaseStatus),
-    getPurchases: wrap(getPurchases),
+    getPurchases: wrap(getPurchases, true),
     upsertSubscription: wrap(upsertSubscription),
     upsertSubscriptionsBulk: wrap(upsertSubscriptionsBulk),
     getAccountWorkspaceBadgeStatuses: wrap(getAccountWorkspaceBadgeStatuses),
     setWorkspaceBadgeStatuses: wrap(setWorkspaceBadgeStatuses),
-    getAllSubscriptions: wrap(getAllSubscriptions),
-    adminCreateSubscription: wrap(adminCreateSubscription)
+    getAllSubscriptions: wrap(getAllSubscriptions, true),
+    adminCreateSubscription: wrap(adminCreateSubscription, true)
   }
 }
 

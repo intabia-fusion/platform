@@ -663,6 +663,8 @@ export interface Session {
 
   isUpgradeClient: () => boolean
 
+  isReadOnly: () => boolean
+
   getMode: () => string
 
   broadcast: (ctx: MeasureContext, socket: ConnectionSocket, tx: Tx[], memo?: SendMemo) => void

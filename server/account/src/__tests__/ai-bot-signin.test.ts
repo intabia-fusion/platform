@@ -55,6 +55,7 @@ jest.mock('@hcengineering/platform', () => {
 })
 
 jest.mock('@hcengineering/server-token', () => ({
+  isLicenseExpired: jest.fn(() => false),
   ...jest.requireActual('@hcengineering/server-token'),
   decodeToken: jest.fn(),
   decodeTokenVerbose: jest.fn(),

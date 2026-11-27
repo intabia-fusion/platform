@@ -68,6 +68,7 @@
   } from '../utils'
 
   export let workspace: WorkspaceInfo
+  export let canRunPayment: boolean
 
   let destroyed = false
   onDestroy(() => {
@@ -354,10 +355,10 @@
     try {
       const from = Date.now() - ACTIVITY_WEEKS * 7 * 24 * 3600 * 1000
       ;[subscriptions, activity, members, plans] = await Promise.all([
-        accountClient.getSubscriptions(workspace.uuid, false).catch(() => []),
+        canRunPayment ? accountClient.getSubscriptions(workspace.uuid, false).catch(() => []) : Promise.resolve([]),
         getWorkspaceActivityStats(workspace.uuid, from),
         accountClient.getWorkspaceMembersInfo(workspace.uuid).catch(() => []),
-        loadPlanOptions($themeStore.language ?? 'en')
+        canRunPayment ? loadPlanOptions($themeStore.language ?? 'en') : Promise.resolve(null)
       ])
     } finally {
       loading = false
@@ -772,102 +773,104 @@
       </div>
     {/if}
 
-    <div class="fs-title mt-3 mb-1"><Label label={adminRes.string.Subscriptions} /></div>
-    {#if subscriptions.length === 0}
-      <div class="content-dark-color"><Label label={adminRes.string.NoSubscriptions} /></div>
-    {:else}
-      <div class="scroll-list">
-        <table class="subs-table">
-          <thead>
-            <tr>
-              <th><Label label={adminRes.string.Plan} /></th>
-              <th><Label label={adminRes.string.Type} /></th>
-              <th><Label label={adminRes.string.Status} /></th>
-              <th><Label label={adminRes.string.Provider} /></th>
-              <th><Label label={adminRes.string.Users} /></th>
-              <th><Label label={adminRes.string.Amount} /></th>
-              <th><Label label={adminRes.string.CreatedOn} /></th>
-              <th><Label label={adminRes.string.PeriodEnd} /></th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each [...subscriptions].sort((a, b) => b.createdOn - a.createdOn) as s}
+    {#if canRunPayment}
+      <div class="fs-title mt-3 mb-1"><Label label={adminRes.string.Subscriptions} /></div>
+      {#if subscriptions.length === 0}
+        <div class="content-dark-color"><Label label={adminRes.string.NoSubscriptions} /></div>
+      {:else}
+        <div class="scroll-list">
+          <table class="subs-table">
+            <thead>
               <tr>
-                <td>{plans?.labels[s.plan] ?? s.plan}</td>
-                <td>{s.type}</td>
-                <td>{s.status}</td>
-                <td>{s.provider}</td>
-                <td>{s.limits?.usersLimit ?? '-'}</td>
-                <td>{fmtAmount(s.amount, currencyOf(planConfigItem(s.plan)))}</td>
-                <td>{fmtDate(s.createdOn)}</td>
-                <td>{fmtDate(s.status === 'trialing' ? (s.trialEnd ?? s.periodEnd) : s.periodEnd)}</td>
-                <td>
-                  {#if s.status !== 'canceled' && !readOnly}
-                    <div class="flex-row-center">
-                      <Button
-                        size="small"
-                        kind="ghost"
-                        label={adminRes.string.Edit}
-                        on:click={() => {
-                          editSubscription(s)
-                        }}
-                      />
-                      <Button
-                        size="small"
-                        kind="dangerous"
-                        label={adminRes.string.CancelSubscription}
-                        on:click={() => {
-                          cancelSubscription(s)
-                        }}
-                      />
-                    </div>
-                  {/if}
-                </td>
+                <th><Label label={adminRes.string.Plan} /></th>
+                <th><Label label={adminRes.string.Type} /></th>
+                <th><Label label={adminRes.string.Status} /></th>
+                <th><Label label={adminRes.string.Provider} /></th>
+                <th><Label label={adminRes.string.Users} /></th>
+                <th><Label label={adminRes.string.Amount} /></th>
+                <th><Label label={adminRes.string.CreatedOn} /></th>
+                <th><Label label={adminRes.string.PeriodEnd} /></th>
+                <th></th>
               </tr>
-            {/each}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {#each [...subscriptions].sort((a, b) => b.createdOn - a.createdOn) as s}
+                <tr>
+                  <td>{plans?.labels[s.plan] ?? s.plan}</td>
+                  <td>{s.type}</td>
+                  <td>{s.status}</td>
+                  <td>{s.provider}</td>
+                  <td>{s.limits?.usersLimit ?? '-'}</td>
+                  <td>{fmtAmount(s.amount, currencyOf(planConfigItem(s.plan)))}</td>
+                  <td>{fmtDate(s.createdOn)}</td>
+                  <td>{fmtDate(s.status === 'trialing' ? (s.trialEnd ?? s.periodEnd) : s.periodEnd)}</td>
+                  <td>
+                    {#if s.status !== 'canceled' && !readOnly}
+                      <div class="flex-row-center">
+                        <Button
+                          size="small"
+                          kind="ghost"
+                          label={adminRes.string.Edit}
+                          on:click={() => {
+                            editSubscription(s)
+                          }}
+                        />
+                        <Button
+                          size="small"
+                          kind="dangerous"
+                          label={adminRes.string.CancelSubscription}
+                          on:click={() => {
+                            cancelSubscription(s)
+                          }}
+                        />
+                      </div>
+                    {/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
+
+      <div class="flex-row-center mt-3 flex-wrap">
+        <span class="mr-2"><Label label={adminRes.string.CreateSubscription} />:</span>
+        <MenuButton
+          selected={selectedPlan}
+          label={getEmbeddedLabel(selectedPlan === '' ? '...' : (plans?.labels[selectedPlan] ?? selectedPlan))}
+          items={planItems}
+          on:selected={(it) => {
+            selectedPlan = it.detail
+          }}
+        />
+        {#if perSeat}
+          <span class="ml-3 mr-1"><Label label={adminRes.string.Seats} />:</span>
+          <div class="seats-input">
+            <EditBox bind:value={seats} format="number" kind="editbox" />
+          </div>
+        {/if}
+        <span class="ml-3 mr-1"><Label label={adminRes.string.PeriodDays} />:</span>
+        <div class="seats-input">
+          <EditBox bind:value={periodDays} format="number" kind="editbox" />
+        </div>
+        {#if inferredType === 'tier'}
+          <div class="flex-row-center ml-3">
+            <CheckBox bind:checked={asTrial} />
+            <span class="ml-1"><Label label={adminRes.string.AsTrial} /></span>
+          </div>
+        {/if}
+        {#if !readOnly}
+          <div class="ml-2">
+            <Button
+              label={adminRes.string.Create}
+              kind="primary"
+              disabled={selectedPlan.length === 0 || isCreating}
+              on:click={adminCreateSub}
+            />
+          </div>
+        {/if}
       </div>
     {/if}
-
-    <div class="flex-row-center mt-3 flex-wrap">
-      <span class="mr-2"><Label label={adminRes.string.CreateSubscription} />:</span>
-      <MenuButton
-        selected={selectedPlan}
-        label={getEmbeddedLabel(selectedPlan === '' ? '...' : (plans?.labels[selectedPlan] ?? selectedPlan))}
-        items={planItems}
-        on:selected={(it) => {
-          selectedPlan = it.detail
-        }}
-      />
-      {#if perSeat}
-        <span class="ml-3 mr-1"><Label label={adminRes.string.Seats} />:</span>
-        <div class="seats-input">
-          <EditBox bind:value={seats} format="number" kind="editbox" />
-        </div>
-      {/if}
-      <span class="ml-3 mr-1"><Label label={adminRes.string.PeriodDays} />:</span>
-      <div class="seats-input">
-        <EditBox bind:value={periodDays} format="number" kind="editbox" />
-      </div>
-      {#if inferredType === 'tier'}
-        <div class="flex-row-center ml-3">
-          <CheckBox bind:checked={asTrial} />
-          <span class="ml-1"><Label label={adminRes.string.AsTrial} /></span>
-        </div>
-      {/if}
-      {#if !readOnly}
-        <div class="ml-2">
-          <Button
-            label={adminRes.string.Create}
-            kind="primary"
-            disabled={selectedPlan.length === 0 || isCreating}
-            on:click={adminCreateSub}
-          />
-        </div>
-      {/if}
-    </div>
   {/if}
 </Dialog>
 

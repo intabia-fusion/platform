@@ -38,13 +38,13 @@ import { registerProviders } from '@hcengineering/auth-providers'
 import { metricsAggregate, type Branding, type BrandingMap, type MeasureContext } from '@hcengineering/core'
 import platform, { Severity, Status, addStringsLoader, setMetadata, unknownStatus } from '@hcengineering/platform'
 import serverToken, {
+  canRunPayment,
+  decodeAdminToken,
   decodeToken,
-  decodeTokenVerbose,
   extractCookieToken,
   generateToken,
   resolveEdition,
-  resolveMaxUsers,
-  verifyLicense
+  resolveMaxUsers
 } from '@hcengineering/server-token'
 import cors from '@koa/cors'
 import type Cookies from 'cookies'
@@ -70,6 +70,7 @@ export type * from './migration/types'
 
 const SERVICE_ID = 'account'
 const AUTH_TOKEN_COOKIE = 'account-metadata-Token'
+const ADMIN_TOKEN_COOKIE = 'admin-metadata-Token'
 
 // Keyed by Branding.defaultLanguage. A language without a file here gets the English letters.
 const accountStrings: Record<string, Record<string, Record<string, string>>> = {
@@ -200,17 +201,11 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     })
   }
   setMetadata(account.metadata.PasswordStrictness, passwordStrictness)
-  // Self-host edition: account is the single LICENSE_KEY holder. Verify once at startup; payment pods
-  // fetch the result via getLicenseInfo (no key of their own). maxUsers=0 on dev (no baked key) ->
-  // no clamp; community (no/invalid key) -> 15; licensed -> key's maxUsers. Payment allowed on dev,
-  // per-key when licensed, never in community.
+  // Account keeps license metadata for installation limits and the billing UI.
   const licenseEdition = resolveEdition(process.env.LICENSE_KEY)
   setMetadata(account.metadata.LicenseMaxUsers, resolveMaxUsers(process.env.LICENSE_KEY))
   setMetadata(account.metadata.LicenseEdition, licenseEdition)
-  setMetadata(
-    account.metadata.LicenseCanRunPayment,
-    licenseEdition === 'dev' || verifyLicense(process.env.LICENSE_KEY)?.canRunPayment === true
-  )
+  setMetadata(account.metadata.LicenseCanRunPayment, canRunPayment(process.env.LICENSE_KEY))
   setMetadata(account.metadata.FreePlanLimits, parseFreePlanLimits(process.env.FREE_PLAN_LIMITS))
 
   setMetadata(account.metadata.FrontURL, frontURL)
@@ -221,7 +216,8 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
   setMetadata(serverToken.metadata.Service, undefined)
 
   const hasSignUp = process.env.DISABLE_SIGNUP !== 'true'
-  const methods = getMethods(hasSignUp)
+  const useOtp = process.env.USE_OTP !== 'false'
+  const methods = getMethods(hasSignUp, useOtp)
 
   const dbNs = process.env.DB_NS
   const accountsDb = getAccountDB(dbUrl, dbNs)
@@ -427,13 +423,20 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     return hostname
   }
 
-  router.get('/api/v1/statistics', (req, res) => {
+  router.get('/api/v1/statistics', async (req, res) => {
     try {
       const token = (req.query.token as string) ?? extractToken(req.headers)
-      const payload = decodeToken(token)
-      const admin = payload.extra?.admin === 'true' || payload.extra?.billingAdmin === 'true'
+      decodeAdminToken(token)
+      const [db] = await accountsDb
+      if (methods.checkAdminSession === undefined) throw new Error('checkAdminSession is unavailable')
+      const result = await methods.checkAdminSession(measureCtx, db, null, { id: 'statistics', params: {} }, token)
+      if (result.result !== true) {
+        req.res.writeHead(403, {})
+        req.res.end()
+        return
+      }
       const data: Record<string, any> = {
-        metrics: admin ? metricsAggregate((measureCtx as any).metrics) : {},
+        metrics: metricsAggregate((measureCtx as any).metrics),
         statistics: {}
       }
       data.statistics.totalClients = 0
@@ -468,12 +471,21 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     }
 
     // Ensure we don't set the token with workspace to the cookie
-    const { account, extra } = decodeTokenVerbose(measureCtx, token)
-    const tokenWithoutWorkspace = generateToken(account, undefined, extra)
+    const { account, extra, workspace } = decodeAdminToken(token)
+    if (extra?.adminSession === 'true' && workspace !== undefined) {
+      ctx.res.writeHead(403)
+      ctx.res.end()
+      return
+    }
+    const tokenWithoutWorkspace = extra?.adminSession === 'true' ? token : generateToken(account, undefined, extra)
 
     const cookieOpts = getCookieOptions(ctx)
     for (const opt of cookieOpts) {
-      ctx.cookies.set(AUTH_TOKEN_COOKIE, tokenWithoutWorkspace, opt)
+      ctx.cookies.set(
+        extra?.adminSession === 'true' ? ADMIN_TOKEN_COOKIE : AUTH_TOKEN_COOKIE,
+        tokenWithoutWorkspace,
+        opt
+      )
     }
 
     ctx.res.writeHead(204)
@@ -484,6 +496,7 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
     const cookieOpts = getCookieOptions(ctx)
     for (const opt of cookieOpts) {
       ctx.cookies.set(AUTH_TOKEN_COOKIE, '', { ...opt, maxAge: 0 })
+      ctx.cookies.set(ADMIN_TOKEN_COOKIE, '', { ...opt, maxAge: 0 })
     }
 
     ctx.res.writeHead(204)
@@ -491,9 +504,13 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
   })
 
   router.post('rpc', '/', async (ctx) => {
-    const token = extractToken(ctx.request.headers)
-
     const request = ctx.request.body as any
+    const token =
+      extractAuthorizationToken(ctx.request.headers) ??
+      (request.method === 'getAdminLoginInfo'
+        ? extractCookieToken(ctx.request.headers.cookie, ADMIN_TOKEN_COOKIE)
+        : undefined) ??
+      extractCookieToken(ctx.request.headers.cookie, AUTH_TOKEN_COOKIE)
     // The limiters compare the name as a string, but ["login"] still finds its handler as a
     // key and "constructor" a prototype property.
     const method =
@@ -569,7 +586,7 @@ export function serveAccount (measureCtx: MeasureContext, brandings: BrandingMap
           const result = await method(_ctx, db, branding, request, token, meta)
 
           const body = JSON.stringify(result)
-          ctx.res.writeHead(200, KEEP_ALIVE_HEADERS)
+          ctx.res.writeHead(result.error?.code === platform.status.UnknownMethod ? 400 : 200, KEEP_ALIVE_HEADERS)
           ctx.res.end(body)
         } catch (err: any) {
           const response = {

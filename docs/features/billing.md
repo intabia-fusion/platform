@@ -32,7 +32,6 @@
 | `TierLimits` | storageLimitGB, trafficLimitGB, meetingMinutesLimit, tokenLimit, usersLimit, windowMonthLimit (AI-окно/мес) | `server/account/src/types.ts` |
 | `WorkspacePurchase` | разовая покупка: pending/active/consumed/failed | `server/account/src/types.ts` |
 | `DEFAULT_FREE_PLAN`/`parseFreePlanLimits`/`getFreePlanLimits` | бесплатный фолбэк (5 юзеров, 2 ГБ/юзер, 100k токенов), переопределяется env `FREE_PLAN_LIMITS` | `server/account/src/freeLimits.ts` |
-| `clampToLicense` | потолок юзеров free-плана по лицензии | `server/account/src/freeLimits.ts` |
 | `assertSeatAvailable` | проверка `usersLimit` при выдаче приглашения, повышении роли и выдаче прав | `server/account/src/utils.ts` |
 | `ProviderPool` | providerId/model/periodStart/usedTokens/purchasedTokens (пул AI-провайдера) | `services/billing/pod-billing/src/types.ts` |
 | `LimitCategory`/`LimitStatus`/`QueueWorkspaceLimitsMessage` | категории (disk/tokens/transcript/meetingMinutes/Payment/Plan/Members), статус Exhausted/Ok, очередь `LimitsChanged` | `foundations/server/packages/core/src/queue/workspace.ts` |
@@ -68,6 +67,8 @@
 - **Ledger платёжных операций** через Kafka topic `payment-operation` -> таблица `global_account.payment_operation` (append-only). - `logPaymentOperation`, `server/account/src/serviceOperations.ts`; см. `docs/memory/billing_dev_stand_quirks.md`.
 
 ### Лимиты и usage
+- **Режим без платежей.** Account возвращает синтетическую подписку для внутренних проверок. Billing показывает редакцию Community или Corporate. Лимит записи общий для установки: 10 активных человеческих аккаунтов в Community и настроенное число в Corporate; `maxUsers=0` снимает лимит. Места распределяются по дате регистрации, затем по UUID. Остальные активные аккаунты сохраняют доступ только для чтения: Account возвращает `readonly` в `getLoginWithWorkspaceInfo`, транзактор помечает сессию read-only в `addSession` и отклоняет её клиентские транзакции. Создание аккаунтов не ограничено лимитом. Админка показывает доступ аккаунтов и общий счётчик. Пространства и число участников в них не зависят от тарифа пространства.
+- **Разрешение платежей.** Payment проверяет `LICENSE_KEY` локально. Сборка с публичным ключом требует бессрочной SaaS-лицензии. Сборка без публичного ключа позволяет запускать мок-платежи. Compose для self-host исключает Payment и T-Bank.
 - **Двух-пул AI-токены**: тарифное окно (сгорает в конце периода) + купленный баланс (не сгорает, тратится первым). - `LimitsEngine.effectiveLimit`/`settleTokenBalance`, `services/billing/pod-billing/src/limits.ts`; модель целиком - `docs/memory/ai_token_topups.md`.
 - **Seat-лимит с приоритетом ролей.** `assertSeatAvailable` проверяет место при выдаче и переотправке приглашения на платную роль, прямом повышении роли и выдаче гранта. При первом вступлении существующего аккаунта по приглашению проверка выполняется в транзакции. Новый аккаунт с незавершённой регистрацией может принять ранее выданное приглашение сверх лимита без вытеснения занятых мест. Обычные участники получают места по приоритету роли и UUID, сверхлимитные - после них в порядке вступления. Для участника без места транзактор допускает только собственный `ensureEmployee`, пока не созданы активный Employee и PersonSpace; остальные записи ограничены обычными правилами. - `assertSeatAvailable` и `doJoinByInvite`, `server/account/src/utils.ts`; `completeOnboardingInvite`, `server/account/src/collections/postgres/postgres.ts`; `SeatLimitsMiddleware` и `EnsureEmployeeMiddleware`, `foundations/server/packages/middleware/src/seatLimits.ts` и `ensureEmployee.ts`.
 - **Fail-open лимитов.** Ошибка аккаунт-сервиса или отсутствие данных -> `ZERO_LIMITS` (безлимит), не блокировка. - `pods/server/src/limitsProvider.ts`, `foundations/server/packages/middleware/src/planLimits.ts`.
@@ -77,6 +78,7 @@
 - **Удаление из списка крупных файлов.** При подготовке удаления файла Drive кнопка показывает ожидание. После успешного удаления вложения строка исчезает сразу, затем `refreshQueries` обновляет список и заполняет освободившееся место. - `plugins/billing-resources/src/components/LargestFiles.svelte`.
 
 ### UI
+- **Админка Community и Corporate.** Флаг `canRunPayment` из Account управляет видимостью вкладок платежей и AI, отчёта по платным пространствам, сводки подписок, фильтров тарифов и подписок в карточке пространства.
 - **Настройки Billing** с вкладками Subscriptions/Resource Usage, диалоги смены плана/сидов/пакета, read-only баннер. - `plugins/billing-resources/src/components/{Settings,Subscriptions,PlanCheckoutDialog,ChangeSeatsDialog,PackageChangeDialog,ReadOnlyBanner}.svelte`.
   Плашки Trial/Free определяются действующим тарифом, а при его отсутствии - последним tier без черновиков оплаты. `checkWorkspaceLimits` (`plugins/billing-resources/src/utils.ts`) использует `isCheckoutDraft` (`account-client`), включая старые T-Bank-черновики `Canceled/ABANDONED` без `draft:true`.
 - **Индикаторы использования ресурсов.** - `LimitsIndicator.svelte`, `UsagePopup.svelte`, `UsageProgress.svelte`.
@@ -91,6 +93,7 @@
 
 | Фича | ru | en | Статус | Сверено | Расхождение |
 | --- | --- | --- | --- | --- | --- |
+| Режим без платежей | - | - | plan | - | |
 | Три типа подписки | - | - | plan | - | |
 | Триал при заведении воркспейса | tariffs/tariff-plans, tariffs/tariff-change | - | stale | 0.8.60 | скрины active-tariff.png и result.png устарели (показывают полосу «Всего токенов», которой больше нет; у Бизнеса в списке возможностей не хватает «Корпоративный домен») |
 | Прората смены сидов/пакета без возврата | tariffs/tariff-change | - | partial | 0.8.60 | описана только прората при смене мест, прората пакетов (доп. хранилище) не упомянута |
@@ -111,7 +114,7 @@
 | Пороговые уведомления пулов AI-провайдеров | - | - | internal | - | |
 | Учёт хранилища по типам файлов | - | - | plan | - | |
 | Плашка исчерпания лимитов пространства | - | - | plan | - | |
-| Настройки Billing | tariffs/tariff-plans, tariffs/tariff-change, tariffs/using-resources | - | stale | 0.8.60 | Плашки Trial/Free сохраняются при неоплаченном чекауте, включая старые ABANDONED; ReadOnlyBanner не описан |
+| Настройки Billing | tariffs/tariff-plans, tariffs/tariff-change, tariffs/using-resources | - | stale | 0.8.60 | Без платежей в верхней панели показано название редакции `Community edition` или `Corporate`. На экране выбора пространства его нет, вкладка подписок и покупки скрыты. Плашки Trial/Free и ReadOnlyBanner не описаны. |
 | Индикаторы использования ресурсов | tariffs/using-resources | - | stale | 0.8.60 | скрин resurces.png устарел: надпись «нажмите на иконку», полосы «Время встреч/Всего токенов/Участники», которых в попапе больше нет (сейчас — хранилище и отдельно токены ИИ за месяц) |
 | AI-калькулятор и таблица моделей по уровням | - | - | off | - | не документируем |
 | Админ-вкладки | - | - | internal | - | |

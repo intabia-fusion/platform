@@ -56,6 +56,7 @@ describe('webhook key identity (FUSIO-1151)', () => {
     const matching = (query: Record<string, unknown>): Array<Record<string, any>> =>
       integrationSecretRows.filter((row) => Object.entries(query).every(([k, v]) => row[k] === v))
 
+    const accountInsert = jest.fn()
     const db = {
       workspace: { findOne: jest.fn().mockResolvedValue({ uuid: workspace, name: 'WS', url: 'ws' }) },
       getWorkspaceRole: jest.fn().mockResolvedValue(AccountRole.Owner),
@@ -86,7 +87,8 @@ describe('webhook key identity (FUSIO-1151)', () => {
         findOne: jest.fn().mockImplementation(async (query: { _id: string }) => socialIdRows.get(query._id) ?? null),
         find: jest.fn().mockResolvedValue([])
       },
-      account: { insertOne: jest.fn() },
+      account: { insertOne: accountInsert },
+      insertLicensedAccount: accountInsert,
       person: { findOne: jest.fn().mockResolvedValue({ uuid: owner, firstName: 'Jane', lastName: 'Doe' }) },
       accountEvent: { insertOne: jest.fn() },
       userProfile: { insertOne: jest.fn() },
