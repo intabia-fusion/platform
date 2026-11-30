@@ -113,6 +113,31 @@ s3:
     region: auto
     location: eu
     kind: minio
+  # Separate S3 for backups: CNPG WAL/base backups and platform workspace backups.
+  # Disabled = both use the main S3 above. Enabled keeps backup traffic and retention
+  # off the datalake/chunks volume.
+  backup:
+    enabled: false
+    # silo: a second silo in this namespace; external: an existing S3 endpoint.
+    mode: silo
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    storage: 20Gi
+    storageClass: ""
+    # Pre-created PVC to use instead of creating s3-backup-data.
+    existingClaim: ""
+    nodeSelector: {}
+    accessKey: minioadmin
+    secretKey: minioadmin
+    resources:
+      requests: { memory: 64Mi, cpu: 20m }
+      limits: { memory: 512Mi }
+    external:
+      endpoint: ""   # host:port, scheme added by the platform chart contract if missing
+      accessKey: ""
+      secretKey: ""
+      region: auto
+      location: eu
+      kind: minio
 
 elastic:
   enabled: true

@@ -105,7 +105,7 @@ pause не трогает контейнер webpack dev-front (`fusion-dev-fron
 |---|---|---|
 | postgres 18.0 | `internal` CloudNativePG Cluster (primary + реплика) | оператор ставится base-up (pinned `CLOUDNATIVE_PG_VERSION`), бэкапы в silo; `external` - managed строка подключения |
 | Kafka 4.2.2 | `strimzi`, один combined controller+broker узел, PVC | оператор ставится base-up (pinned `STRIMZI_VERSION`), не зависимостью чарта; `external` - bootstrap-адрес. 4.2.2 - максимум, который поддерживает Strimzi 1.3.0 (prod 4.1.1 ждёт downgrade оператора или prod-override) |
-| S3 (pgsty/silo) | `silo` StatefulSet + PVC | `external` - endpoint и ключи |
+| S3 (pgsty/silo) | `silo` StatefulSet + PVC | `external` - endpoint и ключи; `s3.backup` - отдельный silo или endpoint для бэкапов |
 | elastic 8.19.1 | `internal` StatefulSet + PVC, плагины из `intabiafusion/elastic-plugins` init-контейнером | `external` - URL |
 | redis 8.0.2 | `internal` Deployment | `external`/`disabled` |
 | otel-collector + Prometheus | enabled, общие на все стенды | OTLP :4318 -> `otel-collector:8889` -> Prometheus; UI `https://prometheus.fusion.localhost:<https-порт>`; ручной runbook: [docs/observability.md](docs/observability.md) |
@@ -139,7 +139,13 @@ postgres/Kafka/S3/elastic/redis/SMTP). Чарт `platform` читает их loo
 Бэкапы: WAL и base backup в `s3://postgres-backups/` (silo), хранение 7 дней
 (`postgres.backup` в values). `ScheduledBackup/postgres-daily` снимает базу каждую ночь в
 03:00 - cron в CNPG с полем секунд (`0 0 3 * * *`), пятипольный вариант оператор
-принимает с предупреждением. Ручной бэкап и проверка:
+принимает с предупреждением.
+
+Бэкапы можно вынести в отдельный S3: `s3.backup.enabled: true` (mode `silo` или `external`,
+`existingClaim` для готового PVC). Тогда datalake и chunks остаются на основном `s3`, а
+`postgres-backups` и `<stand>-backups` идут на `s3-backup`; чарт публикует
+`S3_BACKUP_*` в контракте и сам подставляет их в CNPG и в `backupConfig`. Без блока
+поведение прежнее: все бакеты на основном S3. Ручной бэкап и проверка:
 
 ```bash
 kubectl --context k3d-fusion -n platform-base apply -f - <<'EOF'
@@ -205,6 +211,9 @@ allocatable 11.6 GiB.
 переопределить: `config.backupBucket` в values чарта `platform` (по умолчанию `<stand>-backups`).
 Бакет Postgres задаётся отдельно: `postgres.backup.bucket` в `platform-base` (по умолчанию
 `postgres-backups`).
+
+Бакеты бэкапов (`postgres-backups`, `<stand>-backups`) можно держать на отдельном S3:
+`s3.backup.enabled` в `platform-base`; остальные бакеты остаются на основном `s3`.
 
 **Bundled silo** создаёт бакеты при первой записи. Для **внешнего S3** создайте их заранее (или
 разрешите `s3:CreateBucket`), а ключам выдайте `GetObject/PutObject/DeleteObject/ListBucket` на

@@ -34,8 +34,8 @@ metadata:
     release: '{{ .Release.Name }}'
 type: Opaque
 stringData:
-  ACCESS_KEY_ID: {{ include "platformBase.s3AccessKey" . | quote }}
-  SECRET_ACCESS_KEY: {{ include "platformBase.s3SecretKey" . | quote }}
+  ACCESS_KEY_ID: {{ include "platformBase.s3BackupAccessKey" . | quote }}
+  SECRET_ACCESS_KEY: {{ include "platformBase.s3BackupSecretKey" . | quote }}
 {{- end }}
 {{- end }}
 ---
@@ -98,7 +98,7 @@ spec:
     retentionPolicy: '{{ $backup.retentionPolicy }}'
     barmanObjectStore:
       destinationPath: 's3://{{ $backup.bucket }}/'
-      endpointURL: '{{ $backup.endpointURL | default (printf "http://%s" (include "platformBase.s3Endpoint" .)) }}'
+      endpointURL: '{{ $backup.endpointURL | default (printf "http://%s" (include "platformBase.s3BackupEndpoint" .)) }}'
       s3Credentials:
         accessKeyId:
           name: postgres-backup-s3

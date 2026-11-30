@@ -23,6 +23,10 @@ data:
   S3_KIND: {{ .Values.s3.external.kind | default "minio" | quote }}
   S3_REGION: {{ .Values.s3.external.region | default "auto" | quote }}
   S3_LOCATION: {{ .Values.s3.external.location | default "eu" | quote }}
+  S3_BACKUP_ENDPOINT: {{ include "platformBase.s3BackupEndpoint" . | quote }}
+  S3_BACKUP_KIND: {{ include "platformBase.s3BackupKind" . | quote }}
+  S3_BACKUP_REGION: {{ include "platformBase.s3BackupRegion" . | quote }}
+  S3_BACKUP_LOCATION: {{ include "platformBase.s3BackupLocation" . | quote }}
   REDIS_HOST: {{ include "platformBase.redisHost" . | quote }}
   {{- if .Values.metrics.enabled }}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ printf "http://otel-collector.%s.svc.cluster.local:4318" .Release.Namespace | quote }}
@@ -51,4 +55,6 @@ stringData:
   POSTGRES_PASSWORD: {{ include "platformBase.postgresPassword" . | quote }}
   S3_ACCESS_KEY: {{ include "platformBase.s3AccessKey" . | quote }}
   S3_SECRET_KEY: {{ include "platformBase.s3SecretKey" . | quote }}
+  S3_BACKUP_ACCESS_KEY: {{ include "platformBase.s3BackupAccessKey" . | quote }}
+  S3_BACKUP_SECRET_KEY: {{ include "platformBase.s3BackupSecretKey" . | quote }}
 {{- end }}

@@ -121,6 +121,61 @@ loudly when an external mode is missing its values.
 {{- if eq .Values.s3.mode "external" -}}{{- .Values.s3.external.secretKey -}}{{- else -}}{{- .Values.s3.secretKey -}}{{- end -}}
 {{- end -}}
 
+{{- /*
+Backup S3: a second silo or an external endpoint. When disabled, every helper falls back
+to the main S3 so the contract and the postgres backup keep working unchanged.
+*/ -}}
+{{- define "platformBase.s3BackupMode" -}}
+{{- if and .Values.s3.backup.enabled (not (has .Values.s3.backup.mode (list "silo" "external"))) -}}
+{{- fail "s3.backup.mode must be silo or external" -}}
+{{- end -}}
+{{- if not .Values.s3.backup.enabled -}}main{{- else -}}{{ .Values.s3.backup.mode }}{{- end -}}
+{{- end -}}
+
+{{- define "platformBase.s3BackupEndpoint" -}}
+{{- $mode := include "platformBase.s3BackupMode" . -}}
+{{- if eq $mode "main" -}}
+  {{- include "platformBase.s3Endpoint" . -}}
+{{- else if eq $mode "external" -}}
+  {{- if not .Values.s3.backup.external.endpoint }}{{ fail "s3.backup.mode=external: set s3.backup.external.endpoint" }}{{ end -}}
+  {{- .Values.s3.backup.external.endpoint -}}
+{{- else -}}
+  {{- printf "s3-backup.%s.svc.cluster.local:9000" .Release.Namespace -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "platformBase.s3BackupAccessKey" -}}
+{{- $mode := include "platformBase.s3BackupMode" . -}}
+{{- if eq $mode "main" -}}{{- include "platformBase.s3AccessKey" . -}}
+{{- else if eq $mode "external" -}}{{- .Values.s3.backup.external.accessKey -}}
+{{- else -}}{{- .Values.s3.backup.accessKey -}}{{- end -}}
+{{- end -}}
+
+{{- define "platformBase.s3BackupSecretKey" -}}
+{{- $mode := include "platformBase.s3BackupMode" . -}}
+{{- if eq $mode "main" -}}{{- include "platformBase.s3SecretKey" . -}}
+{{- else if eq $mode "external" -}}{{- .Values.s3.backup.external.secretKey -}}
+{{- else -}}{{- .Values.s3.backup.secretKey -}}{{- end -}}
+{{- end -}}
+
+{{- define "platformBase.s3BackupKind" -}}
+{{- $mode := include "platformBase.s3BackupMode" . -}}
+{{- if eq $mode "external" -}}{{- .Values.s3.backup.external.kind | default "minio" -}}
+{{- else -}}{{- .Values.s3.external.kind | default "minio" -}}{{- end -}}
+{{- end -}}
+
+{{- define "platformBase.s3BackupRegion" -}}
+{{- $mode := include "platformBase.s3BackupMode" . -}}
+{{- if eq $mode "external" -}}{{- .Values.s3.backup.external.region | default "auto" -}}
+{{- else -}}{{- .Values.s3.external.region | default "auto" -}}{{- end -}}
+{{- end -}}
+
+{{- define "platformBase.s3BackupLocation" -}}
+{{- $mode := include "platformBase.s3BackupMode" . -}}
+{{- if eq $mode "external" -}}{{- .Values.s3.backup.external.location | default "eu" -}}
+{{- else -}}{{- .Values.s3.external.location | default "eu" -}}{{- end -}}
+{{- end -}}
+
 {{- define "platformBase.elasticUrl" -}}
 {{- if and (not .Values.elastic.enabled) (ne .Values.elastic.mode "external") }}
   {{ fail "elastic.enabled=false: set elastic.mode=external and fill elastic.external" }}
