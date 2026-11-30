@@ -200,7 +200,9 @@ secrets:
     licenseKey: ""
     signPassword: ""
     aibotApiToken: "" # token the aibot service checks on /_ai requests (account -> aibot)
-    # Активный LLM для ai-bot (files/aibot-config.yaml): "gigachat" | "neuraldeep".
+    # Активный LLM для ai-bot (files/aibot-config.yaml): "gigachat" | "neuraldeep" | "openai".
+    # openai (любое другое значение) - универсальный OpenAI-совместимый endpoint:
+    # openaiBaseUrl/openaiApiKey/openaiModel; neuraldeep оставлен для старых стендов.
     llmProvider: "gigachat"
     openaiBaseUrl: "changeme"
     openaiModel: "changeme"
@@ -270,6 +272,15 @@ services:
     memLimits: 512
     aiFirstName: Julia
     aiLastName: AI
+    # Model served for the "middle" level. Empty = qwen3.6-35b-a3b for neuraldeep/openai,
+    # secrets.platform.gigachatModel for gigachat. The value also fills the UI description.
+    llmModel: ""
+    # Context/output limits for the "middle" level. Empty = 46000/8000 for neuraldeep/openai,
+    # 128000/4096 for gigachat.
+    llmMaxContextTokens: ""
+    llmMaxOutputTokens: ""
+    # History ceiling across levels. Empty = 100000.
+    llmMaxContentTokens: ""
     # Providers the llm-router consumes (LLM_PROVIDER_IDS). Empty = secrets.platform.llmProvider;
     # a mock stand (stands/sanity: mock) needs it or llm-mock-* has no consumer.
     llmProviderIds: ""

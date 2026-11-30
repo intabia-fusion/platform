@@ -1,7 +1,16 @@
 # ai-bot model registry (CONFIG_PATH=/var/cfg/config.yaml); other config still comes from env in
 # templates/aibot/aibot.yml. ${VAR} expands from the pod env, so credentials stay in platform-secret.
 
-{{- $neuraldeep := eq .Values.secrets.platform.llmProvider "neuraldeep" }}
+{{- $provider := .Values.secrets.platform.llmProvider }}
+{{- $neuraldeep := eq $provider "neuraldeep" }}
+{{- $gigachat := eq $provider "gigachat" }}
+{{- $openai := not (or $neuraldeep $gigachat) }}
+{{- $defaultModel := "qwen3.6-35b-a3b" }}
+{{- if $openai }}{{ $defaultModel = .Values.secrets.platform.openaiModel | default "qwen3.6-35b-a3b" }}{{ else if $gigachat }}{{ $defaultModel = .Values.secrets.platform.gigachatModel | default "GigaChat-2" }}{{ end }}
+{{- $llmModel := .Values.services.aibot.llmModel | default $defaultModel }}
+{{- $maxContext := .Values.services.aibot.llmMaxContextTokens | default (ternary 128000 46000 $gigachat) | int }}
+{{- $maxOutput := .Values.services.aibot.llmMaxOutputTokens | default (ternary 4096 8000 $gigachat) | int }}
+{{- $maxContent := .Values.services.aibot.llmMaxContentTokens | default 100000 | int }}
 llm:
   defaultLevel: middle
 
@@ -9,9 +18,9 @@ llm:
     middle:
       order: 10
       label: Стандарт
-      description: {{ if $neuraldeep }}qwen3.6-unlim-xl-noreason{{ else }}GigaChat-2{{ end }} (облако)
-      tokenMultiplier: {{ if $neuraldeep }}0.1{{ else }}1.2{{ end }}
-      displayMultiplier: {{ if $neuraldeep }}0.1{{ else }}1{{ end }}
+      description: {{ $llmModel }} (облако)
+      tokenMultiplier: {{ if $gigachat }}1.2{{ else }}0.1{{ end }}
+      displayMultiplier: {{ if $gigachat }}1{{ else }}0.1{{ end }}
     pro:
       order: 20
       label: Профи
@@ -40,11 +49,29 @@ llm:
       serves:
         # Account tier caps the context at 46112 tokens regardless of the model.
         middle:
-          model: qwen3.6-unlim-xl-noreason
+          model: {{ $llmModel }}
           capabilities:
             tools: true
-            maxContextTokens: 46000
-            maxOutputTokens: 8000
+            maxContextTokens: {{ $maxContext }}
+            maxOutputTokens: {{ $maxOutput }}
+{{- else if $openai }}
+    # Any OpenAI-compatible endpoint: llmProvider=openai, endpoint and key from
+    # secrets.platform.openaiBaseUrl/openaiApiKey, model from services.aibot.llmModel
+    # (or secrets.platform.openaiModel).
+    - id: openai
+      provider: openai
+      concurrency: 2
+      batch: 1
+      endpoint: '${OPENAI_BASE_URL}'
+      endpointConfig:
+        apiKey: '${OPENAI_API_KEY}'
+      serves:
+        middle:
+          model: {{ $llmModel }}
+          capabilities:
+            tools: true
+            maxContextTokens: {{ $maxContext }}
+            maxOutputTokens: {{ $maxOutput }}
 {{- else }}
     - id: gigachat
       provider: gigachat
@@ -57,12 +84,13 @@ llm:
         scope: '${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}'
       serves:
         middle:
-          model: GigaChat-2
+          model: {{ $llmModel }}
           capabilities:
             tools: true
-            maxContextTokens: 128000
-            # 4096 cut long tool calls short (finish_reason=length, empty body).
-            maxOutputTokens: 4096
+            maxContextTokens: {{ $maxContext }}
+            # Keep the output ceiling explicit: 4096 cut long tool calls short
+            # (finish_reason=length, empty body) on GigaChat.
+            maxOutputTokens: {{ $maxOutput }}
         pro:
           model: GigaChat-2-Pro
           capabilities:
@@ -100,5 +128,5 @@ asr:
 
 limits:
   # Ceiling across levels; the pod additionally trims history to 85% of what a level leaves free.
-  maxContentTokens: 100000
+  maxContentTokens: {{ $maxContent }}
   maxHistoryRecords: 500
