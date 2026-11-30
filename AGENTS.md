@@ -263,6 +263,9 @@ Keep existing copyright lines, add `Intabia Fusion` line if missing.
 
 Run from `tests/sanity/`. Stand must be up at `localhost:8083`. Always use `pnpm run uitest` - it wires `LOCAL_URL`, `DEV_URL` and the config. On the cluster the same suite is `pnpm run uitest:k8s` after `pnpm -w stand:test:front` (see "Kubernetes stands" above).
 
+Whole-run on k3d: `cd tests && ./dotest-k3d.sh [iterations] [minifier,...]`. It keeps the base and
+recreates the stand namespace; `CLEAN=0` upgrades the stand in place instead.
+
 ```bash
 cd tests/sanity
 

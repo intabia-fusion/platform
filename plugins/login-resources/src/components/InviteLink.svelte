@@ -107,6 +107,9 @@
   let limit: number | undefined = undefined
   let useDefault: boolean | undefined = true
   let noLimit: boolean = false
+  // The workspace InviteSettings arrive after the popup opens. Until then a click has no params
+  // and the guard below drops it, so keep the button disabled instead of swallowing the click.
+  $: canGetLink = (limit !== undefined && limit > 0) || noLimit
   const isOwnerOrMaintainer: boolean = hasAccountRole(getCurrentAccount(), AccountRole.Maintainer)
   let defaultValues: InviteParams = {
     expirationTime: 48,
@@ -182,8 +185,9 @@
         label={login.string.GetLink}
         size="medium"
         kind="primary"
+        disabled={!canGetLink}
         on:click={() => {
-          void (((limit !== undefined && limit > 0) || noLimit) && getLink(expHours, limit, role))
+          void (canGetLink && getLink(expHours, limit, role))
         }}
       />
     </div>

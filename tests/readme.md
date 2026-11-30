@@ -108,6 +108,9 @@ branding самого стенда; его порт можно сменить ч
 
 Smoke-проверка входа: `cd tests/sanity && pnpm run uitest:k8s tests/login.spec.ts --workers=1`.
 
+Полный прогон с подготовкой стенда: `cd tests && ./dotest-k3d.sh [итерации]`. База (кластер,
+`platform-base`) остаётся, namespace стенда пересоздаётся; `CLEAN=0` - upgrade на месте.
+
 ## Debugging UI tests
 
 ```bash
