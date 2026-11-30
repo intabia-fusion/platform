@@ -235,7 +235,7 @@
       groupOnly
       inline={false}
       preselected={preselectedIds($selection)}
-      on:merged={() => listProvider.updateSelection($selection, false)}
+      on:merged={() => { listProvider.updateSelection($selection, false) }}
     />
   </svelte:fragment>
 </Header>
@@ -285,7 +285,7 @@
           viewOptions={headerOptions}
           props={viewletProps}
           newObjectProps={() => undefined}
-          on:collapse={() => toggleSection(key)}
+          on:collapse={() => { toggleSection(key) }}
         />
         <Scroller horizontal shrink noFade showOverflowArrows>
           <ExpandCollapse isExpanded={!isFolded}>
