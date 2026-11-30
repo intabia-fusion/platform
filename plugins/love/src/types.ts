@@ -356,12 +356,18 @@ export interface PermanentMeeting extends Space {
 /**
  * @public
  *
- * A flat named group of permanent meetings. Meetings carry their own `rank` inside the group, so
- * both the group list and the meeting list are ordered by a LexoRank and nothing else.
+ * A flat named group of permanent meetings. A group belongs to the person who made it: the field
+ * `PermanentMeeting.group` is the grouping of the meeting's author, so a meeting somebody else
+ * created is kept in the group's own list instead.
  */
 export interface MeetingGroup extends Doc {
   name: string
   rank?: Rank
+  /**
+   * Meetings of other people this group holds. A meeting carries the group its author gave it, and
+   * that field is the author's alone - grouping a meeting of somebody else puts its id here.
+   */
+  meetings?: Ref<PermanentMeeting>[]
 }
 
 /**

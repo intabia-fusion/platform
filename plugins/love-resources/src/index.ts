@@ -1,9 +1,8 @@
-import { getMetadata, type Resources } from '@hcengineering/platform'
+import { getMetadata, getResource, type Resources } from '@hcengineering/platform'
 import aiBot from '@hcengineering/ai-bot'
-import calendar, { type Event } from '@hcengineering/calendar'
+import calendar, { type Event, type ReccuringInstance } from '@hcengineering/calendar'
 import {
   AccountRole,
-  SortingOrder,
   getCurrentAccount,
   hasAccountRole,
   type AccountUuid,
@@ -15,10 +14,11 @@ import { registerEventCardResolver, type EventCardWithEditor } from '@hcengineer
 import { type MeetingEventLink, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
 import love from '@hcengineering/love'
 import { getClient } from '@hcengineering/presentation'
+import view from '@hcengineering/view'
 import { showPopup, type AnyComponent } from '@hcengineering/ui'
 import { getCurrentEmployee } from '@hcengineering/contact'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
-import { findMeetingLink, seriesKeyOf } from './meetingLink'
+import { findMeetingLink } from './meetingLink'
 
 import ControlExt from './components/meeting/ControlExt.svelte'
 import InvitesExt from './components/meeting/invites/InvitesExt.svelte'
@@ -103,7 +103,7 @@ import {
   getUserMeetingInviteTitle,
   toggleRoomPrivacy
 } from './utils'
-import { canEditMeeting, canLeaveMeeting, isPermanentMeetingCreator } from './permissions'
+import { canLeaveMeeting, isPermanentMeetingCreator } from './permissions'
 import { toggleMicState, toggleCamState } from '@hcengineering/media-resources'
 
 function canShowRoomSettings (): boolean | undefined {
@@ -156,14 +156,47 @@ async function canDeletePermanentMeeting (object?: Doc): Promise<boolean> {
   return meeting !== undefined && isPermanentMeetingCreator(meeting, getCurrentAccount())
 }
 
-/** Settings stay open to members: the window itself only allows what the meeting lets them change. */
+/** Settings of a meeting are the creator's: an invited person gets the read-only window instead, so
+ * the menu of a card somebody else owns offers nothing to change. */
 async function canEditPermanentMeeting (object?: Doc): Promise<boolean> {
   const meeting = object as PermanentMeeting | undefined
-  return meeting !== undefined && canEditMeeting(meeting, getCurrentAccount())
+  return meeting !== undefined && isPermanentMeetingCreator(meeting, getCurrentAccount())
 }
 
 function editPermanentMeetingSettings (object: Doc): void {
   showPopup(PermanentMeetingForm, { object: object as PermanentMeeting }, 'content')
+}
+
+/**
+ * A meeting card deletes the meeting, and a meeting has one scope. The calendar's own delete asks
+ * "this event, this and the following, or all of them", and every answer but the last would leave a
+ * meeting without the series it is defined by, so the scope is resolved here instead of asked for.
+ *
+ * The series is taken from the occurrence the menu was opened on: for the creator that is the series
+ * of the meeting, for an invitee it is their own copy - dropping a copy clears the card for its owner
+ * and leaves the meeting of the others alone.
+ */
+async function deleteMeetingSeries (object: Doc | Doc[]): Promise<void> {
+  const client = getClient()
+  const targets: Doc[] = []
+  for (const doc of Array.isArray(object) ? object : [object]) {
+    const occurrence = doc as ReccuringInstance
+    if (occurrence.recurringEventId === undefined) {
+      // A card without a series (a meeting kept out of the calendar, a one-off) is its own document.
+      targets.push(doc)
+      continue
+    }
+    // The copies of one series share its `eventId`: the space is what tells the card of this person
+    // apart from the same series in the calendar of somebody else.
+    const series = await client.findOne(calendar.class.ReccuringEvent, {
+      space: occurrence.space,
+      eventId: occurrence.recurringEventId
+    })
+    targets.push(series ?? doc)
+  }
+  // The shared delete keeps the confirmation and the ownership check every other delete has.
+  const remove = await getResource(view.actionImpl.Delete)
+  await remove(targets.length === 1 ? targets[0] : targets)
 }
 
 /**
@@ -174,7 +207,7 @@ async function canEditMeetingSettings (object?: Doc): Promise<boolean> {
   const link = object as MeetingEventLink | undefined
   if (link?.permanentMeeting === undefined) return false
   const meeting = await getClient().findOne(love.class.PermanentMeeting, { _id: link.permanentMeeting })
-  return meeting !== undefined && (await canEditPermanentMeeting(meeting))
+  return meeting !== undefined && isPermanentMeetingCreator(meeting, getCurrentAccount())
 }
 
 async function editMeetingSettings (object: Doc): Promise<void> {
@@ -208,25 +241,38 @@ async function mergeIntoGroup (docs: Doc | Doc[] | undefined): Promise<void> {
  * says nothing and keeps the calendar's quick-edit popup.
  */
 async function resolveMeetingCard (client: Client, event: Doc): Promise<Doc | EventCardWithEditor | undefined> {
-  const link = await findMeetingLink(client, event)
-  if (link === undefined) return undefined
-
   // An occurrence is a projection of the series: the series is the identity of the meeting, and
   // only the series carries the fields the window edits. `recurringEventId` names it on an
   // expanded occurrence, `eventId` on a stored instance - both are read, the id itself is the last
   // resort.
   const instance = event as { recurringEventId?: Ref<Doc>, eventId?: string }
-  const seriesId = instance.recurringEventId ?? (instance.eventId as unknown as Ref<Doc> | undefined) ?? event._id
+  const seriesId = (instance.recurringEventId ??
+    (instance.eventId as unknown as Ref<Doc> | undefined) ??
+    event._id) as Ref<Event>
   const series =
     seriesId === event._id
       ? event
-      : ((await client.findOne(calendar.class.Event, { _id: seriesId as Ref<Event> })) ?? event)
+      : ((await client.findOne(calendar.class.Event, { _id: seriesId })) ?? event)
   // The mixin is read on the series: an occurrence opened from the calendar may arrive without it,
   // and a missing back-reference would send an invitee into the organiser's window.
-  const seriesLink = series === event ? link : ((await findMeetingLink(client, series)) ?? link)
+  const link =
+    (series === event ? undefined : await findMeetingLink(client, series)) ?? (await findMeetingLink(client, event))
+  // The link is a mixin written after the meeting itself, so a tile drawn a moment earlier may still
+  // miss it - and then a meeting would open in the calendar's quick edit. The meeting names its
+  // series on its own, and that answer is the one that cannot be late.
+  const meeting =
+    link?.permanentMeeting !== undefined
+      ? await client.findOne(love.class.PermanentMeeting, { _id: link.permanentMeeting })
+      : ((await client.findOne(love.class.PermanentMeeting, { event: seriesId })) ??
+        (seriesId === event._id
+          ? undefined
+          : await client.findOne(love.class.PermanentMeeting, { event: event._id as Ref<Event> })))
+  if (link === undefined && meeting === undefined) return undefined
+  const configure =
+    meeting !== undefined ? mayConfigure(meeting) : await mayConfigureMeeting(client, link as MeetingEventLink)
   return {
     object: series as Doc,
-    editor: ((await mayConfigureMeeting(client, seriesLink)) ? EditMeeting : MeetingMemberWindow) as unknown as AnyComponent
+    editor: (configure ? EditMeeting : MeetingMemberWindow) as unknown as AnyComponent
   }
 }
 
@@ -235,15 +281,17 @@ async function resolveMeetingCard (client: Client, event: Doc): Promise<Doc | Ev
  * editor uses. Everyone else opens the member window, which carries only their own answer. A
  * workspace-owner role is not an organiser of someone else's meeting, so it grants nothing here.
  */
-async function mayConfigureMeeting (client: Client, link: MeetingEventLink): Promise<boolean> {
-  const permanentId = link.permanentMeeting
+function mayConfigure (meeting: PermanentMeeting | undefined): boolean {
   // A series without a meeting document has no owners to read: the calendar rights decide.
-  if (permanentId === undefined) return true
-  const meeting = await client.findOne(love.class.PermanentMeeting, { _id: permanentId })
   if (meeting === undefined) return true
   // `createdBy` is a PersonId: the creator check has to compare it with `primarySocialId`.
   const account = getCurrentAccount()
   return isPermanentMeetingCreator(meeting, { uuid: account.uuid, primarySocialId: account.primarySocialId })
+}
+
+async function mayConfigureMeeting (client: Client, link: MeetingEventLink): Promise<boolean> {
+  if (link.permanentMeeting === undefined) return true
+  return mayConfigure(await client.findOne(love.class.PermanentMeeting, { _id: link.permanentMeeting }))
 }
 
 // The calendar asks before it opens an event: a meeting series answers with the meeting itself.
@@ -345,6 +393,7 @@ export default async (): Promise<Resources> => ({
     LeavePermanentMeeting: leavePermanentMeeting,
     EditPermanentMeetingSettings: editPermanentMeetingSettings,
     EditMeetingSettings: editMeetingSettings,
+    DeleteMeetingSeries: deleteMeetingSeries,
     MergeIntoGroup: mergeIntoGroup
   },
   completion: {

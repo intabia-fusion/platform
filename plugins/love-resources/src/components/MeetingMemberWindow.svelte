@@ -32,6 +32,7 @@
   import love from '../plugin'
   import { descriptionText } from '../description'
   import { findMeetingLink } from '../meetingLink'
+  import { myGroups } from '../groups'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
   import { openDoc } from '@hcengineering/view-resources'
 
@@ -101,7 +102,7 @@
   let groups: MeetingGroup[] = []
   const groupQuery = createQuery()
   groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = res
+    groups = myGroups(res)
   })
 
   let rooms: Room[] = []

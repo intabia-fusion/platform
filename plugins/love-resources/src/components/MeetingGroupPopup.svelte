@@ -20,16 +20,18 @@
 -->
 <script lang="ts">
   import type { Ref } from '@hcengineering/core'
+  import { getCurrentAccount } from '@hcengineering/core'
   import type { MeetingGroup, PermanentMeeting } from '@hcengineering/love'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import ui, { Icon, Label, Modal, ModernEditbox, Scroller } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
-  import { createMeetingGroup, renameMeetingGroup } from '../groups'
+  import { createMeetingGroup, myGroupOf, myGroups, renameMeetingGroup } from '../groups'
   import love from '../plugin'
 
   const dispatch = createEventDispatcher()
   const client = getClient()
+  const me = getCurrentAccount().uuid
 
   // Rows the toolbar had checked before the dialog opened.
   export let preselected: Ref<PermanentMeeting>[] = []
@@ -38,7 +40,7 @@
 
   let name = group?.name ?? ''
   let meetings: PermanentMeeting[] = []
-  let groups = new Map<Ref<MeetingGroup>, string>()
+  let groups: MeetingGroup[] = []
   let selected = new Set<Ref<PermanentMeeting>>()
   let saving = false
   let preselectedApplied = false
@@ -49,19 +51,24 @@
     selected = new Set(meetings.filter((it) => preselected.includes(it._id)).map((it) => it._id))
   }
 
+  // Only the meetings this person takes part in: a group is personal, and so is what goes into it.
   const query = createQuery()
-  $: void query.query(love.class.PermanentMeeting, {}, (res) => {
-    // Ungrouped first: those are the ones a new group is usually made for. `name` is declared on
-    // Space but older rows may still miss it, and comparing undefined throws inside the sort.
-    meetings = [...res].sort((a, b) => {
-      if ((a.group === undefined) !== (b.group === undefined)) return a.group === undefined ? -1 : 1
-      return (a.name ?? '').localeCompare(b.name ?? '')
-    })
+  $: void query.query(love.class.PermanentMeeting, { members: { $in: [me] } }, (res) => {
+    meetings = res
   })
 
   const groupQuery = createQuery()
   $: void groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = new Map(res.map((it) => [it._id, it.name]))
+    groups = myGroups(res)
+  })
+
+  // Ungrouped first: those are the ones a new group is usually made for. `name` is declared on
+  // Space but older rows may still miss it, and comparing undefined throws inside the sort.
+  $: ordered = [...meetings].sort((a, b) => {
+    const groupedA = myGroupOf(a, groups) !== undefined
+    const groupedB = myGroupOf(b, groups) !== undefined
+    if (groupedA !== groupedB) return groupedA ? 1 : -1
+    return (a.name ?? '').localeCompare(b.name ?? '')
   })
 
   function toggle (id: Ref<PermanentMeeting>): void {
@@ -86,7 +93,7 @@
         await renameMeetingGroup(client, group, name)
       } else {
         const chosen = meetings.filter((it) => selected.has(it._id))
-        await createMeetingGroup(client, name.trim(), chosen)
+        await createMeetingGroup(client, name.trim(), chosen, groups)
       }
       dispatch('close')
     } finally {
@@ -138,8 +145,8 @@
     <div class="list">
       <Scroller padding="0">
         <div class="rows">
-          {#each meetings as meeting (meeting._id)}
-            {@const groupName = meeting.group !== undefined ? groups.get(meeting.group) : undefined}
+          {#each ordered as meeting (meeting._id)}
+            {@const current = myGroupOf(meeting, groups)}
             <button
               type="button"
               class="row"
@@ -161,8 +168,8 @@
                   <Label label={love.string.Meeting} />
                 {/if}
               </span>
-              {#if groupName !== undefined}
-                <span class="tag">{groupName}</span>
+              {#if current !== undefined}
+                <span class="tag">{current.name}</span>
               {/if}
             </button>
           {/each}

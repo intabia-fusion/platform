@@ -14,27 +14,22 @@
 -->
 <script lang="ts">
   import type { Event } from '@hcengineering/calendar'
-  import type { Doc } from '@hcengineering/core'
   import { DateRangeMode } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
-  import { DatePresenter, DateTimeRangePresenter, Label, showPopup, DateRangePresenter } from '@hcengineering/ui'
-  import type { ObjectEditor } from '@hcengineering/view'
-  import view from '@hcengineering/view'
+  import { DatePresenter, DateTimeRangePresenter, Label, DateRangePresenter } from '@hcengineering/ui'
   import calendar from '../plugin'
+  import { openEventCard } from '../eventCard'
 
   export let value: Event
   export let hideDetails: boolean = false
   export let inline: boolean = false
 
+  // The tooltip opens the card the same way the tile does: a meeting is a document of its own and
+  // opens in the meeting's window, while a plain event keeps the calendar's quick edit. Opening the
+  // editor of the mixin here sent a meeting into the quick edit of its occurrence.
   function click (): void {
-    if (!hideDetails) {
-      const client = getClient()
-      const hierarchy = client.getHierarchy()
-      const editor = hierarchy.classHierarchyMixin<Doc, ObjectEditor>(value._class, view.mixin.ObjectEditor)
-      if (editor?.editor !== undefined) {
-        showPopup(editor.editor, { object: value })
-      }
-    }
+    if (hideDetails) return
+    void openEventCard(getClient(), value, calendar.component.EditEvent)
   }
 </script>
 

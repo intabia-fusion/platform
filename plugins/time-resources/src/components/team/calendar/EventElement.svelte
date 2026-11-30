@@ -15,12 +15,10 @@
 <script lang="ts">
   import type { CalendarEventPresenter, Event } from '@hcengineering/calendar'
   import calendar from '@hcengineering/calendar'
-  import { EventPresenter, calendarByIdStore, isVisible } from '@hcengineering/calendar-resources'
+  import { EventPresenter, calendarByIdStore, isVisible, openEventCard } from '@hcengineering/calendar-resources'
   import type { Doc } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import { Component, MILLISECONDS_IN_MINUTE, showPopup, tooltip } from '@hcengineering/ui'
-  import type { ObjectEditor } from '@hcengineering/view'
-  import view from '@hcengineering/view'
   import { showMenu } from '@hcengineering/view-resources'
 
   export let event: Event
@@ -31,12 +29,11 @@
   $: left = (hour / 60) * new Date(event.date).getMinutes()
   $: empty = false
 
+  // A meeting has a window of its own, a plain event keeps the calendar editor: the planner asks
+  // the same resolver the calendar does instead of opening the editor straight away.
   function click (): void {
     if (visible) {
-      const editor = hierarchy.classHierarchyMixin<Doc, ObjectEditor>(event._class, view.mixin.ObjectEditor)
-      if (editor?.editor !== undefined) {
-        showPopup(editor.editor, { object: event })
-      }
+      void openEventCard(client, event, calendar.component.EditEvent)
     }
   }
 

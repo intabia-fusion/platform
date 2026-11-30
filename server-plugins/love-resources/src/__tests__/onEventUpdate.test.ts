@@ -32,7 +32,13 @@ import core, {
 import type { TriggerControl } from '@hcengineering/server-core'
 import contact, { type Person } from '@hcengineering/contact'
 import calendar, { AccessLevel, type Event } from '@hcengineering/calendar'
-import love, { MeetingStatus, type MeetingMinutes, type MeetingEventLink, type Room } from '@hcengineering/love'
+import love, {
+  MeetingStatus,
+  type MeetingMinutes,
+  type MeetingEventLink,
+  type PermanentMeeting,
+  type Room
+} from '@hcengineering/love'
 import { OnEventUpdate } from '../index'
 
 // -- Fixtures --
@@ -102,6 +108,31 @@ function createPersonDoc (id: Ref<Person>, uuid?: PersonUuid): Person {
   } as unknown as Person
 }
 
+/**
+ * A permanent meeting: a space that keeps the id of its master series in `event`. A participant's
+ * copy of the series is a document of its own, so this field is what tells the master apart.
+ */
+function createMeetingSpace (opts?: {
+  id?: string
+  event?: string
+  members?: AccountUuid[]
+  owners?: AccountUuid[]
+}): PermanentMeeting {
+  return {
+    _id: (opts?.id ?? 'meeting:space:1') as Ref<PermanentMeeting>,
+    _class: love.class.PermanentMeeting,
+    space: core.space.Space,
+    name: 'Test Permanent Meeting',
+    private: true,
+    archived: false,
+    members: opts?.members ?? [accountA],
+    owners: opts?.owners ?? [accountA],
+    event: (opts?.event ?? (eventRef as string)) as Ref<Event>,
+    modifiedOn: Date.now(),
+    modifiedBy: core.account.System
+  } as unknown as PermanentMeeting
+}
+
 function createUpdateTx (ops: Partial<Event>, objectClass: Ref<Class<Doc>> = calendar.class.Event): TxUpdateDoc<Event> {
   return {
     _id: generateId(),
@@ -118,12 +149,15 @@ function createUpdateTx (ops: Partial<Event>, objectClass: Ref<Class<Doc>> = cal
 
 type FindAllFn = (_class: Ref<Class<Doc>>, query: any) => Doc[]
 
-function createRemoveTx (objectClass: Ref<Class<Doc>> = calendar.class.Event): TxRemoveDoc<Event> {
+function createRemoveTx (
+  objectClass: Ref<Class<Doc>> = calendar.class.Event,
+  objectId: Ref<Event> = eventRef
+): TxRemoveDoc<Event> {
   return {
     _id: generateId(),
     _class: core.class.TxRemoveDoc,
     space: core.space.DerivedTx,
-    objectId: eventRef,
+    objectId,
     objectClass: objectClass as Ref<Class<Event>>,
     objectSpace: core.space.Workspace as unknown as Ref<Space>,
     modifiedOn: Date.now(),
@@ -148,7 +182,7 @@ function createCreateTx (
   } as unknown as Tx
 }
 
-function createMockControl (findAllImpl: FindAllFn): TriggerControl {
+function createMockControl (findAllImpl: FindAllFn, removed: Doc[] = []): TriggerControl {
   return {
     ctx: {
       error: jest.fn(),
@@ -175,7 +209,7 @@ function createMockControl (findAllImpl: FindAllFn): TriggerControl {
       as: (doc: Doc) => ({ ...doc }) as unknown as MeetingEventLink
     } as any,
     modelDb: {} as any,
-    removedMap: new Map(),
+    removedMap: new Map(removed.map((it) => [it._id, it])),
     userStatusMap: new Map(),
     cache: new Map(),
     contextCache: new Map(),
@@ -408,6 +442,249 @@ describe('OnEventUpdate', () => {
       )
 
       const result = await OnEventUpdate([createRemoveTx(love.class.MeetingMinutes)], control)
+
+      expect(result).toHaveLength(0)
+    })
+  })
+
+  describe('meeting of the deleted series', () => {
+    // The meeting keeps the id of its series; a deleted series used to leave the meeting behind as a
+    // row in the meetings list that pointed at an event nobody could open.
+    function findAllWithMeetings (meetings: PermanentMeeting[]): FindAllFn {
+      return (clazz, query) => {
+        if (clazz === love.class.PermanentMeeting) {
+          const event = query.event as string | undefined
+          return meetings.filter((it) => event === undefined || (it.event as string | undefined) === event)
+        }
+        return buildFindAll({ meeting: createMeetingDoc(), event: createEvent() })(clazz, query)
+      }
+    }
+
+    function getRemoveClasses (txes: Tx[]): string[] {
+      return txes.filter((it) => it._class === core.class.TxRemoveDoc).map((it) => (it as TxRemoveDoc<Doc>).objectClass)
+    }
+
+    it('removes the meeting when its master series is deleted', async () => {
+      const control = createMockControl(findAllWithMeetings([createMeetingSpace()]))
+
+      const result = await OnEventUpdate([createRemoveTx()], control)
+      const removed = result.filter((it) => it._class === core.class.TxRemoveDoc) as Array<TxRemoveDoc<Doc>>
+
+      expect(removed).toHaveLength(1)
+      expect(removed[0].objectClass).toBe(love.class.PermanentMeeting)
+      expect(removed[0].objectId).toBe('meeting:space:1')
+      expect(removed[0].objectSpace).toBe(core.space.Space)
+    })
+
+    it('removes a meeting that keeps no series id on itself', async () => {
+      // A meeting created before the id of its series was stored on the document carries only the
+      // link mixin, and a lookup by `event` found nothing - the card went, the meeting stayed.
+      const master = createEvent({ access: AccessLevel.Owner })
+      ;(master as any)[love.mixin.MeetingEventLink] = { permanentMeeting: 'meeting:space:1' }
+      const meeting = { ...createMeetingSpace(), event: undefined }
+      const control = createMockControl((clazz, query) => {
+        if (clazz === love.class.PermanentMeeting) {
+          if (query.event !== undefined) return []
+          return query._id === meeting._id ? [meeting] : []
+        }
+        if (clazz === calendar.class.Event) return query._id === master._id ? [master] : []
+        return []
+      }, [master])
+
+      const result = await OnEventUpdate([createRemoveTx()], control)
+      const removed = result.filter((it) => it._class === core.class.TxRemoveDoc) as Array<TxRemoveDoc<Doc>>
+
+      expect(removed).toHaveLength(1)
+      expect(removed[0].objectClass).toBe(love.class.PermanentMeeting)
+      expect(removed[0].objectId).toBe('meeting:space:1')
+    })
+
+    it('keeps the meeting when a participant deletes their own copy', async () => {
+      // A copy has an id of its own, so it never matches the series the meeting points at: the copy
+      // goes, the meeting of the others stays.
+      const copy: Event = { ...createEvent({ access: AccessLevel.Reader }), _id: 'event:copy' as Ref<Event> }
+      const control = createMockControl((clazz, query) => {
+        if (clazz === love.class.PermanentMeeting) {
+          const meeting = createMeetingSpace({ event: 'event:master' })
+          return meeting.event === query.event ? [meeting] : []
+        }
+        if (clazz === calendar.class.Event) {
+          return copy._id === query._id ? [copy] : []
+        }
+        return []
+      })
+
+      const result = await OnEventUpdate([createRemoveTx(calendar.class.Event, copy._id)], control)
+
+      expect(result).toHaveLength(0)
+    })
+
+    it('does not ask for a meeting that is already being removed', async () => {
+      // Deleting a meeting removes its series itself, and that removal comes back through this
+      // trigger - a second removal of the meeting would only log an error.
+      const meeting = createMeetingSpace()
+      const control = createMockControl(findAllWithMeetings([meeting]), [meeting])
+
+      const result = await OnEventUpdate([createRemoveTx()], control)
+
+      expect(getRemoveClasses(result)).toHaveLength(0)
+    })
+
+    it('leaves meetings of other series alone', async () => {
+      const control = createMockControl(
+        findAllWithMeetings([createMeetingSpace({ id: 'meeting:space:other', event: 'event:other' })])
+      )
+
+      const result = await OnEventUpdate([createRemoveTx()], control)
+
+      expect(getRemoveClasses(result)).toHaveLength(0)
+    })
+  })
+
+  describe('copy removed by its owner', () => {
+    // A copy removed while its owner stays a participant is simply materialised again on the next
+    // update of the series, so dropping the card has to mean leaving the meeting.
+    const socialA = 'social:a' as PersonId
+    const socialB = 'social:b' as PersonId
+
+    function createCopy (opts?: { access?: AccessLevel, user?: PersonId }): Event {
+      const copy: Event = {
+        ...createEvent({ access: opts?.access ?? AccessLevel.Reader }),
+        _id: 'event:copy' as Ref<Event>,
+        user: opts?.user ?? socialA
+      }
+      ;(copy as any)[love.mixin.MeetingEventLink] = { permanentMeeting: 'meeting:space:1' }
+      return copy
+    }
+
+    function findAllForLeave (opts: {
+      meeting: PermanentMeeting
+      master?: Event
+      copy: Event
+      persons?: Person[]
+    }): FindAllFn {
+      const identities = new Map<PersonId, Ref<Person>>([
+        [socialA, personA],
+        [socialB, personB]
+      ])
+      return (clazz, query) => {
+        if (clazz === love.class.PermanentMeeting) {
+          // The series lookup of the reverse cascade asks by `event`, the departure asks by `_id`.
+          if (query.event !== undefined) return opts.meeting.event === query.event ? [opts.meeting] : []
+          return opts.meeting._id === query._id ? [opts.meeting] : []
+        }
+        if (clazz === calendar.class.Event) {
+          if (query._id !== undefined) return opts.copy._id === query._id ? [opts.copy] : []
+          if (query.eventId !== undefined) {
+            return opts.master !== undefined && opts.master.eventId === query.eventId ? [opts.master] : []
+          }
+          return []
+        }
+        if (clazz === contact.class.SocialIdentity) {
+          const ids = (query._id?.$in ?? []) as PersonId[]
+          return ids
+            .filter((id) => identities.has(id))
+            .map(
+              (id) =>
+                ({
+                  _id: id,
+                  _class: contact.class.SocialIdentity,
+                  space: contact.space.Contacts,
+                  attachedTo: identities.get(id),
+                  type: 'EMAIL',
+                  value: id,
+                  key: '',
+                  modifiedOn: Date.now(),
+                  modifiedBy: core.account.System
+                }) as unknown as Doc
+            )
+        }
+        if (clazz === contact.class.Person) {
+          return (opts.persons ?? []).filter((p) => query._id === undefined || p._id === query._id)
+        }
+        return []
+      }
+    }
+
+    function removeCopyTx (by: PersonId): TxRemoveDoc<Event> {
+      const tx = createRemoveTx(calendar.class.Event, 'event:copy' as Ref<Event>)
+      return { ...tx, modifiedBy: by }
+    }
+
+    it('takes a member out of the meeting', async () => {
+      const copy = createCopy()
+      const meeting = createMeetingSpace({ members: [accountA, accountB], owners: [accountB] })
+      const control = createMockControl(
+        findAllForLeave({
+          meeting,
+          copy,
+          persons: [createPersonDoc(personA, accountA as unknown as PersonUuid)]
+        }),
+        [copy]
+      )
+
+      const result = await OnEventUpdate([removeCopyTx(socialA)], control)
+      const ops = getUpdateOps(result)
+
+      expect(ops).toHaveLength(1)
+      expect(ops[0].$pull?.members).toBe(accountA)
+    })
+
+    it('drops a participant that is not a member from the series', async () => {
+      // An invitation used to land on the series only: there is no member list to leave, so the
+      // participant list of the master is what keeps the copy coming back.
+      const copy = createCopy()
+      const meeting = createMeetingSpace({ members: [], owners: [accountB] })
+      const master = { ...createEvent({ access: AccessLevel.Owner }), participants: [personA, personB] }
+      const control = createMockControl(
+        findAllForLeave({
+          meeting,
+          master,
+          copy,
+          persons: [createPersonDoc(personA, accountA as unknown as PersonUuid)]
+        }),
+        [copy]
+      )
+
+      const result = await OnEventUpdate([removeCopyTx(socialA)], control)
+      const ops = getUpdateOps(result)
+
+      expect(ops).toHaveLength(1)
+      expect(ops[0].participants).toEqual([personB])
+    })
+
+    it('keeps the copy owner in the meeting when someone else removes the copy', async () => {
+      // Only the owner of the copy departs. An administrator cleaning up copies is not a departure.
+      const copy = createCopy()
+      const meeting = createMeetingSpace({ members: [accountA, accountB], owners: [accountB] })
+      const control = createMockControl(
+        findAllForLeave({
+          meeting,
+          copy,
+          persons: [createPersonDoc(personA, accountA as unknown as PersonUuid)]
+        }),
+        [copy]
+      )
+
+      const result = await OnEventUpdate([removeCopyTx(socialB)], control)
+
+      expect(result).toHaveLength(0)
+    })
+
+    it('keeps an owner of the meeting even when they remove their own card', async () => {
+      // The server puts an owner straight back into the member list, so a departure would be a lie.
+      const copy = createCopy()
+      const meeting = createMeetingSpace({ members: [accountA, accountB], owners: [accountA] })
+      const control = createMockControl(
+        findAllForLeave({
+          meeting,
+          copy,
+          persons: [createPersonDoc(personA, accountA as unknown as PersonUuid)]
+        }),
+        [copy]
+      )
+
+      const result = await OnEventUpdate([removeCopyTx(socialA)], control)
 
       expect(result).toHaveLength(0)
     })

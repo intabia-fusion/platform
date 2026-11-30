@@ -19,8 +19,8 @@
   the meeting group and by whether the meeting is in the calendar.
 -->
 <script lang="ts">
-  import type { Ref } from '@hcengineering/core'
-  import love from '@hcengineering/love'
+  import { type DocumentQuery, getCurrentAccount, type Ref } from '@hcengineering/core'
+  import love, { type PermanentMeeting } from '@hcengineering/love'
   import type { Asset, IntlString } from '@hcengineering/platform'
   import ui, { type AnyComponent } from '@hcengineering/ui'
   import view, { type ViewletDescriptor } from '@hcengineering/view'
@@ -52,6 +52,14 @@
   // The calendar grid asks the viewlet for a create dialog; the property is a resource id, not a
   // component, so the component is handed over as one.
   const createDialog = CreatePermanentMeetingPopup as unknown as AnyComponent
+
+  // The list is the meetings this person belongs to. Deleting the card of somebody else's meeting
+  // takes that person out of `members` - the guest leaves - so the row has to go with the departure:
+  // a query over every meeting in the workspace kept it in the list of somebody who had left.
+  // `members` is an array column and only `$in` is answered for one; the owner is always a member,
+  // the server pushes an owner straight back in.
+  const me = getCurrentAccount().uuid
+  const myMeetings: DocumentQuery<PermanentMeeting> = { members: { $in: [me] } }
 </script>
 
 {#if selected === 'calendar'}
@@ -75,6 +83,7 @@
   <!-- The table of the permanent meetings, with the columns it always had. -->
   <SpecialView
     _class={love.class.PermanentMeeting}
+    baseQuery={myMeetings}
     label={lovePlugin.string.PermanentMeetings}
     icon={love.icon.MeetingMinutes}
     descriptors={[view.viewlet.Table]}

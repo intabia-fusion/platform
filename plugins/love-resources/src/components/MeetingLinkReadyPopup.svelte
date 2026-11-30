@@ -18,8 +18,7 @@
 -->
 <script lang="ts">
   import presentation, { Card, copyTextToClipboard } from '@hcengineering/presentation'
-  import { Button, EditBox, Label } from '@hcengineering/ui'
-  import view from '@hcengineering/view'
+  import ui, { Button, EditBox, Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import love from '../plugin'
   import { notifyCopied, withPassword } from '../utils'
@@ -47,23 +46,70 @@
   }}
   okLabel={presentation.string.Ok}
   canSave={true}
+  width="medium"
   on:close={() => {
     dispatch('close')
   }}
 >
-  <div class="flex-col gap-2 p-4" style="min-width: 32rem">
-    <Label label={love.string.CopyMeetingLink} />
-    <EditBox value={link} disabled />
-    <div class="flex-row-center flex-wrap flex-gap-2">
-      <Button label={copied ? view.string.Copied : love.string.CopyMeetingLink} kind="primary" on:click={copy} />
-      {#if password !== undefined}
-        <Button
-          label={love.string.CopyLinkWithPassword}
-          on:click={() => {
-            void copy(true)
-          }}
-        />
-      {/if}
+  <div class="link-ready">
+    <span class="link-ready__label"><Label label={love.string.CopyMeetingLink} /></span>
+    <div class="link-ready__row">
+      <div class="link-ready__field">
+        <EditBox value={link} disabled />
+      </div>
+      <Button
+        icon={ui.icon.Copy}
+        kind="primary"
+        showTooltip={{ label: love.string.CopyMeetingLink }}
+        on:click={() => {
+          void copy(false)
+        }}
+      />
     </div>
+    {#if password !== undefined}
+      <Button
+        label={love.string.CopyLinkWithPassword}
+        kind="secondary"
+        on:click={() => {
+          void copy(true)
+        }}
+      />
+    {/if}
+    {#if copied}
+      <span class="link-ready__copied"><Label label={love.string.LinkCopied} /></span>
+    {/if}
   </div>
 </Card>
+
+<style lang="scss">
+  .link-ready {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .link-ready__label {
+    color: var(--theme-caption-color);
+  }
+
+  // The link takes the width and the button sits beside it: one row, no stray empty space.
+  .link-ready__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .link-ready__field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .link-ready__copied {
+    color: var(--theme-state-positive-color);
+    font-size: 0.8125rem;
+  }
+</style>

@@ -20,9 +20,13 @@
   import type { Ref, Space } from '@hcengineering/core'
   import ui, { Button, showPopup } from '@hcengineering/ui'
   import view from '@hcengineering/view'
+  import { createEventDispatcher } from 'svelte'
   import love from '../plugin'
+  import type { PermanentMeeting } from '@hcengineering/love'
   import CreatePermanentMeetingPopup from './CreatePermanentMeetingPopup.svelte'
   import MeetingGroupPopup from './MeetingGroupPopup.svelte'
+
+  const dispatch = createEventDispatcher()
 
   // Sent by the view header; the form resolves its own space, so it only has to be accepted.
   export let space: Ref<Space> | undefined = undefined
@@ -33,9 +37,14 @@
   // `Component` (ui) hands every child these two; declaring them keeps the console free of warnings.
   export let inline: boolean | undefined = undefined
   export let disabled: boolean | undefined = undefined
+  // Rows checked in the list the button belongs to: the dialog opens with them already picked.
+  export let preselected: Ref<PermanentMeeting>[] = []
 
   function createGroup (): void {
-    showPopup(MeetingGroupPopup, {}, 'center')
+    // The check is dropped once the dialog is gone, so the next click starts from the list again.
+    showPopup(MeetingGroupPopup, { preselected }, 'center', () => {
+      dispatch('merged')
+    })
   }
 
   function createMeeting (): void {

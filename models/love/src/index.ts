@@ -484,8 +484,9 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
   attachments?: number
 }
 
-// A flat group of permanent meetings: a name and a position. Meetings point at it and carry their
-// own rank inside the group, so drag-and-drop only rewrites a rank string.
+// A flat group of permanent meetings: a name and a position. The group belongs to the person who
+// made it, so a meeting of somebody else cannot be grouped on the meeting itself: its id is kept
+// here, in the list of the group of the person who put it there.
 @Model(love.class.MeetingGroup, core.class.Doc, DOMAIN_LOVE)
 @UX(love.string.MeetingGroup, love.icon.MeetingMinutes, undefined, undefined, undefined, undefined, 'name')
 export class TMeetingGroup extends TDoc implements MeetingGroup {
@@ -496,6 +497,10 @@ export class TMeetingGroup extends TDoc implements MeetingGroup {
   @Hidden()
   @Index(IndexKind.Indexed)
   rank?: Rank
+
+  @Prop(ArrOf(TypeRef(love.class.PermanentMeeting)), love.string.PermanentMeetings)
+  @Hidden()
+  meetings?: Ref<PermanentMeeting>[]
 }
 
 @Mixin(love.mixin.MeetingSchedule, calendar.class.Schedule)
@@ -914,6 +919,21 @@ export function createModel (builder: Builder): void {
     input: 'focus',
     visibilityTester: love.function.CanEditPermanentMeeting,
     context: { mode: ['context', 'browser'] }
+  })
+
+  // A meeting card in a calendar deletes the meeting, and a meeting has one scope: the calendar's own
+  // delete asks "this event, this and the following, or all of them", and every answer but the last
+  // would leave a meeting without the series it is defined by. Overriding that action keeps a single
+  // Delete entry in the menu; the impl resolves the series and drops it whole.
+  createAction(builder, {
+    action: love.actionImpl.DeleteMeetingSeries,
+    label: view.string.Delete,
+    icon: view.icon.Delete,
+    category: love.category.Office,
+    override: [view.action.Delete, calendar.action.DeleteRecEvent],
+    input: 'any',
+    target: love.mixin.MeetingEventLink,
+    context: { mode: ['context', 'browser'], group: 'remove' }
   })
 
   // Opened through the mixin (links and lists use Hierarchy.mixinOrClass), so a scheduled meeting

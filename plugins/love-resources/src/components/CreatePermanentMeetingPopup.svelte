@@ -41,7 +41,7 @@
     if (link !== '') {
       // The password the meeting was just created with travels along, so the screen can offer the link
       // with it inside: the server keeps a hash and never gives the plaintext back.
-      showPopup(MeetingLinkReadyPopup, { link, password: event.detail.password }, 'content')
+      showPopup(MeetingLinkReadyPopup, { link, password: event.detail.password }, 'center')
     }
     dispatch('close')
   }

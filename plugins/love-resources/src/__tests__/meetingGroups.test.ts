@@ -14,7 +14,7 @@
 //
 import type { Rank, Ref } from '@hcengineering/core'
 import type { MeetingGroup, PermanentMeeting } from '@hcengineering/love'
-import { mergeMeetingIntoGroup, moveItem } from '../groups'
+import { meetingGroupSections, mergeMeetingIntoGroup, moveItem, myGroupOf } from '../groups'
 import { rankAfterMove } from '../order'
 
 const groupA = 'group:a' as Ref<MeetingGroup>
@@ -83,5 +83,80 @@ describe('meeting groups ordering', () => {
   it('ignores an unknown meeting', () => {
     const meetings = [{ _id: 'm1' as Ref<PermanentMeeting> }]
     expect(mergeMeetingIntoGroup(meetings, 'nope' as Ref<PermanentMeeting>, groupA)).toBe(meetings)
+  })
+})
+
+function meetingInGroup (id: string, group?: Ref<MeetingGroup>): PermanentMeeting {
+  return {
+    _id: id as Ref<PermanentMeeting>,
+    _class: 'love:class:PermanentMeeting',
+    space: 'space:1',
+    name: id,
+    group
+  } as unknown as PermanentMeeting
+}
+
+function meetingGroup (id: Ref<MeetingGroup>, rank: string, meetings: PermanentMeeting[] = []): MeetingGroup {
+  return {
+    _id: id,
+    _class: 'love:class:MeetingGroup',
+    space: 'core:space:Workspace',
+    name: id,
+    rank: rank as Rank,
+    meetings: meetings.map((it) => it._id)
+  } as unknown as MeetingGroup
+}
+
+describe('personal meeting groups', () => {
+  it('finds the group a meeting points at', () => {
+    expect(myGroupOf(meetingInGroup('m1', groupA), [meetingGroup(groupA, '0|1')])?._id).toBe(groupA)
+  })
+
+  it('finds the group that lists a meeting of somebody else', () => {
+    const groups = [meetingGroup(groupA, '0|1', [meetingInGroup('m1')])]
+    expect(myGroupOf(meetingInGroup('m1'), groups)?._id).toBe(groupA)
+  })
+
+  // The group of the organiser is not among the groups of this person: the same meeting is ungrouped
+  // here until this person groups it themselves.
+  it('does not count the group somebody else put the meeting in', () => {
+    expect(myGroupOf(meetingInGroup('m1', groupA), [])).toBeUndefined()
+  })
+
+  it('puts every meeting into its own section and the rest last', () => {
+    const groups = [meetingGroup(groupA, '0|1'), meetingGroup(groupB, '0|2', [meetingInGroup('m3')])]
+    const sections = meetingGroupSections(
+      [meetingInGroup('m1', groupA), meetingInGroup('m2'), meetingInGroup('m3')],
+      groups
+    )
+
+    expect(sections.map((it) => it.group?._id)).toEqual([groupA, groupB, undefined])
+    expect(sections.map((it) => it.meetings.map((m) => m.name))).toEqual([['m1'], ['m3'], ['m2']])
+  })
+
+  it('orders the sections by the rank of the group', () => {
+    const groups = [meetingGroup(groupB, '0|2', [meetingInGroup('m2')]), meetingGroup(groupA, '0|1', [meetingInGroup('m1')])]
+    const sections = meetingGroupSections([meetingInGroup('m1'), meetingInGroup('m2')], groups)
+    expect(sections.map((it) => it.group?._id)).toEqual([groupA, groupB])
+  })
+
+  it('keeps the meetings of a group in the order of their names', () => {
+    const groups = [meetingGroup(groupA, '0|1')]
+    const sections = meetingGroupSections(
+      [meetingInGroup('c', groupA), meetingInGroup('a', groupA), meetingInGroup('b', groupA)],
+      groups
+    )
+    expect(sections[0].meetings.map((it) => it.name)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('skips a group with no meetings and keeps the section of the rest', () => {
+    const groups = [meetingGroup(groupA, '0|1'), meetingGroup(groupB, '0|2', [meetingInGroup('m1')])]
+    const sections = meetingGroupSections([meetingInGroup('m1')], groups)
+    expect(sections.map((it) => it.group?._id)).toEqual([groupB, undefined])
+    expect(sections[1].meetings).toEqual([])
+  })
+
+  it('lists nothing when there are no meetings', () => {
+    expect(meetingGroupSections([], [meetingGroup(groupA, '0|1')])).toEqual([])
   })
 })

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import contact, { type SocialIdentity, type Employee } from '@hcengineering/contact'
+import contact, { type SocialIdentity, type Employee, type Person, type PersonSpace } from '@hcengineering/contact'
 import {
   type AttachedDoc,
   type DocumentQuery,
@@ -420,6 +420,30 @@ async function addPermanentMeetingDeleteAction (client: MigrationUpgradeClient):
       context: { mode: ['context', 'browser'] }
     })
   }
+}
+
+/**
+ * The delete of a meeting card is a model document as well, and it has to override the calendar's own
+ * one: the calendar asks for a scope (this event, this and the following, all of them) and a meeting
+ * has only one answer. A workspace created before this action existed keeps asking.
+ */
+async function addMeetingSeriesDeleteAction (client: MigrationUpgradeClient): Promise<void> {
+  const existing = await client.findAll(view.class.Action, {
+    target: love.mixin.MeetingEventLink,
+    action: love.actionImpl.DeleteMeetingSeries
+  })
+  if (existing.length > 0) return
+  const tx = new TxOperations(client, core.account.System)
+  await tx.createDoc(view.class.Action, core.space.Model, {
+    action: love.actionImpl.DeleteMeetingSeries,
+    label: view.string.Delete,
+    icon: view.icon.Delete,
+    category: love.category.Office,
+    override: [view.action.Delete, calendar.action.DeleteRecEvent],
+    input: 'any',
+    target: love.mixin.MeetingEventLink,
+    context: { mode: ['context', 'browser'], group: 'remove' }
+  })
 }
 
 /**
@@ -1017,6 +1041,12 @@ export const loveOperation: MigrateOperation = {
         // finds the series by it, and the row reads it to mark the meeting as scheduled.
         state: 'backfill-meeting-event',
         func: backfillMeetingEvent
+      },
+      {
+        // Deleting a meeting card must not ask which occurrences to drop: the calendar's scope dialog
+        // has no single answer for a meeting, which is deleted as a whole or not at all.
+        state: 'meeting-series-delete-action',
+        func: addMeetingSeriesDeleteAction
       }
     ])
   }

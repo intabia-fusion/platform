@@ -78,6 +78,7 @@
   import { descriptionMarkup, descriptionText } from '../description'
   import { getEventMeetingLink, notifyCopied, withPassword } from '../utils'
   import { isPermanentMeetingCreator } from '../permissions'
+  import { myGroups } from '../groups'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
   import { openDoc } from '@hcengineering/view-resources'
 
@@ -390,7 +391,7 @@
   let groups: MeetingGroup[] = []
   const groupQuery = createQuery()
   groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = res
+    groups = myGroups(res)
   })
 
   // A meeting is configured by its creator, by the rule the card resolver uses as well. A series

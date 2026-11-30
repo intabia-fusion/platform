@@ -47,6 +47,7 @@
   import { createEventDispatcher } from 'svelte'
   import love from '../plugin'
   import { descriptionMarkup, descriptionText } from '../description'
+  import { myGroups } from '../groups'
   import RepeatEveryEditor from './RepeatEveryEditor.svelte'
   import RoomSelector from './RoomSelector.svelte'
   import { getLoveClient } from '../loveClient'
@@ -204,7 +205,7 @@
   const groupQuery = createQuery()
   let groups: MeetingGroup[] = []
   groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = res
+    groups = myGroups(res)
   })
   $: groupItems = groups.map((it) => ({ id: it._id as string, label: getEmbeddedLabel(it.name) }))
 

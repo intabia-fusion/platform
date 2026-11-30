@@ -47,6 +47,7 @@ export default mergeIds(loveId, love, {
     LeavePermanentMeeting: '' as ViewAction,
     EditPermanentMeetingSettings: '' as ViewAction,
     EditMeetingSettings: '' as ViewAction,
+    DeleteMeetingSeries: '' as ViewAction,
     MergeIntoGroup: '' as ViewAction
   },
   ids: {
