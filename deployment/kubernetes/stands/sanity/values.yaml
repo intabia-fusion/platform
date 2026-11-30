@@ -61,6 +61,14 @@ secrets:
     smtpFrom: noreply@sanity.fusion.localhost
 
 services:
+  # Compose runs Node without a heap or memory ceiling; the chart caps the heap at 90% of
+  # memLimits, and the suite spends the run in GC when those caps sit on the working set.
+  # The same overrides for account/transactor/workspace live in their sections below.
+  fulltext:
+    memRequired: 384
+    memLimits: 512
+    cpuRequired: 500m
+    dbPoolSize: 10
   # prepare-pg.sh applies tests/indexes.yaml through the stand-tool pod on this stand already.
   index-sync:
     enabled: false
@@ -135,6 +143,11 @@ services:
                   maxContextTokens: 32768
   account:
     passwords: none
+    # Compose parity: no heap ceiling plus a pool of 10 instead of the chart's 5.
+    memRequired: 256
+    memLimits: 512
+    cpuRequired: 500m
+    dbPoolSize: 10
     # PlatformAdmin from tests/sanity/.env; compose sets ADMIN_EMAILS=admin,<PLATFORM_ADMIN_EMAILS>.
     adminEmails: "admin"
     # Chart default "pg|PostgreSQL" makes the create-workspace form send region pg while the
@@ -152,6 +165,10 @@ services:
     - name: AUTH_RATE_LIMIT
       value: "100000"
   transactor:
+    # Compose parity: no heap ceiling, and a CPU request so the pod does not run at weight 1.
+    memRequired: 512
+    memLimits: 1024
+    cpuRequired: "1"
     # compose parity: bulk sanity traffic bursts far above the prod per-client limit
     rateLimitMax: 25000
     rateLimitWindow: 1000
@@ -165,6 +182,10 @@ services:
     disabledFeatures: []
   workspace:
     replicas: 1
+    # Compose parity: no heap ceiling, and a CPU request so the pod does not run at weight 1.
+    memRequired: 384
+    memLimits: 512
+    cpuRequired: 500m
     extraEnv:
     - name: WAIT_TIMEOUT
       value: "100"

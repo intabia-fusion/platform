@@ -67,7 +67,7 @@ spec:
               name: platform-secret
               key: dbUrl
         - name: POSTGRES_OPTIONS
-          value: '{"connection":{"application_name":"account"},"max":5}'
+          value: '{"connection":{"application_name":"account"},"max":{{ .Values.services.account.dbPoolSize | default 5 }}}'
             # - name: WEB_PUSH_URL
             #   value: http://notificator-service
         - name: MAIL_URL

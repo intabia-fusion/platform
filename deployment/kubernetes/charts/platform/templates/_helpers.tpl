@@ -284,6 +284,12 @@ Include in the container with nindent 8.
 resources:
   requests:
     memory: '{{ $cfg.memRequired }}M'
+{{- with $cfg.cpuRequired }}
+    cpu: '{{ . }}'
+{{- end }}
   limits:
     memory: '{{ $cfg.memLimits }}M'
+{{- with $cfg.cpuLimits }}
+    cpu: '{{ . }}'
+{{- end }}
 {{- end -}}

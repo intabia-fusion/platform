@@ -60,7 +60,7 @@ spec:
               name: platform-secret
               key: {{ include "platform.instanceDbKey" (list $root $i) }}
         - name: POSTGRES_OPTIONS
-          value: '{"connection":{"application_name":"fulltext"},"max":5}'
+          value: '{"connection":{"application_name":"fulltext"},"max":{{ $root.Values.services.fulltext.dbPoolSize | default 5 }}}'
         - name: QUEUE_CONFIG
           valueFrom:
             configMapKeyRef:
