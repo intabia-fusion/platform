@@ -203,6 +203,40 @@ func (p *TProducer) Close() error {
 	return p.writer.Close()
 }
 
+// WaitForTopic blocks until the topic has partitions. A consumer group member that joins before
+// the topic exists is assigned no partitions and never rejoins after the producer creates it, so
+// the reader must not be created before the topic is there.
+func WaitForTopic(ctx context.Context, config Config, topic string) error {
+	platformTopic := makeTopicID(topic, config)
+	logger := log.FromContext(ctx).With(zap.String("topic", platformTopic))
+	for {
+		for _, broker := range config.Brokers {
+			conn, err := kafka.DialContext(ctx, "tcp", broker)
+			if err != nil {
+				continue
+			}
+			// All-topics metadata: a named request carries AllowAutoTopicCreation=true and would
+			// create the topic itself instead of waiting for the producer.
+			partitions, err := conn.ReadPartitions()
+			_ = conn.Close()
+			if err != nil {
+				continue
+			}
+			for _, partition := range partitions {
+				if partition.Topic == platformTopic {
+					logger.Info("topic is ready")
+					return nil
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
 func makeGroupID(groupID, topic string, config Config) string {
 	return makeTopicID(topic, config) + "-" + groupID
 }
