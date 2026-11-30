@@ -168,11 +168,12 @@ kafka_accepts_connection() {
   node -e '
     const net = require("net")
     const port = Number(process.argv[1])
+    // ApiVersions v0 with the v1 request header: the flexible (compact) header is not what a
+    // broker parses here, and Redpanda rejects it with "Unexpected EOF for client ID".
     const body = Buffer.concat([
-      Buffer.from([0x00, 0x12, 0x00, 0x04]), // api_key 18 (ApiVersions), version 4
+      Buffer.from([0x00, 0x12, 0x00, 0x00]), // api_key 18 (ApiVersions), version 0
       Buffer.from([0x00, 0x00, 0x00, 0x01]), // correlation id 1
-      Buffer.from([0x06]), Buffer.from("probe"), // compact client id
-      Buffer.from([0x00, 0x00]) // header + payload tagged fields
+      Buffer.from([0x00, 0x05]), Buffer.from("probe") // client id, int16 length
     ])
     const head = Buffer.from([(body.length >> 24) & 255, (body.length >> 16) & 255, (body.length >> 8) & 255, body.length & 255])
     const socket = net.connect(port, "127.0.0.1")

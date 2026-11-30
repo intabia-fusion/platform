@@ -19,6 +19,7 @@
 #   ./dotest-k3d.sh              # recreate fusion-sanity, run once
 #   ./dotest-k3d.sh 3            # three runs, restore between them
 #   CLEAN=0 ./dotest-k3d.sh      # upgrade the stand in place instead of recreating it
+#   KAFKA_MODE=strimzi ./dotest-k3d.sh   # production-parity broker instead of Redpanda
 #
 set -euo pipefail
 
@@ -26,6 +27,10 @@ cd "$(dirname "$0")"
 
 export STAND_BACKEND=k3s
 export STAND_RUNTIME="${STAND_RUNTIME:-k3d}"
+# Redpanda is the compose broker: one lightweight container instead of the Strimzi operator and a
+# Kafka JVM. Every transaction waits for its queue produce (middleware QueueMiddleware), so the
+# broker latency shows up in test time.
+export KAFKA_MODE="${KAFKA_MODE:-redpanda}"
 # CLEAN=1 drops the stand namespace and deploys it again. prepare-test-stand.sh runs base-up.sh
 # first, which only ensures the cluster and platform-base, so the base survives either way.
 export CLEAN="${CLEAN:-1}"
