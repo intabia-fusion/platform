@@ -175,7 +175,7 @@
                 {#if icon !== undefined}
                   <Icon {icon} size="small" />
                 {:else}
-                  <ProgressCircle bind:value={countComplete} bind:max={subIssues.length} size="small" primary />
+                  <ProgressCircle value={countComplete} max={subIssues.length} size="small" primary />
                 {/if}
               </div>
             {/if}
