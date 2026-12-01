@@ -213,7 +213,7 @@
               kind="secondary"
               label={love.string.JoinAsParticipant}
               size="small"
-              icon={ui.icon.Play}
+              icon={ui.icon.PlayFill}
               loading={joining}
               on:click={joinCurrent}
             />
@@ -228,7 +228,7 @@
               kind="secondary"
               label={love.string.JoinMeeting}
               size="small"
-              icon={ui.icon.Play}
+              icon={ui.icon.PlayFill}
               on:click={openMeeting}
             />
           {:else}
@@ -236,7 +236,7 @@
               kind="secondary"
               label={love.string.StartMeeting}
               size="small"
-              icon={ui.icon.Play}
+              icon={ui.icon.PlayFill}
               on:click={openMeeting}
             />
           {/if}

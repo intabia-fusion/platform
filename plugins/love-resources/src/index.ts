@@ -250,9 +250,7 @@ async function resolveMeetingCard (client: Client, event: Doc): Promise<Doc | Ev
     (instance.eventId as unknown as Ref<Doc> | undefined) ??
     event._id) as Ref<Event>
   const series =
-    seriesId === event._id
-      ? event
-      : ((await client.findOne(calendar.class.Event, { _id: seriesId })) ?? event)
+    seriesId === event._id ? event : ((await client.findOne(calendar.class.Event, { _id: seriesId })) ?? event)
   // The mixin is read on the series: an occurrence opened from the calendar may arrive without it,
   // and a missing back-reference would send an invitee into the organiser's window.
   const link =

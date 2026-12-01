@@ -123,7 +123,7 @@
   // One document read by id is enough, and unlike a filter over the link mixin's nested field it
   // always answers - that filter came back empty and the form then called a meeting in the calendar
   // "hidden" and a repeating one "one-off".
-  let seriesChecked = object === undefined || object?.event === undefined
+  let seriesChecked = object?.event === undefined
   async function initSeriesKind (): Promise<void> {
     if (seriesChecked) return
     seriesChecked = true
@@ -168,9 +168,14 @@
 
   // The link stops being valid for everyone: the meeting itself stays, only the guests lose access.
   async function revokeLink (): Promise<void> {
-    if (object === undefined) return
-    await revokePermanentMeetingLink(object)
-    dispatch('close')
+    if (object === undefined || linkBusy) return
+    linkBusy = true
+    try {
+      await revokePermanentMeetingLink(object)
+      dispatch('close')
+    } finally {
+      linkBusy = false
+    }
   }
 
   let members: AccountUuid[] = object?.members ?? []
@@ -181,6 +186,10 @@
   let passwordSet: boolean = object?.meetingAccess?.guestPassword !== undefined
   let editingPassword = false
   let saving = false
+  // Both of these write straight to the service, so the button that started it shows progress
+  // and a second click while it runs is dropped.
+  let passwordBusy = false
+  let linkBusy = false
 
   async function applyPassword (): Promise<void> {
     if (object === undefined || password.trim() === '') return
@@ -192,11 +201,16 @@
   }
 
   async function clearPassword (): Promise<void> {
-    if (object === undefined) return
-    await getLoveClient().setGuestPassword(object._id, null, 'meeting')
-    plainPassword = undefined
-    passwordSet = false
-    password = ''
+    if (object === undefined || passwordBusy) return
+    passwordBusy = true
+    try {
+      await getLoveClient().setGuestPassword(object._id, null, 'meeting')
+      plainPassword = undefined
+      passwordSet = false
+      password = ''
+    } finally {
+      passwordBusy = false
+    }
   }
 
   $: zoneName = getTimeZoneName(timeZone)
@@ -295,13 +309,7 @@
   <div class="antiGrid meeting-form">
     <div class="antiGrid-row">
       <div class="antiGrid-row__header"><Label label={love.string.PermanentMeeting} /></div>
-      <EditBox
-        bind:value={name}
-        placeholder={love.string.MeetingName}
-        kind="large-style"
-        autoFocus
-        focusIndex={1}
-      />
+      <EditBox bind:value={name} placeholder={love.string.MeetingName} kind="large-style" autoFocus focusIndex={1} />
     </div>
     <div class="antiGrid-row">
       <div class="antiGrid-row__header"><Label label={love.string.MeetingDescription} /></div>
@@ -336,7 +344,12 @@
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
       <div class="flex-row-center gap-2">
-        <Toggle on={recurring} on:change={() => setRecurring(!recurring)} />
+        <Toggle
+          on={recurring}
+          on:change={() => {
+            setRecurring(!recurring)
+          }}
+        />
         <span class="text-sm content-color">
           <Label label={recurring ? love.string.RecurringMeeting : love.string.OneOffMeeting} />
         </span>
@@ -410,6 +423,8 @@
             kind="negative-ghost"
             size="medium"
             label={love.string.ClearPassword}
+            disabled={passwordBusy}
+            loading={passwordBusy}
             on:click={() => {
               void clearPassword()
             }}
@@ -488,7 +503,8 @@
           kind="negative-ghost"
           size="medium"
           label={love.string.RevokeLink}
-          disabled={object === undefined}
+          disabled={object === undefined || linkBusy}
+          loading={linkBusy}
           tooltip={{ label: love.string.RevokeLinkTooltip }}
           on:click={() => {
             void revokeLink()

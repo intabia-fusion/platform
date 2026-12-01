@@ -54,10 +54,7 @@ export interface MeetingGroupSection {
  * the meetings left over last, under "Not specified". A group with no meetings is skipped - the tab
  * is a list of meetings, and an empty header would only add noise.
  */
-export function meetingGroupSections (
-  meetings: PermanentMeeting[],
-  groups: MeetingGroup[]
-): MeetingGroupSection[] {
+export function meetingGroupSections (meetings: PermanentMeeting[], groups: MeetingGroup[]): MeetingGroupSection[] {
   const byName = (a: PermanentMeeting, b: PermanentMeeting): number => (a.name ?? '').localeCompare(b.name ?? '')
   const ordered = [...groups].sort((a, b) => (a.rank ?? '').localeCompare(b.rank ?? ''))
   const sections: MeetingGroupSection[] = []

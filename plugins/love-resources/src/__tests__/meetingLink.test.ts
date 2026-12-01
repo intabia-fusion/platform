@@ -120,9 +120,7 @@ describe('findMeetingLink', () => {
 
   it('still reads the mixin stored on the event row itself', async () => {
     // The same lookup, with the mixin nested under its id: a real meeting's series is an event row.
-    const fake = fakeClient([
-      { _id: 'ev-1', eventId: 'E1', [meetingMixin as string]: { permanentMeeting: 'pm-1' } }
-    ])
+    const fake = fakeClient([{ _id: 'ev-1', eventId: 'E1', [meetingMixin as string]: { permanentMeeting: 'pm-1' } }])
     expect((await findMeetingLink(fake.client, event()))?.permanentMeeting).toBe('pm-1')
   })
 

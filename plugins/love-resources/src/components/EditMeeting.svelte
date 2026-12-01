@@ -21,6 +21,9 @@
 <script lang="ts">
   import calendar, { type Event, type RsvpMembers } from '@hcengineering/calendar'
   import { AddParticipant } from '@hcengineering/calendar-resources'
+  // The strings of the calendar form (About / When / Where / reminders) live in the resources
+  // plugin: the model one types only what the calendar service and the model itself use.
+  import calendarRes from '@hcengineering/calendar-resources/src/plugin'
   import type { Person } from '@hcengineering/contact'
   import contact, { getCurrentEmployee, getCurrentEmployeeSpace, getName } from '@hcengineering/contact'
   import { DateRangeMode, getCurrentAccount, type DocumentUpdate, type Ref } from '@hcengineering/core'
@@ -115,8 +118,7 @@
     }
     link = await findMeetingLink(client, series)
     const id = link?.permanentMeeting
-    permanent =
-      id === undefined ? undefined : await client.findOne(love.class.PermanentMeeting, { _id: id })
+    permanent = id === undefined ? undefined : await client.findOne(love.class.PermanentMeeting, { _id: id })
     group ??= link?.group
     // A one-off meeting keeps its room on the meeting itself; a series keeps it in the mixin.
     room ??= permanent?.room ?? link?.room
@@ -660,6 +662,8 @@
       size="medium"
       icon={ui.icon.Trash}
       label={ui.string.Remove}
+      disabled={saving}
+      loading={saving}
       on:click={() => {
         void removeMeeting()
       }}
@@ -676,7 +680,7 @@
       <span>{zoneName}</span>
     </p>
 
-    <Section label={calendar.string.About} icon={ui.icon.Calendar} level={3}>
+    <Section label={calendarRes.string.About} icon={ui.icon.Calendar} level={3}>
       <SettingRow label={love.string.MeetingName}>
         <div class="meeting__field meeting__field--wide">
           <TextInput
@@ -726,7 +730,7 @@
       </SettingRow>
     </Section>
 
-    <Section label={calendar.string.When} icon={ui.icon.Clock} level={3}>
+    <Section label={calendarRes.string.When} icon={ui.icon.Clock} level={3}>
       <SettingRow label={love.string.AllDay} hint={love.string.AllDayHint} let:labelId>
         <Toggle
           aria-labelledby={labelId}
@@ -793,7 +797,7 @@
       {/if}
     </Section>
 
-    <Section label={calendar.string.Where} icon={ui.icon.DoorOpen} level={3}>
+    <Section label={calendarRes.string.Where} icon={ui.icon.DoorOpen} level={3}>
       {#if !isRecurring}
         <SettingRow label={love.string.MeetingRoom}>
           <div class="meeting__field">
@@ -830,7 +834,8 @@
 
     <Section label={calendar.string.Participants} icon={ui.icon.People} level={3}>
       <SettingRow label={calendar.string.Participants}>
-        <div class="meeting__control">          {#if canEdit}
+        <div class="meeting__control">
+          {#if canEdit}
             <Button
               kind="secondary"
               size="medium"
@@ -857,8 +862,12 @@
                   focusable
                   fullSize
                   autoFocus
-                  on:ref={(event) => { addParticipant(event.detail) }}
-                  on:enter={(event) => { addGuestEmail(event.detail) }}
+                  on:ref={(event) => {
+                    addParticipant(event.detail)
+                  }}
+                  on:enter={(event) => {
+                    addGuestEmail(event.detail)
+                  }}
                 />
               </div>
             </div>
@@ -886,7 +895,9 @@
                 icon={mark?.icon}
                 size="small"
                 removable={canEdit}
-                on:remove={() => { removeParticipant(item.id) }}
+                on:remove={() => {
+                  removeParticipant(item.id)
+                }}
               />
             </button>
           {/each}
@@ -897,7 +908,9 @@
               kind="outline"
               size="small"
               removable={canEdit}
-              on:remove={() => { removeGuest(guest) }}
+              on:remove={() => {
+                removeGuest(guest)
+              }}
             />
           {/each}
           {#if guestOpen}
@@ -912,12 +925,7 @@
                   />
                 </div>
                 <div class="meeting__invite-email">
-                  <TextInput
-                    bind:value={guestEmail}
-                    placeholder={getEmbeddedLabel('Почта')}
-                    size="medium"
-                    fullWidth
-                  />
+                  <TextInput bind:value={guestEmail} placeholder={getEmbeddedLabel('Почта')} size="medium" fullWidth />
                 </div>
                 <Button
                   kind="secondary"
@@ -926,19 +934,20 @@
                   disabled={!guestEmailValid}
                   on:click={addGuest}
                 />
-                <Button
-                  kind="ghost"
-                  size="medium"
-                  icon={ui.icon.Close}
-                  on:click={() => (guestOpen = false)}
-                />
+                <Button kind="ghost" size="medium" icon={ui.icon.Cross} on:click={() => (guestOpen = false)} />
               </div>
               <span class="meeting__note">
-                <Label label={getEmbeddedLabel('Гость получит приглашение на почту и ссылку на встречу — аккаунт ему не нужен')} />
+                <Label
+                  label={getEmbeddedLabel(
+                    'Гость получит приглашение на почту и ссылку на встречу — аккаунт ему не нужен'
+                  )}
+                />
               </span>
             </div>
           {:else if externalParticipants.length === 0 && participants.length === 0}
-            <span class="meeting__note"><Label label={getEmbeddedLabel('Пока никого: встречу можно открыть по ссылке')} /></span>
+            <span class="meeting__note"
+              ><Label label={getEmbeddedLabel('Пока никого: встречу можно открыть по ссылке')} /></span
+            >
           {/if}
         </svelte:fragment>
       </SettingRow>
@@ -947,137 +956,137 @@
     {#if canEdit}
       <Section label={love.string.MeetingLinkAccess} icon={ui.icon.Link} level={3}>
         <SettingRow label={love.string.WhoCanStart}>
-        <div class="meeting__field">
-          <Dropdown
-            items={startItems}
-            selected={access.start}
-            size="medium"
-            kind="secondary"
-            fullWidth
-            on:selected={(event) => {
-              void saveAccess({ start: event.detail })
-            }}
-          />
-        </div>
-      </SettingRow>
-      <SettingRow label={love.string.GuestPassword}>
-        <div class="meeting__control">
-          {#if passwordSet}
-            <Chip label={love.string.PasswordSet} tone="positive" kind="neutral" size="small" />
-            <Button
-              kind="ghost"
+          <div class="meeting__field">
+            <Dropdown
+              items={startItems}
+              selected={access.start}
               size="medium"
-              label={love.string.ChangePassword}
-              on:click={() => {
-                passwordInput = ''
-                editingPassword = true
-              }}
-            />
-            <Button
-              kind="negative-ghost"
-              size="medium"
-              label={love.string.ClearPassword}
-              disabled={linkBusy}
-              loading={linkBusy}
-              on:click={() => {
-                void removePassword()
-              }}
-            />
-          {:else}
-            <Button
               kind="secondary"
-              size="medium"
-              label={love.string.SetPassword}
-              on:click={() => {
-                passwordInput = ''
-                editingPassword = true
-              }}
-            />
-          {/if}
-        </div>
-      </SettingRow>
-      {#if editingPassword}
-        <SettingRow label={love.string.SetPassword}>
-          <div class="meeting__control">
-            <div class="meeting__field">
-              <EditBox
-                bind:value={passwordInput}
-                format="password"
-                placeholder={love.string.EnterPassword}
-                kind="default"
-                autoFocus
-              />
-            </div>
-            <Button
-              kind="secondary"
-              size="medium"
-              label={love.string.SetPassword}
-              disabled={passwordInput === '' || linkBusy}
-              loading={linkBusy}
-              on:click={() => {
-                void savePassword()
+              fullWidth
+              on:selected={(event) => {
+                void saveAccess({ start: event.detail })
               }}
             />
           </div>
         </SettingRow>
-      {/if}
-      <SettingRow label={love.string.MeetingLink}>
-        <div class="meeting__control">
-          <div class="meeting__field meeting__field--link">
-            <TextInput value={linkUrl} readonly placeholder={love.string.MeetingLink} size="medium" fullWidth />
+        <SettingRow label={love.string.GuestPassword}>
+          <div class="meeting__control">
+            {#if passwordSet}
+              <Chip label={love.string.PasswordSet} tone="positive" kind="neutral" size="small" />
+              <Button
+                kind="ghost"
+                size="medium"
+                label={love.string.ChangePassword}
+                on:click={() => {
+                  passwordInput = ''
+                  editingPassword = true
+                }}
+              />
+              <Button
+                kind="negative-ghost"
+                size="medium"
+                label={love.string.ClearPassword}
+                disabled={linkBusy}
+                loading={linkBusy}
+                on:click={() => {
+                  void removePassword()
+                }}
+              />
+            {:else}
+              <Button
+                kind="secondary"
+                size="medium"
+                label={love.string.SetPassword}
+                on:click={() => {
+                  passwordInput = ''
+                  editingPassword = true
+                }}
+              />
+            {/if}
           </div>
-          <Button
-            kind="secondary"
-            size="medium"
-            icon={ui.icon.Copy}
-            disabled={linkUrl === ''}
-            on:click={() => {
-              void copyLink()
-            }}
-          />
-        </div>
-        <svelte:fragment slot="details">
-          <div class="meeting__links">
+        </SettingRow>
+        {#if editingPassword}
+          <SettingRow label={love.string.SetPassword}>
+            <div class="meeting__control">
+              <div class="meeting__field">
+                <EditBox
+                  bind:value={passwordInput}
+                  format="password"
+                  placeholder={love.string.EnterPassword}
+                  kind="default"
+                  autoFocus
+                />
+              </div>
+              <Button
+                kind="secondary"
+                size="medium"
+                label={love.string.SetPassword}
+                disabled={passwordInput === '' || linkBusy}
+                loading={linkBusy}
+                on:click={() => {
+                  void savePassword()
+                }}
+              />
+            </div>
+          </SettingRow>
+        {/if}
+        <SettingRow label={love.string.MeetingLink}>
+          <div class="meeting__control">
+            <div class="meeting__field meeting__field--link">
+              <TextInput value={linkUrl} readonly placeholder={love.string.MeetingLink} size="medium" fullWidth />
+            </div>
             <Button
-              kind="ghost"
-              size="small"
+              kind="secondary"
+              size="medium"
               icon={ui.icon.Copy}
-              label={love.string.CopyLink}
               disabled={linkUrl === ''}
               on:click={() => {
                 void copyLink()
               }}
             />
-            {#if passwordSet}
+          </div>
+          <svelte:fragment slot="details">
+            <div class="meeting__links">
               <Button
                 kind="ghost"
                 size="small"
-                icon={ui.icon.Key}
-                label={love.string.CopyLinkWithPassword}
+                icon={ui.icon.Copy}
+                label={love.string.CopyLink}
                 disabled={linkUrl === ''}
                 on:click={() => {
-                  void copyLinkWithPassword()
+                  void copyLink()
                 }}
               />
-            {/if}
-            <Button
-              kind="negative-ghost"
-              size="small"
-              label={love.string.RevokeLink}
-              disabled={linkBusy}
-              loading={linkBusy}
-              on:click={() => {
-                void revokeLink()
-              }}
-            />
-          </div>
-        </svelte:fragment>
-      </SettingRow>
+              {#if passwordSet}
+                <Button
+                  kind="ghost"
+                  size="small"
+                  icon={ui.icon.Key}
+                  label={love.string.CopyLinkWithPassword}
+                  disabled={linkUrl === ''}
+                  on:click={() => {
+                    void copyLinkWithPassword()
+                  }}
+                />
+              {/if}
+              <Button
+                kind="negative-ghost"
+                size="small"
+                label={love.string.RevokeLink}
+                disabled={linkBusy}
+                loading={linkBusy}
+                on:click={() => {
+                  void revokeLink()
+                }}
+              />
+            </div>
+          </svelte:fragment>
+        </SettingRow>
       </Section>
     {/if}
 
     <Section label={calendar.string.Reminders} icon={ui.icon.Bell} level={3}>
-      <SettingRow label={calendar.string.Remember} let:labelId>
+      <SettingRow label={calendarRes.string.Remember} let:labelId>
         <Toggle
           aria-labelledby={labelId}
           checked={reminders.length > 0}
@@ -1087,13 +1096,13 @@
           }}
         />
       </SettingRow>
-      <SettingRow label={calendar.string.ReminderTime}>
+      <SettingRow label={calendarRes.string.ReminderTime}>
         <div class="meeting__field meeting__field--auto">
           <MenuButton
             kind="secondary"
             size="medium"
             icon={ui.icon.Plus}
-            label={calendar.string.AddReminder}
+            label={calendarRes.string.AddReminder}
             items={reminderItems}
             selected={reminders}
             multiselect
@@ -1113,7 +1122,7 @@
             />
           {/each}
           {#if reminders.length === 0}
-            <span class="meeting__note"><Label label={calendar.string.NoReminders} /></span>
+            <span class="meeting__note"><Label label={calendarRes.string.NoReminders} /></span>
           {/if}
         </svelte:fragment>
       </SettingRow>

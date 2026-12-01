@@ -112,10 +112,7 @@ export function meetingsCalendarId (me: AccountUuid): Ref<Calendar> {
 /** Suffix of the meetings calendar id: the Planner recognises it without asking love. */
 export const MEETINGS_CALENDAR_SUFFIX = '_meetings_calendar'
 
-async function findOrCreateMeetingsCalendar (
-  client: TxOperations,
-  ctx: ScheduleContext
-): Promise<Ref<Calendar>> {
+async function findOrCreateMeetingsCalendar (client: TxOperations, ctx: ScheduleContext): Promise<Ref<Calendar>> {
   const id = meetingsCalendarId(ctx.me)
   const existing = await client.findOne(calendar.class.Calendar, { _id: id })
   if (existing !== undefined) return id
@@ -508,8 +505,8 @@ export async function updatePermanentMeetingWithSchedule (
     known !== undefined
       ? [known]
       : await client.findAll(calendar.class.Event, {
-          [`${love.mixin.MeetingEventLink as string}.permanentMeeting`]: object._id
-        } as any)
+        [`${love.mixin.MeetingEventLink as string}.permanentMeeting`]: object._id
+      } as any)
   // Older meetings only had the link on the event: remember it on the meeting, so the row shows the
   // calendar icon right away and the next save finds the series without asking the mixin.
   if (object.event === undefined && series.length > 0) {

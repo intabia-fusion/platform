@@ -78,8 +78,7 @@
   }
 
   $: renaming = group !== undefined
-  $: canSave =
-    !saving && name.trim() !== '' && (renaming ? name.trim() !== group?.name : selected.size > 0)
+  $: canSave = !saving && name.trim() !== '' && (renaming ? name.trim() !== group?.name : selected.size > 0)
 
   function close (): void {
     dispatch('close')

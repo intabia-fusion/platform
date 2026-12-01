@@ -29,8 +29,7 @@
     eventToHTMLElement,
     getTimeZoneName,
     getUserTimezone,
-    showPopup,
-    type TimeZone
+    showPopup
   } from '@hcengineering/ui'
   import {
     Button,
@@ -234,7 +233,6 @@
           size="small"
           rows={2}
           maxRows={4}
-          fullWidth
           placeholder={getEmbeddedLabel('Описание')}
         />
       </div>
@@ -294,7 +292,7 @@
       <span class="create-meeting__label">Участники</span>
       <div class="create-meeting__inline">
         <TextInput bind:value={guest} placeholder={getEmbeddedLabel('Имя или почта гостя')} size="medium" fullWidth />
-        <Button kind="secondary" size="medium" icon={ui.icon.Add} label={getEmbeddedLabel('Добавить')} />
+        <Button kind="secondary" size="medium" icon={ui.icon.Plus} label={getEmbeddedLabel('Добавить')} />
       </div>
     </div>
   </Dialog>

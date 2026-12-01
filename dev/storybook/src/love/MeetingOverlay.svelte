@@ -27,7 +27,7 @@
 <script lang="ts">
   import { DateRangeMode } from '@hcengineering/core'
   import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
-  import ui from '@hcengineering/ui'
+  import ui, { type DropdownIntlItem } from '@hcengineering/ui'
   import {
     Button,
     Callout,
@@ -99,7 +99,11 @@
   let reminders: number[] = editing ? [15, 60] : [15]
   let members = editing ? ['Анна Зайцева', 'Игорь Волков', 'Мария Лебедева'] : []
   // A guest is addressed by mail: no account in the workspace, the meeting arrives as a link.
-  interface Guest { id: string, name: string, email: string }
+  interface Guest {
+    id: string
+    name: string
+    email: string
+  }
   let guests: Guest[] = editing ? [{ id: 'guest-1', name: 'Ирина Смирнова', email: 'i.smirnova@acme.io' }] : []
   let inviteOpen = invite
   let guestName = ''
@@ -148,6 +152,14 @@
   const accessItems: Array<DropdownItem<'link' | 'members'>> = [
     { id: 'link', label: getEmbeddedLabel('Любой по ссылке') },
     { id: 'members', label: getEmbeddedLabel('Только участники') }
+  ]
+
+  // Typed as plain strings so the menu's selection stays compatible with the `members` list.
+  const memberItems: Array<DropdownIntlItem<string>> = [
+    { id: 'Анна Зайцева', label: getEmbeddedLabel('Анна Зайцева') },
+    { id: 'Игорь Волков', label: getEmbeddedLabel('Игорь Волков') },
+    { id: 'Мария Лебедева', label: getEmbeddedLabel('Мария Лебедева') },
+    { id: 'Пётр Соколов', label: getEmbeddedLabel('Пётр Соколов') }
   ]
 
   // The calendar keeps every lead time, the meeting itself only the earliest one.
@@ -290,10 +302,7 @@
           <div class="faux__column" style={`left: ${(column * 100) / 7}%`} />
         {/each}
         {#each [{ column: 0, top: 9, label: 'Синк команды' }, { column: 2, top: 16, label: 'Демо' }, { column: 3, top: 24, label: 'Ретро' }, { column: 4, top: 10, label: '1:1' }] as event}
-          <div
-            class="faux__event"
-            style={`left: calc(${(event.column * 100) / 7}% + 0.25rem); top: ${event.top}rem`}
-          >
+          <div class="faux__event" style={`left: calc(${(event.column * 100) / 7}% + 0.25rem); top: ${event.top}rem`}>
             {event.label}
           </div>
         {/each}
@@ -309,7 +318,7 @@
       submitLabel={getEmbeddedLabel(editing ? 'Сохранить' : 'Создать встречу')}
       cancelLabel={getEmbeddedLabel('Отмена')}
       submitKind="brand"
-      canSubmit={canSubmit}
+      {canSubmit}
       loading={state === 'saving'}
       submitOnEnter={owner}
       hideSubmit={!owner}
@@ -336,12 +345,18 @@
       </svelte:fragment>
       <svelte:fragment slot="footerActions">
         {#if !owner}
-          <Button kind="secondary" size="medium" icon={ui.icon.Play} label={getEmbeddedLabel('Присоединиться')} />
+          <Button kind="secondary" size="medium" icon={ui.icon.PlayFill} label={getEmbeddedLabel('Присоединиться')} />
           {#if answerChanged}
             <Button kind="brand" size="medium" label={getEmbeddedLabel('Сохранить ответ')} on:click={saveAnswer} />
           {:else}
             <!-- The pick matches what is stored: the button says so instead of only being off. -->
-            <Button kind="secondary" size="medium" icon={ui.icon.Check} label={getEmbeddedLabel('Ответ сохранён')} disabled />
+            <Button
+              kind="secondary"
+              size="medium"
+              icon={ui.icon.Check}
+              label={getEmbeddedLabel('Ответ сохранён')}
+              disabled
+            />
           {/if}
         {/if}
       </svelte:fragment>
@@ -358,7 +373,12 @@
           >
             <svelte:fragment slot="actions">
               <div class="meeting__callout-actions">
-                <Button kind="secondary" size="small" icon={ui.icon.Play} label={getEmbeddedLabel('Присоединиться')} />
+                <Button
+                  kind="secondary"
+                  size="small"
+                  icon={ui.icon.PlayFill}
+                  label={getEmbeddedLabel('Присоединиться')}
+                />
                 {#if owner}
                   <Button kind="negative-ghost" size="small" label={getEmbeddedLabel('Завершить')} />
                 {/if}
@@ -404,7 +424,6 @@
                   size="small"
                   rows={2}
                   maxRows={5}
-                  fullWidth
                 />
               </div>
             {:else}
@@ -458,7 +477,9 @@
                   mode={allDay ? DateRangeMode.DATE : DateRangeMode.DATETIME}
                   size="medium"
                   fullWidth
-                  on:change={(event) => { setStart(event.detail) }}
+                  on:change={(event) => {
+                    setStart(event.detail)
+                  }}
                 />
                 <span class="meeting__dash">—</span>
                 <DateSelect
@@ -466,7 +487,9 @@
                   mode={allDay ? DateRangeMode.DATE : DateRangeMode.DATETIME}
                   size="medium"
                   fullWidth
-                  on:change={(event) => { setDue(event.detail) }}
+                  on:change={(event) => {
+                    setDue(event.detail)
+                  }}
                 />
               </div>
             {:else}
@@ -476,7 +499,7 @@
           <SettingRow label={captions.zone}>
             {#if owner}
               <div class="meeting__field meeting__field--zone">
-                <Button kind="secondary" size="medium" hasMenu iconRight={ui.icon.ChevronDown}>{zone}</Button>
+                <Button kind="secondary" size="medium" hasMenu>{zone}</Button>
               </div>
             {:else}
               <span class="meeting__value">{zone}</span>
@@ -487,7 +510,13 @@
               {#if owner}
                 <div class="meeting__control">
                   <div class="meeting__number">
-                    <NumberInput bind:value={repeatCount} min={1} max={365} size="medium" aria-label="Повторять каждые" />
+                    <NumberInput
+                      bind:value={repeatCount}
+                      min={1}
+                      max={365}
+                      size="medium"
+                      aria-label="Повторять каждые"
+                    />
                   </div>
                   <div class="meeting__field meeting__field--unit">
                     <Dropdown
@@ -559,12 +588,7 @@
                   size="medium"
                   icon={ui.icon.PersonPlus}
                   label={getEmbeddedLabel('Добавить')}
-                  items={[
-                    { id: 'Анна Зайцева', label: getEmbeddedLabel('Анна Зайцева') },
-                    { id: 'Игорь Волков', label: getEmbeddedLabel('Игорь Волков') },
-                    { id: 'Мария Лебедева', label: getEmbeddedLabel('Мария Лебедева') },
-                    { id: 'Пётр Соколов', label: getEmbeddedLabel('Пётр Соколов') }
-                  ]}
+                  items={memberItems}
                   selected={members}
                   multiselect
                   on:selected={(event) => (members = event.detail)}
@@ -588,7 +612,9 @@
                   kind="neutral"
                   size="small"
                   removable={owner}
-                  on:remove={() => { removeMember(member) }}
+                  on:remove={() => {
+                    removeMember(member)
+                  }}
                 />
               {/each}
               {#each guests as guest (guest.id)}
@@ -599,7 +625,9 @@
                   icon={ui.icon.At}
                   removable={owner}
                   tooltip={{ label: getEmbeddedLabel(guest.name === '' ? 'Гость по почте' : guest.email) }}
-                  on:remove={() => { removeGuest(guest.id) }}
+                  on:remove={() => {
+                    removeGuest(guest.id)
+                  }}
                 />
               {/each}
               {#if inviteOpen && owner}
@@ -658,75 +686,100 @@
              joins by the action of the card, and the plaintext of the password never reaches them. -->
         {#if owner}
           <Section label={captions.access} icon={ui.icon.Link} level={3}>
-          <SettingRow label={captions.canStart}>
-            <div class="meeting__field">
-              <Dropdown items={accessItems} bind:selected={access} size="medium" kind="secondary" fullWidth />
-            </div>
-          </SettingRow>
-          <SettingRow label={captions.password}>
-            {#if passwordSet && !editingPassword}
-              <div class="meeting__inline">
-                <Chip label={getEmbeddedLabel('Пароль задан')} kind="outline" tone="positive" size="small" />
-                <Button kind="ghost" size="small" label={getEmbeddedLabel('Сменить')} on:click={() => (editingPassword = true)} />
-                <Button kind="negative-ghost" size="small" label={getEmbeddedLabel('Снять')} on:click={() => (passwordSet = false)} />
+            <SettingRow label={captions.canStart}>
+              <div class="meeting__field">
+                <Dropdown items={accessItems} bind:selected={access} size="medium" kind="secondary" fullWidth />
               </div>
-            {:else}
-              <div class="meeting__inline meeting__inline--wrap">
-                <div class="meeting__field">
-                  <TextInput
-                    bind:value={password}
-                    type="password"
-                    placeholder={getEmbeddedLabel('Введите пароль')}
-                    size="medium"
-                    fullWidth
-                    autofocus={editingPassword}
+            </SettingRow>
+            <SettingRow label={captions.password}>
+              {#if passwordSet && !editingPassword}
+                <div class="meeting__inline">
+                  <Chip label={getEmbeddedLabel('Пароль задан')} kind="outline" tone="positive" size="small" />
+                  <Button
+                    kind="ghost"
+                    size="small"
+                    label={getEmbeddedLabel('Сменить')}
+                    on:click={() => (editingPassword = true)}
+                  />
+                  <Button
+                    kind="negative-ghost"
+                    size="small"
+                    label={getEmbeddedLabel('Снять')}
+                    on:click={() => (passwordSet = false)}
                   />
                 </div>
-                <Button
-                  kind="secondary"
+              {:else}
+                <div class="meeting__inline meeting__inline--wrap">
+                  <div class="meeting__field">
+                    <TextInput
+                      bind:value={password}
+                      type="password"
+                      placeholder={getEmbeddedLabel('Введите пароль')}
+                      size="medium"
+                      fullWidth
+                      autofocus={editingPassword}
+                    />
+                  </div>
+                  <Button
+                    kind="secondary"
+                    size="medium"
+                    label={getEmbeddedLabel('Задать')}
+                    disabled={password === ''}
+                    on:click={() => {
+                      passwordSet = true
+                      editingPassword = false
+                    }}
+                  />
+                </div>
+              {/if}
+            </SettingRow>
+            <SettingRow label={captions.link} stacked>
+              <div class="meeting__link">
+                <div class="meeting__field meeting__field--wide">
+                  <TextInput value={link} readonly size="medium" fullWidth aria-label="Ссылка на встречу" />
+                </div>
+                <IconButton
+                  icon={ui.icon.Copy}
+                  kind="ghost"
                   size="medium"
-                  label={getEmbeddedLabel('Задать')}
-                  disabled={password === ''}
-                  on:click={() => {
-                    passwordSet = true
-                    editingPassword = false
-                  }}
+                  tooltip={{ label: getEmbeddedLabel('Копировать') }}
                 />
               </div>
-            {/if}
-          </SettingRow>
-          <SettingRow label={captions.link} stacked>
-            <div class="meeting__link">
-              <div class="meeting__field meeting__field--wide">
-                <TextInput value={link} readonly size="medium" fullWidth aria-label="Ссылка на встречу" />
-              </div>
-              <IconButton icon={ui.icon.Copy} kind="ghost" size="medium" tooltip={{ label: getEmbeddedLabel('Копировать') }} />
-            </div>
-            <svelte:fragment slot="details">
-              <div class="meeting__inline meeting__inline--wrap">
-                <Button kind="secondary" size="small" icon={ui.icon.Copy} label={getEmbeddedLabel('Копировать ссылку')} />
-                <!-- A password is copied in either form: with the password inside the link and the bare link. -->
-                {#if passwordSet}
-                  <Button kind="secondary" size="small" icon={ui.icon.Key} label={getEmbeddedLabel('Копировать с паролем')} />
-                {/if}
-                <Button kind="negative-ghost" size="small" label={getEmbeddedLabel('Отозвать ссылку')} />
-              </div>
-            </svelte:fragment>
-          </SettingRow>
-          <!-- A series outlives the meeting; a single one leaves nothing behind, so both settings of
+              <svelte:fragment slot="details">
+                <div class="meeting__inline meeting__inline--wrap">
+                  <Button
+                    kind="secondary"
+                    size="small"
+                    icon={ui.icon.Copy}
+                    label={getEmbeddedLabel('Копировать ссылку')}
+                  />
+                  <!-- A password is copied in either form: with the password inside the link and the bare link. -->
+                  {#if passwordSet}
+                    <Button
+                      kind="secondary"
+                      size="small"
+                      icon={ui.icon.Key}
+                      label={getEmbeddedLabel('Копировать с паролем')}
+                    />
+                  {/if}
+                  <Button kind="negative-ghost" size="small" label={getEmbeddedLabel('Отозвать ссылку')} />
+                </div>
+              </svelte:fragment>
+            </SettingRow>
+            <!-- A series outlives the meeting; a single one leaves nothing behind, so both settings of
                the link belong to the standing kind only. -->
-          {#if permanent}
-            <SettingRow label={captions.ttl}>
-              <div class="meeting__field">
-                <Dropdown items={ttlItems} bind:selected={ttl} size="medium" kind="secondary" fullWidth />
-              </div>
-            </SettingRow>
-            <SettingRow label={captions.past}>
-              <div class="meeting__field">
-                <Dropdown items={pastItems} bind:selected={past} size="medium" kind="secondary" fullWidth />
-              </div>
-            </SettingRow>
-          {/if}
+            {#if permanent}
+              <SettingRow label={captions.ttl}>
+                <div class="meeting__field">
+                  <Dropdown items={ttlItems} bind:selected={ttl} size="medium" kind="secondary" fullWidth />
+                </div>
+              </SettingRow>
+              <SettingRow label={captions.past}>
+                <div class="meeting__field">
+                  <Dropdown items={pastItems} bind:selected={past} size="medium" kind="secondary" fullWidth />
+                </div>
+              </SettingRow>
+            {/if}
           </Section>
         {/if}
 
@@ -816,15 +869,33 @@
     color: var(--global-secondary-TextColor);
 
     // Nine rows of one hour each: the label sits on its own line.
-    &:nth-child(1) { top: 0.5rem; }
-    &:nth-child(2) { top: 4.5rem; }
-    &:nth-child(3) { top: 8.5rem; }
-    &:nth-child(4) { top: 12.5rem; }
-    &:nth-child(5) { top: 16.5rem; }
-    &:nth-child(6) { top: 20.5rem; }
-    &:nth-child(7) { top: 24.5rem; }
-    &:nth-child(8) { top: 28.5rem; }
-    &:nth-child(9) { top: 32.5rem; }
+    &:nth-child(1) {
+      top: 0.5rem;
+    }
+    &:nth-child(2) {
+      top: 4.5rem;
+    }
+    &:nth-child(3) {
+      top: 8.5rem;
+    }
+    &:nth-child(4) {
+      top: 12.5rem;
+    }
+    &:nth-child(5) {
+      top: 16.5rem;
+    }
+    &:nth-child(6) {
+      top: 20.5rem;
+    }
+    &:nth-child(7) {
+      top: 24.5rem;
+    }
+    &:nth-child(8) {
+      top: 28.5rem;
+    }
+    &:nth-child(9) {
+      top: 32.5rem;
+    }
   }
   .faux__column {
     position: absolute;

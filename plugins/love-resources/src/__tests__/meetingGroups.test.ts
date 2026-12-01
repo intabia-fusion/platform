@@ -135,7 +135,10 @@ describe('personal meeting groups', () => {
   })
 
   it('orders the sections by the rank of the group', () => {
-    const groups = [meetingGroup(groupB, '0|2', [meetingInGroup('m2')]), meetingGroup(groupA, '0|1', [meetingInGroup('m1')])]
+    const groups = [
+      meetingGroup(groupB, '0|2', [meetingInGroup('m2')]),
+      meetingGroup(groupA, '0|1', [meetingInGroup('m1')])
+    ]
     const sections = meetingGroupSections([meetingInGroup('m1'), meetingInGroup('m2')], groups)
     expect(sections.map((it) => it.group?._id)).toEqual([groupA, groupB])
   })

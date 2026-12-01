@@ -222,7 +222,9 @@
       // A failure leaves the dialog open with everything typed in it: an uncaught rejection here
       // would only paint the dev overlay and say nothing to the person.
       console.error('Failed to create the meeting', { error: err?.message ?? err })
-      await setPlatformStatus(new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 }))
+      await setPlatformStatus(
+        new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
+      )
     } finally {
       saving = false
     }
@@ -326,7 +328,6 @@
           size="small"
           rows={2}
           maxRows={4}
-          fullWidth
           placeholder={love.string.MeetingDescription}
         />
       </div>

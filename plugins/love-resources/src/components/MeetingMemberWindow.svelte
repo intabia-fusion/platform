@@ -26,9 +26,22 @@
   import { getEmbeddedLabel, translate } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import ui, { Label, getTimeZoneName, getUserTimezone, type PopupOptions } from '@hcengineering/ui'
-  import { Button, Callout, Chip, DateLabel, Dialog, MenuButton, Section, SegmentedControl, SettingRow, Toggle } from '@hcengineering/ui/kit'
+  import {
+    Button,
+    Callout,
+    Chip,
+    DateLabel,
+    Dialog,
+    MenuButton,
+    Section,
+    SegmentedControl,
+    SettingRow,
+    Toggle
+  } from '@hcengineering/ui/kit'
   import { createEventDispatcher } from 'svelte'
   import { getCurrentLanguage } from '@hcengineering/theme'
+  // The form strings of the calendar (About / When / Where / reminders) live in its resources plugin.
+  import calendarRes from '@hcengineering/calendar-resources/src/plugin'
   import love from '../plugin'
   import { descriptionText } from '../description'
   import { findMeetingLink } from '../meetingLink'
@@ -249,7 +262,12 @@
   let summary = ''
   $: void buildSummary(when, isRecurring, repeatLabel, zoneName)
 
-  async function buildSummary (slot: string, recurring: boolean, rule: typeof love.string.EveryDay, zone: string): Promise<void> {
+  async function buildSummary (
+    slot: string,
+    recurring: boolean,
+    rule: typeof love.string.EveryDay,
+    zone: string
+  ): Promise<void> {
     const lang = getCurrentLanguage()
     const head = await translate(recurring ? rule : love.string.OneOffMeeting, {}, lang)
     summary = `${head} · ${slot} · ${zone}`
@@ -316,12 +334,18 @@
   // The pick is a draft until it is saved: the action says what it does, and stays off while there
   // is nothing to save.
   let savedAnswer: RsvpStatus | undefined = object.rsvp
+  let savingAnswer = false
   $: answerChanged = rsvp !== savedAnswer
 
   async function saveAnswer (): Promise<void> {
-    if (rsvp === undefined) return
-    await answer(rsvp)
-    savedAnswer = rsvp
+    if (rsvp === undefined || savingAnswer) return
+    savingAnswer = true
+    try {
+      await answer(rsvp)
+      savedAnswer = rsvp
+    } finally {
+      savingAnswer = false
+    }
   }
 </script>
 
@@ -353,7 +377,7 @@
       </Callout>
     {/if}
 
-    <Section label={calendar.string.About} icon={ui.icon.Calendar} level={3}>
+    <Section label={calendarRes.string.About} icon={ui.icon.Calendar} level={3}>
       {#if organisers.length > 0}
         <SettingRow label={love.string.Organizer}>
           <span class="member__value">
@@ -391,7 +415,7 @@
       {/if}
     </Section>
 
-    <Section label={calendar.string.When} icon={ui.icon.Clock} level={3}>
+    <Section label={calendarRes.string.When} icon={ui.icon.Clock} level={3}>
       {#if isRecurring}
         <SettingRow label={love.string.MeetingType}>
           <span class="member__value">
@@ -411,7 +435,7 @@
           <svelte:fragment slot="details">
             <span class="member__note">
               <Label label={love.string.NextOccurrence} />:
-              <DateLabel value={startDate} mode={mode} showIcon={false} />
+              <DateLabel value={startDate} {mode} showIcon={false} />
             </span>
           </svelte:fragment>
         </SettingRow>
@@ -419,7 +443,7 @@
     </Section>
 
     {#if roomLabel !== ''}
-      <Section label={calendar.string.Where} icon={ui.icon.DoorOpen} level={3}>
+      <Section label={calendarRes.string.Where} icon={ui.icon.DoorOpen} level={3}>
         <SettingRow label={love.string.Room} hint={isRecurring ? love.string.ScheduledRoomHint : undefined}>
           <span class="member__value"><Label label={getEmbeddedLabel(roomLabel)} /></span>
         </SettingRow>
@@ -428,17 +452,12 @@
 
     {#if attendees.length > 0 || guests.length > 0}
       <Section label={calendar.string.Participants} icon={ui.icon.People} level={3}>
-        <MeetingRsvpSummary
-          event={liveEvent}
-          participants={attendees}
-          owners={permanent?.owners ?? []}
-          {guests}
-        />
+        <MeetingRsvpSummary event={liveEvent} participants={attendees} owners={permanent?.owners ?? []} {guests} />
       </Section>
     {/if}
 
     <Section label={calendar.string.Reminders} icon={ui.icon.Bell} level={3}>
-      <SettingRow label={calendar.string.Remember} let:labelId>
+      <SettingRow label={calendarRes.string.Remember} let:labelId>
         <Toggle
           aria-labelledby={labelId}
           checked={reminders.length > 0}
@@ -447,13 +466,13 @@
           }}
         />
       </SettingRow>
-      <SettingRow label={calendar.string.ReminderTime}>
+      <SettingRow label={calendarRes.string.ReminderTime}>
         <div class="member__field">
           <MenuButton
             kind="secondary"
             size="medium"
             icon={ui.icon.Plus}
-            label={calendar.string.AddReminder}
+            label={calendarRes.string.AddReminder}
             items={reminderOptions.map((it) => ({ id: it.id, label: getEmbeddedLabel(it.label) }))}
             selected={reminders}
             multiselect
@@ -496,12 +515,14 @@
   </svelte:fragment>
 
   <svelte:fragment slot="footerActions">
-    <Button kind="secondary" size="medium" icon={ui.icon.Play} label={love.string.Join} on:click={joinMeeting} />
+    <Button kind="secondary" size="medium" icon={ui.icon.PlayFill} label={love.string.Join} on:click={joinMeeting} />
     {#if answerChanged}
       <Button
         kind="brand"
         size="medium"
         label={love.string.SaveAnswer}
+        disabled={savingAnswer}
+        loading={savingAnswer}
         on:click={() => {
           void saveAnswer()
         }}

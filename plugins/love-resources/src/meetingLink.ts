@@ -70,8 +70,7 @@ export async function findMeetingLink (client: Client, event: Event | Doc): Prom
   // The first two ask the mixin class, so their answer is the mixin; the last one asks the event and
   // only a mixin nested inside it counts - the event itself is not a meeting.
   const byId = asMixin(await client.findOne(love.mixin.MeetingEventLink, { _id: key as any }))
-  const byEventId =
-    byId ?? asMixin(await client.findOne(love.mixin.MeetingEventLink, { eventId: key as any }))
+  const byEventId = byId ?? asMixin(await client.findOne(love.mixin.MeetingEventLink, { eventId: key as any }))
   // Last resort: the mixin lives on the event row itself, so its own document answers.
   const link = byEventId ?? nestedMixin(await client.findOne(calendar.class.Event as any, { eventId: key }))
   known.set(key, { link, at: Date.now() })

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import contact, { type SocialIdentity, type Employee, type Person, type PersonSpace } from '@hcengineering/contact'
+import contact, { type SocialIdentity, type Employee } from '@hcengineering/contact'
 import {
   type AttachedDoc,
   type DocumentQuery,
@@ -535,11 +535,9 @@ async function eventMeetingsToPermanent (client: MigrationClient): Promise<void>
     } as unknown as PermanentMeeting)
 
     // The mixin is replaced as a whole: a partial update would drop the fields it already carries.
-    await client.update(
-      DOMAIN_EVENT,
-      { _id: event._id },
-      { [love.mixin.MeetingEventLink]: { ...link, permanentMeeting: meetingId } } as any
-    )
+    await client.update(DOMAIN_EVENT, { _id: event._id }, {
+      [love.mixin.MeetingEventLink]: { ...link, permanentMeeting: meetingId }
+    } as any)
   }
 }
 
@@ -549,9 +547,7 @@ async function eventMeetingsToPermanent (client: MigrationClient): Promise<void>
  */
 async function copyMeetingGroupToSeries (client: MigrationClient): Promise<void> {
   const meetings = await client.find<PermanentMeeting>(DOMAIN_SPACE, { _class: love.class.PermanentMeeting })
-  const groups = new Map<Ref<PermanentMeeting>, Ref<MeetingGroup> | undefined>(
-    meetings.map((it) => [it._id, it.group])
-  )
+  const groups = new Map<Ref<PermanentMeeting>, Ref<MeetingGroup> | undefined>(meetings.map((it) => [it._id, it.group]))
   const events = await client.find<Event>(DOMAIN_EVENT, {})
   for (const event of events) {
     const link = (event as unknown as Record<string, MeetingEventLink | undefined>)[love.mixin.MeetingEventLink]

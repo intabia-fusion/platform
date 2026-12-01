@@ -91,7 +91,7 @@
   let preference: ViewletPreference | undefined
   let search = ''
   let filterVisible = false
-  let filterQuery: DocumentQuery<Doc> = {}
+  let filterQuery: DocumentQuery<PermanentMeeting> = {}
 
   function readFolded (): string[] {
     try {
@@ -107,7 +107,9 @@
   const meetingQuery = createQuery()
   $: void meetingQuery.query(
     love.class.PermanentMeeting,
-    { ...baseQuery, ...(search === '' ? {} : { $search: search }), ...filterQuery },
+    // The membership clause is inline: a query object typed ahead of the call does not narrow
+    // with the class ref the way the generic of `query` needs it to.
+    { members: { $in: [me] }, ...(search === '' ? {} : { $search: search }), ...filterQuery },
     (res) => {
       meetings = res
     }
@@ -235,7 +237,9 @@
       groupOnly
       inline={false}
       preselected={preselectedIds($selection)}
-      on:merged={() => { listProvider.updateSelection($selection, false) }}
+      on:merged={() => {
+        listProvider.updateSelection($selection, false)
+      }}
     />
   </svelte:fragment>
 </Header>
@@ -285,7 +289,9 @@
           viewOptions={headerOptions}
           props={viewletProps}
           newObjectProps={() => undefined}
-          on:collapse={() => { toggleSection(key) }}
+          on:collapse={() => {
+            toggleSection(key)
+          }}
         />
         <Scroller horizontal shrink noFade showOverflowArrows>
           <ExpandCollapse isExpanded={!isFolded}>

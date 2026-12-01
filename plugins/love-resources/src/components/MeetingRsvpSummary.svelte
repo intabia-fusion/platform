@@ -20,7 +20,7 @@
 <script lang="ts">
   import calendar, { type Event, type RsvpMembers } from '@hcengineering/calendar'
   import contact, { getName, type Person } from '@hcengineering/contact'
-  import { type PersonId, type Ref } from '@hcengineering/core'
+  import type { PersonId, Ref } from '@hcengineering/core'
   import { getEmbeddedLabel, type IntlString } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import ui, { Icon, type IconComponent } from '@hcengineering/ui'
@@ -82,7 +82,7 @@
   ])
   // Organisers are named by person uuid in the meeting document, which is what `personUuid` is.
   $: ownerIds = new Set<string>(owners)
-  $: invitees = ((participants ?? (event.participants as Array<Ref<Person>>) ?? []) as Array<Ref<Person>>)
+  $: invitees = (participants ?? (event.participants as Array<Ref<Person>>) ?? []) as Array<Ref<Person>>
   $: invited = invitees.filter((ref) => {
     const person = people.find((it) => it._id === ref)
     const uuid = person?.personUuid
@@ -118,8 +118,7 @@
     const tentative = members(known?.tentative ?? [])
     const declined = members(known?.declined ?? [])
     const silent = members(pending)
-    const answeredCount =
-      count('accepted', accepted) + count('tentative', tentative) + count('declined', declined)
+    const answeredCount = count('accepted', accepted) + count('tentative', tentative) + count('declined', declined)
 
     return [
       {

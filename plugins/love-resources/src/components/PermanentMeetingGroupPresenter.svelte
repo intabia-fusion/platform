@@ -24,6 +24,8 @@
   import { IconButton } from '@hcengineering/ui/kit'
   import view from '@hcengineering/view'
 
+  // The menu label lives in the resources strings, the model one has no entry for it.
+  import loveRes from '../plugin'
   import { deleteMeetingGroup } from '../groups'
   import MeetingGroupPopup from './MeetingGroupPopup.svelte'
 
@@ -109,7 +111,13 @@
     <span class="overflow-label">{name}</span>
     {#if doc !== undefined}
       <span class="group-presenter__menu" data-id="meeting-group-menu">
-        <IconButton icon={ui.icon.DotsVertical} size="small" kind="ghost" on:click={showMenu} />
+        <IconButton
+          icon={ui.icon.DotsVertical}
+          size="small"
+          kind="ghost"
+          tooltip={{ label: loveRes.string.MoreOptions }}
+          on:click={showMenu}
+        />
       </span>
     {/if}
   </span>
