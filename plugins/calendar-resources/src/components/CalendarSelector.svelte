@@ -92,7 +92,9 @@
       placeholder={calendar.string.Calendar}
       {disabled}
       {focusIndex}
-      on:selected={(e) => change(e.detail)}
+      on:selected={(e) => {
+        change(e.detail)
+      }}
     />
   {:else}
     <div class="flex-row-center flex-gap-1">

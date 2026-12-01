@@ -482,14 +482,17 @@ describe('OnEventUpdate', () => {
       const master = createEvent({ access: AccessLevel.Owner })
       ;(master as any)[love.mixin.MeetingEventLink] = { permanentMeeting: 'meeting:space:1' }
       const meeting = { ...createMeetingSpace(), event: undefined }
-      const control = createMockControl((clazz, query) => {
-        if (clazz === love.class.PermanentMeeting) {
-          if (query.event !== undefined) return []
-          return query._id === meeting._id ? [meeting] : []
-        }
-        if (clazz === calendar.class.Event) return query._id === master._id ? [master] : []
-        return []
-      }, [master])
+      const control = createMockControl(
+        (clazz, query) => {
+          if (clazz === love.class.PermanentMeeting) {
+            if (query.event !== undefined) return []
+            return query._id === meeting._id ? [meeting] : []
+          }
+          if (clazz === calendar.class.Event) return query._id === master._id ? [master] : []
+          return []
+        },
+        [master]
+      )
 
       const result = await OnEventUpdate([createRemoveTx()], control)
       const removed = result.filter((it) => it._class === core.class.TxRemoveDoc) as Array<TxRemoveDoc<Doc>>

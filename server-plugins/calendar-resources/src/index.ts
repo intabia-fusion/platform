@@ -369,10 +369,7 @@ async function rsvpSummaryTxes (
  * The answers resolved to people. A copy stores the social id of its owner in `user`, which is not
  * something a card can show or compare with the participants of the event.
  */
-async function rsvpMembersOf (
-  copies: Event[],
-  control: TriggerControl
-): Promise<RsvpMembers> {
+async function rsvpMembersOf (copies: Event[], control: TriggerControl): Promise<RsvpMembers> {
   const answers = collectRsvpAnswers(copies)
   const members: RsvpMembers = { accepted: [], tentative: [], declined: [] }
   if (answers.length === 0) return members

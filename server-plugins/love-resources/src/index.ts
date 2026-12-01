@@ -850,9 +850,7 @@ async function removeMeetingOfSeries (
       : []
   return [...byEvent, ...byLink]
     .filter((meeting) => !control.removedMap.has(meeting._id))
-    .map((meeting) =>
-      control.txFactory.createTxRemoveDoc(love.class.PermanentMeeting, meeting.space, meeting._id)
-    )
+    .map((meeting) => control.txFactory.createTxRemoveDoc(love.class.PermanentMeeting, meeting.space, meeting._id))
 }
 
 /**

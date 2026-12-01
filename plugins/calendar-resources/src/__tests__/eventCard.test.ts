@@ -17,6 +17,11 @@ import type { Class, Client, Doc, Ref } from '@hcengineering/core'
 import type { AnyComponent } from '@hcengineering/ui'
 import { eventCard, registerEventCardResolver } from '../eventCard'
 
+// `eventCard` is plain logic, but its module imports the UI: the popup it opens on a fallback and
+// the panel opener it uses for a document. Both pull in svelte, which jest cannot load here.
+jest.mock('@hcengineering/ui', () => ({ showPopup: jest.fn() }))
+jest.mock('@hcengineering/view-resources', () => ({ openDoc: jest.fn() }))
+
 const calendarEditor = 'calendar:component:EditEvent' as unknown as AnyComponent
 const meetingEditor = 'love:component:EditScheduledMeeting' as unknown as AnyComponent
 
