@@ -167,6 +167,10 @@ compose-стенд; кластер, `kubectl` и `k3d` им не нужны.
 Обе схемы поддерживаются. Изменение стенда или точки входа тестов обязано сохранять
 работоспособность обеих.
 
+Отладка по спанам на тестовом стенде: `STAND_MONITORING=1 ./dotest-k3d.sh` ставит ClickStack
+(ClickHouse + HyperDX + OTel) в `monitoring`; OTLP платформы идет туда, UI - port-forward
+`monitoring-app:3000`.
+
 ### Kubernetes stands (local dev/test)
 
 Локальные стенды на Kubernetes - два чарта (`deployment/kubernetes/charts/platform`,

@@ -108,6 +108,16 @@ branding самого стенда; его порт можно сменить ч
 
 Smoke-проверка входа: `cd tests/sanity && pnpm run uitest:k8s tests/login.spec.ts --workers=1`.
 
+Отладка по спанам: `STAND_MONITORING=1 ./dotest-k3d.sh` (или `STAND_MONITORING=1
+deployment/kubernetes/scripts/prepare-test-stand.sh sanity`) ставит ClickStack в namespace
+`monitoring` - ClickHouse, HyperDX и OTel collector. Платформа шлет OTLP в этот коллектор
+(`stands/sanity/values-otel.yaml`), поэтому трейсы не теряются в базовом коллекторе. Первый
+вход в UI: `kubectl -n monitoring port-forward svc/monitoring-app 3000:3000`, логин
+`monitoring@fusion.localhost` / `Monitoring1!` (bootstrap выполняет prepare). Спаны также
+запросить из ClickHouse: `kubectl -n monitoring exec monitoring-clickhouse-... --
+clickhouse-client -q "select ServiceName, SpanName, round(avg(Duration)/1e6) from otel_traces
+where Timestamp > now() - interval 1 hour group by 1,2 order by 3 desc limit 20"`.
+
 Полный прогон с подготовкой стенда: `cd tests && ./dotest-k3d.sh [итерации]`. База (кластер,
 `platform-base`) остаётся, namespace стенда пересоздаётся; `CLEAN=0` - upgrade на месте.
 

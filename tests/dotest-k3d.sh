@@ -20,6 +20,7 @@
 #   ./dotest-k3d.sh 3            # three runs, restore between them
 #   CLEAN=0 ./dotest-k3d.sh      # upgrade the stand in place instead of recreating it
 #   KAFKA_MODE=strimzi ./dotest-k3d.sh   # production-parity broker instead of Redpanda
+#   STAND_MONITORING=1 ./dotest-k3d.sh   # + ClickStack (ClickHouse/HyperDX) for span debugging
 #
 set -euo pipefail
 

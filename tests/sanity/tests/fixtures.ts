@@ -7,13 +7,63 @@
 //
 
 import type { WorkspaceLoginInfo } from '@hcengineering/account'
-import { request as apiRequest, test as base, type Page } from '@playwright/test'
+import {
+  request as apiRequest,
+  test as base,
+  type BrowserContext,
+  type Page,
+  type Request,
+  type Response,
+  type TestInfo
+} from '@playwright/test'
+import { appendFileSync } from 'node:fs'
 import type { TestData } from './chat/types'
 import { SidebarPage } from './model/sidebar-page'
 import { createAccountWithWorkspace, flushTelemetry, generateTestData, loginByToken } from './utils'
 
 export { expect } from '@playwright/test'
 export type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test'
+
+const STEP_REPORT = process.env.STEP_REPORT ?? 'step-report.ndjson'
+
+// The reporter API has no network events: record them from the context, so a run can be compared
+// by requests and not only by step time. Websockets are skipped - their path carries the JWT.
+function recordNetwork (context: BrowserContext, testInfo: TestInfo): void {
+  const write = (request: Request, response: Response | null, error?: string): void => {
+    const url = request.url()
+    if (url.startsWith('data:') || url.startsWith('blob:')) return
+    if (request.resourceType() === 'websocket') return
+    const path = url.replace(/^https?:\/\/[^/]+/, '')
+    appendFileSync(
+      STEP_REPORT,
+      JSON.stringify({
+        file: testInfo.file.split('/tests/').pop(),
+        test: testInfo.title,
+        retry: testInfo.retry,
+        status: 'network',
+        depth: 0,
+        category: 'network',
+        title: `${request.method()} ${path}`.slice(0, 300),
+        ms: Math.max(0, Math.round(request.timing().responseEnd)),
+        http: response?.status() ?? 0,
+        size: Number(response?.headers()['content-length'] ?? 0),
+        kind: request.resourceType(),
+        error
+      }) + '\n'
+    )
+  }
+  context.on('requestfinished', (request) => {
+    void request
+      .response()
+      .then((response) => {
+        write(request, response)
+      })
+      .catch(() => {})
+  })
+  context.on('requestfailed', (request) => {
+    write(request, null, request.failure()?.errorText)
+  })
+}
 
 export interface SharedWorkspace {
   data: TestData
@@ -29,7 +79,8 @@ const SEATS_PER_WORKSPACE = 3
 // Overriding `context` and not `page` keeps request-only tests browser-free.
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export const test = base.extend<{}, { sharedWorkspace: (invites?: number) => Promise<SharedWorkspace> }>({
-  context: async ({ context }, use) => {
+  context: async ({ context }, use, testInfo) => {
+    recordNetwork(context, testInfo)
     await use(context)
     await Promise.all(context.pages().map(flushTelemetry))
   },

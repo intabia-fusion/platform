@@ -1,0 +1,6 @@
+# Applied on top of values.yaml when STAND_MONITORING=1: platform OTLP goes to the ClickStack
+# collector, which stores spans. Without it the services talk to the base collector that drops
+# every trace.
+otel:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-otel-collector.monitoring.svc.cluster.local:4318
+  OTEL_EXPORTER_OTLP_COMPRESSION: gzip

@@ -1,5 +1,7 @@
-import { test as setup, Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 import path from 'path'
+
+import { test as setup } from '../fixtures'
 
 import { PlatformUser, PlatformUserSecond, PlatformUserThird, PlatformWs, PlatformURI, setTestOptions } from '../utils'
 import { LoginPage } from '../model/login-page'

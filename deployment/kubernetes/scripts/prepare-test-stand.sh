@@ -76,6 +76,15 @@ fi
 
 "$SCRIPT_DIR/base-up.sh" "$STAND_RUNTIME"
 
+if [ "${STAND_MONITORING:-0}" = 1 ]; then
+  MONITORING_VALUES="$K8S_DIR/stands/$STAND_NAME/values-monitoring.yaml"
+  [ -f "$MONITORING_VALUES" ] || die "STAND_MONITORING=1 but $MONITORING_VALUES is missing"
+  log "installing ClickStack monitoring (ClickHouse/HyperDX/OTel)"
+  helmc upgrade --install monitoring "$K8S_DIR/charts/monitoring" -n monitoring --create-namespace \
+    -f "$MONITORING_VALUES" --wait --timeout 10m
+  STAND_RUNTIME="$STAND_RUNTIME" "$SCRIPT_DIR/bootstrap-monitoring.sh" "$STAND_NAME"
+fi
+
 # Claim the stand before the destructive steps below. deploy.sh acquires again once the stand is
 # ready; the claim stays with the live stand and is released by down.sh, not here. The downs below
 # run with STAND_LOCK_KEEP=1 so the nested down does not drop this claim mid-prepare.

@@ -49,7 +49,9 @@ const platformUse: PlaywrightTestConfig['use'] = {
       '--autoplay-policy=no-user-gesture-required',
       // WebRTC ICE: on Linux CI runners mDNS .local hostnames don't resolve, killing the DTLS
       // handshake. Disable mDNS obfuscation so LiveKit gets a real loopback/host IP candidate.
-      '--disable-features=WebRtcHideLocalIpsWithMdns'
+      '--disable-features=WebRtcHideLocalIpsWithMdns',
+      // Diagnostic: force HTTP/1.1 to tell an h2 cost from the ingress hop itself.
+      ...(process.env.DISABLE_HTTP2 === '1' ? ['--disable-http2'] : [])
     ]
   },
   ...devices['Desktop Chrome'],

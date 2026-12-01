@@ -1,0 +1,53 @@
+# ClickStack for the sanity stand: ClickHouse + HyperDX + the OTLP collector live in the
+# monitoring namespace and are installed by prepare-test-stand.sh when STAND_MONITORING=1.
+# The platform sends its OTLP there through stands/sanity/values-otel.yaml; the base collector
+# keeps dropping traces.
+#
+# CPU limits are not cosmetic: the stand shares one 10-core node with ClickHouse, whose
+# max_threads auto(10) and background_pool_size 16 let it take every core. The traced run that
+# added ~2.5M spans doubled the suite's slow-action tail (actions >1s: 1166 -> 1874) while non-DB
+# server spans stayed flat, so the limits below keep ClickHouse and the collector off Postgres's
+# cores during a run.
+#
+# UI: kubectl -n monitoring port-forward svc/monitoring-app 3000:3000
+# Bootstrap the owner/team once (bootstrap-monitoring.sh does this): register an account and set
+# the team apiKey to the value below, collectorAuthenticationEnforced=false.
+clickstack:
+  clickhouse:
+    resources:
+      requests:
+        memory: 512Mi
+        cpu: 100m
+      limits:
+        memory: 2Gi
+        cpu: 2
+  mongodb:
+    resources:
+      requests:
+        memory: 128Mi
+        cpu: 50m
+      limits:
+        memory: 384Mi
+        cpu: 500m
+  # Keep in sync with bootstrap-monitoring.sh.
+  hyperdx:
+    apiKey: "7f3c2a91-4b8e-4d2a-9c1f-6e5d8b3a2c10"
+    resources:
+      requests:
+        memory: 128Mi
+        cpu: 50m
+      limits:
+        memory: 768Mi
+        cpu: 500m
+  otel:
+    resources:
+      requests:
+        memory: 256Mi
+        cpu: 100m
+      limits:
+        memory: 2Gi
+        cpu: "1"
+
+# Node/DB dashboards are not needed for span debugging; skip the daemonset and scrapers.
+resourceMetrics:
+  enabled: false
