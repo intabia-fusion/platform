@@ -62,6 +62,8 @@
     "ViewFullProfile": "Voir le profil complet",
     "Member": "Membre",
     "Members": "Membres",
+    "MemberAdded": "{count, plural, =1 {Membre ajouté} other {Membres ajoutés}}: {value}",
+    "MemberRemoved": "{count, plural, =1 {Membre retiré} other {Membres retirés}}: {value}",
     "NoMembers": "Aucun membre ajouté",
     "AddMember": "Ajouter un membre",
     "KickEmployee": "Exclure l'employé",

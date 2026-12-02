@@ -21,7 +21,7 @@
   import view, { type AttributeModel } from '@hcengineering/view'
   import type { DocAttributeUpdates, DocUpdateMessageViewlet } from '@hcengineering/activity'
 
-  import { type ActivityPhrase, getAttributeValues } from '../../../activityMessagesUtils'
+  import { type ActivityPhrase, type AttributeValue, getAttributeValues } from '../../../activityMessagesUtils'
   import ActivityIntlTemplate from '../ActivityIntlTemplate.svelte'
 
   type Values = DocAttributeUpdates['set' | 'added' | 'removed']
@@ -36,7 +36,7 @@
   const client = getClient()
   const hierarchy = client.getHierarchy()
 
-  let attributeValues: Values | Doc[] = []
+  let attributeValues: AttributeValue[] | Doc[] = []
 
   $: void getAttributeValues(client, values, attributeModel._class).then((result) => {
     attributeValues = result
@@ -57,7 +57,8 @@
 
   $: viewletConfig = viewlet?.config?.[attributeModel.key]
   $: _icon = viewletConfig?.icon ?? attributeModel.attribute?.icon ?? attributeModel.icon ?? defaultIcon
-  $: _space = space ?? (typeof attributeValues[0] === 'object' ? attributeValues[0]?.space : undefined)
+  $: first = attributeValues[0]
+  $: _space = space ?? (isDoc(first) ? first.space : undefined)
 </script>
 
 <div class="content overflow-label" class:preview>

@@ -62,6 +62,8 @@
     "ViewFullProfile": "Посмотреть профиль",
     "Member": "Сотрудник компании",
     "Members": "Участники",
+    "MemberAdded": "{count, plural, =1 {Добавлен участник} other {Добавлены участники}}: {value}",
+    "MemberRemoved": "{count, plural, =1 {Удалён участник} other {Удалены участники}}: {value}",
     "NoMembers": "Нет добавленных сотрудников",
     "AddMember": "Добавить сотрудника",
     "KickEmployee": "Исключить сотрудника",

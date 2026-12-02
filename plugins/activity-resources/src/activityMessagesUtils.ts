@@ -46,52 +46,54 @@ import activity, {
 
 import { ActivityDirection } from './types'
 
-const valueTypes: ReadonlyArray<Ref<Class<Doc>>> = [
-  core.class.TypeString,
-  core.class.EnumOf,
-  core.class.TypeNumber,
-  core.class.TypeDate,
-  core.class.TypeFileSize,
-  core.class.TypeMarkup,
-  core.class.TypeHyperlink
-]
+export type DocRef = Pick<Doc, '_id' | '_class'>
+export type AttributeValue = string | number | null | DocRef
 
-export function isDocRef (value: unknown): value is Pick<Doc, '_id' | '_class'> {
+export function isDocRef (value: unknown): value is DocRef {
   if (value == null || typeof value !== 'object') return false
   const ref = value as Record<string, unknown>
   return typeof ref._id === 'string' && typeof ref._class === 'string' && Object.keys(ref).length === 2
 }
 
-export async function getAttributeValues (client: Client, values: any[], attrClass: Ref<Class<Doc>>): Promise<any[]> {
+async function loadDocRefs (client: Client, refs: DocRef[]): Promise<Doc[]> {
+  const hierarchy = client.getHierarchy()
+  const idsByClass = new Map<Ref<Class<Doc>>, Array<Ref<Doc>>>()
+  for (const { _id, _class } of refs) {
+    if (!hierarchy.hasClass(_class) || hierarchy.findDomain(_class) == null) continue
+    const baseClass = hierarchy.getParentClass(_class) as Ref<Class<Doc>>
+    idsByClass.set(baseClass, [...(idsByClass.get(baseClass) ?? []), _id])
+  }
+  const found = await Promise.all(
+    [...idsByClass].map(async ([_class, ids]) => await client.findAll(_class, { _id: { $in: ids } }))
+  )
+  const docs = new Map(found.flat().map((doc) => [doc._id, doc]))
+  return refs.map((it) => docs.get(it._id)).filter(notEmpty)
+}
+
+export async function getAttributeValues (
+  client: Client,
+  values: AttributeValue[],
+  attrClass: Ref<Class<Doc>>
+): Promise<AttributeValue[] | Doc[]> {
   if (values.length > 0 && values.every(isDocRef)) {
-    const hierarchy = client.getHierarchy()
-    const docs = await Promise.all(
-      values.map(async (it) =>
-        hierarchy.hasClass(it._class) ? await client.findOne(it._class, { _id: it._id }) : undefined
-      )
-    )
-    return docs.filter(notEmpty)
+    return await loadDocRefs(client, values)
   }
 
-  if (values.some((value) => typeof value !== 'string')) {
+  const hierarchy = client.getHierarchy()
+  const ids = values.filter((it): it is Ref<Doc> => typeof it === 'string')
+  const isDocClass = hierarchy.hasClass(attrClass) && hierarchy.isDerived(attrClass, core.class.Doc)
+  if (ids.length !== values.length || !isDocClass) {
     return values
   }
 
-  if (valueTypes.includes(attrClass)) {
-    return values
-  }
+  const found = await client.findAll(attrClass, { _id: { $in: ids } })
+  const docs = new Map(found.map((doc) => [doc._id, doc]))
+  const loaded = await Promise.all(
+    ids.map(async (id) => docs.get(id) ?? (await buildRemovedDoc(client, id, attrClass)))
+  )
+  const result = loaded.filter(notEmpty)
 
-  const docs = await client.findAll(attrClass, { _id: { $in: values } })
-  const docIds = docs.map(({ _id }) => _id)
-  const missedIds = values.filter((value) => !docIds.includes(value))
-  const removedDocs = await Promise.all(missedIds.map(async (value) => await buildRemovedDoc(client, value, attrClass)))
-  const allDocs = [...docs, ...removedDocs].filter(notEmpty)
-
-  if (allDocs.length > 0) {
-    return allDocs
-  }
-
-  return values
+  return result.length > 0 ? result : values
 }
 
 // A record about an object keeps its title or its attributes to show it once the object is gone.

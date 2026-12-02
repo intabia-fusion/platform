@@ -65,7 +65,7 @@ export class ContractPage {
   readonly addMember = (): Locator => this.page.locator('[id="contact:string:AddMember"]')
   readonly selectMember = (): Locator => this.page.getByRole('cell', { name: 'CR Chen Rosamund' }).getByRole('link')
   readonly openNewMember = (member: string): Locator => this.page.locator(`.card a:has-text("${member}")`)
-  readonly newMemberAdded = (): Locator => this.page.getByText('New Members: Chen Rosamund')
+  readonly newMemberAdded = (): Locator => this.page.getByText('Member added: Chen Rosamund')
   readonly stateApplication = (role: string): Locator => this.page.getByRole('cell', { name: role })
   readonly commentApplication = (): Locator => this.page.getByRole('button', { name: '1', exact: true })
   readonly commentDescription = (): Locator => this.page.getByText('Test Application')
