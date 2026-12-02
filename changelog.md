@@ -2,6 +2,14 @@
 
 Changelog.
 
+## [0.8.79] - 2026-12-02
+
+* 🐛 BUG FIXES: · FUSIO-1948: Prevent an invalid array length error when issue selectors render sub-issue progress ([#701](https://github.com/hcengineering/platform/issues/701)) · FUSIO-1901: Upgrade the editor to Tiptap 3.35.0, preserve compatibility with existing collaborative documents, and fix image loading, insertion and dragging ([#695](https://github.com/hcengineering/platform/issues/695)) · FUSIO-1936: Preserve concurrent board edits when removing obsolete status filters, enforce channel archiving after concurrent writes, initialize read state for new channel members, and fix custom sort rules for numeric fields in PostgreSQL ([#700](https://github.com/hcengineering/platform/issues/700))
+
+## [0.8.78] - 2026-11-27
+
+* 🐛 BUG FIXES: · FUSIO-1916: Keep unused AI assistant threads out of new issue activity and start new discussions with a fresh timestamp ([#699](https://github.com/hcengineering/platform/issues/699)) · FUSIO-1911: Show the correct issue type and render tag changes in the activity feed ([#698](https://github.com/hcengineering/platform/issues/698))
+
 ## [0.8.77] - 2026-11-24
 
 * 🐛 BUG FIXES: · FUSIO-1902: Resume unfinished registration at the workspace or name step when a signed-in user reopens the sign-in or registration page ([#696](https://github.com/hcengineering/platform/issues/696)) · FUSIO-1906: Accept email addresses with a single letter before the @ sign or the first dot, such as a@example.com and a.b@example.com ([#697](https://github.com/hcengineering/platform/issues/697))
