@@ -50,6 +50,11 @@ const platformUse: PlaywrightTestConfig['use'] = {
       // WebRTC ICE: on Linux CI runners mDNS .local hostnames don't resolve, killing the DTLS
       // handshake. Disable mDNS obfuscation so LiveKit gets a real loopback/host IP candidate.
       '--disable-features=WebRtcHideLocalIpsWithMdns',
+      // A k8s stand serves https with the mkcert CA, which only exists on the developer machine.
+      // ignoreHTTPSErrors covers the built-in context fixture; this flag covers the contexts the
+      // suite opens itself with browser.newContext() (43 call sites), which in 1.64 do not inherit
+      // the use options - the CI k3d run died on ERR_CERT_AUTHORITY_INVALID in the auth setup.
+      ...(process.env.K8S_STAND === 'sanity' ? ['--ignore-certificate-errors'] : []),
       // Diagnostic: force HTTP/1.1 to tell an h2 cost from the ingress hop itself.
       ...(process.env.DISABLE_HTTP2 === '1' ? ['--disable-http2'] : [])
     ]
@@ -96,7 +101,10 @@ const config: PlaywrightTestConfig = {
   globalSetup: require.resolve('./global.setup.ts'),
   globalTeardown: require.resolve('./global.teardown.ts'),
   projects: [
-    { name: 'setup', testMatch: /.*\.setup\.ts/ },
+    // The setup project logs in against the stand itself, so it needs the same use options as the
+    // rest: without ignoreHTTPSErrors it cannot open a k8s stand whose mkcert CA is not in the
+    // runner's trust store (ERR_CERT_AUTHORITY_INVALID killed every k3d CI run at the first goto).
+    { name: 'setup', testMatch: /.*\.setup\.ts/, use: platformUse },
     {
       name: 'Love',
       testMatch: /love\/.*\.spec\.ts/,
