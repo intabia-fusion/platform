@@ -29,7 +29,7 @@
     if (commonNotification.markup !== undefined) {
       markup = commonNotification.markup
     } else if (commonNotification.messageIntl !== undefined) {
-      const params: Record<string, any> = { ...commonNotification.intlParams }
+      const params: Record<string, any> = { count: 1, ...commonNotification.intlParams }
       for (const [key, value] of Object.entries(commonNotification.intlParamsNotLocalized ?? {})) {
         params[key] = await translate(value, params, lang)
       }

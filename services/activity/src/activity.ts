@@ -173,16 +173,23 @@ async function pushDocUpdateMessages (
     history: []
   }
 
+  const keepAttributes =
+    client.hierarchy.classHierarchyMixin(
+      tx.objectClass,
+      activity.mixin.ActivityObjectConfig,
+      (it) => it.keepAttributes != null
+    )?.keepAttributes === true
+
   if (tx.collection != null && tx._class === core.class.TxCreateDoc) {
     const collectionDoc = TxProcessor.createDoc2Doc(tx as TxCreateDoc<Doc>)
     raw.objectTitle = await getDocTitle(client, collectionDoc)
-    raw.objectAttributes = raw.objectTitle != null ? undefined : (tx as TxCreateDoc<Doc>).attributes
+    raw.objectAttributes = raw.objectTitle != null && !keepAttributes ? undefined : (tx as TxCreateDoc<Doc>).attributes
   } else if (tx.collection != null && tx._class === core.class.TxRemoveDoc) {
     const collectionDoc = (tx as TxRemoveDoc<Doc>).removedDoc
 
     if (collectionDoc != null) {
       raw.objectTitle = await getDocTitle(client, collectionDoc)
-      raw.objectAttributes = raw.objectTitle != null ? undefined : collectionDoc
+      raw.objectAttributes = raw.objectTitle != null && !keepAttributes ? undefined : collectionDoc
     }
   }
 

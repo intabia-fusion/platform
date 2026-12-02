@@ -22,8 +22,7 @@
   } from '@hcengineering/activity'
   import activity from '@hcengineering/activity'
   import { getPersonByPersonIdCb } from '@hcengineering/contact-resources'
-  import type { AttachedDoc, Class, Collection, Doc, Ref, Space } from '@hcengineering/core'
-  import type { IntlString } from '@hcengineering/platform'
+  import type { Class, Doc, Ref, Space } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import type { Action } from '@hcengineering/ui'
   import { Component, ShowMore } from '@hcengineering/ui'
@@ -35,7 +34,13 @@
   import DocUpdateMessageContent from './DocUpdateMessageContent.svelte'
   import DocUpdateMessageHeader from './DocUpdateMessageHeader.svelte'
 
-  import { getAttributeModel, getCollectionAttribute, getMessageObjectQueryClass } from '../../activityMessagesUtils'
+  import {
+    getAttributeModel,
+    getCollectionAttribute,
+    getMessageObjectQueryClass,
+    hasAttributeValue,
+    hasObjectValue
+  } from '../../activityMessagesUtils'
   import { getIsTextType } from '../../utils'
   import type { Person } from '@hcengineering/contact'
 
@@ -66,22 +71,16 @@
   const objectQuery = createQuery()
   const parentObjectQuery = createQuery()
 
-  let objectName: IntlString | undefined = undefined
-  let collectionName: IntlString | undefined = undefined
-
   $: collectionAttribute = getCollectionAttribute(hierarchy, value.attachedToClass, value.updateCollection)
   $: clazz = hierarchy.findClass(value.objectClass) ?? hierarchy.findClass(value.attachedToClass)
   $: objectQueryClass = getMessageObjectQueryClass(hierarchy, value)
-
-  $: objectName = (collectionAttribute?.type as Collection<AttachedDoc>)?.itemLabel ?? clazz?.label
-  $: collectionName = collectionAttribute?.label
 
   let viewlet: DocUpdateMessageViewlet | undefined
   let attributeModel: AttributeModel | undefined = undefined
   let parentMessage: ActivityMessage | undefined = undefined
   let parentObject: Doc | undefined
   let object: Doc | undefined
-  let isObjectRemoved: boolean = false
+  let isObjectMissing: boolean = false
 
   $: [viewlet] = client
     .getModel()
@@ -118,16 +117,15 @@
   $: void loadParentObject(value, parentMessage, doc)
 
   async function loadObject (_id: Ref<Doc>, _class: Ref<Class<Doc>>, doc?: Doc): Promise<void> {
+    isObjectMissing = false
     if (doc?._id === _id) {
       object = doc
-      isObjectRemoved = false
       return
     }
 
-    isObjectRemoved = await checkIsObjectRemoved(client, _id, _class)
-
-    if (isObjectRemoved) {
+    if (await checkIsObjectRemoved(client, _id, _class)) {
       object = await buildRemovedDoc(client, _id, _class)
+      isObjectMissing = object == null
     } else {
       objectQuery.query(_class, { _id }, (res) => {
         object = res[0]
@@ -170,9 +168,24 @@
   $: if (object != null && object._id !== value.objectId) {
     object = undefined
   }
+
+  let hasAttrValue = true
+  $: if (value.attributeUpdates != null && attributeModel != null) {
+    void hasAttributeValue(client, value.attributeUpdates, attributeModel._class).then((res) => {
+      hasAttrValue = res
+    })
+  } else {
+    hasAttrValue = true
+  }
+
+  $: isObjectRecord = value.action !== 'update' && value.objectId !== value.attachedTo && viewlet?.component == null
+  $: isEmpty = !hasAttrValue || (isObjectRecord && isObjectMissing && !hasObjectValue(value))
+  $: if (isEmpty) {
+    console.error('Activity message has no value to show', value._id, value.objectClass)
+  }
 </script>
 
-{#if clazz != null}
+{#if clazz != null && !isEmpty}
   <ActivityMessageTemplate
     message={value}
     {parentMessage}
@@ -221,8 +234,7 @@
           <DocUpdateMessageContent
             message={value}
             {viewlet}
-            {objectName}
-            {collectionName}
+            {collectionAttribute}
             objectIcon={collectionAttribute?.icon ?? clazz?.icon}
           />
         </ShowMore>

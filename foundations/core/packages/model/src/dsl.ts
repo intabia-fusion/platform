@@ -179,9 +179,14 @@ export function ReadOnly () {
 /**
  * @public
  */
-export function Activity (options: { set?: IntlString, unset?: IntlString }) {
+export function Activity (options: { set?: IntlString, unset?: IntlString, added?: IntlString, removed?: IntlString }) {
   return function (target: any, propertyKey: string): void {
-    setAttr(target, propertyKey, 'activity', { set: options.set, unset: options.unset })
+    setAttr(target, propertyKey, 'activity', {
+      set: options.set,
+      unset: options.unset,
+      added: options.added,
+      removed: options.removed
+    })
   }
 }
 

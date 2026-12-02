@@ -31,6 +31,7 @@
   export let viewlet: DocUpdateMessageViewlet | undefined
   export let doc: Doc | undefined
   export let preview = false
+  export let separated = false
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -48,6 +49,10 @@
     ? hierarchy.classHierarchyMixin(message.objectClass, view.mixin.ActivityAttributePresenter)
     : undefined
   $: clazz = hierarchy.findClass(message.objectClass)
+  $: isCollaborator =
+    hierarchy.hasClass(message.objectClass) && hierarchy.isDerived(message.objectClass, core.class.Collaborator)
+  $: hasTitle = message.objectTitle != null && message.objectTitle !== ''
+  $: hasAttributes = message.objectAttributes != null
 
   async function getValue (object: Doc, clazz?: Class<Doc>): Promise<string | undefined> {
     if (clazz?.titleKey != null && clazz.titleKey !== '') {
@@ -102,23 +107,22 @@
 </script>
 
 {#if activityPresenter && object}
-  <Component is={activityPresenter.presenter} props={{ value: object }} />
-{:else if isRemoved && message.objectTitle}
-  <span class="valueLink">
+  <Component is={activityPresenter.presenter} props={{ value: object, disabled: message.action === 'remove' }} />
+  {#if separated}<span class="ml-1" />{/if}
+{:else if isRemoved && hasTitle && !hasAttributes}
+  <span class="valueLink" class:plain={isCollaborator} class:separated>
     <DocNavLink
       object={undefined}
       disabled={true}
       colorInherit
       component={objectPanel?.component ?? view.component.EditDoc}
-      shrink={1}
-    >
-      {message.objectTitle}
-    </DocNavLink>
+      shrink={1}>{message.objectTitle}</DocNavLink
+    >{#if separated},{/if}
   </span>
 {:else if object}
   {#await getValue(object, clazz) then value}
     {#if value !== ''}
-      <span class="valueLink">
+      <span class="valueLink" class:separated>
         <DocNavLink
           {object}
           colorInherit
@@ -126,7 +130,9 @@
           component={getPanelComponent(object, objectPanel)}
           shrink={0}
         >
-          <span class="overflow-label select-text">{value}</span>
+          <span class="overflow-label select-text"
+            >{value}{#if separated},{/if}</span
+          >
         </DocNavLink>
       </span>
     {:else if objectPresenter}
@@ -143,6 +149,7 @@
           showPreview: message.action === 'create'
         }}
       />
+      {#if separated}<span class="ml-1" />{/if}
     {/if}
   {/await}
 {/if}
@@ -151,5 +158,13 @@
   .valueLink {
     font-weight: 500;
     color: var(--global-primary-LinkColor);
+
+    &.separated {
+      margin-right: 0.375rem;
+    }
+
+    &.plain {
+      color: var(--global-primary-TextColor);
+    }
   }
 </style>

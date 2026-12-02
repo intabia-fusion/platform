@@ -503,6 +503,23 @@ export function createModel (builder: Builder): void {
   builder.mixin(tracker.class.Component, core.class.Class, activity.mixin.ActivityDoc, {})
   builder.mixin(tracker.class.IssueTemplate, core.class.Class, activity.mixin.ActivityDoc, {})
 
+  builder.mixin(tracker.class.Issue, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: tracker.string.ActivityIssueCreated,
+    removedLabel: tracker.string.ActivityIssueRemoved
+  })
+  builder.mixin(tracker.class.Component, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: tracker.string.ActivityComponentCreated,
+    removedLabel: tracker.string.ActivityComponentRemoved
+  })
+  builder.mixin(tracker.class.IssueTemplate, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: tracker.string.ActivityTemplateCreated,
+    removedLabel: tracker.string.ActivityTemplateRemoved
+  })
+  builder.mixin(tracker.class.Milestone, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: tracker.string.ActivityMilestoneCreated,
+    removedLabel: tracker.string.ActivityMilestoneRemoved
+  })
+
   builder.mixin(tracker.class.Issue, core.class.Class, view.mixin.LinkIdProvider, {
     encode: tracker.function.GetIssueId,
     decode: tracker.function.GetIssueIdByIdentifier

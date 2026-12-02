@@ -124,6 +124,7 @@ import SubIssuesSelector from './components/issues/edit/SubIssuesSelector.svelte
 import EstimationEditor from './components/issues/timereport/EstimationEditor.svelte'
 import ReportedTimeEditor from './components/issues/timereport/ReportedTimeEditor.svelte'
 import TimeSpendReport from './components/issues/timereport/TimeSpendReport.svelte'
+import TimeSpendReportActivityPresenter from './components/issues/timereport/TimeSpendReportActivityPresenter.svelte'
 import TimeSpendReportList from './components/issues/timereport/TimeSpendReportList.svelte'
 
 import RelatedIssues from './components/issues/related/RelatedIssues.svelte'
@@ -480,6 +481,7 @@ export default async (): Promise<Resources> => ({
     MilestoneEditor,
     ReportedTimeEditor,
     TimeSpendReport,
+    TimeSpendReportActivityPresenter,
     EstimationEditor,
     SubIssuesSelector,
     RelatedIssues,

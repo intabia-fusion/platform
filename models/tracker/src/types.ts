@@ -239,22 +239,22 @@ export class TIssue extends TTask implements Issue {
   component!: Ref<Component> | null
 
   @Prop(Collection(tracker.class.Issue), tracker.string.SubIssues)
-  @Activity({ set: tracker.string.SubIssueAdded, unset: tracker.string.SubIssueRemoved })
+  @Activity({ added: tracker.string.SubIssueAdded, removed: tracker.string.SubIssueRemoved })
   subIssues!: number
 
   @Prop(ArrOf(TypeRef(core.class.TypeRelatedDocument)), tracker.string.BlockedBy)
-  @Activity({ set: tracker.string.AddedBlocker, unset: tracker.string.RemovedBlocker })
+  @Activity({ added: tracker.string.AddedBlocker, removed: tracker.string.RemovedBlocker })
   blockedBy!: RelatedDocument[]
 
   @Prop(ArrOf(TypeRef(core.class.TypeRelatedDocument)), tracker.string.RelatedTo)
   @Index(IndexKind.Indexed)
-  @Activity({ set: tracker.string.AddedRelation, unset: tracker.string.RemovedRelation })
+  @Activity({ added: tracker.string.AddedRelation, removed: tracker.string.RemovedRelation })
   relations!: RelatedDocument[]
 
   parents!: IssueParentInfo[]
 
   @Prop(Collection(tags.class.TagReference, tracker.string.Label), tracker.string.Labels)
-  @Activity({ set: tracker.string.AddedLabel, unset: tracker.string.RemovedLabel })
+  @Activity({ added: tracker.string.AddedLabel, removed: tracker.string.RemovedLabel })
   declare labels: number
 
   @Prop(TypeRef(tracker.class.Project), tracker.string.Project, { icon: tracker.icon.Issues })
@@ -263,6 +263,7 @@ export class TIssue extends TTask implements Issue {
   declare space: Ref<Project>
 
   @Prop(TypeDate(DateRangeMode.DATETIME), tracker.string.DueDate)
+  @Activity({ set: tracker.string.DueDateChangedTo, unset: tracker.string.DueDateUnset })
   declare dueDate: Timestamp | null
 
   @Prop(TypeRef(tracker.class.Milestone), tracker.string.Milestone, { icon: tracker.icon.Milestone })
@@ -284,7 +285,7 @@ export class TIssue extends TTask implements Issue {
   remainingTime!: number
 
   @Prop(Collection(tracker.class.TimeSpendReport), tracker.string.TimeSpendReports)
-  @Activity({ set: tracker.string.TimeSpentAdded, unset: tracker.string.TimeSpentRemoved })
+  @Activity({ added: tracker.string.TimeSpentAdded, removed: tracker.string.TimeSpentRemoved })
   reports!: number
 
   declare childInfo: IssueChildInfo[]
@@ -309,6 +310,7 @@ export class TIssue extends TTask implements Issue {
 )
 export class TIssueTemplate extends TDoc implements IssueTemplate {
   @Prop(TypeString(), tracker.string.Title)
+  @Activity({ set: tracker.string.TitleChangedTo })
   @Index(IndexKind.FullText)
   title!: string
 
@@ -319,15 +321,19 @@ export class TIssueTemplate extends TDoc implements IssueTemplate {
   @Prop(TypeIssuePriority(), tracker.string.Priority, {
     iconComponent: tracker.component.PriorityIconPresenter
   })
+  @Activity({ set: tracker.string.PriorityChangedTo })
   priority!: IssuePriority
 
   @Prop(TypeRef(contact.class.Person), tracker.string.Assignee)
+  @Activity({ set: tracker.string.AssigneeChangedTo, unset: tracker.string.AssigneeUnset })
   assignee!: Ref<Person> | null
 
   @Prop(TypeRef(tracker.class.Component), tracker.string.Component)
+  @Activity({ set: tracker.string.ComponentChangedTo, unset: tracker.string.ComponentUnset })
   component!: Ref<Component> | null
 
   @Prop(ArrOf(TypeRef(tags.class.TagElement)), tracker.string.Labels)
+  @Activity({ added: tracker.string.AddedLabel, removed: tracker.string.RemovedLabel })
   labels?: Ref<TagElement>[]
 
   @Prop(TypeRef(task.class.TaskType), task.string.TaskType)
@@ -336,12 +342,15 @@ export class TIssueTemplate extends TDoc implements IssueTemplate {
   declare space: Ref<Project>
 
   @Prop(TypeDate(DateRangeMode.DATETIME), tracker.string.DueDate)
+  @Activity({ set: tracker.string.DueDateChangedTo, unset: tracker.string.DueDateUnset })
   dueDate!: Timestamp | null
 
   @Prop(TypeRef(tracker.class.Milestone), tracker.string.Milestone)
+  @Activity({ set: tracker.string.MilestoneChangedTo, unset: tracker.string.MilestoneUnset })
   milestone!: Ref<Milestone> | null
 
   @Prop(TypeEstimation(), tracker.string.Estimation)
+  @Activity({ set: tracker.string.EstimationChangedTo, unset: tracker.string.EstimationUnset })
   estimation!: number
 
   @Prop(ArrOf(TypeRef(tracker.class.IssueTemplate)), tracker.string.IssueTemplate)
@@ -354,6 +363,7 @@ export class TIssueTemplate extends TDoc implements IssueTemplate {
   attachments!: number
 
   @Prop(ArrOf(TypeRef(core.class.TypeRelatedDocument)), tracker.string.RelatedTo)
+  @Activity({ added: tracker.string.AddedRelation, removed: tracker.string.RemovedRelation })
   relations!: RelatedDocument[]
 }
 /**
@@ -399,12 +409,14 @@ export class TTimeSpendReport extends TAttachedDoc implements TimeSpendReport {
 export class TComponent extends TDoc implements Component {
   @Prop(TypeString(), tracker.string.Title)
   @Index(IndexKind.FullText)
+  @Activity({ set: tracker.string.TitleChangedTo })
   label!: string
 
   @Prop(TypeMarkup(), tracker.string.Description)
   description?: Markup
 
   @Prop(TypeRef(contact.mixin.Employee), tracker.string.ComponentLead)
+  @Activity({ set: tracker.string.ComponentLeadChangedTo, unset: tracker.string.ComponentLeadUnset })
   lead!: Ref<Employee> | null
 
   @Prop(Collection(chunter.class.ChatMessage, chunter.string.Comment), chunter.string.Comments)
@@ -424,6 +436,7 @@ export class TComponent extends TDoc implements Component {
 export class TMilestone extends TDoc implements Milestone {
   @Prop(TypeString(), tracker.string.Title)
   // @Index(IndexKind.FullText)
+  @Activity({ set: tracker.string.TitleChangedTo })
   label!: string
 
   @Prop(TypeMarkup(), tracker.string.Description)
@@ -433,6 +446,7 @@ export class TMilestone extends TDoc implements Milestone {
     iconComponent: tracker.component.MilestoneStatusIcon
   })
   @Index(IndexKind.Indexed)
+  @Activity({ set: tracker.string.StatusChangedTo })
   status!: MilestoneStatus
 
   @Prop(Collection(chunter.class.ChatMessage, chunter.string.Comment), chunter.string.Comments)
@@ -442,6 +456,7 @@ export class TMilestone extends TDoc implements Milestone {
   attachments?: number
 
   @Prop(TypeDate(), tracker.string.TargetDate)
+  @Activity({ set: tracker.string.TargetDateChangedTo })
   targetDate!: Timestamp
 
   declare space: Ref<Project>

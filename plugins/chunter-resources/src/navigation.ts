@@ -206,12 +206,11 @@ export async function buildThreadLink (
   loc: Location,
   _id: Ref<Doc>,
   _class: Ref<Class<Doc>>,
-  threadParent: Ref<ActivityMessage>,
-  doc?: Doc
+  threadParent: Ref<ActivityMessage>
 ): Promise<Location> {
   const client = getClient()
   const providers = client.getModel().findAllSync(view.mixin.LinkIdProvider, {})
-  const id = await getObjectLinkId(providers, _id, _class, doc)
+  const id = await getObjectLinkId(providers, _id, _class)
 
   const specials = chatSpecials.map(({ id }) => id)
   const objectURI = encodeChatURI(id, _class)
@@ -241,7 +240,7 @@ export async function buildThreadLink (
 export async function getThreadLink (doc: ThreadMessage): Promise<Location> {
   const loc = getCurrentResolvedLocation()
 
-  return await buildThreadLink(loc, doc.objectId, doc.objectClass, doc.attachedTo, doc)
+  return await buildThreadLink(loc, doc.objectId, doc.objectClass, doc.attachedTo)
 }
 
 export async function replyToThread (message: ActivityMessage, e: Event): Promise<void> {

@@ -471,8 +471,8 @@ function getAttributeMetadata (
   }
 }
 
-function formatIdentifier (id?: string): string {
-  return id !== undefined && id !== '' ? `${id}: ` : ''
+function withIdentifier (value: any, id?: string): any {
+  return id !== undefined && id !== '' ? `${id}: ${value}` : value
 }
 
 async function resolveAttributeValue (
@@ -557,8 +557,7 @@ export async function getDocUpdateMessageIntl (
 
   const collectionAttribute = getCollectionAttribute(hierarchy, attachedToClass, updateCollection)
   const clazz = hierarchy.getClass(objectClass)
-  const itemLabelKey = (collectionAttribute?.type as Collection<AttachedDoc>)?.itemLabel ?? clazz.label
-  let objectName = itemLabelKey
+  let objectName = (collectionAttribute?.type as Collection<AttachedDoc>)?.itemLabel ?? clazz.label
   let itemTitle = ''
   if (object !== undefined) {
     const title = await getDocTitle(client, object)
@@ -572,34 +571,28 @@ export async function getDocUpdateMessageIntl (
 
   const isCollectionUpdate = !isOwn && collectionName !== undefined
 
-  if (isCollectionUpdate) {
-    if (action === 'create') {
-      if (collectionAttribute?.activity?.set !== undefined) {
-        const identifier = object !== undefined ? await getDocIdentifier(client, object) : undefined
-        return {
-          messageIntl: collectionAttribute.activity.set,
-          intlParams: { value: itemTitle, identifier: formatIdentifier(identifier) },
-          intlParamsNotLocalized: { item: itemLabelKey }
-        }
-      }
+  if (isCollectionUpdate && (action === 'create' || action === 'remove')) {
+    const isRemove = action === 'remove'
+    const attrPhrase = isRemove ? collectionAttribute?.activity?.removed : collectionAttribute?.activity?.added
+    // The phrase of the class names its object, so it needs a title to stand for the value.
+    const config = hierarchy.classHierarchyMixin(
+      objectClass,
+      activity.mixin.ActivityObjectConfig,
+      (it) => (isRemove ? it.removedLabel : it.createdLabel) != null
+    )
+    const classPhrase = itemTitle !== '' ? (isRemove ? config?.removedLabel : config?.createdLabel) : undefined
+    const phrase = attrPhrase ?? classPhrase
+
+    if (phrase !== undefined) {
+      const identifier = object !== undefined ? await getDocIdentifier(client, object) : undefined
       return {
-        messageIntl: activity.string.AddedToCollection,
-        intlParamsNotLocalized: { object: objectName, collection: collectionName }
+        messageIntl: phrase,
+        intlParams: { value: withIdentifier(itemTitle, identifier), count: 1 }
       }
     }
-    if (action === 'remove') {
-      if (collectionAttribute?.activity?.unset !== undefined) {
-        const identifier = object !== undefined ? await getDocIdentifier(client, object) : undefined
-        return {
-          messageIntl: collectionAttribute.activity.unset,
-          intlParams: { value: itemTitle, identifier: formatIdentifier(identifier) },
-          intlParamsNotLocalized: { item: itemLabelKey }
-        }
-      }
-      return {
-        messageIntl: activity.string.RemovedFromCollection,
-        intlParamsNotLocalized: { object: objectName, collection: collectionName }
-      }
+    return {
+      messageIntl: isRemove ? activity.string.RemovedFromCollection : activity.string.AddedToCollection,
+      intlParamsNotLocalized: { object: objectName, collection: collectionName }
     }
   }
 
@@ -625,6 +618,8 @@ export async function getDocUpdateMessageIntl (
     if (attrLabel !== undefined) {
       const activitySet = attribute?.activity?.set
       const activityUnset = attribute?.activity?.unset
+      const activityAdded = attribute?.activity?.added
+      const activityRemoved = attribute?.activity?.removed
 
       if (attributeUpdates.added.length > 0) {
         const resolvedValue = await resolveAttributeValue(
@@ -636,15 +631,15 @@ export async function getDocUpdateMessageIntl (
         )
         const isObject = resolvedValue !== undefined && typeof resolvedValue.value === 'object'
         return {
-          messageIntl: activitySet ?? activity.string.AddedToCollection,
+          messageIntl: activityAdded ?? activity.string.AddedToCollection,
           intlParamsNotLocalized:
             resolvedValue?.intlString != null
               ? { collection: attrLabel, object: resolvedValue?.intlString }
               : { collection: attrLabel },
           intlParams: {
             object: isObject ? '' : resolvedValue?.value,
-            value: isObject ? '' : resolvedValue?.value,
-            identifier: isObject ? '' : formatIdentifier(resolvedValue?.identifier)
+            value: isObject ? '' : withIdentifier(resolvedValue?.value, resolvedValue?.identifier),
+            count: 1
           }
         }
       }
@@ -658,15 +653,15 @@ export async function getDocUpdateMessageIntl (
         )
         const isObject = resolvedValue !== undefined && typeof resolvedValue.value === 'object'
         return {
-          messageIntl: activityUnset ?? activity.string.RemovedFromCollection,
+          messageIntl: activityRemoved ?? activity.string.RemovedFromCollection,
           intlParamsNotLocalized:
             resolvedValue?.intlString != null
               ? { collection: attrLabel, object: resolvedValue?.intlString }
               : { collection: attrLabel },
           intlParams: {
             object: isObject ? '' : resolvedValue?.value,
-            value: isObject ? '' : resolvedValue?.value,
-            identifier: isObject ? '' : formatIdentifier(resolvedValue?.identifier)
+            value: isObject ? '' : withIdentifier(resolvedValue?.value, resolvedValue?.identifier),
+            count: 1
           }
         }
       }
@@ -701,8 +696,7 @@ export async function getDocUpdateMessageIntl (
                 ? { name: attrLabel, value: resolvedValue.intlString }
                 : { name: attrLabel },
             intlParams: {
-              value: resolvedValue?.value,
-              identifier: formatIdentifier(resolvedValue?.identifier)
+              value: withIdentifier(resolvedValue?.value, resolvedValue?.identifier)
             }
           }
         }

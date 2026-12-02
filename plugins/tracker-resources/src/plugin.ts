@@ -636,6 +636,7 @@ export default mergeIds(trackerId, tracker, {
     TimePresenter: '' as AnyComponent,
     EstimationValueEditor: '' as AnyComponent,
     TimeSpendReport: '' as AnyComponent,
+    TimeSpendReportActivityPresenter: '' as AnyComponent,
     TimeSpendReportList: '' as AnyComponent,
     EstimationEditor: '' as AnyComponent,
     ReportedTimeListPresenter: '' as AnyComponent,

@@ -5,6 +5,8 @@
     "NoParticipants": "Katılımcı eklenmedi",
     "AddAttachment": "ek yüklendi",
     "Attachments": "Ekler",
+    "AttachmentAdded": "{count, plural, =1 {Ek eklendi} other {Ekler eklendi}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Ek kaldırıldı} other {Ekler kaldırıldı}}: {value}",
     "Photos": "Fotoğraflar",
     "File": "Dosya",
     "Files": "Dosyalar",

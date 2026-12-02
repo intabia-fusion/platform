@@ -83,7 +83,7 @@ export async function handleTxNotification (
     return
   }
 
-  const sender = await cache.getSender(tx.modifiedBy)
+  const sender = await cache.getSender(tx.createdBy ?? tx.modifiedBy)
   const settings = await cache.getSettings()
   const mentionType = matched.find((it) => it._id === notification.ids.MentionNotificationType)
 

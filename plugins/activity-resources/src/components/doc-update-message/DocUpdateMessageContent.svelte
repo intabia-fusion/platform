@@ -14,22 +14,21 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Icon, Label } from '@hcengineering/ui'
-  import type { Asset, IntlString } from '@hcengineering/platform'
+  import { Icon } from '@hcengineering/ui'
+  import type { Asset } from '@hcengineering/platform'
   import type { DocUpdateMessage, DocUpdateMessageHistory, DocUpdateMessageViewlet } from '@hcengineering/activity'
   import activity from '@hcengineering/activity'
   import { createQuery, getClient, IconWithEmoji } from '@hcengineering/presentation'
-  import type { Doc } from '@hcengineering/core'
-  import attachment from '@hcengineering/attachment'
+  import type { AttachedDoc, Attribute, Collection, Doc } from '@hcengineering/core'
   import view from '@hcengineering/view'
 
+  import ActivityIntlTemplate from './ActivityIntlTemplate.svelte'
   import DocUpdateMessageObjectValue from './DocUpdateMessageObjectValue.svelte'
-  import { getMessageObjectQueryClass } from '../../activityMessagesUtils'
+  import { getMessageObjectQueryClass, getObjectActivityPhrase } from '../../activityMessagesUtils'
 
   export let message: DocUpdateMessage
   export let viewlet: DocUpdateMessageViewlet | undefined
-  export let objectName: IntlString | undefined
-  export let collectionName: IntlString | undefined
+  export let collectionAttribute: Attribute<Collection<AttachedDoc>> | undefined
   export let objectIcon: Asset | undefined
   export let preview = false
 
@@ -52,17 +51,22 @@
     }
   )
 
-  // New attachments show as tiles under the header; removed ones are gone, so their names fit one line.
-  $: isAttachment = hierarchy.isDerived(message.objectClass, attachment.class.Attachment)
-  $: isColumn = isAttachment && !preview && message.action !== 'remove'
-  $: listed = message.action === 'remove' && isAttachment
+  $: layout = hierarchy.hasClass(message.objectClass)
+    ? hierarchy.classHierarchyMixin(message.objectClass, activity.mixin.ActivityObjectConfig, (it) => it.layout != null)
+      ?.layout
+    : undefined
+  // Removed objects are gone and have no tile, their names fit one line.
+  $: isTiles = layout === 'tiles' && !preview && message.action !== 'remove'
+  $: isList = layout === 'column' && !preview && valueMessages.length > 1
+  $: isColumn = isTiles || isList
   $: _icon = viewlet?.icon ?? objectIcon ?? activity.icon.Activity
   $: clazz = hierarchy.findClass(message.objectClass)
+  $: phrase = getObjectActivityPhrase(hierarchy, message, collectionAttribute)
 </script>
 
 {#if isColumn}
   <span class="content column no-word-wrap flex-wrap">
-    <span class="label flex-gap-1 no-word-wrap h-10">
+    <span class="label flex-gap-1 no-word-wrap" class:h-10={isTiles}>
       <span class="icon mr-1">
         <Icon
           icon={_icon === view.ids.IconWithEmoji ? IconWithEmoji : _icon}
@@ -70,19 +74,11 @@
           size="small"
         />
       </span>
-      {#if message.action === 'create'}
-        <Label label={activity.string.New} />
-      {/if}
-      <span class="lower">
-        {#if collectionName && !isOwn}
-          <Label label={collectionName} />:
-        {:else if objectName}
-          <Label label={objectName} />:
-        {/if}
-      </span>
+      <!-- The values go under the phrase, so its value stays empty. -->
+      <ActivityIntlTemplate template={phrase.template} attrLabel={phrase.attrLabel} count={valueMessages.length} />
     </span>
     <!-- The gap alone spaces the tiles: a spacer element wrapped to the start of a row and shifted it. -->
-    <span class="content tiles no-word-wrap flex-wrap">
+    <span class="content no-word-wrap flex-wrap" class:tiles={isTiles} class:rows={isList}>
       {#each valueMessages as valueMessage}
         <DocUpdateMessageObjectValue
           message={valueMessage}
@@ -104,34 +100,21 @@
         size="small"
       />
     </span>
-    {#if message.action === 'create'}
-      <Label label={activity.string.New} />
-    {:else if message.action === 'remove' && message.updateCollection}
-      <Label label={activity.string.Removed} />
-    {/if}
-    <span class="lower">
-      {#if collectionName && !isOwn}
-        <Label label={collectionName} />:
-      {:else if objectName}
-        <Label label={objectName} />:
-      {/if}
-    </span>
-
-    <span class="overflow-label values" class:preview>
-      {#each valueMessages as valueMessage, index}
-        <DocUpdateMessageObjectValue
-          message={valueMessage}
-          space={message.space}
-          createdBy={message.createdBy ?? message.modifiedBy}
-          {viewlet}
-          {preview}
-          doc={objects.find((it) => it._id === valueMessage.objectId)}
-        />
-        {#if index < valueMessages.length - 1}
-          {#if listed}<span class="comma">,</span>{:else}<span class="ml-1" />{/if}
-        {/if}
-      {/each}
-    </span>
+    <ActivityIntlTemplate template={phrase.template} attrLabel={phrase.attrLabel} count={valueMessages.length}>
+      <span class="overflow-label values" class:preview>
+        {#each valueMessages as valueMessage, index}
+          <DocUpdateMessageObjectValue
+            message={valueMessage}
+            space={message.space}
+            createdBy={message.createdBy ?? message.modifiedBy}
+            {viewlet}
+            {preview}
+            doc={objects.find((it) => it._id === valueMessage.objectId)}
+            separated={index < valueMessages.length - 1}
+          />
+        {/each}
+      </span>
+    </ActivityIntlTemplate>
   </div>
 {/if}
 
@@ -173,7 +156,9 @@
     gap: 0.5rem;
   }
 
-  .comma {
-    margin-right: 0.375rem;
+  .rows {
+    flex-direction: column;
+    align-items: start;
+    padding-left: 1.5rem;
   }
 </style>

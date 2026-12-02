@@ -306,8 +306,8 @@ export function getAttrTypePresenter (hierarchy: Hierarchy, type: Type<any>): An
     mixin
   )
 
-  const attributePresenter = presenterMixin as AttributePresenter
-  if (category === 'array' && attributePresenter.arrayPresenter !== undefined) {
+  const attributePresenter = presenterMixin as AttributePresenter | undefined
+  if (category === 'array' && attributePresenter?.arrayPresenter !== undefined) {
     return attributePresenter.arrayPresenter
   } else if (presenterMixin?.presenter !== undefined) {
     return presenterMixin.presenter

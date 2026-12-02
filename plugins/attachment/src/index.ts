@@ -145,6 +145,8 @@ export default plugin(attachmentId, {
     FormatLinkPreview: '' as IntlString,
     DeleteFile: '' as IntlString,
     Attachments: '' as IntlString,
+    AttachmentAdded: '' as IntlString,
+    AttachmentRemoved: '' as IntlString,
     OpenInWindow: '' as IntlString,
     Embeddings: '' as IntlString,
     Transcribing: '' as IntlString

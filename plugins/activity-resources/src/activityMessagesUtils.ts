@@ -22,6 +22,7 @@ import core, {
   type Doc,
   type Hierarchy,
   type Mixin,
+  notEmpty,
   type Ref,
   SortingOrder
 } from '@hcengineering/core'
@@ -55,7 +56,23 @@ const valueTypes: ReadonlyArray<Ref<Class<Doc>>> = [
   core.class.TypeHyperlink
 ]
 
+export function isDocRef (value: unknown): value is Pick<Doc, '_id' | '_class'> {
+  if (value == null || typeof value !== 'object') return false
+  const ref = value as Record<string, unknown>
+  return typeof ref._id === 'string' && typeof ref._class === 'string' && Object.keys(ref).length === 2
+}
+
 export async function getAttributeValues (client: Client, values: any[], attrClass: Ref<Class<Doc>>): Promise<any[]> {
+  if (values.length > 0 && values.every(isDocRef)) {
+    const hierarchy = client.getHierarchy()
+    const docs = await Promise.all(
+      values.map(async (it) =>
+        hierarchy.hasClass(it._class) ? await client.findOne(it._class, { _id: it._id }) : undefined
+      )
+    )
+    return docs.filter(notEmpty)
+  }
+
   if (values.some((value) => typeof value !== 'string')) {
     return values
   }
@@ -68,13 +85,105 @@ export async function getAttributeValues (client: Client, values: any[], attrCla
   const docIds = docs.map(({ _id }) => _id)
   const missedIds = values.filter((value) => !docIds.includes(value))
   const removedDocs = await Promise.all(missedIds.map(async (value) => await buildRemovedDoc(client, value, attrClass)))
-  const allDocs = [...docs, ...removedDocs].filter((doc) => !(doc == null))
+  const allDocs = [...docs, ...removedDocs].filter(notEmpty)
 
   if (allDocs.length > 0) {
     return allDocs
   }
 
   return values
+}
+
+// A record about an object keeps its title or its attributes to show it once the object is gone.
+export function hasObjectValue (message: DocUpdateMessage): boolean {
+  const items = message.history != null && message.history.length > 0 ? message.history : [message]
+  return items.some((it) => (it.objectTitle ?? '') !== '' || it.objectAttributes != null)
+}
+
+// Refs to related documents are shown only while at least one of the documents can be loaded.
+export async function hasAttributeValue (
+  client: Client,
+  updates: DocAttributeUpdates,
+  attrClass: Ref<Class<Doc>>
+): Promise<boolean> {
+  const values = [...updates.added, ...updates.removed, ...updates.set]
+  if (values.length === 0 || !values.every(isDocRef)) return true
+  return (await getAttributeValues(client, values, attrClass)).length > 0
+}
+
+export interface ActivityPhrase {
+  template: IntlString
+  attrLabel?: IntlString
+}
+
+export function getAttributeActivityPhrase (
+  attributeModel: AttributeModel,
+  kind: 'set' | 'unset' | 'added' | 'removed'
+): ActivityPhrase {
+  const attrPhrase = attributeModel.attribute?.activity?.[kind]
+  if (attrPhrase != null) {
+    return { template: attrPhrase }
+  }
+  const attrLabel = attributeModel.label
+  switch (kind) {
+    case 'set':
+      return attributeModel.attribute?.isCustom === true
+        ? { template: activity.string.AttributeValue, attrLabel }
+        : { template: activity.string.AttributeSet, attrLabel }
+    case 'unset':
+      return { template: activity.string.AttributeUnset, attrLabel }
+    case 'added':
+      return { template: activity.string.CollectionItemsAdded, attrLabel }
+    case 'removed':
+      return { template: activity.string.CollectionItemsRemoved, attrLabel }
+  }
+}
+
+type CollectionAttribute = Attribute<Collection<AttachedDoc>>
+
+function getClassPhrase (
+  hierarchy: Hierarchy,
+  _class: Ref<Class<Doc>>,
+  key: 'createdLabel' | 'removedLabel'
+): IntlString | undefined {
+  if (!hierarchy.hasClass(_class)) return undefined
+  // The nearest ancestor that has the phrase: a custom type takes the one of its model class.
+  return hierarchy.classHierarchyMixin(_class, activity.mixin.ActivityObjectConfig, (it) => it[key] != null)?.[key]
+}
+
+function getCreatedPhrase (
+  hierarchy: Hierarchy,
+  _class: Ref<Class<Doc>>,
+  collection?: CollectionAttribute
+): ActivityPhrase {
+  const template = collection?.activity?.added ?? getClassPhrase(hierarchy, _class, 'createdLabel')
+  if (template != null) return { template }
+  if (collection != null) return { template: activity.string.CollectionItemsAdded, attrLabel: collection.label }
+  return { template: activity.string.ObjectCreated }
+}
+
+function getRemovedPhrase (
+  hierarchy: Hierarchy,
+  _class: Ref<Class<Doc>>,
+  collection?: CollectionAttribute
+): ActivityPhrase {
+  const template = collection?.activity?.removed ?? getClassPhrase(hierarchy, _class, 'removedLabel')
+  if (template != null) return { template }
+  if (collection != null) return { template: activity.string.CollectionItemsRemoved, attrLabel: collection.label }
+  return { template: activity.string.ObjectRemoved }
+}
+
+export function getObjectActivityPhrase (
+  hierarchy: Hierarchy,
+  message: Pick<DocUpdateMessage, 'objectId' | 'attachedTo' | 'objectClass' | 'action'>,
+  collectionAttribute?: CollectionAttribute
+): ActivityPhrase {
+  // A record about the document itself is not about an item of its collection.
+  const collection = message.objectId === message.attachedTo ? undefined : collectionAttribute
+
+  return message.action === 'remove'
+    ? getRemovedPhrase(hierarchy, message.objectClass, collection)
+    : getCreatedPhrase(hierarchy, message.objectClass, collection)
 }
 
 export function getCollectionAttribute (

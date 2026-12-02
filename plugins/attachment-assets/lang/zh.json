@@ -5,6 +5,8 @@
     "NoParticipants": "未添加参与者",
     "AddAttachment": "上传了一个附件",
     "Attachments": "附件",
+    "AttachmentAdded": "{count, plural, =1 {已添加附件} other {已添加附件}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {已移除附件} other {已移除附件}}: {value}",
     "Photos": "照片",
     "File": "文件",
     "Files": "文件",

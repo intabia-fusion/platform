@@ -353,6 +353,7 @@
   <button
     bind:this={datePresenter}
     class="datetime-button {kind} {size}"
+    class:accent
     class:notSelected={!value}
     class:editable
     class:edit
@@ -536,6 +537,10 @@
     padding: 0 0.5rem;
     font-weight: 400;
     min-width: 1.5rem;
+
+    &.accent {
+      font-weight: 500;
+    }
     width: min-content;
     white-space: nowrap;
     line-height: 1.5rem;

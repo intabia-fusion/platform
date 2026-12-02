@@ -5,6 +5,8 @@
     "NoParticipants": "Keine Teilnehmer hinzugefügt",
     "AddAttachment": "hat einen Anhang hochgeladen",
     "Attachments": "Anhänge",
+    "AttachmentAdded": "{count, plural, =1 {Anhang hinzugefügt} other {Anhänge hinzugefügt}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Anhang entfernt} other {Anhänge entfernt}}: {value}",
     "Photos": "Fotos",
     "File": "Datei",
     "Files": "Dateien",
