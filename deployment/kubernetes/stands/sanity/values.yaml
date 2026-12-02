@@ -184,6 +184,11 @@ services:
       value: "true"
   front:
     replicas: 1
+    # Compose runs Node without a memory ceiling. At the chart's 128M the front was OOMKilled
+    # (exit 137) serving bundle chunks to 24 concurrent clients: the 32M static cache plus the
+    # page cache of the files it streams sit on top of the 115M heap.
+    memRequired: 256
+    memLimits: 512
     # Compose parity: the chart's default disabledFeatures list switches off recruit, documents,
     # products and friends, and every spec clicking such an app fails on a missing sidebar icon.
     disabledFeatures: []
