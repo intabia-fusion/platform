@@ -105,7 +105,7 @@ export async function translateNotification (
   intl: NotificationIntl,
   language: string
 ): Promise<{ title: string, body: string }> {
-  const params = { ...intl.intlParams }
+  const params: Record<string, any> = { count: 1, ...intl.intlParams }
   if (intl.intlParamsNotLocalized != null) {
     for (const [key, val] of Object.entries(intl.intlParamsNotLocalized)) {
       params[key] = await translate(val, params, language)

@@ -542,6 +542,10 @@ const issuePriorityPresenter: AttributePresenterFn = async (
   }
 }
 
+const estimationPresenter: AttributePresenterFn<Issue, number> = async (_, value) => {
+  return { intlString: tracker.string.HoursValue, value }
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
   function: {
@@ -551,6 +555,7 @@ export default async () => ({
     IssueIconPresenter: issueIconPresenter,
     IssueStatusPresenter: issueStatusPresenter,
     IssuePriorityPresenter: issuePriorityPresenter,
+    EstimationPresenter: estimationPresenter,
     TimeSpendReportTitlePresenter: timeSpendReportTitlePresenter
   },
   trigger: {

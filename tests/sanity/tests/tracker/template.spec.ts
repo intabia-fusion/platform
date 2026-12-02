@@ -156,7 +156,7 @@ test.describe('Tracker template tests', () => {
       ...editTemplate
     })
 
-    await templateDetailsPage.checkActivityContent(`New template: ${newTemplate.title}`)
+    await templateDetailsPage.checkActivityContent(`Template created: ${newTemplate.title}`)
 
     for (const input of TEST_ESTIMATIONS) {
       await templateDetailsPage.editTemplate({

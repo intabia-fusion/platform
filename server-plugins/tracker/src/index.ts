@@ -40,6 +40,7 @@ export default plugin(serverTrackerId, {
     IssueIconPresenter: '' as Resource<IconPresenterFn>,
     IssueStatusPresenter: '' as Resource<AttributePresenterFn>,
     IssuePriorityPresenter: '' as Resource<AttributePresenterFn>,
+    EstimationPresenter: '' as Resource<AttributePresenterFn>,
     TimeSpendReportTitlePresenter: '' as Resource<StringPresenterFn>
   },
   trigger: {

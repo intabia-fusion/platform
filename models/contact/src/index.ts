@@ -691,6 +691,11 @@ export function createModel (builder: Builder): void {
     presenter: contact.component.ActivityChannelPresenter
   })
 
+  builder.mixin(contact.class.Member, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: contact.string.MemberAdded,
+    removedLabel: contact.string.MemberRemoved
+  })
+
   builder.mixin(contact.class.Member, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: contact.component.MemberPresenter
   })

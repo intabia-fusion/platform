@@ -5,6 +5,8 @@
     "NoParticipants": "No participants added",
     "AddAttachment": "uploaded an attachment",
     "Attachments": "Attachments",
+    "AttachmentAdded": "{count, plural, =1 {Attachment added} other {Attachments added}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Attachment removed} other {Attachments removed}}: {value}",
     "Photos": "Photos",
     "File": "File",
     "Files": "Files",

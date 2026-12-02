@@ -56,7 +56,7 @@ test.describe('Relations', () => {
         ...firstIssue,
         blockedBy: secondIssueId
       })
-      await issuesDetailsPage.checkActivityContentExist(`New blocked by: ${secondIssueId}`)
+      await issuesDetailsPage.checkActivityContentExist(`Added blocker: ${secondIssueId}`)
     })
 
     await test.step('Check the second issue description', async () => {

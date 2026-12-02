@@ -5,6 +5,8 @@
     "NoParticipants": "参加者が追加されていません",
     "AddAttachment": "添付ファイルをアップロードしました",
     "Attachments": "添付ファイル",
+    "AttachmentAdded": "{count, plural, =1 {添付ファイルを追加しました} other {添付ファイルを追加しました}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {添付ファイルを削除しました} other {添付ファイルを削除しました}}: {value}",
     "Photos": "写真",
     "File": "ファイル",
     "Files": "ファイル",

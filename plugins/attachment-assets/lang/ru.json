@@ -5,6 +5,8 @@
     "NoParticipants": "Участники не добавлены",
     "AddAttachment": "загрузил вложение",
     "Attachments": "Вложения",
+    "AttachmentAdded": "{count, plural, =1 {Добавлено вложение} other {Добавлены вложения}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Удалено вложение} other {Удалены вложения}}: {value}",
     "Photos": "Фотографии",
     "File": "Файл",
     "Files": "Файлы",

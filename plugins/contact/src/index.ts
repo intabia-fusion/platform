@@ -375,6 +375,8 @@ export const contactPlugin = plugin(contactId, {
     SelectUsers: '' as IntlString,
     AddGuest: '' as IntlString,
     Members: '' as IntlString,
+    MemberAdded: '' as IntlString,
+    MemberRemoved: '' as IntlString,
     Contacts: '' as IntlString,
     Employees: '' as IntlString,
     Persons: '' as IntlString,

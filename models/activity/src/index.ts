@@ -16,6 +16,8 @@
 
 import {
   type ActivityAttributeUpdatesPresenter,
+  type ActivityObjectConfig,
+  type ActivityObjectLayout,
   type ActivityDoc,
   type ActivityExtension,
   type ActivityExtensionKind,
@@ -104,6 +106,14 @@ export class TActivityDoc extends TClass implements ActivityDoc {
 @Mixin(activity.mixin.ActivityAttributeUpdatesPresenter, core.class.Class)
 export class TActivityAttributeUpdatesPresenter extends TClass implements ActivityAttributeUpdatesPresenter {
   presenter!: AnyComponent
+}
+
+@Mixin(activity.mixin.ActivityObjectConfig, core.class.Class)
+export class TActivityObjectConfig extends TClass implements ActivityObjectConfig {
+  createdLabel?: IntlString
+  removedLabel?: IntlString
+  keepAttributes?: boolean
+  layout?: ActivityObjectLayout
 }
 
 @Mixin(activity.mixin.IgnoreActivity, core.class.Class)
@@ -312,6 +322,7 @@ export function createModel (builder: Builder): void {
     TActivityExtension,
     TReaction,
     TActivityAttributeUpdatesPresenter,
+    TActivityObjectConfig,
     TActivityInfoMessage,
     TActivityInfoMessageViewlet,
     TActivityMessageControl,
@@ -327,6 +338,12 @@ export function createModel (builder: Builder): void {
     TPollAnswer,
     TVotePollAction
   )
+
+  builder.mixin(core.class.Collaborator, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: activity.string.CollaboratorsAdded,
+    removedLabel: activity.string.CollaboratorsRemoved,
+    keepAttributes: true
+  })
 
   builder.mixin(activity.class.Reaction, core.class.Class, core.mixin.TxAccessLevel, {
     createAccessLevel: AccountRole.Guest,

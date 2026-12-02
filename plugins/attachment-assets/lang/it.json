@@ -5,6 +5,8 @@
     "NoParticipants": "Nessun partecipante aggiunto",
     "AddAttachment": "ha caricato un allegato",
     "Attachments": "Allegati",
+    "AttachmentAdded": "{count, plural, =1 {Allegato aggiunto} other {Allegati aggiunti}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Allegato rimosso} other {Allegati rimossi}}: {value}",
     "Photos": "Foto",
     "File": "File",
     "Files": "File",

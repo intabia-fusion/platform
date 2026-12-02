@@ -56,6 +56,11 @@ export function createModel (builder: Builder): void {
     presenter: serverTracker.function.IssuePriorityPresenter
   })
 
+  builder.createDoc(serverActivity.class.AttributePresenter, core.space.Model, {
+    attribute: 'estimation',
+    presenter: serverTracker.function.EstimationPresenter
+  })
+
   builder.mixin(tracker.class.TimeSpendReport, core.class.Class, serverActivity.mixin.TitlePresenter, {
     presenter: serverTracker.function.TimeSpendReportTitlePresenter,
     triggerFields: ['value']

@@ -13,22 +13,18 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Label } from '@hcengineering/ui'
   import type { AttributeModel } from '@hcengineering/view'
-  import type { DocAttributeUpdates, DocUpdateMessageViewlet } from '@hcengineering/activity'
-  import activity from '@hcengineering/activity'
+  import activity, { type DocAttributeUpdates, type DocUpdateMessageViewlet } from '@hcengineering/activity'
 
   import ChangeAttributesTemplate from './ChangeAttributesTemplate.svelte'
+  import { getAttributeActivityPhrase } from '../../../activityMessagesUtils'
 
   export let viewlet: DocUpdateMessageViewlet | undefined
   export let attributeModel: AttributeModel
   export let values: DocAttributeUpdates['removed']
   export let preview = false
+
+  $: phrase = getAttributeActivityPhrase(attributeModel, 'removed')
 </script>
 
-<ChangeAttributesTemplate {viewlet} {attributeModel} {values} {preview}>
-  <svelte:fragment slot="text">
-    <Label label={activity.string.Removed} />
-    <span class="lower"> <Label label={attributeModel.label} />:</span>
-  </svelte:fragment>
-</ChangeAttributesTemplate>
+<ChangeAttributesTemplate {viewlet} {attributeModel} {values} {phrase} {preview} defaultIcon={activity.icon.Activity} />

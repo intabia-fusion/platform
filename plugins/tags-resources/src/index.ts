@@ -21,6 +21,7 @@ import EditTagElement from './components/EditTagElement.svelte'
 import TagElementPresenter from './components/TagElementPresenter.svelte'
 import TagReferencePresenter from './components/TagReferencePresenter.svelte'
 import TagReferenceActivityPresenter from './components/TagReferenceActivityPresenter.svelte'
+import TagElementActivityPresenter from './components/TagElementActivityPresenter.svelte'
 import Tags from './components/Tags.svelte'
 import TagsDropdownEditor from './components/TagsDropdownEditor.svelte'
 import TagsEditor from './components/TagsEditor.svelte'
@@ -64,6 +65,7 @@ export default async (): Promise<Resources> => ({
     Tags,
     TagReferencePresenter,
     TagReferenceActivityPresenter,
+    TagElementActivityPresenter,
     TagElementPresenter,
     TagsPresenter,
     TagsView,

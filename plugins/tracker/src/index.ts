@@ -731,7 +731,21 @@ const pluginState = plugin(trackerId, {
     AddedBlocker: '' as IntlString,
     RemovedBlocker: '' as IntlString,
     AddedRelation: '' as IntlString,
-    RemovedRelation: '' as IntlString
+    RemovedRelation: '' as IntlString,
+    DueDateChangedTo: '' as IntlString,
+    DueDateUnset: '' as IntlString,
+    TargetDateChangedTo: '' as IntlString,
+    ComponentLeadChangedTo: '' as IntlString,
+    ComponentLeadUnset: '' as IntlString,
+    ActivityIssueCreated: '' as IntlString,
+    ActivityIssueRemoved: '' as IntlString,
+    ActivityComponentCreated: '' as IntlString,
+    ActivityComponentRemoved: '' as IntlString,
+    ActivityMilestoneCreated: '' as IntlString,
+    ActivityMilestoneRemoved: '' as IntlString,
+    HoursValue: '' as IntlString,
+    ActivityTemplateCreated: '' as IntlString,
+    ActivityTemplateRemoved: '' as IntlString
   },
   emailTemplate: {
     AssigneeNotificationText: '' as IntlString,

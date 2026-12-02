@@ -18,6 +18,7 @@
   import TagReferencePresenter from './TagReferencePresenter.svelte'
 
   export let value: TagReference
+  export const disabled = false
 </script>
 
 <TagReferencePresenter {value} kind="list" attr={undefined} />

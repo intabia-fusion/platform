@@ -5,6 +5,8 @@
     "NoParticipants": "Nebyli přidáni žádní účastníci",
     "AddAttachment": "nahrál přílohu",
     "Attachments": "Přílohy",
+    "AttachmentAdded": "{count, plural, =1 {Příloha přidána} other {Přílohy přidány}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Příloha odebrána} other {Přílohy odebrány}}: {value}",
     "Photos": "Fotografie",
     "File": "Soubor",
     "Files": "Soubory",

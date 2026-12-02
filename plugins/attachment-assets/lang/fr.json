@@ -5,6 +5,8 @@
     "NoParticipants": "Aucun participant ajouté",
     "AddAttachment": "a téléchargé une pièce jointe",
     "Attachments": "Pièces jointes",
+    "AttachmentAdded": "{count, plural, =1 {Pièce jointe ajoutée} other {Pièces jointes ajoutées}}: {value}",
+    "AttachmentRemoved": "{count, plural, =1 {Pièce jointe retirée} other {Pièces jointes retirées}}: {value}",
     "Photos": "Photos",
     "File": "Fichier",
     "Files": "Fichiers",

@@ -253,6 +253,21 @@ export interface ActivityAttributeUpdatesPresenter extends Class<Doc> {
   presenter: AnyComponent
 }
 
+export type ActivityObjectLayout = 'row' | 'column' | 'tiles'
+
+/**
+ * @public
+ * How an object of the class appears in the feed of the document it belongs to.
+ */
+export interface ActivityObjectConfig extends Class<Doc> {
+  // Whole phrases for a created or removed object, the object stands for {value}
+  createdLabel?: IntlString
+  removedLabel?: IntlString
+  // The record keeps the attributes along with the title: the presenter needs them once the object is removed
+  keepAttributes?: boolean
+  layout?: ActivityObjectLayout
+}
+
 export interface ActivityMessagePreview extends Class<Doc> {
   presenter: AnyComponent
 }
@@ -313,6 +328,7 @@ export default plugin(activityId, {
   mixin: {
     ActivityDoc: '' as Ref<Mixin<ActivityDoc>>,
     ActivityAttributeUpdatesPresenter: '' as Ref<Mixin<ActivityAttributeUpdatesPresenter>>,
+    ActivityObjectConfig: '' as Ref<Mixin<ActivityObjectConfig>>,
     ActivityMessagePreview: '' as Ref<Mixin<ActivityMessagePreview>>,
     IgnoreActivity: '' as Ref<Mixin<IgnoreActivity>>
   },
@@ -350,20 +366,15 @@ export default plugin(activityId, {
     Activity: '' as IntlString,
     Added: '' as IntlString,
     Changed: '' as IntlString,
-    Edited: '' as IntlString,
-    From: '' as IntlString,
     Removed: '' as IntlString,
-    To: '' as IntlString,
-    Unset: '' as IntlString,
+    Edited: '' as IntlString,
     In: '' as IntlString,
     At: '' as IntlString,
     NewestFirst: '' as IntlString,
     Edit: '' as IntlString,
     Updated: '' as IntlString,
     Created: '' as IntlString,
-    UpdatedCollection: '' as IntlString,
     New: '' as IntlString,
-    Set: '' as IntlString,
     Update: '' as IntlString,
     For: '' as IntlString,
     AllActivity: '' as IntlString,
@@ -382,14 +393,22 @@ export default plugin(activityId, {
     ReactionNotificationTitle: '' as IntlString,
     ReactionNotificationBody: '' as IntlString,
     NewObject: '' as IntlString,
+    ObjectCreated: '' as IntlString,
+    ObjectRemoved: '' as IntlString,
     RemovedObject: '' as IntlString,
     ChangedObject: '' as IntlString,
     UnsetObject: '' as IntlString,
     UpdatedObject: '' as IntlString,
-    NewObjectType: '' as IntlString,
-    RemovedObjectType: '' as IntlString,
     AttributeSetTo: '' as IntlString,
+    AttributeSet: '' as IntlString,
+    AttributeUnset: '' as IntlString,
+    AttributeChanged: '' as IntlString,
+    AttributeValue: '' as IntlString,
     AddedToCollection: '' as IntlString,
+    CollectionItemsAdded: '' as IntlString,
+    CollectionItemsRemoved: '' as IntlString,
+    CollaboratorsAdded: '' as IntlString,
+    CollaboratorsRemoved: '' as IntlString,
     RemovedFromCollection: '' as IntlString,
     AddedTag: '' as IntlString,
     RemovedTag: '' as IntlString,

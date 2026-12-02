@@ -24,8 +24,7 @@
   import activity from '@hcengineering/activity'
   import { Component, Icon } from '@hcengineering/ui'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import type { IntlString } from '@hcengineering/platform'
-  import type { AttachedDoc, Class, Collection, Doc, Ref, Space } from '@hcengineering/core'
+  import type { Class, Doc, Ref, Space } from '@hcengineering/core'
   import type { AttributeModel } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
   import { buildRemovedDoc, checkIsObjectRemoved } from '@hcengineering/view-resources'
@@ -48,9 +47,6 @@
   const objectQuery = createQuery()
 
   let viewlet: DocUpdateMessageViewlet | undefined
-  let objectName: IntlString | undefined = undefined
-  let collectionName: IntlString | undefined = undefined
-
   let attributeModel: AttributeModel | undefined = undefined
   let object: Doc | undefined
 
@@ -61,9 +57,6 @@
   $: collectionAttribute = getCollectionAttribute(hierarchy, value.attachedToClass, value.updateCollection)
   $: clazz = hierarchy.findClass(value.objectClass) ?? hierarchy.findClass(value.attachedToClass)
   $: objectQueryClass = getMessageObjectQueryClass(hierarchy, value)
-
-  $: objectName = (collectionAttribute?.type as Collection<AttachedDoc>)?.itemLabel ?? clazz?.label
-  $: collectionName = collectionAttribute?.label
 
   $: void getAttributeModel(client, value.attributeUpdates, value.objectClass).then((model) => {
     attributeModel = model
@@ -122,8 +115,7 @@
       <DocUpdateMessageContent
         message={value}
         {viewlet}
-        {objectName}
-        {collectionName}
+        {collectionAttribute}
         objectIcon={collectionAttribute?.icon ?? clazz?.icon}
         preview
       />

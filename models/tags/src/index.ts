@@ -116,6 +116,12 @@ export function createModel (builder: Builder): void {
   builder.mixin(tags.class.TagElement, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: tags.component.TagElementPresenter
   })
+  builder.mixin(tags.class.TagElement, core.class.Class, view.mixin.AttributePresenter, {
+    presenter: tags.component.TagElementPresenter
+  })
+  builder.mixin(tags.class.TagElement, core.class.Class, view.mixin.ActivityAttributePresenter, {
+    presenter: tags.component.TagElementActivityPresenter
+  })
 
   builder.mixin(tags.class.TagReference, core.class.Class, view.mixin.AttributeFilter, {
     component: tags.component.TagsFilter

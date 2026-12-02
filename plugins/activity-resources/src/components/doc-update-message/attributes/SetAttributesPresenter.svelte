@@ -21,6 +21,8 @@
   import type { Ref, Space } from '@hcengineering/core'
 
   import ChangeAttributesTemplate from './ChangeAttributesTemplate.svelte'
+  import ActivityIntlTemplate from '../ActivityIntlTemplate.svelte'
+  import { getAttributeActivityPhrase } from '../../../activityMessagesUtils'
   import { getIsTextType } from '../../../utils'
 
   export let viewlet: DocUpdateMessageViewlet | undefined
@@ -39,6 +41,8 @@
     values.length > 0 && !values.some((value) => value != null && value !== '' && !noParentIds.includes(value))
 
   $: isTextType = getIsTextType(attributeModel)
+  $: setPhrase = getAttributeActivityPhrase(attributeModel, 'set')
+  $: unsetPhrase = getAttributeActivityPhrase(attributeModel, 'unset')
   $: isTooLarge =
     isTextType && (values[0] === activity.string.ValueTooLarge || prevValue === activity.string.ValueTooLarge)
 
@@ -52,21 +56,18 @@
 {#if isUnset}
   <div class="unset row overflow-label">
     <span class="mr-1"><Icon icon={attributeIcon} size="small" /></span>
-    <Label label={activity.string.Unset} />
-    <span class="lower"><Label label={attributeModel.label} /></span>
+    <ActivityIntlTemplate template={unsetPhrase.template} attrLabel={unsetPhrase.attrLabel} />
   </div>
 {:else if isTextType}
   {#if isTooLarge}
-    <div class="unset row overflow-label">
+    <div class="unset row note overflow-label">
+      <span class="mr-1"><Icon icon={ui.icon.InfoCircle} size="small" /></span>
       <Label label={activity.string.ValueTooLarge} />
     </div>
   {:else if preview}
     <div class="row overflow-label">
       <span class="mr-1"><Icon icon={attributeIcon} size="small" /></span>
-      <Label label={activity.string.Changed} />
-      <span class="lower fs-bold overflow-label">
-        <Label label={attributeModel.label} />
-      </span>
+      <ActivityIntlTemplate template={activity.string.AttributeChanged} attrLabel={attributeModel.label} />
     </div>
   {:else}
     <!-- svelte-ignore a11y-click-events-have-key-events -->
@@ -87,13 +88,7 @@
     {/if}
   {/if}
 {:else}
-  <ChangeAttributesTemplate {viewlet} {attributeModel} {values} {preview} {space}>
-    <svelte:fragment slot="text">
-      <Label label={attributeModel.label} />
-      <span class="lower"><Label label={activity.string.Set} /></span>
-      <span class="lower"><Label label={activity.string.To} /></span>
-    </svelte:fragment>
-  </ChangeAttributesTemplate>
+  <ChangeAttributesTemplate {viewlet} {attributeModel} {values} phrase={setPhrase} {preview} {space} />
 {/if}
 
 <style lang="scss">
@@ -102,6 +97,10 @@
     align-items: center;
     gap: 0.25rem;
     color: var(--global-primary-TextColor);
+
+    &.note {
+      color: var(--global-secondary-TextColor);
+    }
   }
 
   .showMore {

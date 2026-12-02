@@ -65,6 +65,12 @@ export const documentPlugin = plugin(documentId, {
     Location: '' as Resource<(loc: Location) => Promise<ResolvedLocation | undefined>>
   },
   string: {
+    NameChangedTo: '' as IntlString,
+    ParentChangedTo: '' as IntlString,
+    LabelsAdded: '' as IntlString,
+    LabelsRemoved: '' as IntlString,
+    ActivityDocumentCreated: '' as IntlString,
+    ActivityDocumentRemoved: '' as IntlString,
     ConfigLabel: '' as IntlString,
     CreateDocument: '' as IntlString,
     Documents: '' as IntlString,

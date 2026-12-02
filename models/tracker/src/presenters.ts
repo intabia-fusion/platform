@@ -14,6 +14,7 @@
 // limitations under the License.
 //
 
+import activity from '@hcengineering/activity'
 import { type Builder } from '@hcengineering/model'
 import core from '@hcengineering/model-core'
 import view, { classPresenter, createAttributeApplier, createAttributePresenter } from '@hcengineering/model-view'
@@ -83,6 +84,14 @@ export function definePresenters (builder: Builder): void {
   //
   builder.mixin(tracker.class.TimeSpendReport, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: tracker.component.TimeSpendReport
+  })
+
+  builder.mixin(tracker.class.TimeSpendReport, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    keepAttributes: true,
+    layout: 'column'
+  })
+  builder.mixin(tracker.class.TimeSpendReport, core.class.Class, view.mixin.ActivityAttributePresenter, {
+    presenter: tracker.component.TimeSpendReportActivityPresenter
   })
 
   //

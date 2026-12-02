@@ -235,7 +235,7 @@ export interface Attribute<T extends PropertyType> extends Doc, UXObject {
   automationOnly?: boolean
   rank?: Rank
   required?: boolean
-  activity?: { set?: IntlString, unset?: IntlString }
+  activity?: { set?: IntlString, unset?: IntlString, added?: IntlString, removed?: IntlString }
 
   // Extra customization properties
   [key: string]: any

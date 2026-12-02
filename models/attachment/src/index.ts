@@ -117,6 +117,12 @@ export function createModel (builder: Builder): void {
     presenter: attachment.component.AttachmentPresenter
   })
 
+  builder.mixin(attachment.class.Attachment, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: attachment.string.AttachmentAdded,
+    removedLabel: attachment.string.AttachmentRemoved,
+    layout: 'tiles'
+  })
+
   builder.mixin(attachment.class.Attachment, core.class.Class, view.mixin.CollectionPresenter, {
     presenter: attachment.component.AttachmentsPresenter
   })

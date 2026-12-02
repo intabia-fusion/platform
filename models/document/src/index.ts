@@ -19,6 +19,7 @@ import type { CollectionSize, Domain, MarkupBlobRef, Rank, Ref, Role, RolesAssig
 import { AccountRole, AccountUuid, IndexKind } from '@hcengineering/core'
 import { type Document, type DocumentSnapshot, type Teamspace, documentId } from '@hcengineering/document'
 import {
+  Activity,
   type Builder,
   Collection,
   Hidden,
@@ -63,6 +64,7 @@ export const DOMAIN_DOCUMENT = 'document' as Domain
 @UX(document.string.Document, document.icon.Document, undefined, 'name', undefined, document.string.Documents, 'title')
 export class TDocument extends TDoc implements Document, Todoable {
   @Prop(TypeString(), document.string.Name)
+  @Activity({ set: document.string.NameChangedTo })
   @Index(IndexKind.FullText)
   title!: string
 
@@ -70,6 +72,7 @@ export class TDocument extends TDoc implements Document, Todoable {
   content!: MarkupBlobRef | null
 
   @Prop(TypeRef(document.class.Document), document.string.ParentDocument)
+  @Activity({ set: document.string.ParentChangedTo })
   parent!: Ref<Document>
 
   // Not hidden, so a move to another teamspace shows up in activity.
@@ -92,6 +95,7 @@ export class TDocument extends TDoc implements Document, Todoable {
   comments?: number
 
   @Prop(Collection(tags.class.TagReference), document.string.Labels)
+  @Activity({ added: document.string.LabelsAdded, removed: document.string.LabelsRemoved })
   labels?: number
 
   @Prop(Collection(activity.class.ActivityReference), document.string.Backlinks)
@@ -448,6 +452,10 @@ function defineDocument (builder: Builder): void {
   // Notifications
 
   builder.mixin(document.class.Document, core.class.Class, activity.mixin.ActivityDoc, {})
+  builder.mixin(document.class.Document, core.class.Class, activity.mixin.ActivityObjectConfig, {
+    createdLabel: document.string.ActivityDocumentCreated,
+    removedLabel: document.string.ActivityDocumentRemoved
+  })
 
   defineCollaborators(builder, document.class.Document, { fields: ['createdBy', 'modifiedBy'] })
 
