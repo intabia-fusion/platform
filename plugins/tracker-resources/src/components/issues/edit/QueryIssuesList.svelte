@@ -47,6 +47,7 @@
   export let createLabel = tracker.string.AddIssue
   export let hasSubIssues = false
   export let showCreateButton: boolean = true
+  export let showList: boolean = true
   export let dropdownItems: SelectPopupValueType[] | undefined = undefined
   export let additionalConfig: Record<Ref<Class<Doc>>, Viewlet['config']> = {}
 
@@ -220,18 +221,20 @@
     {#if hasSubIssues}
       <slot name="buttons" />
       <div class="w-1 flex-no-shrink" />
-      <ViewletsSettingButton
-        bind:viewOptions
-        viewletQuery={{ _id: viewletId }}
-        kind="ghost"
-        noGap
-        bind:viewlet
-        {normalizeConfig}
-      />
+      {#if showList}
+        <ViewletsSettingButton
+          bind:viewOptions
+          viewletQuery={{ _id: viewletId }}
+          kind="ghost"
+          noGap
+          bind:viewlet
+          {normalizeConfig}
+        />
+      {/if}
     {/if}
   </div>
 </div>
-{#if hasSubIssues && viewOptions && viewlet}
+{#if showList && hasSubIssues && viewOptions && viewlet}
   {#if !isCollapsed}
     <ExpandCollapse isExpanded={!isCollapsed}>
       <div

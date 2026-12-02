@@ -186,7 +186,8 @@ const view = plugin(viewId, {
     MasterDetail: '' as Ref<ViewletDescriptor>,
     Tree: '' as Ref<ViewletDescriptor>,
     Document: '' as Ref<ViewletDescriptor>,
-    RelationshipTable: '' as Ref<ViewletDescriptor>
+    RelationshipTable: '' as Ref<ViewletDescriptor>,
+    Timeline: '' as Ref<ViewletDescriptor>
   },
   component: {
     ActionsPopup: '' as AnyComponent,
@@ -211,7 +212,8 @@ const view = plugin(viewId, {
     DatePresenter: '' as AnyComponent,
     DateEditor: '' as AnyComponent,
     TimestampLabel: '' as AnyComponent,
-    SidebarPreviewWidget: '' as AnyComponent
+    SidebarPreviewWidget: '' as AnyComponent,
+    TimelineView: '' as AnyComponent
   },
   ids: {
     IconWithEmoji: '' as Asset,
@@ -354,7 +356,8 @@ const view = plugin(viewId, {
     Tree: '' as Asset,
     Document: '' as Asset,
     Print: '' as Asset,
-    AiStar: '' as Asset
+    AiStar: '' as Asset,
+    Timeline: '' as Asset
   },
   category: {
     General: '' as Ref<ActionCategory>,
