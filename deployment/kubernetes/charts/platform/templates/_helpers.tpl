@@ -220,10 +220,24 @@ OTEL default is not emitted, so the container gets exactly one entry per name.
     secretKeyRef:
       name: platform-secret
       key: uptraceDsn` -}}
+{{- $sampler := `- name: OTEL_TRACES_SAMPLER
+  valueFrom:
+    configMapKeyRef:
+      name: platform-otel-config
+      key: OTEL_TRACES_SAMPLER
+      optional: true` -}}
+{{- $samplerArg := `- name: OTEL_TRACES_SAMPLER_ARG
+  valueFrom:
+    configMapKeyRef:
+      name: platform-otel-config
+      key: OTEL_TRACES_SAMPLER_ARG
+      optional: true` -}}
 {{- $entries := list -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_ENDPOINT") -}}{{- $entries = append $entries $endpoint -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_COMPRESSION") -}}{{- $entries = append $entries $compression -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_HEADERS") -}}{{- $entries = append $entries $headers -}}{{- end -}}
+{{- if not (hasKey $overridden "OTEL_TRACES_SAMPLER") -}}{{- $entries = append $entries $sampler -}}{{- end -}}
+{{- if not (hasKey $overridden "OTEL_TRACES_SAMPLER_ARG") -}}{{- $entries = append $entries $samplerArg -}}{{- end -}}
 {{- join "\n" $entries -}}
 {{- end -}}
 

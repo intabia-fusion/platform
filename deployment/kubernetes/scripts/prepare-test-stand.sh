@@ -82,7 +82,34 @@ if [ "${STAND_MONITORING:-0}" = 1 ]; then
   log "installing ClickStack monitoring (ClickHouse/HyperDX/OTel)"
   helmc upgrade --install monitoring "$K8S_DIR/charts/monitoring" -n monitoring --create-namespace \
     -f "$MONITORING_VALUES" --wait --timeout 10m
+
+  # ClickHouse merges the wide trace table in 8192-row blocks: one merge needed 1.5 GiB on top of
+  # the caches, and the 2 GiB limit OOM-killed the server in the middle of a run. The chart takes
+  # no ClickHouse config, so a config.d override lowers the block size and the volume is patched
+  # into the deployment after the chart. helm upgrade above resets the deployment, so the patch is
+  # applied once per prepare.
+  kc -n monitoring create configmap monitoring-clickhouse-tuning \
+    --from-literal=merge.xml='<clickhouse><merge_tree><merge_max_block_size>2048</merge_max_block_size></merge_tree></clickhouse>' \
+    --dry-run=client -o yaml | kc -n monitoring apply -f - >/dev/null
+  if ! kc -n monitoring get deploy monitoring-clickhouse \
+      -o jsonpath='{range .spec.template.spec.volumes[*]}{.name}{"\n"}{end}' | grep -qx tuning; then
+    kc -n monitoring patch deploy monitoring-clickhouse --type=json -p='[
+      {"op":"add","path":"/spec/template/spec/volumes/-","value":{"name":"tuning","configMap":{"name":"monitoring-clickhouse-tuning"}}},
+      {"op":"add","path":"/spec/template/spec/containers/0/volumeMounts/-","value":{"name":"tuning","mountPath":"/etc/clickhouse-server/config.d/merge.xml","subPath":"merge.xml","readOnly":true}}]' >/dev/null
+    kc -n monitoring rollout status deploy/monitoring-clickhouse --timeout=180s >/dev/null
+  fi
+
   STAND_RUNTIME="$STAND_RUNTIME" "$SCRIPT_DIR/bootstrap-monitoring.sh" "$STAND_NAME"
+  # A traced run writes around a thousand parts, and ClickHouse merges all of them in one pass
+  # (max_bytes_to_merge_at_once is not exposed by the chart). Two runs of parts under a 2 GiB
+  # limit OOM-killed ClickHouse in the middle of the suite; prepare recreates the stand's data
+  # anyway, so the trace tables start empty.
+  for t in otel_traces otel_logs otel_metrics_sum otel_metrics_gauge otel_metrics_histogram \
+    otel_metrics_exponential_histogram otel_metrics_summary hyperdx_sessions; do
+    kc -n monitoring exec deploy/monitoring-clickhouse -- clickhouse-client \
+      -q "truncate table if exists default.$t" >/dev/null
+  done
+  log "trace tables truncated for this run"
 fi
 
 # Claim the stand before the destructive steps below. deploy.sh acquires again once the stand is

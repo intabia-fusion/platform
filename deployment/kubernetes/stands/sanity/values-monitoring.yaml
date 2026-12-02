@@ -19,7 +19,7 @@ clickstack:
         memory: 512Mi
         cpu: 100m
       limits:
-        memory: 2Gi
+        memory: 4Gi
         cpu: 2
   mongodb:
     resources:

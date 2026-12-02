@@ -61,6 +61,13 @@ secrets:
     smtpFrom: noreply@sanity.fusion.localhost
 
 services:
+  # Compose has both commented out (dev/docker-compose.yaml). The worker backs up every workspace
+  # the suite creates: 111k spans and 3.2k s of work in one traced run, or the largest single
+  # background tenant competing with the tests for the same box.
+  backup:
+    enabled: false
+  backupApi:
+    enabled: false
   # Compose runs Node without a heap or memory ceiling; the chart caps the heap at 90% of
   # memLimits, and the suite spends the run in GC when those caps sit on the working set.
   # The same overrides for account/transactor/workspace live in their sections below.

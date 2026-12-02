@@ -118,6 +118,13 @@ deployment/kubernetes/scripts/prepare-test-stand.sh sanity`) ставит ClickS
 clickhouse-client -q "select ServiceName, SpanName, round(avg(Duration)/1e6) from otel_traces
 where Timestamp > now() - interval 1 hour group by 1,2 order by 3 desc limit 20"`.
 
+Один прогон отдает ~2.5M спанов, а стенд и ClickHouse делят одну VM на 12 GiB: без ограничений
+это удваивало хвост медленных действий, а ClickHouse падал по OOM на merge. Поэтому
+`values-otel.yaml` включает head-семплинг 25% (целые трейсы), prepare чистит таблицы трейсов и
+снижает `merge_max_block_size` через config.d, а `values-monitoring.yaml` держит лимиты CPU.
+Семплер доезжает до сервисов через `platform-otel-config`; без `STAND_MONITORING=1` этих ключей
+в ConfigMap нет и env не выставляются.
+
 Полный прогон с подготовкой стенда: `cd tests && ./dotest-k3d.sh [итерации]`. База (кластер,
 `platform-base`) остаётся, namespace стенда пересоздаётся; `CLEAN=0` - upgrade на месте.
 
