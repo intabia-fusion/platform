@@ -51,11 +51,11 @@
   export let level: number
   export let listProvider: SelectionFocusProvider
 
-  export let createItemDialog: AnyComponent | AnySvelteComponent | undefined
-  export let createItemDialogProps: Record<string, any> | undefined
-  export let createItemLabel: IntlString | undefined
-  export let createItemEvent: string | undefined
-  export let extraHeaders: AnyComponent[] | undefined
+  export let createItemDialog: AnyComponent | AnySvelteComponent | undefined = undefined
+  export let createItemDialogProps: Record<string, any> | undefined = undefined
+  export let createItemLabel: IntlString | undefined = undefined
+  export let createItemEvent: string | undefined = undefined
+  export let extraHeaders: AnyComponent[] | undefined = undefined
   export let props: Record<string, any> = {}
   export let newObjectProps: (doc: Doc | undefined) => Record<string, any> | undefined
 
