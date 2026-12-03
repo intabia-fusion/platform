@@ -328,10 +328,7 @@ jobs:
         env:
           DOCKER_CLI_HINTS: false
           DOCKER_BUILDKIT: 1
-      # PostgreSQL tests on a k3d stand: part of CI moves off compose, so the suite has to hold on
-      # both backends. A stand is prepared by the action (cluster, images, wipe, seed) and its own
-      # front serves the tests; the compose prepare script is ignored on that path.
-      - name: Run UI tests (PostgreSQL, k3d)
+      - name: Run UI tests (PostgreSQL)
         uses: ./.github/actions/ui-test
         with:
           test-folder: tests
@@ -340,9 +337,6 @@ jobs:
           artifact-name-suffix: pg
           enable-profiling: "false"
           docker-access-token: ${{ secrets.DOCKER_ACCESS_TOKEN }}
-          stand: sanity
-          k8s-runtime: k3d
-          k8s-cleanup: cluster
 
   uitest-qms:
     runs-on: ubuntu-latest
@@ -444,8 +438,9 @@ jobs:
         env:
           DOCKER_CLI_HINTS: false
           DOCKER_BUILDKIT: 1
-      # Workspace tests with API tests (first, fastest)
-      - name: Run UI tests (Workspaces)
+      # Workspaces on the ws k3d stand: the suite runs against its own dev front (:8081), which
+      # proxies to the stand. PG sanity stays on compose, so CI covers both backends.
+      - name: Run UI tests (Workspaces, k3d)
         uses: ./.github/actions/ui-test
         with:
           test-folder: ws-tests
@@ -453,6 +448,9 @@ jobs:
           build-package: "@hcengineering/tests-ws-sanity"
           artifact-name-suffix: ws
           docker-access-token: ${{ secrets.DOCKER_ACCESS_TOKEN }}
+          stand: ws
+          k8s-runtime: k3d
+          k8s-cleanup: cluster
 
   docker-build:
     needs: [build]
