@@ -25,6 +25,7 @@ metadata:
   name: collaborator-ingressroute
   namespace: '{{ $root.Values.global.namespace }}'
 spec:
+  {{- include "platform.ingressTls" . | nindent 2 }}
   entryPoints:
   - websecure
   routes:

@@ -30,6 +30,9 @@ global:
   # Empty = no mount (prod).
   tls:
     caSecretName: ""
+    # Per-stand TLS: a namespaced cert secret for every IngressRoute (Traefik picks it by SNI).
+    # Empty = the platform-base TLSStore default certificate.
+    ingressSecret: ""
   # STAND_COVERAGE=true: V8 profiles of stand node pods on a shared PVC, pulled by the stand
   # teardown for `pnpm coverage:stand` (api-tests/api/src/stand.ts).
   coverage:

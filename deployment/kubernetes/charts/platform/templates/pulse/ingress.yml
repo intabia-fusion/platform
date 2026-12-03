@@ -16,6 +16,7 @@ metadata:
   name: hulypulse-ingressroute
   namespace: '{{ .Values.global.namespace }}'
 spec:
+  {{- include "platform.ingressTls" . | nindent 2 }}
   entryPoints:
   - websecure
   routes:

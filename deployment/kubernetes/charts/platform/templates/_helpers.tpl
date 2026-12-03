@@ -307,3 +307,15 @@ resources:
     cpu: '{{ . }}'
 {{- end }}
 {{- end -}}
+
+{{/*
+Per-stand TLS certificate. With global.tls.ingressSecret set, every IngressRoute names that
+(namespaced) secret and Traefik adds it to the default store, choosing by SNI. Empty keeps the
+platform-base TLSStore default certificate (self-signed stands without a DNS-issued cert).
+*/ -}}
+{{- define "platform.ingressTls" -}}
+{{- if .Values.global.tls.ingressSecret }}
+tls:
+  secretName: '{{ .Values.global.tls.ingressSecret }}'
+{{- end }}
+{{- end -}}
