@@ -1,5 +1,10 @@
 {
   "string": {
+    "WhatsNew": "新機能と変更点",
+    "WhatsNewTitle": "バージョン {version} の変更点",
+    "WhatsNewAdded": "新機能",
+    "WhatsNewImproved": "改善",
+    "WhatsNewFixed": "修正",
     "More": "その他...",
     "Delete": "削除",
     "ShowMenu": "メニューを表示",

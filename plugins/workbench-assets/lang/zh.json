@@ -1,5 +1,10 @@
 {
   "string": {
+    "WhatsNew": "更新内容",
+    "WhatsNewTitle": "{version} 版本更新内容",
+    "WhatsNewAdded": "新增功能",
+    "WhatsNewImproved": "改进",
+    "WhatsNewFixed": "修复",
     "More": "更多...",
     "Delete": "删除",
     "ShowMenu": "显示菜单",

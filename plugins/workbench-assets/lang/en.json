@@ -1,5 +1,10 @@
 {
   "string": {
+    "WhatsNew": "What's new",
+    "WhatsNewTitle": "What's new in {version}",
+    "WhatsNewAdded": "New",
+    "WhatsNewImproved": "Improvements",
+    "WhatsNewFixed": "Fixes",
     "More": "More...",
     "Delete": "Delete",
     "ShowMenu": "Show menu",

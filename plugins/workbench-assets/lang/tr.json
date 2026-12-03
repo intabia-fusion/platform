@@ -1,5 +1,10 @@
 {
   "string": {
+    "WhatsNew": "Yenilikler",
+    "WhatsNewTitle": "{version} sürümündeki yenilikler",
+    "WhatsNewAdded": "Yeni özellikler",
+    "WhatsNewImproved": "İyileştirmeler",
+    "WhatsNewFixed": "Düzeltmeler",
     "More": "Daha fazla...",
     "Delete": "Sil",
     "ShowMenu": "Menüyü göster",
