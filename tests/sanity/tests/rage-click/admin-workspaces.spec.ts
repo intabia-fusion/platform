@@ -76,7 +76,7 @@ async function scheduleListDeletion (page: Page, wsUuid: string): Promise<Locato
   // Already scheduled by an earlier test on the shared workspace.
   if (await cancelButton.isVisible()) return row
   await row.getByRole('button', { name: 'Delete', exact: true }).click()
-  await page.locator('[data-testid="admin-session-code"] input').fill(DEV_OTP)
+  await page.getByPlaceholder('Code').fill(DEV_OTP)
   await page.getByRole('button', { name: 'Confirm', exact: true }).click()
   await expect(cancelButton).toBeVisible({ timeout: 10000 })
   return row
