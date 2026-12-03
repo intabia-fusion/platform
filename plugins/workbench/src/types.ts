@@ -31,7 +31,9 @@ export interface ReleaseNotes {
   version: string
   date?: string
   featured?: boolean
-  sections: Partial<Record<'added' | 'improved' | 'fixed', Array<{ title: string, description?: string, media?: ReleaseNoteMedia[] }>>>
+  sections: Partial<
+    Record<'added' | 'improved' | 'fixed', Array<{ title: string, description?: string, media?: ReleaseNoteMedia[] }>>
+  >
 }
 
 /** @public */
