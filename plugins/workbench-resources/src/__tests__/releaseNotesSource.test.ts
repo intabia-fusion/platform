@@ -23,33 +23,52 @@ describe('published release notes', () => {
   })
 
   it('resolves documentation assets and retains text when a media item is invalid', () => {
-    const notes = parseReleaseNotes({
-      version: '0.8.81',
-      featured: true,
-      sections: {
-        added: [{
-          title: 'Update',
-          media: [
-            { type: 'image', src: 'release-media/screen.jpg', thumbnail: '/docs/release-media/thumb.jpg', alt: 'Screen' },
-            { type: 'video', src: '/docs/release-media/video.mp4', poster: '/docs/release-media/poster.jpg' },
-            { type: 'image', src: 'https://other.example/screen.jpg', alt: 'External' },
-            { type: 'video', src: '/files/private.mp4' }
+    const notes = parseReleaseNotes(
+      {
+        version: '0.8.81',
+        featured: true,
+        sections: {
+          added: [
+            {
+              title: 'Update',
+              media: [
+                {
+                  type: 'image',
+                  src: 'release-media/screen.jpg',
+                  thumbnail: '/docs/release-media/thumb.jpg',
+                  alt: 'Screen'
+                },
+                { type: 'video', src: '/docs/release-media/video.mp4', poster: '/docs/release-media/poster.jpg' },
+                { type: 'image', src: 'https://other.example/screen.jpg', alt: 'External' },
+                { type: 'video', src: '/files/private.mp4' }
+              ]
+            }
           ]
-        }]
-      }
-    }, '0.8.81', docs)
+        }
+      },
+      '0.8.81',
+      docs
+    )
 
-    expect(notes?.sections.added).toEqual([{
-      title: 'Update',
-      media: [
-        { type: 'image', src: docs.href + 'release-media/screen.jpg', thumbnail: docs.href + 'release-media/thumb.jpg', alt: 'Screen' },
-        { type: 'video', src: docs.href + 'release-media/video.mp4', poster: docs.href + 'release-media/poster.jpg' }
-      ]
-    }])
+    expect(notes?.sections.added).toEqual([
+      {
+        title: 'Update',
+        media: [
+          {
+            type: 'image',
+            src: docs.href + 'release-media/screen.jpg',
+            thumbnail: docs.href + 'release-media/thumb.jpg',
+            alt: 'Screen'
+          },
+          { type: 'video', src: docs.href + 'release-media/video.mp4', poster: docs.href + 'release-media/poster.jpg' }
+        ]
+      }
+    ])
   })
 
   it('can fetch a note on a later visit after a missing response', async () => {
-    const fetch = jest.spyOn(globalThis, 'fetch')
+    const fetch = jest
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(Response.json({ version: '0.8.81', sections: { fixed: [{ title: 'Fix' }] } }))
     try {

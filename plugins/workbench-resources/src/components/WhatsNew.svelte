@@ -19,13 +19,7 @@
   import { NotificationPosition, notificationsStore, showPopup, type PopupResult } from '@hcengineering/ui'
   import { onMount } from 'svelte'
   import { get } from 'svelte/store'
-  import {
-    markReleaseHandled,
-    normalizeRelease,
-    observeRelease,
-    readReleaseState,
-    saveReleaseState
-  } from '../whatsNew'
+  import { markReleaseHandled, normalizeRelease, observeRelease, readReleaseState, saveReleaseState } from '../whatsNew'
   import { loadPublishedReleaseNotes } from '../releaseNotesSource'
   import { releaseNotes } from '../workbench'
   import WhatsNewDialog from './WhatsNewDialog.svelte'
@@ -45,42 +39,46 @@
     let notificationId: string | undefined
     const group = `${key}:${version}`
 
-    void loadPublishedReleaseNotes(frontUrl, version).then((notes) => {
-      if (!active || notes?.version !== version || !Object.values(notes.sections).some((items) => items.length > 0)) return
+    void loadPublishedReleaseNotes(frontUrl, version)
+      .then((notes) => {
+        if (!active || notes?.version !== version || !Object.values(notes.sections).some((items) => items.length > 0)) {
+          return
+        }
 
-      releaseNotes.set(notes)
-      if (!observeRelease(readReleaseState(key), version).pending) return
+        releaseNotes.set(notes)
+        if (!observeRelease(readReleaseState(key), version).pending) return
 
-      const shownVersion = version
-      function showNotes (): void {
-        popup = showPopup(WhatsNewDialog, { notes }, 'center', () => {
-          markReleaseHandled(key, shownVersion)
-        })
-      }
+        const shownVersion = version
+        function showNotes (): void {
+          popup = showPopup(WhatsNewDialog, { notes }, 'center', () => {
+            markReleaseHandled(key, shownVersion)
+          })
+        }
 
-      if (notes.featured === true) {
-        showNotes()
-      } else {
-        notificationsStore.addNotification({
-          id: group,
-          group,
-          title: '',
-          position: NotificationPosition.BottomLeft,
-          component: WhatsNewToast,
-          params: {
-            version,
-            open: showNotes,
-            shown: () => {
-              markReleaseHandled(key, version)
-            }
-          },
-          closeTimeout: 10000
-        })
-        notificationId = get(notificationsStore).find((notification) => notification.group === group)?.id
-      }
-    }).catch(() => {
-      // Keep the release pending for the next Workbench session.
-    })
+        if (notes.featured === true) {
+          showNotes()
+        } else {
+          notificationsStore.addNotification({
+            id: group,
+            group,
+            title: '',
+            position: NotificationPosition.BottomLeft,
+            component: WhatsNewToast,
+            params: {
+              version,
+              open: showNotes,
+              shown: () => {
+                markReleaseHandled(key, version)
+              }
+            },
+            closeTimeout: 10000
+          })
+          notificationId = get(notificationsStore).find((notification) => notification.group === group)?.id
+        }
+      })
+      .catch(() => {
+        // Keep the release pending for the next Workbench session.
+      })
 
     return () => {
       active = false

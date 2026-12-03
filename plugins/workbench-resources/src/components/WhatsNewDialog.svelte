@@ -34,9 +34,10 @@
   let expanded = { added: true, improved: true, fixed: true }
 
   $: date = notes.date !== undefined ? new Date(notes.date) : undefined
-  $: formattedDate = date !== undefined && Number.isFinite(date.getTime())
-    ? date.toLocaleDateString($themeStore.language, { dateStyle: 'long', timeZone: 'UTC' })
-    : undefined
+  $: formattedDate =
+    date !== undefined && Number.isFinite(date.getTime())
+      ? date.toLocaleDateString($themeStore.language, { dateStyle: 'long', timeZone: 'UTC' })
+      : undefined
 </script>
 
 <div class="release-dialog">
