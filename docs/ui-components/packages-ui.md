@@ -102,7 +102,7 @@
 | ShowMore | Обрезка контента по высоте с кнопкой "показать больше" | `limit`, `ignore`, `fixed`, `bigger` |
 | Panel | Боковая панель с ресайзом через Separator | `isHeader`, `isAside`, `isFullSize`, `floatAside`, `customAside` |
 | PanelInstance | Runtime-обертка Panel для showPanel API | `contentPanel`, `embedded`, `readonly` |
-| Timeline | Таймлайн со строками, чекбоксами, текущим временем | `selectedRows`, `selectedRow`, `lines`, `currentTime` |
+| Timeline | Таймлайн со строками, чекбоксами, текущим временем; настраиваемая ширина дня, подсветка диапазона и перетаскивание полос | `selectedRows`, `selectedRow`, `lines`, `currentTime`, `dayWidth`, `range`, `editable` |
 
 ## Navigation
 

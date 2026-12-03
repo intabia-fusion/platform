@@ -70,7 +70,8 @@ loadMetadata(view.icon, {
   Tree: `${icons}#tree`,
   Document: `${icons}#document`,
   Print: `${uiIcons}#document`,
-  AiStar: `${uiIcons}#sparkle`
+  AiStar: `${uiIcons}#sparkle`,
+  Timeline: `${uiIcons}#chart-square`
 })
 loadMetadata(core.icon, {
   TypeString: `${uiIcons}#separator`,

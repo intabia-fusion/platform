@@ -58,15 +58,17 @@
   {#if viewOptions}
     <ViewOptionsButton {viewlet} {kind} {viewOptions} {viewOptionsConfig} />
   {/if}
-  <IconButton
-    icon={view.icon.Configure}
-    {disabled}
-    {kind}
-    size="small"
-    {pressed}
-    tooltip={{ label: view.string.CustomizeView, direction: 'bottom' }}
-    data-id="btn-viewSetting"
-    bind:element={btn}
-    on:click={clickHandler}
-  />
+  {#if viewlet.descriptor !== view.viewlet.Timeline}
+    <IconButton
+      icon={view.icon.Configure}
+      {disabled}
+      {kind}
+      size="small"
+      {pressed}
+      tooltip={{ label: view.string.CustomizeView, direction: 'bottom' }}
+      data-id="btn-viewSetting"
+      bind:element={btn}
+      on:click={clickHandler}
+    />
+  {/if}
 {/if}

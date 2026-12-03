@@ -455,6 +455,9 @@ export class TMilestone extends TDoc implements Milestone {
   @Prop(Collection(attachment.class.Attachment), attachment.string.Attachments, { shortLabel: attachment.string.Files })
   attachments?: number
 
+  @Prop(TypeDate(), tracker.string.StartDate)
+  startDate?: Timestamp
+
   @Prop(TypeDate(), tracker.string.TargetDate)
   @Activity({ set: tracker.string.TargetDateChangedTo })
   targetDate!: Timestamp
