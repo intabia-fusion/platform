@@ -11,6 +11,9 @@ global:
 
 postgres:
   enabled: true
+  # CNPG cluster name; PVCs become <name>-<n>. Set per stand (prod-postgres, demo-postgres) so
+  # kubectl get pvc never shows two identical postgres-1. The Service stays `postgres`.
+  name: ""
   # internal: CloudNativePG Cluster (primary + one streaming replica) in this namespace.
   # external: nothing is rendered, the contract points at postgres.external.
   mode: internal

@@ -56,13 +56,13 @@ spec:
     port: 5432
     targetPort: 5432
   selector:
-    cnpg.io/cluster: postgres
+    cnpg.io/cluster: {{ include "platformBase.postgresCluster" . }}
     cnpg.io/instanceRole: primary
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: postgres
+  name: {{ include "platformBase.postgresCluster" . }}
   namespace: '{{ $ns }}'
   labels:
     app: postgres
@@ -125,6 +125,6 @@ spec:
   backupOwnerReference: cluster
   method: barmanObjectStore
   cluster:
-    name: postgres
+    name: {{ include "platformBase.postgresCluster" . }}
 {{- end }}
 {{- end }}

@@ -269,3 +269,11 @@ scrape_configs:
   static_configs:
   - targets: ['localhost:9090']
 {{- end -}}
+
+{{/*
+CNPG cluster name. The `postgres` Service and the DSN stay the same for the app; only the
+Cluster (and therefore the PVCs <name>-<n>) carries the stand prefix, e.g. prod-postgres-1.
+*/ -}}
+{{- define "platformBase.postgresCluster" -}}
+{{- .Values.postgres.name | default "postgres" -}}
+{{- end -}}
