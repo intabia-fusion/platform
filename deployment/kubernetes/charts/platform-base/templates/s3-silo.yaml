@@ -43,6 +43,12 @@ spec:
         release: '{{ .Release.Name }}'
     spec:
       {{- include "platformBase.nodeSelector" (dict "sel" (include "platformBase.podSelector" (dict "root" . "component" "s3") | fromYaml)) | nindent 6 }}
+      {{- if .Values.s3.existingClaim }}
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: '{{ .Values.s3.existingClaim }}'
+      {{- end }}
       containers:
       - name: silo
         image: '{{ .Values.s3.image }}'
@@ -61,6 +67,7 @@ spec:
         volumeMounts:
         - name: data
           mountPath: /data
+  {{- if not .Values.s3.existingClaim }}
   volumeClaimTemplates:
   - metadata:
       name: data
@@ -72,4 +79,5 @@ spec:
       resources:
         requests:
           storage: '{{ .Values.s3.storage }}'
+  {{- end }}
 {{- end }}

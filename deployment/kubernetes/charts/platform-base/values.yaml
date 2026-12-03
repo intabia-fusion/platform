@@ -102,6 +102,9 @@ s3:
   secretKey: minioadmin
   storage: 5Gi
   storageClass: ""
+  # Pre-created PVC for the main silo; when set, the StatefulSet mounts it and does not create
+  # data-s3-0. Used when a stand inherits a volume from another namespace.
+  existingClaim: ""
   resources:
     requests: { memory: 64Mi, cpu: 20m }
     limits: { memory: 512Mi }
