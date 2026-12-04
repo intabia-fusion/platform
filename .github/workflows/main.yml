@@ -438,9 +438,8 @@ jobs:
         env:
           DOCKER_CLI_HINTS: false
           DOCKER_BUILDKIT: 1
-      # Workspaces on the ws k3d stand: the suite runs against its own dev front (:8081), which
-      # proxies to the stand. PG sanity stays on compose, so CI covers both backends.
-      - name: Run UI tests (Workspaces, k3d)
+      # Workspace tests with API tests (first, fastest)
+      - name: Run UI tests (Workspaces)
         uses: ./.github/actions/ui-test
         with:
           test-folder: ws-tests
@@ -448,9 +447,6 @@ jobs:
           build-package: "@hcengineering/tests-ws-sanity"
           artifact-name-suffix: ws
           docker-access-token: ${{ secrets.DOCKER_ACCESS_TOKEN }}
-          stand: ws
-          k8s-runtime: k3d
-          k8s-cleanup: cluster
 
   docker-build:
     needs: [build]

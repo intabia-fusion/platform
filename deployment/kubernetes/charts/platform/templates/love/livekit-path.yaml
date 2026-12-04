@@ -8,6 +8,14 @@
 {{- if ne $base $ns }}
   {{- fail "config.livekitPath needs livekit-api in the stand namespace; set global.baseNamespace = global.namespace or leave livekitPath empty" }}
 {{- end }}
+{{- /* The livekit-api Service port follows livekit.apiPort in platform-base (7880 demo,
+       9880 prod); read it from the base contract instead of hardcoding 7880. */}}
+{{- $baseCM := include "platform.baseConfigMap" . | fromYaml }}
+{{- $lkHost := get $baseCM "LIVEKIT_HOST" | default "" }}
+{{- $apiPort := 7880 }}
+{{- if $lkHost }}
+  {{- $apiPort = int (last (splitList ":" $lkHost)) }}
+{{- end }}
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -32,9 +40,9 @@ spec:
   - match: Host(`{{ .Values.global.hostUrl }}`) && PathPrefix(`{{ .Values.config.livekitPath }}`)
     kind: Rule
     services:
-    # platform-base serves livekit-api on 7880 (livekit.apiPort) in this namespace.
+    # platform-base serves livekit-api on livekit.apiPort (7880 demo, 9880 prod).
     - name: livekit-api
-      port: 7880
+      port: {{ $apiPort }}
     middlewares:
     - name: strip-livekit
 {{- end }}

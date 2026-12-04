@@ -153,9 +153,8 @@ Container-backed sanity serves a built frontend image. Before visual verificatio
 
 ### Compose и Kubernetes: две поддерживаемые схемы
 
-CI: `uitest-workspaces` в `.github/workflows/main.yml` идёт на k3d-стенде (stand `ws`,
-`uitest:k8s`), `uitest-pg` (PostgreSQL sanity) остался на compose, остальные `uitest-*`
-поднимают compose. Так проверяются обе схемы.
+CI: все `uitest-*` в `.github/workflows/main.yml` поднимают compose-стенд; k3d-схема
+(`uitest:k8s`) пока проверяется вручную. Обе схемы остаются поддерживаемыми.
 
 Локальная разработка и тесты по умолчанию тоже на Docker: `pnpm docker:up`, затем
 `cd tests && ./prepare-pg.sh` (sanity), `ws-tests/prepare.sh`, `qms-tests/prepare-qms.sh`;
