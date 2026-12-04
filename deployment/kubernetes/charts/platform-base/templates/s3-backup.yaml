@@ -1,0 +1,93 @@
+{{- /*
+Second silo for backups: CNPG WAL/base backups and platform workspace backups. The main
+silo keeps datalake/chunks only. existingClaim lets a stand reuse a volume prepared by
+hand (or moved from the old s3) without another copy.
+*/ -}}
+{{- if eq (include "platformBase.s3BackupMode" .) "silo" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3-backup
+  namespace: '{{ .Release.Namespace }}'
+  labels:
+    app: s3-backup
+    chart: '{{ .Chart.Name }}-{{ .Chart.Version }}'
+    release: '{{ .Release.Name }}'
+spec:
+  type: ClusterIP
+  ports:
+  - name: api
+    port: 9000
+    targetPort: 9000
+  - name: console
+    port: 9001
+    targetPort: 9001
+  selector:
+    app: s3-backup
+---
+{{- if not .Values.s3.backup.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: s3-backup-data
+  namespace: '{{ .Release.Namespace }}'
+  labels:
+    app: s3-backup
+    chart: '{{ .Chart.Name }}-{{ .Chart.Version }}'
+    release: '{{ .Release.Name }}'
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if .Values.s3.backup.storageClass }}
+  storageClassName: '{{ .Values.s3.backup.storageClass }}'
+  {{- end }}
+  resources:
+    requests:
+      storage: '{{ .Values.s3.backup.storage }}'
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3-backup
+  namespace: '{{ .Release.Namespace }}'
+  labels:
+    app: s3-backup
+    chart: '{{ .Chart.Name }}-{{ .Chart.Version }}'
+    release: '{{ .Release.Name }}'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s3-backup
+  template:
+    metadata:
+      labels:
+        app: s3-backup
+        release: '{{ .Release.Name }}'
+    spec:
+      {{- $sel := .Values.s3.backup.nodeSelector | default .Values.global.nodeSelector }}
+      {{- include "platformBase.nodeSelector" (dict "sel" $sel) | nindent 6 }}
+      containers:
+      - name: silo
+        image: '{{ .Values.s3.backup.image | default .Values.s3.image }}'
+        imagePullPolicy: IfNotPresent
+        args: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+        env:
+        - name: MINIO_ROOT_USER
+          value: '{{ include "platformBase.s3BackupAccessKey" . }}'
+        - name: MINIO_ROOT_PASSWORD
+          value: '{{ include "platformBase.s3BackupSecretKey" . }}'
+        ports:
+        - containerPort: 9000
+        - containerPort: 9001
+        resources:
+{{ toYaml .Values.s3.backup.resources | indent 10 }}
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: '{{ .Values.s3.backup.existingClaim | default "s3-backup-data" }}'
+{{- end }}

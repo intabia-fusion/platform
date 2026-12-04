@@ -104,6 +104,12 @@ func main() {
 	config := queue.ParseConfig(cfg.QueueConfig, "stream", cfg.Region)
 	logger.Info("using queue config", zap.Any("config", config))
 
+	logger.Info("waiting for transcode request topic")
+	if err := queue.WaitForTopic(ctx, config, queue.TopicTranscodeRequest); err != nil {
+		logger.Error("waiting for transcode request topic stopped", zap.Error(err))
+		return
+	}
+
 	consumerOptions := queue.ConsumerOptions{
 		Topic:  queue.TopicTranscodeRequest,
 		Group:  "stream",

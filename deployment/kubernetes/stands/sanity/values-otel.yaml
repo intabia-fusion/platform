@@ -1,0 +1,13 @@
+# Applied on top of values.yaml when STAND_MONITORING=1: platform OTLP goes to the ClickStack
+# collector, which stores spans. Without it the services talk to the base collector that drops
+# every trace.
+#
+# One traced run exports ~2.5M spans. That is a second workload on the same VM as the stand: it
+# doubled the suite's slow-action tail, and ClickHouse OOM-killed itself merging ~1000 parts under
+# a 2 GiB limit. Head sampling keeps whole traces (parent-based, so a request and its children are
+# kept or dropped together) at a quarter of the volume.
+otel:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-otel-collector.monitoring.svc.cluster.local:4318
+  OTEL_EXPORTER_OTLP_COMPRESSION: gzip
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.25"

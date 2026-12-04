@@ -42,6 +42,9 @@ export default class StepReporter implements Reporter {
             category: step.category,
             title: step.title,
             ms: step.duration,
+            // Wall-clock start, so a browser step can be matched to the server spans of the same
+            // moment: the span shows what the click waited on, the step shows who waited.
+            t: step.startTime.getTime(),
             error: step.error?.message?.split('\n')[0]
           })
         )
