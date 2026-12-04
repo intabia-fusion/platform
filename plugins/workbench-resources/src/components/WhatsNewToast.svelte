@@ -13,7 +13,6 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte'
   import type { Notification } from '@hcengineering/ui'
   import { Button, Toast } from '@hcengineering/ui/kit'
   import workbench from '../plugin'
@@ -21,12 +20,13 @@
   export let notification: Notification
   export let onRemove: () => void
 
-  onMount(() => {
-    notification.params?.shown()
-  })
-
   function open (): void {
     notification.params?.open()
+    onRemove()
+  }
+
+  function dismiss (): void {
+    notification.params?.onDismiss()
     onRemove()
   }
 </script>
@@ -36,7 +36,7 @@
   titleParams={{ version: notification.params?.version }}
   tone="info"
   closable
-  on:close={onRemove}
+  on:close={dismiss}
 >
   <svelte:fragment slot="actions">
     <Button label={workbench.string.WhatsNew} kind="tertiary" size="small" on:click={open} />

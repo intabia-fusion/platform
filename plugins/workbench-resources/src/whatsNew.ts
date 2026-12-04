@@ -15,10 +15,18 @@
 
 export interface ReleaseState {
   highestVersion: string
-  handledVersion: string
+  handledVersion: string | null
 }
 
 const releasePattern = /^v?(\d+\.\d+\.\d+)(?:-[0-9a-f]{7,40})?$/i
+
+export function getReleaseStateKey (accountId: string): string {
+  return `workbench:release-notes:${accountId}`
+}
+
+export function getReleaseNotificationGroup (stateKey: string, version: string): string {
+  return `${stateKey}:${version}`
+}
 
 export function normalizeRelease (version: string | undefined): string | undefined {
   return version?.match(releasePattern)?.[1]
@@ -38,12 +46,12 @@ export function observeRelease (
   version: string
 ): { state: ReleaseState, pending: boolean } {
   if (previous === undefined) {
-    return { state: { highestVersion: version, handledVersion: version }, pending: false }
+    return { state: { highestVersion: version, handledVersion: null }, pending: true }
   }
   if (compare(version, previous.highestVersion) < 0) return { state: previous, pending: false }
   return {
     state: { ...previous, highestVersion: version },
-    pending: compare(version, previous.handledVersion) > 0
+    pending: previous.handledVersion === null || compare(version, previous.handledVersion) > 0
   }
 }
 
@@ -51,8 +59,11 @@ export function readReleaseState (key: string): ReleaseState | undefined {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? 'null')
     const highestVersion = normalizeRelease(typeof data?.highestVersion === 'string' ? data.highestVersion : undefined)
+    if (highestVersion === undefined) return
+    if (data.handledVersion === null) return { highestVersion, handledVersion: null }
+
     const handledVersion = normalizeRelease(typeof data?.handledVersion === 'string' ? data.handledVersion : undefined)
-    if (highestVersion !== undefined && handledVersion !== undefined && compare(highestVersion, handledVersion) >= 0) {
+    if (handledVersion !== undefined && compare(highestVersion, handledVersion) >= 0) {
       return { highestVersion, handledVersion }
     }
   } catch {
@@ -70,7 +81,7 @@ export function saveReleaseState (key: string, state: ReleaseState): void {
 
 export function markReleaseHandled (key: string, version: string): void {
   const state = readReleaseState(key)
-  if (state !== undefined && compare(version, state.handledVersion) > 0) {
+  if (state !== undefined && (state.handledVersion === null || compare(version, state.handledVersion) > 0)) {
     saveReleaseState(key, { ...state, handledVersion: version })
   }
 }

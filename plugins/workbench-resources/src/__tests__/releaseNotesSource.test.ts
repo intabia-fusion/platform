@@ -79,4 +79,19 @@ describe('published release notes', () => {
       fetch.mockRestore()
     }
   })
+
+  it.each(['', ' \t '])('uses the change title for a blank image description (%j)', (alt) => {
+    const note = parseReleaseNotes(
+      {
+        version: '0.8.81',
+        sections: {
+          fixed: [{ title: 'Updated layout', media: [{ type: 'image', src: 'release-media/screen.jpg', alt }] }]
+        }
+      },
+      '0.8.81',
+      docs
+    )
+
+    expect(note?.sections.fixed?.[0]?.media?.[0]).toMatchObject({ type: 'image', alt: 'Updated layout' })
+  })
 })

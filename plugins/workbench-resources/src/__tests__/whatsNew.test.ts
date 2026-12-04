@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { normalizeRelease, observeRelease } from '../whatsNew'
+import { markReleaseHandled, normalizeRelease, observeRelease, readReleaseState, saveReleaseState } from '../whatsNew'
 
 describe('release notes version', () => {
   it('uses the release version across rebuilds', () => {
@@ -23,15 +23,42 @@ describe('release notes version', () => {
     expect(normalizeRelease(undefined)).toBeUndefined()
   })
 
-  it('uses the first ready release as the baseline', () => {
-    expect(observeRelease(undefined, '0.8.79')).toEqual({
-      state: { highestVersion: '0.8.79', handledVersion: '0.8.79' },
-      pending: false
+  it('keeps the first release pending with empty storage until it is shown', () => {
+    const key = 'workbench:release-notes:test-account'
+    const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const storage = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storage.set(key, value)
+        }
+      }
     })
+
+    try {
+      const version = '0.8.79'
+      expect(readReleaseState(key)).toBeUndefined()
+      const first = observeRelease(readReleaseState(key), version)
+      expect(first.pending).toBe(true)
+      saveReleaseState(key, first.state)
+      expect(observeRelease(readReleaseState(key), version).pending).toBe(true)
+
+      markReleaseHandled(key, version)
+      expect(readReleaseState(key)?.handledVersion).toBe(version)
+      expect(observeRelease(readReleaseState(key), version).pending).toBe(false)
+    } finally {
+      if (originalStorage === undefined) {
+        Reflect.deleteProperty(globalThis, 'localStorage')
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', originalStorage)
+      }
+    }
   })
 
   it('keeps an unseen update pending even after a second connection', () => {
-    const baseline = observeRelease(undefined, '0.8.9').state
+    const baseline = { highestVersion: '0.8.9', handledVersion: '0.8.9' }
     const update = observeRelease(baseline, '0.8.100')
     expect(update.pending).toBe(true)
     expect(observeRelease(update.state, '0.8.100').pending).toBe(true)

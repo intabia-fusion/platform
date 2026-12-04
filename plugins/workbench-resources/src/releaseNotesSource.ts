@@ -33,7 +33,7 @@ function docsAsset (value: unknown, docs: URL): string | undefined {
   }
 }
 
-function readMedia (value: unknown, docs: URL): ReleaseNoteMedia[] {
+function readMedia (value: unknown, docs: URL, changeTitle: string): ReleaseNoteMedia[] {
   if (!Array.isArray(value)) return []
   const media: ReleaseNoteMedia[] = []
   for (const raw of value) {
@@ -41,7 +41,8 @@ function readMedia (value: unknown, docs: URL): ReleaseNoteMedia[] {
     const src = docsAsset(item?.src, docs)
     if (item === undefined || src === undefined) continue
     if (item.type === 'image' && typeof item.alt === 'string') {
-      media.push({ type: 'image', src, alt: item.alt, thumbnail: docsAsset(item.thumbnail, docs) })
+      const alt = item.alt.trim() === '' ? changeTitle : item.alt
+      media.push({ type: 'image', src, alt, thumbnail: docsAsset(item.thumbnail, docs) })
     } else if (item.type === 'video') {
       const title = typeof item.title === 'string' ? item.title : undefined
       media.push({ type: 'video', src, title, poster: docsAsset(item.poster, docs) })
@@ -63,7 +64,7 @@ export function parseReleaseNotes (data: unknown, version: string, docs: URL): R
       const item = record(raw)
       if (typeof item?.title !== 'string' || item.title.trim() === '') return []
       const description = typeof item.description === 'string' ? item.description : undefined
-      return [{ title: item.title, description, media: readMedia(item.media, docs) }]
+      return [{ title: item.title, description, media: readMedia(item.media, docs, item.title) }]
     })
   }
   return {

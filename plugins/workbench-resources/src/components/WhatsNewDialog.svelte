@@ -13,12 +13,15 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onMount } from 'svelte'
+  import { get } from 'svelte/store'
+  import { getCurrentAccount } from '@hcengineering/core'
   import { themeStore } from '@hcengineering/theme'
-  import ui, { Label } from '@hcengineering/ui'
+  import ui, { Label, notificationsStore } from '@hcengineering/ui'
   import { AccordionItem, Dialog } from '@hcengineering/ui/kit'
   import type { ReleaseNoteMedia as Media, ReleaseNotes } from '@hcengineering/workbench'
   import workbench from '../plugin'
+  import { getReleaseNotificationGroup, getReleaseStateKey, markReleaseHandled } from '../whatsNew'
   import ReleaseNoteMedia from './ReleaseNoteMedia.svelte'
 
   export let notes: ReleaseNotes
@@ -32,6 +35,15 @@
 
   let playing: Media | undefined
   let expanded = { added: true, improved: true, fixed: true }
+
+  onMount(() => {
+    const key = getReleaseStateKey(getCurrentAccount().uuid)
+    markReleaseHandled(key, notes.version)
+
+    const group = getReleaseNotificationGroup(key, notes.version)
+    const notification = get(notificationsStore).find((notification) => notification.group === group)
+    if (notification !== undefined) notificationsStore.removeNotification(notification.id)
+  })
 
   $: date = notes.date !== undefined ? new Date(notes.date) : undefined
   $: formattedDate =

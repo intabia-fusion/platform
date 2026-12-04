@@ -19,7 +19,15 @@
   import { NotificationPosition, notificationsStore, showPopup, type PopupResult } from '@hcengineering/ui'
   import { onMount } from 'svelte'
   import { get } from 'svelte/store'
-  import { markReleaseHandled, normalizeRelease, observeRelease, readReleaseState, saveReleaseState } from '../whatsNew'
+  import {
+    getReleaseNotificationGroup,
+    getReleaseStateKey,
+    markReleaseHandled,
+    normalizeRelease,
+    observeRelease,
+    readReleaseState,
+    saveReleaseState
+  } from '../whatsNew'
   import { loadPublishedReleaseNotes } from '../releaseNotesSource'
   import { releaseNotes } from '../workbench'
   import WhatsNewDialog from './WhatsNewDialog.svelte'
@@ -30,14 +38,14 @@
     if (version === undefined) return
 
     const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
-    const key = `workbench:release-notes:${getCurrentAccount().uuid}`
+    const key = getReleaseStateKey(getCurrentAccount().uuid)
     const { state } = observeRelease(readReleaseState(key), version)
     saveReleaseState(key, state)
 
     let active = true
     let popup: PopupResult | undefined
     let notificationId: string | undefined
-    const group = `${key}:${version}`
+    const group = getReleaseNotificationGroup(key, version)
 
     void loadPublishedReleaseNotes(frontUrl, version)
       .then((notes) => {
@@ -48,11 +56,8 @@
         releaseNotes.set(notes)
         if (!observeRelease(readReleaseState(key), version).pending) return
 
-        const shownVersion = version
         function showNotes (): void {
-          popup = showPopup(WhatsNewDialog, { notes }, 'center', () => {
-            markReleaseHandled(key, shownVersion)
-          })
+          popup = showPopup(WhatsNewDialog, { notes }, 'center')
         }
 
         if (notes.featured === true) {
@@ -67,7 +72,7 @@
             params: {
               version,
               open: showNotes,
-              shown: () => {
+              onDismiss: () => {
                 markReleaseHandled(key, version)
               }
             },
