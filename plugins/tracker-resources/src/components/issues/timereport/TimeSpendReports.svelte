@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022-2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -18,7 +19,8 @@
   import { createQuery } from '@hcengineering/presentation'
   import type { Issue, TimeSpendReport } from '@hcengineering/tracker'
   import { splitReportedTime } from '@hcengineering/tracker'
-  import { Expandable, Label, MiniToggle, Spinner, floorFractionDigits } from '@hcengineering/ui'
+  import { Expandable, Label, Spinner, floorFractionDigits } from '@hcengineering/ui'
+  import { Toggle } from '@hcengineering/ui/kit'
   import tracker from '../../../plugin'
   import TimePresenter from './TimePresenter.svelte'
   import TimeSpendReportsList from './TimeSpendReportsList.svelte'
@@ -71,7 +73,7 @@
       </span>
     </svelte:fragment>
     <svelte:fragment slot="tools">
-      <MiniToggle bind:on={showSubIssues} label={tracker.string.SubIssues} />
+      <Toggle bind:checked={showSubIssues} label={tracker.string.SubIssues} size="small" />
     </svelte:fragment>
     <TimeSpendReportsList {issue} {reports} />
   </Expandable>
