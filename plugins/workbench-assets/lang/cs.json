@@ -1,5 +1,10 @@
 {
   "string": {
+    "WhatsNew": "Co je nového",
+    "WhatsNewTitle": "Co je nového ve verzi {version}",
+    "WhatsNewAdded": "Novinky",
+    "WhatsNewImproved": "Vylepšení",
+    "WhatsNewFixed": "Opravy",
     "More": "Více...",
     "Delete": "Smazat",
     "ShowMenu": "Zobrazit menu",

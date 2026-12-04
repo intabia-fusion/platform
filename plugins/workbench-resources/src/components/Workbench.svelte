@@ -116,6 +116,7 @@
     tabsStore
   } from '../workbench'
   import HelpAndSupport from './HelpAndSupport.svelte'
+  import WhatsNew from './WhatsNew.svelte'
 
   const HIDE_NAVIGATOR = 720
   const FLOAT_ASIDE = 1024 // lg
@@ -263,6 +264,8 @@
 
   $: hasInboxNotifications = $totalUnreadCountStore > 0
 
+  let navigationReady = false
+
   const doSyncLoc = reduceCalls(async (loc: Location): Promise<void> => {
     if (workspaceId !== $location.path[1]) {
       tabs = []
@@ -270,6 +273,8 @@
       return
     }
     await syncLoc(loc)
+    // Initial route restoration can navigate again and close popups.
+    if ($location === loc) navigationReady = true
     await updateWindowTitle(loc)
     checkOnHide()
   })
@@ -1070,6 +1075,9 @@
     <ComponentExtensions extension={workbench.extensions.WorkbenchExtensions} />
   </div>
   <AppNotificator />
+  {#if navigationReady}
+    <WhatsNew />
+  {/if}
 {/if}
 
 <style lang="scss">

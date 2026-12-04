@@ -35,6 +35,7 @@
   export let labelParams: Record<string, any> = {}
   export let width: DialogWidth | undefined = undefined
   export let padding: DialogPadding | undefined = undefined
+  export let compact: boolean = false
   export let scrollable: boolean = true
   export let embedded: boolean = false
   export let closable: boolean = true
@@ -194,6 +195,7 @@
   class:dialog--embedded={embedded}
   class:dialog--full-size={fullSize}
   class:dialog--plain={!dividers}
+  class:dialog--compact={compact}
   role={modal ? 'dialog' : undefined}
   aria-modal={modal ? 'true' : undefined}
   aria-labelledby={hasTitle ? titleId : undefined}
@@ -277,7 +279,7 @@
       <div class="dialog__footer-start"><slot name="footerStart" /></div>
       <div class="dialog__footer-actions">
         {#if !hideCancel}
-          <Button kind="secondary" size="medium" label={cancelLabel} on:click={cancel} />
+          <Button kind="secondary" size={compact ? 'small' : 'medium'} label={cancelLabel} on:click={cancel} />
         {/if}
         <slot name="footerActions" />
         {#if !hideSubmit}
@@ -285,7 +287,7 @@
             bind:element={submitButton}
             type="submit"
             kind={resolvedSubmitKind}
-            size="medium"
+            size={compact ? 'small' : 'medium'}
             label={submitLabel}
             tooltip={submitTooltip}
             disabled={!canSubmit}
@@ -482,6 +484,17 @@
     gap: var(--spacing-2);
     padding: var(--spacing-1_5);
     border-top: 1px solid var(--theme-dialog-border-color);
+  }
+
+  .dialog--compact {
+    .dialog__header,
+    .dialog__footer {
+      padding-block: var(--spacing-0_75);
+    }
+
+    .dialog__header {
+      min-height: 0;
+    }
   }
 
   // A short question: the header, the text and the buttons read as one card.

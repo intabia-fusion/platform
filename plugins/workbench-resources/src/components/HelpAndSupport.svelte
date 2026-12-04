@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -30,6 +31,7 @@
     formatKey,
     getCurrentResolvedLocation,
     navigate,
+    showPopup,
     topSP
   } from '@hcengineering/ui'
   import { themeStore } from '@hcengineering/theme'
@@ -39,6 +41,8 @@
   import { Analytics } from '@hcengineering/analytics'
 
   import workbench from '../plugin'
+  import { releaseNotes } from '../workbench'
+  import WhatsNewDialog from './WhatsNewDialog.svelte'
 
   let shortcuts = false
   let actions: Action[] = []
@@ -160,6 +164,25 @@
     </span>
   </div>
   {#if !shortcuts}
+    {#if $releaseNotes !== undefined}
+      <button
+        type="button"
+        class="clear-mins card release-notes-card cursor-pointer focused-button"
+        on:click={() => {
+          const notes = $releaseNotes
+          closePopup()
+          showPopup(WhatsNewDialog, { notes }, 'center')
+        }}
+      >
+        <span class="container">
+          <Icon icon={ui.icon.Document} size="small" fill="var(--content-color)" />
+          <span class="content">
+            <span class="fs-title"><Label label={workbench.string.WhatsNew} /></span>
+          </span>
+          <span class="rightIcon"><Icon icon={ui.icon.ChevronRight} size="small" fill="var(--content-color)" /></span>
+        </span>
+      </button>
+    {/if}
     {#each cards as card}
       <div class="clear-mins card {!card.disabled ? 'cursor-pointer focused-button' : ''}">
         <!-- svelte-ignore a11y-click-events-have-key-events -->
@@ -255,6 +278,10 @@
     margin: 1rem 1rem 0 1rem;
     border: 1px solid var(--theme-button-border);
     border-radius: 0.75rem;
+  }
+  .release-notes-card {
+    display: block;
+    text-align: start;
   }
   .container {
     display: flex;

@@ -1,5 +1,6 @@
 //
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -44,6 +45,11 @@ export default mergeIds(workbenchId, workbench, {
     ContactSupportSubject: '' as IntlString,
     OpenInNewTab: '' as IntlString,
     NewVersionAvailable: '' as IntlString,
+    WhatsNew: '' as IntlString,
+    WhatsNewTitle: '' as IntlString,
+    WhatsNewAdded: '' as IntlString,
+    WhatsNewImproved: '' as IntlString,
+    WhatsNewFixed: '' as IntlString,
     PleaseUpdate: '' as IntlString,
     MobileNotSupported: '' as IntlString,
     LogInAnyway: '' as IntlString,

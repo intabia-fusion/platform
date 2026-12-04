@@ -22,6 +22,21 @@ import type { Preference } from '@hcengineering/preference'
 import { AnyComponent, type AnySvelteComponent, Location, ResolvedLocation } from '@hcengineering/ui'
 
 /** @public */
+export type ReleaseNoteMedia =
+  | { type: 'image', src: string, thumbnail?: string, alt: string }
+  | { type: 'video', src: string, poster?: string, title?: string }
+
+/** @public */
+export interface ReleaseNotes {
+  version: string
+  date?: string
+  featured?: boolean
+  sections: Partial<
+    Record<'added' | 'improved' | 'fixed', Array<{ title: string, description?: string, media?: ReleaseNoteMedia[] }>>
+  >
+}
+
+/** @public */
 export interface LocationData {
   objectId?: Ref<Doc>
   objectClass?: Ref<Class<Doc>>
