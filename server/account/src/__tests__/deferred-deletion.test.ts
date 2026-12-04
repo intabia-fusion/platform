@@ -23,7 +23,7 @@ import {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { PlatformError } from '@hcengineering/platform'
-import { decodeTokenVerbose } from '@hcengineering/server-token'
+import { decodeTokenVerbose, isLicenseExpired } from '@hcengineering/server-token'
 
 import {
   deletionDeadline,
@@ -35,7 +35,7 @@ import {
   sweepScheduledDeletions
 } from '../deletion'
 import { requireAdminOp } from '../adminOp'
-import { cancelAccountDeletion, deleteWorkspace } from '../operations'
+import { cancelAccountDeletion, deleteAccount, deleteWorkspace } from '../operations'
 import { performWorkspaceOperation } from '../serviceOperations'
 import * as serviceOperations from '../serviceOperations'
 import * as utils from '../utils'
@@ -45,8 +45,10 @@ import type { AccountDB, WorkspaceStatus } from '../types'
 const noBrandings: BrandingMap = {}
 
 jest.mock('@hcengineering/server-token', () => ({
+  isLicenseExpired: jest.fn(() => false),
   isHumanAdmin: jest.requireActual('@hcengineering/server-token').isHumanAdmin,
   decodeTokenVerbose: jest.fn(),
+  decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
   generateToken: jest.fn()
 }))
 
@@ -201,6 +203,21 @@ describe('findOrphanedWorkspaces', () => {
 
 describe('sweepScheduledDeletions', () => {
   const now = Date.now()
+
+  test('expired license pauses account purge but keeps workspace deletion', async () => {
+    const workspace: Partial<WorkspaceStatus> = {
+      workspaceUuid: 'w1' as WorkspaceUuid,
+      mode: 'archived',
+      deleteOn: now - 1
+    }
+    const { db, deleted } = fakeDb([workspace], [{ uuid: 'a1' as AccountUuid, deleteOn: now - 1 }])
+    ;(isLicenseExpired as jest.Mock).mockReturnValueOnce(true)
+
+    await sweepScheduledDeletions(ctx, db, noBrandings)
+
+    expect(workspace.mode).toBe('pending-deletion')
+    expect(deleted).toEqual([])
+  })
 
   test('an active workspace goes to archiving once the read-only week is over', async () => {
     const due: Partial<WorkspaceStatus> = {
@@ -578,6 +595,20 @@ describe('deleteWorkspace self-service guard', () => {
       AccountRole.Owner
 
     await expect(deleteWorkspace(ctx, db, null, 'token', { otpCode: '' })).rejects.toThrow(PlatformError)
+  })
+})
+
+describe('deleteAccount with an expired license', () => {
+  test.each([undefined, 'p2'])('refuses account deletion for %s', async (uuid) => {
+    const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid }])
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'p1' as AccountUuid, extra: {} })
+    ;(isLicenseExpired as jest.Mock).mockReturnValueOnce(true)
+
+    await expect(deleteAccount(ctx, fake.db, null, 'token', { uuid: uuid as AccountUuid })).rejects.toMatchObject({
+      status: { params: { reason: 'license-expired' } }
+    })
+    expect(fake.deleted).toEqual([])
+    expect(fake.accounts[0].deleteOn).toBeUndefined()
   })
 })
 

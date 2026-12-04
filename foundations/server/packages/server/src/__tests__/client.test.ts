@@ -14,6 +14,7 @@
 //
 
 import type { LoginInfoWithWorkspaces } from '@hcengineering/account-client'
+import platform from '@hcengineering/platform'
 import core, { WorkspaceEvent, systemAccountUuid, type Account, type WorkspaceIds } from '@hcengineering/core'
 import type { ClientSessionCtx, OneSecondCounters } from '@hcengineering/server-core'
 import type { Token } from '@hcengineering/server-token'
@@ -68,6 +69,42 @@ describe('ClientSession.includeSessionContext readOnly', () => {
     expect(readOnlyOf({ readonly: 'true' })).toBe(true)
     expect(readOnlyOf({ readonly: 'false' })).toBe(false)
     expect(readOnlyOf()).toBe(false)
+  })
+
+  it('refuses client tx for an over-limit session without marking the domain data read-only', async () => {
+    const session = new ClientSession(
+      makeToken(),
+      {} as unknown as WorkspaceIds,
+      { role: 'USER' } as unknown as Account,
+      {} as unknown as LoginInfoWithWorkspaces,
+      false,
+      {} as unknown as OneSecondCounters,
+      true
+    )
+    const ctx = {
+      ctx: {},
+      pipeline: { context: { modelDb: {} } },
+      socialStringsToUsers: new Map()
+    } as unknown as ClientSessionCtx
+    session.includeSessionContext(ctx)
+    expect((ctx.ctx as any).contextData.readOnly).toBe(false)
+    expect(session.isReadOnly()).toBe(true)
+    await expect(session.txRaw(ctx, {} as any)).rejects.toMatchObject({
+      status: { code: platform.status.WorkspaceReadOnly }
+    })
+  })
+
+  it('a normal session is not read-only', () => {
+    const session = new ClientSession(
+      makeToken(),
+      {} as unknown as WorkspaceIds,
+      {} as unknown as Account,
+      {} as unknown as LoginInfoWithWorkspaces,
+      false,
+      {} as unknown as OneSecondCounters,
+      false
+    )
+    expect(session.isReadOnly()).toBe(false)
   })
 })
 

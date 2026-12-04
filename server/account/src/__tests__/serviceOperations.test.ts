@@ -77,6 +77,7 @@ jest.mock('@hcengineering/server-token', () => ({
   hasAdminSession: jest.requireActual('@hcengineering/server-token').hasAdminSession,
   ADMIN_SESSION_TTL_SEC: jest.requireActual('@hcengineering/server-token').ADMIN_SESSION_TTL_SEC,
   decodeTokenVerbose: jest.fn(),
+  decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
   generateToken: jest.fn()
 }))
 
@@ -1951,6 +1952,7 @@ describe('upsertSubscription - tier plan changed event', () => {
 })
 
 describe('adminCreateSubscription', () => {
+  const previousAdminEmails = process.env.ADMIN_EMAILS
   const mockCtx = {
     error: jest.fn(),
     info: jest.fn(),
@@ -1967,6 +1969,7 @@ describe('adminCreateSubscription', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    process.env.ADMIN_EMAILS = 'admin@example.com'
     mockDb = {
       subscription: {
         find: jest.fn().mockResolvedValue([]),
@@ -1974,6 +1977,7 @@ describe('adminCreateSubscription', () => {
         update: jest.fn()
       },
       account: { findOne: jest.fn().mockResolvedValue({ uuid: 'admin-acc' }) },
+      socialId: { find: jest.fn().mockResolvedValue([{ value: 'admin@example.com' }]) },
       getWorkspaceMembers: jest.fn().mockResolvedValue([]),
       adminAction: { find: jest.fn().mockResolvedValue([]) },
       otp: { deleteMany: jest.fn() }
@@ -1988,6 +1992,8 @@ describe('adminCreateSubscription', () => {
   })
 
   afterAll(() => {
+    if (previousAdminEmails === undefined) delete process.env.ADMIN_EMAILS
+    else process.env.ADMIN_EMAILS = previousAdminEmails
     getWorkspaceByIdSpy.mockRestore()
     verifyOtpSpy.mockRestore()
     logSpy.mockRestore()
@@ -2043,20 +2049,22 @@ describe('adminCreateSubscription', () => {
     expect(mockDb.subscription.insertOne).toHaveBeenCalledWith(expect.objectContaining({ status: 'past_due' }))
   })
 
-  test('falls back to workspace owner when token account is not in account table', async () => {
+  test('rejects a token whose admin account no longer exists', async () => {
     mockDb.account.findOne.mockResolvedValue(null)
     mockDb.getWorkspaceMembers.mockResolvedValue([
       { person: 'member-1', role: AccountRole.User },
       { person: 'owner-1', role: AccountRole.Owner }
     ])
 
-    await adminCreateSubscription(mockCtx, mockDb, mockBranding, mockToken, {
-      workspaceUuid,
-      plan: 'team',
-      otpCode: '1'
-    })
+    await expect(
+      adminCreateSubscription(mockCtx, mockDb, mockBranding, mockToken, {
+        workspaceUuid,
+        plan: 'team',
+        otpCode: '1'
+      })
+    ).rejects.toThrow(PlatformError)
 
-    expect(mockDb.subscription.insertOne).toHaveBeenCalledWith(expect.objectContaining({ accountUuid: 'owner-1' }))
+    expect(mockDb.subscription.insertOne).not.toHaveBeenCalled()
   })
 
   test('does not persist freeLimits; unpaid with free env is not payment-exhausted', async () => {
@@ -2074,6 +2082,7 @@ describe('adminCreateSubscription', () => {
 })
 
 describe('adminUpdateSubscription', () => {
+  const previousAdminEmails = process.env.ADMIN_EMAILS
   const mockCtx = {
     error: jest.fn(),
     info: jest.fn(),
@@ -2110,6 +2119,7 @@ describe('adminUpdateSubscription', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    process.env.ADMIN_EMAILS = 'admin@example.com'
     mockDb = {
       subscription: {
         findOne: jest.fn().mockResolvedValue({ ...tbankSub, providerData: { ...tbankSub.providerData } }),
@@ -2117,6 +2127,8 @@ describe('adminUpdateSubscription', () => {
         update: jest.fn()
       },
       logPaymentOperation: jest.fn(),
+      account: { findOne: jest.fn().mockResolvedValue({ uuid: 'admin-acc' }) },
+      socialId: { find: jest.fn().mockResolvedValue([{ value: 'admin@example.com' }]) },
       adminAction: { find: jest.fn().mockResolvedValue([]) },
       otp: { deleteMany: jest.fn() }
     }
@@ -2130,6 +2142,8 @@ describe('adminUpdateSubscription', () => {
   })
 
   afterAll(() => {
+    if (previousAdminEmails === undefined) delete process.env.ADMIN_EMAILS
+    else process.env.ADMIN_EMAILS = previousAdminEmails
     verifyOtpSpy.mockRestore()
     logAdminActionSpy.mockRestore()
   })

@@ -17,7 +17,7 @@
 import { setMetadata } from '@hcengineering/platform'
 import type { PersonUuid, WorkspaceUuid } from '@hcengineering/core'
 import { decode } from 'jwt-simple'
-import { decodeToken, extractCookieToken, generateToken } from '../token'
+import { decodeAdminToken, decodeToken, extractCookieToken, generateToken } from '../token'
 import plugin from '../plugin'
 
 jest.mock('jwt-simple', () => {
@@ -42,6 +42,13 @@ export function decodeTokenPayload (token: string): any {
 }
 
 describe('generateToken', () => {
+  test('admin-only tokens require the explicit admin decoder, including cached tokens', () => {
+    const account = '123e4567-e89b-12d3-a456-426614174000' as PersonUuid
+    const token = generateToken(account, undefined, { adminOnly: 'true' })
+    expect(decodeAdminToken(token).account).toBe(account)
+    expect(() => decodeToken(token)).toThrow('Admin-only token is not allowed')
+    expect(() => decodeToken(token, false)).toThrow('Admin-only token is not allowed')
+  })
   beforeEach(() => {
     setMetadata(plugin.metadata.Secret, undefined)
     setMetadata(plugin.metadata.Service, undefined)

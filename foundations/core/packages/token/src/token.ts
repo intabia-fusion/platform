@@ -139,6 +139,19 @@ function isCurrent (t: Token): boolean {
  * @public
  */
 export function decodeToken (token: string, verify: boolean = true, secret?: string): Token {
+  const result = decodeTokenInternal(token, verify, secret)
+  if (result.extra?.adminOnly === 'true' || result.extra?.adminSession === 'true') {
+    throw new TokenError('Admin-only token is not allowed')
+  }
+  return result
+}
+
+/** @public */
+export function decodeAdminToken (token: string): Token {
+  return decodeTokenInternal(token, true)
+}
+
+function decodeTokenInternal (token: string, verify: boolean, secret?: string): Token {
   const key = verify ? `${secret ?? getSecret()}:${token}` : undefined
   if (key !== undefined) {
     const cached = verifiedTokens.get(key)

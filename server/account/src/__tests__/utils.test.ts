@@ -72,6 +72,8 @@ import {
   getLastPasswordChangeEvent,
   isPasswordChangedSince,
   resetRegionConfig,
+  getSeatsAvailable,
+  isLicenseReadonly,
   assertSeatAvailable
 } from '../utils'
 // eslint-disable-next-line import/no-named-default
@@ -104,8 +106,11 @@ jest.mock('@hcengineering/platform', () => {
 
 // Mock server-token
 jest.mock('@hcengineering/server-token', () => ({
+  isLicenseExpired: jest.fn(() => false),
   TokenError: jest.requireActual('@hcengineering/server-token').TokenError,
+  isHumanAdmin: jest.requireActual('@hcengineering/server-token').isHumanAdmin,
   decodeTokenVerbose: jest.fn(),
+  decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
   generateToken: jest.fn()
 }))
 
@@ -785,6 +790,54 @@ describe('account utils', () => {
       jest.clearAllMocks()
     })
 
+    test('dispatches a system admin token without an email', async () => {
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValueOnce({ account: systemAccountUuid, extra: { admin: 'true' } })
+      const db = { socialId: { find: jest.fn().mockResolvedValue([]) } } as any
+      const method = jest.fn().mockResolvedValue('ok')
+      const result = await wrap(method)(mockCtx, db, null, { id: 'req', params: {} }, 'token')
+      expect(result).toEqual({ id: 'req', result: 'ok' })
+      expect(db.socialId.find).not.toHaveBeenCalled()
+    })
+
+    test('rejects a revoked administrator token before dispatch', async () => {
+      const previous = process.env.ADMIN_EMAILS
+      process.env.ADMIN_EMAILS = 'current@example.com'
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'admin', extra: { admin: 'true' } })
+      const db = {
+        account: { findOne: jest.fn().mockResolvedValue({ uuid: 'admin' }) },
+        socialId: { find: jest.fn().mockResolvedValue([{ value: 'former@example.com' }]) }
+      } as any
+      const method = jest.fn()
+      try {
+        const result = await wrap(method)(mockCtx, db, null, { id: 'req', params: {} }, 'token')
+        expect(result.error.code).toBe(platform.status.Forbidden)
+        expect(method).not.toHaveBeenCalled()
+      } finally {
+        if (previous === undefined) delete process.env.ADMIN_EMAILS
+        else process.env.ADMIN_EMAILS = previous
+        ;(decodeTokenVerbose as jest.Mock).mockReset()
+      }
+    })
+
+    test('rejects admin-only scope on ordinary methods', async () => {
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'admin', extra: { adminOnly: 'true' } })
+      const method = jest.fn()
+      const result = await wrap(method)(mockCtx, mockDb, null, { id: 'req', params: {} }, 'token')
+      expect(result.error.code).toBe(platform.status.Forbidden)
+      expect(method).not.toHaveBeenCalled()
+      ;(decodeTokenVerbose as jest.Mock).mockReset()
+    })
+
+    test('rejects an ordinary token after the account is blocked', async () => {
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'user', extra: {} })
+      const db = { account: { findOne: jest.fn().mockResolvedValue({ blockedOn: 1 }) } } as any
+      const method = jest.fn()
+      const result = await wrap(method)(mockCtx, db, null, { id: 'req', params: {} }, 'token')
+      expect(result.error.code).toBe(platform.status.AccountBlocked)
+      expect(method).not.toHaveBeenCalled()
+      ;(decodeTokenVerbose as jest.Mock).mockReset()
+    })
+
     test('should handle successful execution', async () => {
       const mockResult = { data: 'test' }
       const mockMethod = jest.fn().mockResolvedValue(mockResult)
@@ -906,7 +959,8 @@ describe('account utils', () => {
     describe('otp utils', () => {
       const mockCtx = {
         error: jest.fn(),
-        info: jest.fn()
+        info: jest.fn(),
+        warn: jest.fn()
       } as unknown as MeasureContext
 
       const mockBranding: Branding = {
@@ -1215,6 +1269,7 @@ describe('account utils', () => {
         findOne: jest.fn() as jest.MockedFunction<AccountDB['workspaceStatus']['findOne']>
       },
       getWorkspaceRole: jest.fn() as jest.MockedFunction<AccountDB['getWorkspaceRole']>,
+      getLicenseAccess: jest.fn() as jest.MockedFunction<AccountDB['getLicenseAccess']>,
       person: {
         findOne: jest.fn() as jest.MockedFunction<AccountDB['person']['findOne']>
       }
@@ -1469,193 +1524,56 @@ describe('account utils', () => {
   })
 
   describe('signUpByEmail', () => {
-    const mockCtx = {
-      error: jest.fn()
-    } as unknown as MeasureContext
-
-    const mockBranding = null
-
-    const mockDb = {
-      socialId: {
-        findOne: jest.fn() as jest.MockedFunction<AccountDB['socialId']['findOne']>,
-        insertOne: jest.fn() as jest.MockedFunction<AccountDB['socialId']['insertOne']>
-      },
-      account: {
-        findOne: jest.fn() as jest.MockedFunction<AccountDB['account']['findOne']>,
-        insertOne: jest.fn() as jest.MockedFunction<AccountDB['account']['insertOne']>
-      },
-      person: {
-        insertOne: jest.fn() as jest.MockedFunction<AccountDB['person']['insertOne']>,
-        update: jest.fn() as jest.MockedFunction<AccountDB['person']['update']>
-      },
-      userProfile: {
-        insertOne: jest.fn()
-      },
-      accountEvent: {
-        insertOne: jest.fn() as jest.MockedFunction<AccountDB['accountEvent']['insertOne']>
-      },
-      setPassword: jest.fn() as jest.MockedFunction<AccountDB['setPassword']>
-    } as unknown as AccountDB
+    const ctx = { error: jest.fn() } as unknown as MeasureContext
+    const createEmailAccount = jest.fn()
+    const db = { createEmailAccount } as unknown as AccountDB
 
     beforeEach(() => {
-      jest.clearAllMocks()
+      createEmailAccount.mockReset()
     })
 
-    test('should create new account when email does not exist', async () => {
-      const email = 'new@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-      const personUuid = 'new-person-uuid' as PersonUuid
-
-      // Mock no existing social id
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(null)
-      // Mock person creation
-      ;(mockDb.person.insertOne as jest.Mock).mockResolvedValue(personUuid)
-
-      const result = await signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName)
-
-      expect(result.account).toBe(personUuid)
-      expect(mockDb.person.insertOne).toHaveBeenCalledWith({ firstName, lastName })
-      expect(mockDb.socialId.insertOne).toHaveBeenCalledWith({
-        type: SocialIdType.EMAIL,
-        value: email,
-        personUuid,
-        verifiedOn: undefined
-      })
-      expect(mockDb.account.insertOne).toHaveBeenCalledWith({ uuid: personUuid, automatic: false })
-      expect(mockDb.setPassword).toHaveBeenCalledWith(personUuid, expect.any(Buffer), expect.any(Buffer))
-    })
-
-    test('should create account for existing email without account', async () => {
-      const email = 'existing@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-      const personUuid = 'existing-person-uuid' as PersonUuid
-
-      // Mock existing social id but no account
-      const mockSocialId = {
-        personUuid,
-        type: SocialIdType.EMAIL,
-        value: email
-      }
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(mockSocialId)
-      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(null)
-
-      const result = await signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName)
-
-      expect(result.account).toBe(personUuid)
-      expect(mockDb.person.update).toHaveBeenCalledWith({ uuid: personUuid }, { firstName, lastName })
-      expect(mockDb.account.insertOne).toHaveBeenCalledWith({ uuid: personUuid, automatic: false })
-      expect(mockDb.setPassword).toHaveBeenCalledWith(personUuid, expect.any(Buffer), expect.any(Buffer))
-    })
-
-    test('should throw error if account already exists', async () => {
-      const email = 'existing@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-      const personUuid = 'existing-person-uuid' as PersonUuid
-
-      // Mock existing social id and account
-      const mockSocialId = {
-        personUuid,
-        type: SocialIdType.EMAIL,
-        value: email
-      }
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(mockSocialId)
-      ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: personUuid })
-
-      await expect(signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName)).rejects.toThrow(
-        new PlatformError(new Status(Severity.ERROR, platform.status.AccountAlreadyExists, {}))
+    test('normalizes email, hashes the password and returns the transaction result', async () => {
+      const result = { account: 'account-id', socialId: 'social-id' }
+      createEmailAccount.mockResolvedValue(result)
+      await expect(signUpByEmail(ctx, db, null, '  TEST@EXAMPLE.COM  ', 'password123', 'John', 'Doe')).resolves.toEqual(
+        result
       )
-
-      expect(mockCtx.error).toHaveBeenCalledWith('An account with the provided email already exists', { email })
+      const data = createEmailAccount.mock.calls[0][0]
+      expect(data).toMatchObject({
+        email: 'test@example.com',
+        firstName: 'John',
+        lastName: 'Doe',
+        confirmed: false,
+        automatic: false,
+        consentAccepted: false,
+        blocked: false
+      })
+      expect(data.password.salt).toEqual(expect.any(Buffer))
+      expect(data.password.hash).toEqual(hashWithSalt('password123', data.password.salt))
     })
 
-    test('should handle confirmed status', async () => {
-      const email = 'new@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-      const personUuid = 'new-person-uuid' as PersonUuid
-      const confirmed = true
-
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(null)
-      ;(mockDb.person.insertOne as jest.Mock).mockResolvedValue(personUuid)
-
-      await signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName, confirmed)
-
-      expect(mockDb.socialId.insertOne).toHaveBeenCalledWith({
-        type: SocialIdType.EMAIL,
-        value: email,
-        personUuid,
-        verifiedOn: expect.any(Number)
+    test('passes confirmation, automatic, consent and blocked flags to the transaction', async () => {
+      await signUpByEmail(ctx, db, null, 'a@example.com', null, 'A', 'B', true, true, true, true)
+      expect(createEmailAccount).toHaveBeenCalledWith({
+        email: 'a@example.com',
+        firstName: 'A',
+        lastName: 'B',
+        confirmed: true,
+        automatic: true,
+        consentAccepted: true,
+        blocked: true
       })
     })
 
-    test('should normalize email before processing', async () => {
-      const email = '  TEST@EXAMPLE.COM  '
-      const normalizedEmail = 'test@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(null)
-
-      await signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName)
-
-      expect(mockDb.socialId.findOne).toHaveBeenCalledWith({
-        type: SocialIdType.EMAIL,
-        value: normalizedEmail
-      })
-      expect(mockDb.socialId.insertOne).toHaveBeenCalledWith(
-        expect.objectContaining({
-          value: normalizedEmail
-        })
-      )
+    test('does not create a password for an empty value', async () => {
+      await signUpByEmail(ctx, db, null, 'a@example.com', '', 'A', 'B')
+      expect(createEmailAccount.mock.calls[0][0]).not.toHaveProperty('password')
     })
 
-    test('should create HULY social id when creating account', async () => {
-      const email = 'new@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-      const personUuid = 'new-person-uuid' as PersonUuid
-
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(null)
-      ;(mockDb.person.insertOne as jest.Mock).mockResolvedValue(personUuid)
-
-      await signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName)
-
-      // Verify HULY social id creation
-      expect(mockDb.socialId.insertOne).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: SocialIdType.HULY,
-          value: personUuid,
-          personUuid
-        })
-      )
-    })
-
-    test('should create account event', async () => {
-      const email = 'new@example.com'
-      const password = 'password123'
-      const firstName = 'John'
-      const lastName = 'Doe'
-      const personUuid = 'new-person-uuid' as PersonUuid
-
-      ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue(null)
-      ;(mockDb.person.insertOne as jest.Mock).mockResolvedValue(personUuid)
-
-      await signUpByEmail(mockCtx, mockDb, mockBranding, email, password, firstName, lastName)
-
-      expect(mockDb.accountEvent.insertOne).toHaveBeenCalledWith({
-        accountUuid: personUuid,
-        eventType: AccountEventType.ACCOUNT_CREATED,
-        time: expect.any(Number)
-      })
+    test('propagates an existing-account error from the transaction', async () => {
+      const error = new PlatformError(new Status(Severity.ERROR, platform.status.AccountAlreadyExists, {}))
+      createEmailAccount.mockRejectedValue(error)
+      await expect(signUpByEmail(ctx, db, null, 'a@example.com', null, 'A', 'B')).rejects.toBe(error)
     })
   })
 
@@ -2020,6 +1938,7 @@ describe('account utils', () => {
     } as unknown as MeasureContext
 
     const mockDb = {
+      insertLicensedAccount: jest.fn(),
       resetEmailOtpMisses: jest.fn(),
       socialId: {
         find: jest.fn(() => []),
@@ -2735,6 +2654,33 @@ describe('account utils', () => {
     const join = async (db: any): Promise<void> => {
       await assertSeatAvailable(ctx, db, workspace, AccountRole.User)
     }
+
+    test('returns no seat cap when the installation runs without payments', async () => {
+      ;(getMetadata as jest.Mock).mockImplementation((key) => {
+        if (key === accountPlugin.metadata.LicenseEdition) return 'licensed'
+        if (key === accountPlugin.metadata.LicenseCanRunPayment) return false
+        if (key === accountPlugin.metadata.LicenseMaxUsers) return 3
+      })
+      await expect(getSeatsAvailable(mockDb([]), workspace)).resolves.toBeUndefined()
+      await expect(getSeatsAvailable(mockDb([tier(SubscriptionStatus.Active, 10)]), workspace)).resolves.toBeUndefined()
+      ;(getMetadata as jest.Mock).mockReset()
+    })
+
+    test('marks an account past LicenseMaxUsers read-only instead of capping a join', async () => {
+      ;(getMetadata as jest.Mock).mockImplementation((key) => {
+        if (key === accountPlugin.metadata.LicenseEdition) return 'community'
+        if (key === accountPlugin.metadata.LicenseCanRunPayment) return false
+        if (key === accountPlugin.metadata.LicenseMaxUsers) return 15
+      })
+      const accountable = 'late' as AccountUuid
+      const db: any = {
+        getLicenseAccess: jest.fn().mockResolvedValue(new Map([[accountable, 'readonly']]))
+      }
+
+      await expect(isLicenseReadonly(db, accountable)).resolves.toBe(true)
+      expect(db.getLicenseAccess).toHaveBeenCalledWith([accountable], 15)
+      ;(getMetadata as jest.Mock).mockReset()
+    })
 
     test('should reject a join when a live trial is full', async () => {
       const db = mockDb([tier(SubscriptionStatus.Trialing, 2, Date.now() + DAY)])

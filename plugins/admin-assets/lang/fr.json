@@ -1,5 +1,15 @@
 {
   "string": {
+    "CreateAccount": "Créer un compte",
+    "AccountCsvImport": "Importer CSV",
+    "AccountCsvInvalid": "CSV invalide. Utilisez email,password,firstName,lastName.",
+    "AccountAdd": "Ajouter un compte",
+    "CreateAccountBlocked": "Créer un compte inactif",
+    "LicenseWriteAccess": "Peut modifier",
+    "LicenseReadOnlyAccess": "Lecture seule",
+    "AccountFirstName": "Prénom",
+    "AccountLastName": "Nom",
+    "AccountPassword": "Mot de passe",
     "Workspaces": "Espaces de travail",
     "Accounts": "Comptes",
     "AdminPanelTitle": "Panneau d'administration",
@@ -62,6 +72,7 @@
     "AutoRefresh": "Actualisation automatique",
     "UpdatedAt": "Mis à jour",
     "AccountsAdminTitle": "Administration des comptes",
+    "ActiveAccountsUsage": "Comptes actifs / limite de modification",
     "EnableDeletion": "Autoriser la suppression",
     "ShowActive": "Afficher les espaces actifs",
     "ShowArchived": "Afficher les espaces archivés",

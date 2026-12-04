@@ -56,6 +56,7 @@
   export let compact = false
   export let consentCompact: boolean | undefined = undefined
   export let isLoading: boolean = false
+  export let testId: string | undefined = undefined
   export let proceedDisabled: boolean = false
   // Optional analytics event for every submit attempt; disabled-button clicks are caught on the wrapper.
   export let submitEvent: string | undefined = undefined
@@ -256,7 +257,10 @@
   {/if}
   <div class="form">
     {#each fields as field (field.name)}
-      <div class={field.short !== undefined && !($deviceInfo.docWidth <= 600) ? 'form-col' : 'form-row'}>
+      <div
+        class={field.short !== undefined && !($deviceInfo.docWidth <= 600) ? 'form-col' : 'form-row'}
+        data-testid={field.testId}
+      >
         <StylishEdit
           label={field.i18n}
           name={field.idOverride ?? field.id}
@@ -298,6 +302,7 @@
     <!-- svelte-ignore a11y-no-static-element-interactions -->
     <div
       class="form-row send"
+      data-testid={testId}
       on:click|capture={() => {
         reportBlockedPress('click')
       }}

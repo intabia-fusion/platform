@@ -55,9 +55,8 @@ function getAdminHeaders (): Record<string, string> {
 
 async function openAdminTab (page: Page, tabId: string): Promise<void> {
   const loginPage = new LoginPage(page)
-  await loginPage.gotoAdmin()
-  await loginPage.login(PlatformAdmin, '1234')
-  await page.getByPlaceholder('Code').fill(DEV_OTP)
+  await loginPage.loginToAdmin(PlatformAdmin, '1234')
+  await page.locator('[data-testid="admin-session-code"] input').fill(DEV_OTP)
   await page.getByRole('button', { name: 'Confirm', exact: true }).click()
   await page.locator(`[data-id="tab-${tabId}"]`).click()
 }

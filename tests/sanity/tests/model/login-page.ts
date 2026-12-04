@@ -51,6 +51,16 @@ export class LoginPage {
     await (await this.page.goto(`${PlatformURI}/admin`))?.finished()
   }
 
+  async loginToAdmin (email: string, password: string): Promise<void> {
+    await this.goto()
+    await this.login(email, password)
+    await this.page.waitForURL(
+      (url) => url.pathname.startsWith('/login/selectWorkspace') || url.pathname.startsWith('/workbench/'),
+      { timeout: 30000 }
+    )
+    await this.gotoAdmin()
+  }
+
   async clickSignUp (): Promise<void> {
     await this.linkSignUp().click()
   }

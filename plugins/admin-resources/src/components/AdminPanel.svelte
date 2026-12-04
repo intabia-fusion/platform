@@ -17,6 +17,7 @@
     Button,
     getCurrentLocation,
     Label,
+    Loading,
     location,
     navigate,
     Popup,
@@ -36,6 +37,8 @@
   import WorkspacesTab from './tabs/WorkspacesTab.svelte'
   import PaymentsTab from './tabs/PaymentsTab.svelte'
   import StorageTab from './tabs/StorageTab.svelte'
+  import { getAccountClient } from '../utils'
+  import { isAdminTabAvailable } from '../adminTabs'
 
   let lastUpdated: number | undefined
   let refreshTick = 0
@@ -67,16 +70,30 @@
 
   refresh()
 
-  const tabItems: TabItem[] = [
-    { id: 'general', labelIntl: adminRes.string.General },
-    { id: 'workspaces', labelIntl: adminRes.string.Workspaces },
-    { id: 'accounts', labelIntl: adminRes.string.Accounts },
-    { id: 'payments', labelIntl: adminRes.string.Payments },
-    { id: 'statistics', labelIntl: adminRes.string.Statistics },
-    { id: 'storage', labelIntl: adminRes.string.Storage },
-    { id: 'audit', labelIntl: adminRes.string.Audit },
-    { id: 'billing', labelIntl: adminRes.string.AI }
-  ]
+  let canRunPayment = false
+  let licenseLoaded = false
+  void (async () => {
+    try {
+      canRunPayment = (await getAccountClient().getLicenseInfo()).canRunPayment
+    } catch (err) {
+      console.error('Failed to load license:', err)
+    } finally {
+      licenseLoaded = true
+    }
+  })()
+
+  $: tabItems = (
+    [
+      { id: 'general', labelIntl: adminRes.string.General },
+      { id: 'workspaces', labelIntl: adminRes.string.Workspaces },
+      { id: 'accounts', labelIntl: adminRes.string.Accounts },
+      { id: 'payments', labelIntl: adminRes.string.Payments },
+      { id: 'statistics', labelIntl: adminRes.string.Statistics },
+      { id: 'storage', labelIntl: adminRes.string.Storage },
+      { id: 'audit', labelIntl: adminRes.string.Audit },
+      { id: 'billing', labelIntl: adminRes.string.AI }
+    ] as TabItem[]
+  ).filter((tab) => isAdminTabAvailable(tab.id, canRunPayment))
 
   // Tab lives in the URL (/admin/<tab>) so it survives reload and is deep-linkable.
   $: selectedTab = tabItems.some((t) => t.id === $location.path[1]) ? $location.path[1] : 'general'
@@ -115,12 +132,14 @@
       </div>
     </div>
 
-    {#if selectedTab === 'general'}
-      <GeneralTab {refreshTick} />
+    {#if !licenseLoaded}
+      <Loading />
+    {:else if selectedTab === 'general'}
+      <GeneralTab {refreshTick} {canRunPayment} />
     {:else if selectedTab === 'workspaces'}
-      <WorkspacesTab {refreshTick} />
+      <WorkspacesTab {refreshTick} {canRunPayment} />
     {:else if selectedTab === 'accounts'}
-      <AccountsTab {refreshTick} />
+      <AccountsTab {refreshTick} {canRunPayment} />
     {:else if selectedTab === 'payments'}
       <PaymentsTab {refreshTick} />
     {:else if selectedTab === 'statistics'}

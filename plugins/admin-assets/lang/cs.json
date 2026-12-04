@@ -1,5 +1,15 @@
 {
   "string": {
+    "CreateAccount": "Vytvořit účet",
+    "AccountCsvImport": "Importovat CSV",
+    "AccountCsvInvalid": "Neplatné CSV. Použijte email,password,firstName,lastName.",
+    "AccountAdd": "Přidat účet",
+    "CreateAccountBlocked": "Vytvořit neaktivní účet",
+    "LicenseWriteAccess": "Může upravovat",
+    "LicenseReadOnlyAccess": "Pouze pro čtení",
+    "AccountFirstName": "Jméno",
+    "AccountLastName": "Příjmení",
+    "AccountPassword": "Heslo",
     "Workspaces": "Pracovní prostory",
     "Accounts": "Účty",
     "AdminPanelTitle": "Administrační panel",
@@ -62,6 +72,7 @@
     "AutoRefresh": "Automatické obnovení",
     "UpdatedAt": "Aktualizováno",
     "AccountsAdminTitle": "Správa účtů",
+    "ActiveAccountsUsage": "Aktivní účty / limit úprav",
     "EnableDeletion": "Povolit mazání",
     "ShowActive": "Zobrazit aktivní prostory",
     "ShowArchived": "Zobrazit archivované prostory",

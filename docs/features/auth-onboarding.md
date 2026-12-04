@@ -89,9 +89,13 @@
 
 В списке аккаунтов отдельные серверные фильтры показывают Person без Account и Account с незавершённым onboarding. Экспорт использует тот же фильтр.
 
-1. Логин под email из `ADMIN_EMAILS`/`BILLING_EMAILS` кладёт в токен `extra.admin`/`extra.billingAdmin` - `isAdminEmail()` (`server/account/src/admin.ts`).
-2. Разрушительные и приватные операции идут через единый гейт `requireAdminOp()` (`server/account/src/adminOp.ts`): human-логин (`isHumanAdminLogin`, `adminOp.ts`) + свежая `extra.mfaAt`-сессия (`hasAdminSession()`, `token.ts`, TTL `ADMIN_SESSION_TTL_SEC`) + rate-limited OTP (`verifyAdminOtpLimited()`, `adminOp.ts`).
-3. Действие пишется в аудит - `logAdminAction()`/`listAdminActions()` (`serviceOperations.ts`).
+1. Отдельная форма `/admin` вызывает `login` с паролем или `requestEmailOtp` и `confirmEmailOtp` с кодом. Для email из `ADMIN_EMAILS` или `BILLING_EMAILS` без обычного аккаунта используется вход роли. Подтверждение OTP существующего аккаунта открывает админскую сессию без повторного кода.
+2. Существующий legacy-вход через обычный аккаунт под email из `ADMIN_EMAILS`/`BILLING_EMAILS` кладёт в токен `extra.admin`/`extra.billingAdmin` - `isAdminEmail()` (`server/account/src/admin.ts`).
+3. Разрушительные и приватные операции идут через единый гейт `requireAdminOp()` (`server/account/src/adminOp.ts`): human-логин (`isHumanAdminLogin`, `adminOp.ts`) + свежая `extra.mfaAt`-сессия (`hasAdminSession()`, `token.ts`, TTL `ADMIN_SESSION_TTL_SEC`) + rate-limited OTP (`verifyAdminOtpLimited()`, `adminOp.ts`).
+4. Действие пишется в аудит - `logAdminAction()`/`listAdminActions()` (`serviceOperations.ts`).
+5. Вход в админку не зависит от статуса обычного аккаунта с тем же email, если такой аккаунт существует.
+6. Пакетное создание аккаунтов - диалог `CreateAccountDialog.svelte` (`plugins/admin-resources`): ввод по одному и импорт CSV (`accountCsv.ts`), вызов `adminCreateAccount()` с OTP.
+7. Форма `/admin` собрана из `LoginAppBase` и `Form` пакета `login-resources`: вход по паролю и вход по коду - два варианта в одном окне, вторая фактор-форма (`AdminSessionGate.svelte`) в том же окне.
 
 ## Фичи
 
@@ -113,7 +117,7 @@
 - **Подписанный JSON-токен без refresh-механики.** `generateToken`/`decodeToken` - `foundations/core/packages/token/src/token.ts`; `exp` при обычном логине не проставляется.
 - **LRU-кэш верифицированных токенов** (Map, max 4096) с повторной проверкой nbf/exp - `verifiedTokens` в `token.ts`.
 - **Exchange legacy гостевого токена.** `exchangeGuestToken()` - `operations.ts`.
-- **Admin-сессия по OTP-штампу.** `extra.mfaAt`, `hasAdminSession()`, `ADMIN_SESSION_TTL_SEC` (default 43200с) - `token.ts`.
+- **Admin-сессия со штампом аутентификации.** `extra.mfaAt`, `hasAdminSession()`, `ADMIN_SESSION_TTL_SEC` (default 43200с) - `token.ts`.
 
 ### Авторизация
 - **7 ролей и их "сила".** `AccountRole`, `roleOrder`, `getRolePower()` - `foundations/core/packages/core/src/classes.ts`, `server/account/src/utils.ts`.
@@ -139,9 +143,15 @@
 - **Аренда бэкапа перед удалением.** `updateBackupLease`/`workspace_status.backup_lease_until` - см. `docs/memory/deferred-deletion.md`. Детальная механика, миграции v43-v47, найденные баги - `docs/memory/deferred-deletion.md`, `docs/memory/account_db_migrations.md`.
 
 ### Администрирование и self-host
+- **Создание аккаунта администратором.** `adminCreateAccount` проверяет админскую сессию, OTP и политику пароля, подтверждает email и записывает действие в аудит. Диалог `CreateAccountDialog.svelte` открывается на вкладке `AccountsTab.svelte`. При `DISABLE_SIGNUP=true` неизвестные email не получают OTP и не создают запись кода. `USE_OTP=false` отключает публичный вход по коду; админские OTP остаются включены.
+- **Пакетное создание аккаунтов.** До 100 аккаунтов создаются за одно OTP. Заполненный блок можно отправить сразу или добавить в таблицу вместе с CSV. CSV содержит `email,password,firstName,lastName`. Существующие аккаунты пропускаются без изменения пароля.
 - **Очистка хранилища.** Глобальная вкладка `StorageTab.svelte` показывает только объекты, не используемые ни в одном пространстве, и разбивку по MIME. Расчет и удаление идут через account RPC `adminGetStorageCleanup`/`adminRequestStorageCleanup`; удаление требует admin-OTP. При открытии вкладка получает последнее задание, затем опрашивает его по `jobId` до завершения: новый расчет другого администратора не заменяет текущее задание. Прямых вызовов S3 или datalake из браузера нет.
+- **Вход в админку.** Администраторы из `ADMIN_EMAILS` и `BILLING_EMAILS` входят по паролю своей роли или email OTP без обычного аккаунта. `USE_OTP` влияет только на обычный вход. Админская сессия не даёт доступ в пространства.
 - **Единый admin-гейт.** `requireAdminOp`/`isHumanAdminLogin` - `server/account/src/adminOp.ts`.
-- **Self-host лицензия.** `LicenseEdition` (dev/community/licensed), `COMMUNITY_MAX_USERS = 15`, RSA-подпись - `foundations/core/packages/token/src/license.ts`.
+- **Self-host лицензия.** `LicenseEdition` (dev/community/licensed), `COMMUNITY_MAX_USERS = 10`, RSA-подпись - `foundations/core/packages/token/src/license.ts`. Вкладка аккаунтов self-host показывает число активных аккаунтов и лимит. `PostgresAccountDB` ранжирует активные аккаунты по событию `ACCOUNT_CREATED`, а при его отсутствии - по времени создания социальной идентичности. При одинаковом времени порядок определяется UUID. Аккаунты сверх лимита получают доступ только для чтения: Account возвращает `readonly` в `getLoginWithWorkspaceInfo`, транзактор помечает сессию read-only в `addSession`. Создание и активация аккаунтов лимитом не блокируются.
+  В Community и Corporate карточка аккаунта показывает число пространств без поля для изменения лимита.
+- **Истечение Corporate-лицензии.** Account запрещает создание и удаление аккаунтов. Существующие аккаунты сохраняют статус, вход и сессии. Изменение лимита учитывается при следующем подключении к транзактору.
+  Для создания через CLI используйте лицензированную сборку и тот же `LICENSE_KEY`, что у Account.
 - **Бесплатные лимиты self-host.** `parseFreePlanLimits`/`getFreePlanLimits` - `server/account/src/freeLimits.ts`.
 - **Мультирегиональность через env-конфиг.** `loadRegionConfig`/`resolveEndpoints`/`getRegionsFromConfig` - `server/account/src/region-config.ts`. См. `docs/region_config.md`.
 - **Presence-трекинг.** `server/account-service/src/presence.ts`.
@@ -162,13 +172,14 @@
 | Подписанный JSON-токен без refresh-механики | - | - | internal | - | |
 | LRU-кэш верифицированных токенов | - | - | internal | - | |
 | Exchange legacy гостевого токена | - | - | internal | - | |
-| Admin-сессия по OTP-штампу | - | - | internal | - | |
+| Admin-сессия со штампом аутентификации | - | - | internal | - | |
 | 7 ролей и их "сила" | - | - | plan | - | отложено |
 | Permission-модель класс/атрибут | - | - | internal | - | |
 | Роли участника и назначаемые роли | advanced-settings/roles | advanced-settings/roles | stale | 0.8.60 | список показывает email и участников без активного Employee, а также существующие роли DocGuest и Admin |
 | Временный грант в токене | - | - | internal | - | |
 | Точечные workspace-права | - | - | plan | - | отложено |
 | Password aging на воркспейс | - | - | plan | - | отложено |
+| Создание аккаунта администратором | - | - | plan | - | |
 | Админ-операции и имперсонация | - | - | internal | - | |
 | Admin-OTP | - | - | internal | - | |
 | OTP-подтверждение для деструктивных операций | - | - | plan | - | отложено |
@@ -181,8 +192,9 @@
 | Немедленное удаление и блокировка админом | - | - | internal | - | |
 | Аренда бэкапа перед удалением | - | - | internal | - | |
 | Очистка хранилища | - | - | plan | - | |
+| Вход в админку | - | - | plan | - | |
 | Единый admin-гейт | - | - | internal | - | |
-| Self-host лицензия | - | - | plan | - | отложено |
+| Self-host лицензия | - | - | plan | - | |
 | Бесплатные лимиты self-host | - | - | plan | - | отложено |
 | Мультирегиональность через env-конфиг | - | - | internal | - | |
 | Presence-трекинг | - | - | plan | - | отложено |
@@ -205,13 +217,14 @@
 ## Настройки и конфигурация
 
 - `MAX_FAILED_LOGIN_ATTEMPTS` (default 5) - лимит неудачных попыток пароля.
-- `ADMIN_SESSION_TTL_SEC` (default 43200 = 12ч) - TTL admin-сессии после OTP - `token.ts`.
+- `ADMIN_SESSION_TTL_SEC` (default 43200 = 12ч) - TTL admin-сессии после входа - `token.ts`.
 - `ADMIN_OTP_TTL_SEC` / `ADMIN_OTP_DEV_CODE` - TTL и dev-код admin-OTP.
-- `ADMIN_EMAILS` / `BILLING_EMAILS` - списки email для полного и billing-only admin доступа - `server/account/src/admin.ts`.
+- `ADMIN_PASSWORD` / `BILLING_PASSWORD` - необязательные пароли для входа соответствующей роли в админку; без пароля доступен OTP.
+- `ADMIN_EMAILS` / `BILLING_EMAILS` - списки email для полного и billing-only admin доступа. Из `ADMIN_EMAILS` учитываются первые 10 уникальных непустых адресов без учёта регистра. - `server/account/src/admin.ts`.
 - `DELETION_GRACE_DAYS` (default 21) / `DELETION_READONLY_DAYS` (default 7) - окна отложенного удаления - `deletion.ts`.
 - `DELETED_RETENTION_DAYS` - хранение архива удалённого воркспейса (backup pod).
 - `WS_OPERATION` (`create`/`upgrade`/`all`/`all+backup`) - режим воркера workspace-service - `server/workspace-service/src/index.ts`.
-- `COMMUNITY_MAX_USERS = 15` - лимит self-host community-редакции лицензии - `license.ts`.
+- `COMMUNITY_MAX_USERS = 10` - лимит self-host community-редакции лицензии - `license.ts`.
 - Метаданные плагина `login`: `Secret` (HMAC-секрет токена), `PasswordValidations`, `UsageUrl`/`SupportUrl`/`LicenseUrl`/`UserAgreementUrl` и др. - `plugins/login/src/index.ts`.
 
 ## Тесты

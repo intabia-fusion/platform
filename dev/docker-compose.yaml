@@ -24,6 +24,7 @@ services:
       - 8087:8087
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx-payments:/etc/nginx/payments:ro
     restart: unless-stopped
   # Static Storybook build; 6006 stays free for `storybook dev`
   storybook:
@@ -243,6 +244,7 @@ services:
       - ./plan-config.yaml:/var/cfg/plan-config.yaml
     environment:
       - SECRET=secret
+      - LICENSE_KEY=${LICENSE_KEY:-}
       - PORT=4040
       - ACCOUNTS_URL=http://account:3000
       - FRONT_URL=http://localhost:8087

@@ -168,6 +168,9 @@
     "AsrByModel": "Modele göre (ASR)",
     "DirectProvider": "Doğrudan sağlayıcı",
     "SetUsed": "Kullanımı ayarla",
-    "ResetAllUsedConfirm": "Tüm model havuzlarının kullanımı sıfırlanacak. Devam edilsin mi?"
+    "ResetAllUsedConfirm": "Tüm model havuzlarının kullanımı sıfırlanacak. Devam edilsin mi?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "Kurumsal",
+    "Dev": "Dev"
   }
 }

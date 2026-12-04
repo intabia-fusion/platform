@@ -168,6 +168,9 @@
     "AsrByModel": "Por modelo (ASR)",
     "DirectProvider": "Provedor direto",
     "SetUsed": "Definir consumo",
-    "ResetAllUsedConfirm": "O consumo de todos os pools de modelos será zerado. Continuar?"
+    "ResetAllUsedConfirm": "O consumo de todos os pools de modelos será zerado. Continuar?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "Corporativa",
+    "Dev": "Dev"
   }
 }

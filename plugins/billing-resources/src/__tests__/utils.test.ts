@@ -23,7 +23,13 @@ import {
 } from '@hcengineering/account-client'
 import type { UsageStatus } from '@hcengineering/core'
 
-import { isPlanConfig, calculateLimits, checkUsageAgainstLimits, checkWorkspaceLimits } from '../utils'
+import {
+  isPlanConfig,
+  calculateLimits,
+  checkUsageAgainstLimits,
+  checkWorkspaceLimits,
+  installationName
+} from '../utils'
 import { setSubscriptionState } from '../stores/subscription'
 
 jest.mock('svelte/store', () => ({
@@ -41,7 +47,10 @@ jest.mock('@hcengineering/presentation', () => ({
   default: { metadata: { WorkspaceUuid: {}, Token: {}, PaymentUrl: {} } },
   getClient: jest.fn()
 }))
-jest.mock('@hcengineering/billing', () => ({ default: {} }))
+jest.mock('@hcengineering/billing', () => ({
+  __esModule: true,
+  default: { string: { CommunityEdition: 'Community edition', Corporate: 'Corporate', Dev: 'Dev' } }
+}))
 jest.mock('@hcengineering/contact', () => ({ default: {} }))
 jest.mock('@hcengineering/ai-bot', () => ({ aiBotEmailSocialKey: 'ai-bot:social:email' }))
 jest.mock('@hcengineering/account-client', () => {
@@ -179,7 +188,31 @@ describe('calculateLimits — storage packages (mutually exclusive)', () => {
   })
 })
 
+describe('installationName', () => {
+  test.each([
+    ['licensed', false, 'Corporate'],
+    ['community', false, 'Community edition'],
+    ['dev', false, 'Dev'],
+    ['community', true, 'Community edition'],
+    ['licensed', true, undefined],
+    ['dev', true, undefined]
+  ] as const)('edition %s and payment %s shows %s', (edition, canRunPayment, label) => {
+    expect(installationName({ edition, canRunPayment, maxUsers: 3 })).toBe(label)
+  })
+})
+
 describe('checkUsageAgainstLimits — storage packages', () => {
+  it('does not apply workspace limits to the self-host tier', () => {
+    const tier = { provider: 'selfhost', limits: { usersLimit: 0, storageLimitGB: 0, meetingMinutesLimit: 0 } } as any
+    expect(
+      checkUsageAgainstLimits(
+        usage({ storageBytes: GB, meetingMinutes: 20, membersCount: 2 }),
+        undefined,
+        undefined,
+        tier
+      )
+    ).toBe(false)
+  })
   it('returns false when usageInfo is undefined', () => {
     expect(checkUsageAgainstLimits(undefined, plan())).toBe(false)
   })

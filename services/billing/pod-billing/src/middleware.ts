@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,9 +15,15 @@
 //
 
 import type { NextFunction, Request, Response } from 'express'
-import { extractToken, getAccountClient } from '@hcengineering/server-client'
+import { extractToken, getAccountClient, readToken } from '@hcengineering/server-client'
 import { AccountRole, systemAccountUuid } from '@hcengineering/core'
-import { ADMIN_SESSION_TTL_SEC, hasAdminSession, isHumanAdmin, Token } from '@hcengineering/server-token'
+import {
+  ADMIN_SESSION_TTL_SEC,
+  decodeAdminToken,
+  hasAdminSession,
+  isHumanAdmin,
+  Token
+} from '@hcengineering/server-token'
 
 interface RequestWithAuth extends Request {
   token?: Token
@@ -30,6 +37,31 @@ export const withToken = (req: RequestWithAuth, res: Response, next: NextFunctio
   }
   req.token = token
   next()
+}
+
+export const withAdminReadToken = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
+  const raw = readToken(req.headers)
+  try {
+    const token = raw === undefined ? undefined : decodeAdminToken(raw)
+    if (token !== undefined && token.extra?.adminOnly !== 'true') {
+      req.token = token
+      next()
+      return
+    }
+  } catch {}
+  res.status(401).json({ message: 'Token error' }).end()
+}
+
+export const withAdminRead = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
+  if (
+    req.token?.extra?.adminSession === 'true' &&
+    req.token.extra.billingAdmin === 'true' &&
+    hasAdminSession(req.token, ADMIN_SESSION_TTL_SEC)
+  ) {
+    next()
+    return
+  }
+  withAdmin(req, res, next)
 }
 
 export const withAdmin = (req: RequestWithAuth, res: Response, next: NextFunction): void => {

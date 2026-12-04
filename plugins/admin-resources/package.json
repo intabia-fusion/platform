@@ -11,9 +11,11 @@
     "format": "format src",
     "svelte-check": "do-svelte-check",
     "_phase:svelte-check": "do-svelte-check",
+    "test": "jest --passWithNoTests --silent",
     "build:watch": "compile ui",
     "_phase:build": "compile build-ui",
-    "_phase:format": "format src"
+    "_phase:format": "format src",
+    "_phase:test": "jest --passWithNoTests --silent"
   },
   "devDependencies": {
     "@hcengineering/platform-rig": "workspace:^0.7.19",
@@ -47,10 +49,12 @@
     "@hcengineering/ui": "workspace:^0.7.0",
     "@hcengineering/admin": "workspace:^0.7.0",
     "@hcengineering/login": "workspace:^0.7.0",
+    "@hcengineering/login-resources": "workspace:^0.7.0",
     "@hcengineering/account-client": "workspace:^0.7.21",
     "@hcengineering/workbench": "workspace:^0.7.0",
     "@hcengineering/view-resources": "workspace:^0.7.0",
     "@hcengineering/analytics": "workspace:^0.7.17",
+    "csv-parse": "catalog:",
     "snappyjs": "catalog:",
     "html2pdf.js": "^0.14.0",
     "@hcengineering/billing": "workspace:^0.7.0",

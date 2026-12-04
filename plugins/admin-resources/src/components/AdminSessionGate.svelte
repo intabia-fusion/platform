@@ -13,7 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Button, EditBox, Label, Popup, ticker1 } from '@hcengineering/ui'
+  import { Form, LoginAppBase } from '@hcengineering/login-resources'
+  import { OK, PlatformError, Severity, Status } from '@hcengineering/platform'
+  import { Label, ticker1 } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
 
   import adminRes from '../plugin'
@@ -21,25 +23,23 @@
 
   const dispatch = createEventDispatcher()
 
-  let code = ''
+  const form = { code: '' }
+  const fields = [{ id: 'otp-code', name: 'code', i18n: adminRes.string.OtpCode, testId: 'admin-session-code' }]
+  let status: Status = OK
   let retryOn = 0
   let sending = false
-  let sent = false
-  let sendFailed = false
   let confirming = false
-  let rejected = false
 
   async function sendCode (): Promise<void> {
-    if (sending) return
+    if (retryLeft > 0 || sending) return
     sending = true
-    sendFailed = false
     try {
       const info = await getAccountClient().requestAdminOperationOtp()
       retryOn = info.retryOn
-      sent = true
+      status = new Status(Severity.INFO, adminRes.string.OtpSent, {})
     } catch (err) {
       console.error('Failed to send admin session OTP:', err)
-      sendFailed = true
+      status = new Status(Severity.ERROR, adminRes.string.OtpSendFailed, {})
     } finally {
       sending = false
     }
@@ -48,14 +48,14 @@
   async function confirm (): Promise<void> {
     if (confirming) return
     confirming = true
-    rejected = false
     try {
-      await openAdminSession(code.trim())
+      await openAdminSession(form.code.trim())
       dispatch('opened')
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to open the admin session:', err)
-      rejected = true
-      code = ''
+      status =
+        err instanceof PlatformError ? err.status : new Status(Severity.ERROR, adminRes.string.AdminSessionRejected, {})
+      form.code = ''
     } finally {
       confirming = false
     }
@@ -64,46 +64,34 @@
   void sendCode()
 
   $: retryLeft = Math.max(0, Math.ceil((retryOn - $ticker1) / 1000))
-  $: canConfirm = code.trim().length === 6 && !confirming
 </script>
 
-<div class="gate flex-col-center">
-  <div class="fs-title mb-2"><Label label={adminRes.string.AdminSessionTitle} /></div>
-  <div class="mb-4 content-dark-color"><Label label={adminRes.string.AdminSessionHint} /></div>
-
-  <div class="mb-2">
-    {#if rejected}
-      <span class="error-color"><Label label={adminRes.string.AdminSessionRejected} /></span>
-    {:else if sendFailed}
-      <span class="error-color"><Label label={adminRes.string.OtpSendFailed} /></span>
-    {:else if sent}
-      <Label label={adminRes.string.OtpSent} />
-    {/if}
-  </div>
-
-  <div class="flex-row-center">
-    <EditBox bind:value={code} placeholder={adminRes.string.OtpCode} kind="large-style" autoFocus />
-    <div class="ml-4">
-      <Button label={adminRes.string.Confirm} kind="primary" disabled={!canConfirm} on:click={confirm} />
-    </div>
-    <div class="ml-2">
-      <Button label={adminRes.string.SendCode} disabled={sending || retryLeft > 0} on:click={sendCode} />
-    </div>
-    {#if retryLeft > 0}
-      <span class="ml-2 content-dark-color">{retryLeft}s</span>
-    {/if}
-  </div>
-</div>
-
-<!-- The panel owns the popup host, and it is not mounted yet: without this the status-bar
-     settings (and any other popup) silently do nothing on this screen. -->
-<Popup />
+<LoginAppBase>
+  <svelte:fragment slot="form-content">
+    <Form
+      caption={adminRes.string.AdminSessionTitle}
+      hint={adminRes.string.AdminSessionHint}
+      {status}
+      {fields}
+      object={form}
+      action={{ i18n: adminRes.string.Confirm, func: confirm }}
+      bottomActions={[{ i18n: adminRes.string.SendCode, func: sendCode }]}
+      ignoreInitialValidation
+      testId="admin-session-confirm"
+    >
+      <svelte:fragment slot="context">
+        {#if retryLeft > 0}
+          <div class="resend-timer"><Label label={adminRes.string.SendCode} />: {retryLeft}s</div>
+        {/if}
+      </svelte:fragment>
+    </Form>
+  </svelte:fragment>
+</LoginAppBase>
 
 <style lang="scss">
-  .gate {
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    padding: 2rem;
+  .resend-timer {
+    text-align: center;
+    margin-bottom: 0.75rem;
+    color: var(--login-label-color, var(--theme-content-color));
   }
 </style>

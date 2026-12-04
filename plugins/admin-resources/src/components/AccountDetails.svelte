@@ -31,6 +31,7 @@
   } from '../utils'
 
   export let account: AccountAggregatedInfo
+  export let canRunPayment: boolean
 
   const accountClient = getAccountClient()
   const dispatch = createEventDispatcher()
@@ -126,7 +127,7 @@
       })
       return
     }
-    showPopup(WorkspaceDetails, { workspace })
+    showPopup(WorkspaceDetails, { workspace, canRunPayment })
   }
 
   let editingMaxWorkspaces = false
@@ -267,10 +268,9 @@
 
     <div class="fs-title mt-3 mb-1 flex-row-center">
       <Label label={adminRes.string.Workspaces} />
-      ({account.createdWorkspaces ?? account.workspaces.length} / {account.workspaceLimit ??
-        account.maxWorkspaces ??
-        '—'})
-      {#if !readOnly}
+      ({account.createdWorkspaces ?? account.workspaces.length}{#if canRunPayment}
+        / {account.workspaceLimit ?? account.maxWorkspaces ?? '—'}{/if})
+      {#if canRunPayment && !readOnly}
         {#if editingMaxWorkspaces}
           <div class="ml-2 edit-inline"><EditBox bind:value={maxWorkspacesValue} kind="editbox" autoFocus /></div>
           <Button

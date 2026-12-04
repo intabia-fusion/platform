@@ -23,7 +23,7 @@ export class AdminPage {
   // Entering /admin asks for a second factor: every admin RPC refuses a token without a fresh
   // mfaAt. The panel renders the code form in place of the tabs until the session is open.
   async openAdminSession (code = '000000'): Promise<void> {
-    const codeInput = this.page.locator('input[placeholder="Code"]')
+    const codeInput = this.page.locator('[data-testid="admin-session-code"] input')
     try {
       await codeInput.waitFor({ state: 'visible', timeout: 10000 })
     } catch {

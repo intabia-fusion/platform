@@ -18,6 +18,16 @@ import { type IntlString, mergeIds } from '@hcengineering/platform'
 
 export default mergeIds(adminId, admin, {
   string: {
+    CreateAccount: '' as IntlString,
+    AccountCsvImport: '' as IntlString,
+    AccountCsvInvalid: '' as IntlString,
+    AccountAdd: '' as IntlString,
+    CreateAccountBlocked: '' as IntlString,
+    LicenseWriteAccess: '' as IntlString,
+    LicenseReadOnlyAccess: '' as IntlString,
+    AccountFirstName: '' as IntlString,
+    AccountLastName: '' as IntlString,
+    AccountPassword: '' as IntlString,
     Storage: '' as IntlString,
     StorageEligibility: '' as IntlString,
     StorageFailed: '' as IntlString,
@@ -140,6 +150,7 @@ export default mergeIds(adminId, admin, {
     AutoRefresh: '' as IntlString,
     UpdatedAt: '' as IntlString,
     AccountsAdminTitle: '' as IntlString,
+    ActiveAccountsUsage: '' as IntlString,
     EnableDeletion: '' as IntlString,
     ShowActive: '' as IntlString,
     ShowArchived: '' as IntlString,

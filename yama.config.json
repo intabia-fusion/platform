@@ -4,6 +4,7 @@
     "standardScript": "common/scripts/esbuild.js",
     "modelVersionFile": "common/scripts/version.txt",
     "modelPackage": "models/all",
+    "defineEnv": ["LICENSE_PUBLIC_KEY"],
     "escapeNonLatin1": true,
     "external": ["snappy"]
   },

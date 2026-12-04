@@ -36,7 +36,9 @@ import {
 
 import { type Pages, pages } from '@hcengineering/login'
 export { pages, type Pages }
+export { default as loginRes } from './plugin'
 export { default as LoginAppBase } from './components/LoginAppBase.svelte'
+export { default as Form } from './components/Form.svelte'
 export { default as AuthLikeForm } from './components/AuthLikeForm.svelte'
 export { default as Label } from './components/internal/Label.svelte'
 export { default as FormButton } from './components/internal/FormButton.svelte'

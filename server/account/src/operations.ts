@@ -56,8 +56,10 @@ import platform, {
 } from '@hcengineering/platform'
 import {
   decodeToken,
+  decodeAdminToken,
   decodeTokenVerbose,
   generateToken,
+  isLicenseExpired,
   type PermissionsGrant,
   type Token
 } from '@hcengineering/server-token'
@@ -65,7 +67,8 @@ import {
 import { randomInt, randomUUID } from 'crypto'
 
 import { isAdminEmail, isBillingAdminEmail } from './admin'
-import { requireAdminOp } from './adminOp'
+import { loginAdminWithPassword, sendAdminLoginCode, createAdminSessionWithCode } from './adminLogin'
+import { checkAdminIdentity, requireAdminOp, requireAdminSession } from './adminOp'
 import {
   type ApiKeyOperation,
   type ApiKeySecret,
@@ -82,7 +85,7 @@ import {
 } from './apiKeys'
 import { accountPlugin, type CrmNotification } from './plugin'
 import { assertPasswordPolicy, resolvePasswordPolicy } from './password'
-import { getFreePlanLimits } from './freeLimits'
+import { getFreePlanLimits, isPaymentDisabled } from './freeLimits'
 import {
   cancelWorkspaceSubscriptions,
   getServiceMethods,
@@ -169,6 +172,7 @@ import {
   ensureNotBlocked,
   GUEST_ACCOUNT,
   isAccountPasswordLocked,
+  isLicenseReadonly,
   isAllowReadOnlyGuests,
   isEmail,
   normalizeValue,
@@ -222,6 +226,9 @@ export const workspaceLimitPerUser =
 export const maxWorkspacesLimit = 32767
 
 const SUPPORTED_LANGUAGES = ['en', 'ru', 'cs', 'de', 'es', 'fr', 'it', 'ja', 'pt', 'pt-br', 'tr', 'zh']
+
+// The reset link is a bearer credential: one hour to read the mail and set a password.
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000
 
 /** A workspace its owner still sees in the switcher: creating, or neither deleting nor disabled. */
 export function isWorkspaceVisible (status: WorkspaceStatus): boolean {
@@ -287,13 +294,13 @@ export async function login (
     ensureNotAiBot(normalizedEmail)
     const emailSocialId = await getEmailSocialId(db, normalizedEmail)
 
-    if (emailSocialId == null) {
-      throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, {}))
-    }
+    const existingAccount =
+      emailSocialId == null ? null : await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
 
-    const existingAccount = await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
-
-    if (existingAccount == null) {
+    if (emailSocialId == null || existingAccount == null) {
+      if (isAdminEmail(normalizedEmail) || isBillingAdminEmail(normalizedEmail)) {
+        return await loginAdminWithPassword(db, { email, password })
+      }
       throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, {}))
     }
 
@@ -376,7 +383,8 @@ export async function requestEmailOtp (
   params: {
     email: string
     consent?: { personalData: unknown, rules: unknown }
-  }
+  },
+  allowSignUp: boolean = true
 ): Promise<OtpInfo> {
   if (typeof params.email !== 'string' || params.email === '') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
@@ -388,6 +396,13 @@ export async function requestEmailOtp (
   checkFieldLength(ctx, 'email', email, MAX_EMAIL_LENGTH)
   checkEmailFormat(email)
   ensureNotAiBot(email)
+  if (!allowSignUp || isLicenseExpired()) {
+    const socialId = await getEmailSocialId(db, email)
+    const account = socialId === null ? null : await db.account.findOne({ uuid: socialId.personUuid as AccountUuid })
+    if (account === null) {
+      return { sent: true, retryOn: Date.now() + getOtpRetryDelayMs() }
+    }
+  }
   const code = randomInt(0, 1000000).toString().padStart(6, '0')
   const now = Date.now()
   const delay = getOtpRetryDelayMs()
@@ -471,6 +486,7 @@ export async function confirmEmailOtp (
   }
   const email = cleanEmail(params.email)
   checkFieldLength(ctx, 'email', email, MAX_EMAIL_LENGTH)
+  checkEmailFormat(email)
   ensureNotAiBot(email)
   const intent: OnboardingIntent = params.intent ?? { kind: 'workspace' }
   if (
@@ -536,7 +552,14 @@ export async function confirmEmailOtp (
   }
   const { identity } = result
   if (!identity.created) await confirmHulyIds(ctx, db, identity.account.uuid)
-  const login = await finishOtpLogin(db, identity.socialId, email, identity.account)
+  const adminOtp =
+    markOnboarding &&
+    !identity.created &&
+    params.intent === undefined &&
+    params.consent === undefined &&
+    (isAdminEmail(email) || isBillingAdminEmail(email))
+  const login = await finishOtpLogin(db, identity.socialId, email, identity.account, adminOtp)
+  if (adminOtp && login.token !== undefined) await logAdminAction(ctx, db, login.token, 'admin_session')
   return markOnboarding ? { ...login, created: identity.created } : login
 }
 
@@ -556,6 +579,7 @@ async function verifyEmailOtp (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
   }
   const email = cleanEmail(params.email)
+  checkEmailFormat(email)
   ensureNotAiBot(email)
   const { account: accountUuid } = decodeTokenVerbose(ctx, token)
   const caller = await db.account.findOne({ uuid: accountUuid })
@@ -723,7 +747,8 @@ async function finishOtpLogin (
   db: AccountDB,
   emailSocialId: SocialId,
   email: string,
-  targetAccount: Account | null
+  targetAccount: Account | null,
+  adminOtp: boolean = false
 ): Promise<LoginInfo> {
   const person = await db.person.findOne({ uuid: emailSocialId.personUuid })
   if (person == null) {
@@ -738,6 +763,7 @@ async function finishOtpLogin (
     : isBillingAdminEmail(email)
       ? { billingAdmin: 'true', authMethod: 'otp' }
       : { authMethod: 'otp' }
+  if (adminOtp) extraToken.mfaAt = String(Math.floor(Date.now() / 1000))
 
   return {
     account: emailSocialId.personUuid as AccountUuid,
@@ -837,21 +863,22 @@ export async function createWorkspace (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
-  // Get a list of created workspaces
-  const own = await db.workspace.find({ createdBy: socialId.personUuid })
-  const ownStatuses = await db.workspaceStatus.find({ workspaceUuid: { $in: own.map((it) => it.uuid) } })
-  const created = own.length - ownStatuses.filter((it) => !holdsWorkspaceSlot(it)).length
-
-  if (created >= (accountObj.maxWorkspaces ?? workspaceLimitPerUser)) {
-    const existing =
-      onboarding &&
-      (accountObj.onboarding?.workspace != null ||
-        (await db.account.findOne({ uuid: account }))?.onboarding?.workspace != null)
-    if (!existing) {
-      ctx.warn('created-by-limit', { person: socialId.key, workspace: workspaceName })
-      throw new PlatformError(
-        new Status(Severity.ERROR, platform.status.WorkspaceLimitReached, { workspace: workspaceName })
-      )
+  if (!isPaymentDisabled()) {
+    // Get a list of created workspaces
+    const own = await db.workspace.find({ createdBy: socialId.personUuid })
+    const ownStatuses = await db.workspaceStatus.find({ workspaceUuid: { $in: own.map((it) => it.uuid) } })
+    const created = own.length - ownStatuses.filter((it) => !holdsWorkspaceSlot(it)).length
+    if (created >= (accountObj.maxWorkspaces ?? workspaceLimitPerUser)) {
+      const existing =
+        onboarding &&
+        (accountObj.onboarding?.workspace != null ||
+          (await db.account.findOne({ uuid: account }))?.onboarding?.workspace != null)
+      if (!existing) {
+        ctx.warn('created-by-limit', { person: socialId.key, workspace: workspaceName })
+        throw new PlatformError(
+          new Status(Severity.ERROR, platform.status.WorkspaceLimitReached, { workspace: workspaceName })
+        )
+      }
     }
   }
 
@@ -1740,6 +1767,10 @@ export async function confirm (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { consentRequired: true }))
   }
 
+  if (!accountExists && isLicenseExpired()) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { reason: 'license-expired' }))
+  }
+
   const socialId = await confirmEmail(ctx, db, account, email)
 
   // Right after confirmEmail: the email is verified now, so the link is dead even if a later step
@@ -1852,8 +1883,9 @@ export async function requestPasswordReset (
   const mailQueue = getMetadata(accountPlugin.metadata.MailQueue)
   const front = getFrontUrl(branding)
 
-  const token = generateToken(account.uuid, undefined, {
-    restoreEmail: normalizedEmail
+  const now = Date.now()
+  const token = generateToken(account.uuid, undefined, { restoreEmail: normalizedEmail }, undefined, {
+    exp: Math.floor((now + PASSWORD_RESET_TTL_MS) / 1000)
   })
 
   const link = concatLink(front, `/login/recovery?id=${token}`)
@@ -2208,20 +2240,32 @@ export async function getRegionInfo (
   return getRegions()
 }
 
-// account is the single license-key holder; payment pods ask this at startup instead of verifying a
-// key themselves. Values come from metadata set once at account-service startup.
+// Account is the license-key holder and provides installation information to clients.
 export async function getLicenseInfo (
   ctx: MeasureContext,
   db: AccountDB,
   branding: Branding | null,
-  token: string
-): Promise<LicenseInfo> {
+  token: string,
+  params: { includeActiveUsers?: boolean } | null = {}
+): Promise<LicenseInfo | { maxUsers: number, activeUsers: number }> {
   // Require a valid token (same as sibling methods) — no unauthenticated reads.
-  decodeTokenVerbose(ctx, token)
+  if (params?.includeActiveUsers === true) {
+    await checkAdminIdentity(db, requireAdminSession(ctx, token))
+    return {
+      maxUsers: getMetadata(accountPlugin.metadata.LicenseMaxUsers) ?? 0,
+      activeUsers: await db.countLicensedAccounts()
+    }
+  }
+  const decoded = decodeAdminToken(token)
+  if (decoded.extra?.adminSession === 'true') {
+    await checkAdminIdentity(db, requireAdminSession(ctx, token))
+  } else {
+    decodeTokenVerbose(ctx, token)
+  }
   return {
     edition: (getMetadata(accountPlugin.metadata.LicenseEdition) as LicenseInfo['edition']) ?? 'dev',
     // Fail closed: missing metadata (startup race / misconfig) must not permit payment.
-    canRunPayment: getMetadata(accountPlugin.metadata.LicenseCanRunPayment) ?? false,
+    canRunPayment: getMetadata(accountPlugin.metadata.LicenseCanRunPayment) === true,
     maxUsers: getMetadata(accountPlugin.metadata.LicenseMaxUsers) ?? 0
   }
 }
@@ -2576,6 +2620,7 @@ export async function getLoginWithWorkspaceInfo (
   const isDocGuest = accountUuid === GUEST_ACCOUNT && extra?.guest === 'true'
   const isSystem = accountUuid === systemAccountUuid
   let socialIds: SocialId[] = []
+  let readonly = false
 
   if (!isDocGuest && !isSystem) {
     // Any confirmed social ID will do
@@ -2586,6 +2631,9 @@ export async function getLoginWithWorkspaceInfo (
         workspaces: {},
         socialIds: []
       }
+    }
+    if (extra?.service === undefined) {
+      readonly = await isLicenseReadonly(db, accountUuid)
     }
   }
 
@@ -2642,7 +2690,8 @@ export async function getLoginWithWorkspaceInfo (
             }
           ])
     ),
-    socialIds
+    socialIds,
+    readonly
   }
 
   for (const ws of userWorkspaces) {
@@ -2830,7 +2879,10 @@ export async function getAccountInfo (
   if (account === undefined || account === null) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, {}))
   }
-  return { timezone: account?.timezone, locale: account?.locale }
+  return {
+    timezone: account?.timezone,
+    locale: account?.locale
+  }
 }
 
 export async function ensurePerson (
@@ -3183,8 +3235,13 @@ export async function canDeleteAccount (
   token: string,
   params: { uuid?: AccountUuid } = {}
 ): Promise<{ canDelete: boolean, ownedWorkspaces: Array<{ uuid: WorkspaceUuid, name: string, url: string }> }> {
-  const decoded = decodeTokenVerbose(ctx, token)
-  const { account, extra } = decoded
+  const { account, extra } = decodeAdminToken(token)
+  if (extra?.adminSession === 'true') {
+    await checkAdminIdentity(db, requireAdminSession(ctx, token))
+    if (extra.admin !== 'true' || params.uuid == null || params.uuid === account) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    }
+  }
   const uuid = params.uuid ?? account
   const isAdmin = extra?.admin === 'true'
 
@@ -3219,7 +3276,14 @@ export async function deleteAccount (
   token: string,
   params: { uuid?: AccountUuid, otpCode?: string, force?: boolean }
 ): Promise<void> {
-  const { account, extra } = decodeTokenVerbose(ctx, token)
+  const { account, extra } = decodeAdminToken(token)
+  if (extra?.adminSession === 'true' && (params.uuid == null || params.uuid === account)) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  }
+
+  if (isLicenseExpired()) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { reason: 'license-expired' }))
+  }
 
   const uuid = params.uuid ?? account
 
@@ -3554,7 +3618,9 @@ export async function getSubscriptions (
     activeOnly?: boolean // Optional: default true - only return active subscriptions
   }
 ): Promise<Subscription[]> {
-  const { account, extra, workspace: tokenWorkspace } = decodeTokenVerbose(ctx, token)
+  const decoded = decodeAdminToken(token)
+  if (decoded.extra?.adminSession === 'true') await checkAdminIdentity(db, requireAdminSession(ctx, token))
+  const { account, extra, workspace: tokenWorkspace } = decoded
   const { workspaceUuid, activeOnly = true } = params
 
   let targetWorkspace: WorkspaceUuid | null
@@ -3572,7 +3638,7 @@ export async function getSubscriptions (
     targetWorkspace = workspaceUuid ?? tokenWorkspace ?? null
   } else {
     // Regular users: use workspace from token (ignores workspaceUuid param)
-    if (tokenWorkspace === undefined) {
+    if (tokenWorkspace == null) {
       throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
     }
     targetWorkspace = tokenWorkspace
@@ -3593,6 +3659,31 @@ export async function getSubscriptions (
     query.status = { $in: [SubscriptionStatus.Active, SubscriptionStatus.Trialing] }
   }
 
+  if (isPaymentDisabled() && targetWorkspace != null) {
+    const limits = {
+      usersLimit: 0,
+      storageLimitGB: 0,
+      trafficLimitGB: 0,
+      meetingMinutesLimit: 0,
+      tokenLimit: 0,
+      windowMonthLimit: 0
+    }
+    return [
+      {
+        id: 'selfhost',
+        workspaceUuid: targetWorkspace,
+        accountUuid: systemAccountUuid,
+        provider: 'selfhost',
+        providerSubscriptionId: 'selfhost',
+        type: SubscriptionType.Tier,
+        status: SubscriptionStatus.Active,
+        plan: getMetadata(accountPlugin.metadata.LicenseEdition) === 'licensed' ? 'corporate' : 'dev',
+        limits,
+        createdOn: 0,
+        updatedOn: 0
+      }
+    ]
+  }
   const subscriptions = await db.subscription.find(query)
   for (const sub of subscriptions) fillFreeLimits(sub)
   return subscriptions
@@ -4041,7 +4132,7 @@ export async function createApiKey (
     // integration doesn't occupy a seat (enforced separately in the seat-limits middleware).
     // confirmed:false - the auto Huly id stays unverified so it never outranks the webhook id above
     // (pickPrimarySocialId prefers Huly, and only verified ids are visible to session login).
-    await createAccount(db, ensured.uuid, false)
+    await createAccount(db, ensured.uuid, false, false, Date.now(), false, undefined, true)
     await db.assignWorkspace(ensured.uuid as AccountUuid, workspace, AccountRole.User)
     // Seat enforcement rebuilds its sets on a members-version bump; without this the new key stays unknown.
     await publishMembersChanged(ctx, workspace)
@@ -4335,21 +4426,71 @@ export type AccountMethods =
   | 'revokeApiKey'
   | 'loginWithApiKey'
 
+async function isAdminLoginOtp (db: AccountDB, params: any): Promise<boolean> {
+  if (typeof params?.email !== 'string' || params.consent !== undefined || params.intent !== undefined) return false
+  const email = cleanEmail(params.email)
+  if (!isAdminEmail(email) && !isBillingAdminEmail(email)) return false
+  const socialId = await getEmailSocialId(db, email)
+  if (socialId == null) return true
+  return (await db.account.findOne({ uuid: socialId.personUuid as AccountUuid })) == null
+}
+
 /**
  * @public
  */
-export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMethods, AccountMethodHandler>> {
+export function getMethods (
+  hasSignUp: boolean = true,
+  useOtp: boolean = true
+): Partial<Record<AccountMethods, AccountMethodHandler>> {
+  const passwordLogin = wrap(login)
+  const emailOtpHandler = wrap(
+    async (ctx, db, branding, token, params) => await requestEmailOtp(ctx, db, branding, token, params, hasSignUp)
+  )
+  const adminOtp = wrap(
+    async (ctx, db, branding, _token, params) => await sendAdminLoginCode(ctx, db, branding, params.email)
+  )
+  const emailOtp: AccountMethodHandler = async (ctx, db, branding, request, token, meta) => {
+    if (await isAdminLoginOtp(db, request.params)) return await adminOtp(ctx, db, branding, request, undefined, meta)
+    if (!useOtp) {
+      return {
+        id: request.id,
+        error: new Status(Severity.ERROR, platform.status.UnknownMethod, { method: request.method })
+      }
+    }
+    return await emailOtpHandler(ctx, db, branding, request, token, meta)
+  }
+  const confirmOtp = wrap(
+    async (ctx, db, branding, token, params) => await confirmEmailOtp(ctx, db, branding, token, params, hasSignUp)
+  )
+  const adminConfirm = wrap(
+    async (_ctx, db, _branding, _token, params) => await createAdminSessionWithCode(db, params.email, params.code)
+  )
   return {
     /* OPERATIONS */
-    login: wrap(login),
-    loginOtp: wrap(loginOtp),
-    requestEmailOtp: wrap(requestEmailOtp),
-    confirmEmailOtp: wrap(
-      async (ctx, db, branding, token, params) => await confirmEmailOtp(ctx, db, branding, token, params, hasSignUp)
-    ),
+    login: async (ctx, db, branding, request, _token, meta) =>
+      await passwordLogin(ctx, db, branding, request, undefined, meta),
+    ...(useOtp ? { loginOtp: emailOtpHandler } : {}),
+    requestEmailOtp: emailOtp,
+    confirmEmailOtp: async (ctx, db, branding, request, token, meta) => {
+      if (await isAdminLoginOtp(db, request.params)) {
+        return await adminConfirm(ctx, db, branding, request, undefined, meta)
+      }
+      if (!useOtp) {
+        return {
+          id: request.id,
+          error: new Status(Severity.ERROR, platform.status.UnknownMethod, { method: request.method })
+        }
+      }
+      return await confirmOtp(ctx, db, branding, request, token, meta)
+    },
     loginAsGuest: wrap(loginAsGuest),
     ...(hasSignUp ? { signUp: wrap(signUp) } : {}),
-    validateOtp: wrap(validateOtp),
+    validateOtp: wrap(async (ctx, db, branding, token, params) => {
+      if (!useOtp && params.action !== 'verify') {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
+      return await validateOtp(ctx, db, branding, token, params)
+    }),
     loginByLink: wrap(loginByLink),
     createWorkspace: wrap(createWorkspace),
     createInvite: wrap(createInvite),
@@ -4364,7 +4505,7 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
     checkAutoJoin: wrap(checkAutoJoin),
     getInviteInfo: wrap(getInviteInfo),
     getWorkspaceSeats: wrap(getWorkspaceSeats),
-    signUpJoin: wrap(signUpJoin),
+    ...(hasSignUp ? { signUpJoin: wrap(signUpJoin) } : {}),
     confirm: wrap(confirm),
     changePassword: wrap(changePassword),
     requestPasswordReset: wrap(requestPasswordReset),
@@ -4391,15 +4532,15 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
     addHulyAssistantSocialId: wrap(addHulyAssistantSocialId),
     refreshHulyAssistantToken: wrap(refreshHulyAssistantToken),
     releaseSocialId: wrap(releaseSocialId),
-    deleteAccount: wrap(deleteAccount),
-    canDeleteAccount: wrap(canDeleteAccount),
+    deleteAccount: wrap(deleteAccount, true),
+    canDeleteAccount: wrap(canDeleteAccount, true),
     getDeletionPolicy: wrap(getDeletionPolicy),
     cancelAccountDeletion: wrap(cancelAccountDeletion),
     canMergeSpecifiedPersons: wrap(canMergeSpecifiedPersons),
     mergeSpecifiedPersons: wrap(mergeSpecifiedPersons),
     setMyProfile: wrap(setMyProfile),
     getUserProfile: wrap(getUserProfile),
-    getSubscriptions: wrap(getSubscriptions),
+    getSubscriptions: wrap(getSubscriptions, true),
     getSubscriptionById: wrap(getSubscriptionById),
     batchAssignWorkspacePermission: wrap(batchAssignWorkspacePermission),
     batchRevokeWorkspacePermission: wrap(batchRevokeWorkspacePermission),
@@ -4413,7 +4554,7 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
 
     /* READ OPERATIONS */
     getRegionInfo: wrap(getRegionInfo),
-    getLicenseInfo: wrap(getLicenseInfo),
+    getLicenseInfo: wrap(getLicenseInfo, true),
     getPasswordPolicy: wrap(getPasswordPolicy),
     getUserWorkspaces: wrap(getUserWorkspaces),
     getWorkspaceInfo: wrap(getWorkspaceInfo),

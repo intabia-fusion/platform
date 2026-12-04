@@ -14,7 +14,15 @@
 //
 
 import { generateKeyPairSync, sign as cryptoSign } from 'crypto'
-import { COMMUNITY_MAX_USERS, resolveEdition, resolveMaxUsers, verifyLicense, type License } from '../license'
+import {
+  COMMUNITY_MAX_USERS,
+  canRunPayment,
+  isLicenseExpired,
+  resolveEdition,
+  resolveMaxUsers,
+  verifyLicense,
+  type License
+} from '../license'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
@@ -40,6 +48,19 @@ describe('license', () => {
     expect(verifyLicense(signKey(validPayload))).toBeNull()
   })
 
+  it('permits payment in dev or with a signed payment license regardless of expiry', () => {
+    expect(canRunPayment()).toBe(true)
+    process.env.LICENSE_PUBLIC_KEY = publicKeyB64
+    expect(canRunPayment()).toBe(false)
+    expect(canRunPayment('invalid')).toBe(false)
+    expect(canRunPayment(signKey({ ...validPayload, canRunPayment: false }))).toBe(false)
+    const key = signKey({ ...validPayload, expiresAt: Date.now() + 1000 })
+    expect(canRunPayment(key)).toBe(true)
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000)
+    expect(canRunPayment(key)).toBe(true)
+    jest.restoreAllMocks()
+  })
+
   it('licensed: valid key returns payload, edition licensed, maxUsers from key', () => {
     process.env.LICENSE_PUBLIC_KEY = publicKeyB64
     const key = signKey(validPayload)
@@ -48,7 +69,7 @@ describe('license', () => {
     expect(resolveMaxUsers(key)).toBe(50)
   })
 
-  it('community: public key set but no license key -> cap 15', () => {
+  it('community: public key set but no license key -> community cap', () => {
     process.env.LICENSE_PUBLIC_KEY = publicKeyB64
     expect(verifyLicense(undefined)).toBeNull()
     expect(resolveEdition(undefined)).toBe('community')
@@ -73,10 +94,29 @@ describe('license', () => {
     expect(verifyLicense(forged)).toBeNull()
   })
 
-  it('expired key -> null', () => {
+  it('preserves expired corporate licenses and flags only corporate expiry', () => {
+    expect(isLicenseExpired()).toBe(false)
     process.env.LICENSE_PUBLIC_KEY = publicKeyB64
-    const key = signKey({ ...validPayload, expiresAt: Date.now() - 1000 })
-    expect(verifyLicense(key)).toBeNull()
+    expect(isLicenseExpired()).toBe(false)
+    expect(isLicenseExpired('invalid')).toBe(false)
+    const corporate = { ...validPayload, canRunPayment: false, expiresAt: Date.now() - 1000 }
+    const key = signKey(corporate)
+    expect(verifyLicense(key)).toEqual(corporate)
+    expect(resolveEdition(key)).toBe('licensed')
+    expect(resolveMaxUsers(key)).toBe(50)
+    expect(isLicenseExpired(key)).toBe(true)
+    expect(isLicenseExpired(signKey({ ...corporate, expiresAt: Date.now() + 1000 }))).toBe(false)
+    expect(isLicenseExpired(signKey({ ...corporate, canRunPayment: true }))).toBe(false)
+  })
+
+  it('rejects invalid signed limits and expiry values', () => {
+    process.env.LICENSE_PUBLIC_KEY = publicKeyB64
+    for (const maxUsers of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(verifyLicense(signKey({ ...validPayload, maxUsers }))).toBeNull()
+    }
+    for (const expiresAt of ['tomorrow', null, 8640000000000001, 1.5]) {
+      expect(verifyLicense(signKey({ ...validPayload, expiresAt } as unknown as License))).toBeNull()
+    }
   })
 
   it('non-expired key with future expiry -> valid', () => {

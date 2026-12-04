@@ -15,7 +15,13 @@ import {
   type ServiceStatistics,
   type WorkspaceStatistics
 } from '@hcengineering/server-core'
-import serverToken, { decodeToken, hasAdminSession, isHumanAdmin, type Token } from '@hcengineering/server-token'
+import serverToken, {
+  decodeAdminToken,
+  decodeToken,
+  hasAdminSession,
+  isHumanAdmin,
+  type Token
+} from '@hcengineering/server-token'
 import cors from '@koa/cors'
 import type { IncomingHttpHeaders } from 'http'
 import Koa from 'koa'
@@ -166,7 +172,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
   router.get('/api/v1/overview', (req, res) => {
     try {
       const token = extractAuthorizationToken(req.headers) ?? ''
-      const payload = decodeToken(token)
+      const payload = decodeAdminToken(token)
       const admin = isStatsAdmin(payload)
       if (!admin) {
         req.res.setHeader('Content-Type', 'application/json')
@@ -226,7 +232,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
   router.get('/api/v1/statistics', (req, res) => {
     try {
       const token = extractAuthorizationToken(req.headers) ?? ''
-      const payload = decodeToken(token)
+      const payload = decodeAdminToken(token)
       const admin = isStatsAdmin(payload)
       ctx.info('get stats', { admin, service: req.query.name })
       if (admin) {
@@ -331,7 +337,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
   router.get('/api/v1/analytics', (req, res) => {
     try {
       const token = extractAuthorizationToken(req.headers) ?? ''
-      const payload = decodeToken(token)
+      const payload = decodeAdminToken(token)
       if (!isStatsAdmin(payload)) {
         req.res.writeHead(401, {})
         req.res.end()
@@ -443,7 +449,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
   router.put('/api/v1/manage', async (req, res) => {
     try {
       const token = extractAuthorizationToken(req.headers) ?? ''
-      const payload = decodeToken(token)
+      const payload = decodeAdminToken(token)
       if (!isStatsAdmin(payload)) {
         req.res.writeHead(404, {})
         req.res.end()

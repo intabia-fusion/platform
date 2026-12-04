@@ -14,10 +14,10 @@
 //
 
 import { type AccountUuid, type MeasureContext } from '@hcengineering/core'
-import platform, { PlatformError } from '@hcengineering/platform'
+import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 
-import { ensureNotBlocked } from '../utils'
-import { adminSetAccountBlocked } from '../serviceOperations'
+import { ensureNotBlocked, logAdminAction, verifyPassword } from '../utils'
+import { adminCreateAccount, adminSetAccountBlocked } from '../serviceOperations'
 import { confirm } from '../operations'
 import { requireAdminOp } from '../adminOp'
 import { decodeTokenVerbose } from '@hcengineering/server-token'
@@ -56,7 +56,10 @@ function fakeDb (account: { uuid: AccountUuid, blockedOn?: number } | null): { d
         Object.assign(row, ops)
       }
     },
-    person: { findOne: async () => ({ uuid: target, firstName: 'A', lastName: 'B' }) }
+    person: { findOne: async () => ({ uuid: target, firstName: 'A', lastName: 'B' }) },
+    setLicensedAccountBlocked: async (_uuid: AccountUuid, blocked: boolean) => {
+      row.blockedOn = blocked ? Date.now() : undefined
+    }
   } as unknown as AccountDB
 
   return { db, row }
@@ -142,5 +145,108 @@ describe('a blocked account gets no token', () => {
       shortLink: { deleteMany: async () => {} }
     } as unknown as AccountDB
     await expect(confirm(ctx, db, null, 'token')).rejects.toBeInstanceOf(PlatformError)
+  })
+})
+
+describe('adminCreateAccount', () => {
+  const person = {
+    email: 'person@example.com',
+    password: 'Secret123!',
+    firstName: 'First',
+    lastName: 'Last'
+  }
+  const params = { accounts: [person], otpCode: '123456' }
+  const createEmailAccount = jest.fn()
+  const db = { createEmailAccount } as unknown as AccountDB
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    ;(requireAdminOp as jest.Mock).mockResolvedValue({ account: admin, extra: { admin: 'true' } })
+    createEmailAccount.mockResolvedValue({ account: target, socialId: 'sid' })
+  })
+
+  it('requires an admin operation and audits account creation without secrets', async () => {
+    await adminCreateAccount(ctx, db, null, 'token', params)
+    expect(requireAdminOp).toHaveBeenCalledWith(ctx, db, 'token', 'create_account', params.otpCode)
+    const created = createEmailAccount.mock.calls[0][0]
+    expect(created).toMatchObject({ email: person.email, firstName: person.firstName, blocked: false, confirmed: true })
+    expect(verifyPassword(person.password, created.password.hash, created.password.salt)).toBe(true)
+    expect(logAdminAction).toHaveBeenCalledWith(ctx, db, 'token', 'create_account', target, person.email)
+  })
+
+  it('does not create an account when authorization fails', async () => {
+    ;(requireAdminOp as jest.Mock).mockRejectedValueOnce(new Error('forbidden'))
+    await expect(adminCreateAccount(ctx, db, null, 'token', params)).rejects.toThrow('forbidden')
+    expect(createEmailAccount).not.toHaveBeenCalled()
+  })
+
+  it('skips existing accounts and creates the remaining accounts', async () => {
+    const createEmailAccount = jest
+      .fn()
+      .mockResolvedValueOnce({ account: target })
+      .mockRejectedValueOnce(new PlatformError(new Status(Severity.ERROR, platform.status.AccountAlreadyExists, {})))
+      .mockResolvedValueOnce({ account: 'user-3' })
+    const batchDb = { createEmailAccount } as unknown as AccountDB
+    const accounts = [person, { ...person, email: 'existing@example.com' }, { ...person, email: 'new@example.com' }]
+    await adminCreateAccount(ctx, batchDb, null, 'token', { accounts, otpCode: '123456' })
+    expect(createEmailAccount).toHaveBeenCalledTimes(3)
+    expect(requireAdminOp).toHaveBeenCalledTimes(1)
+    expect(logAdminAction).toHaveBeenCalledTimes(2)
+  })
+
+  it('propagates unexpected errors after auditing previously created accounts', async () => {
+    createEmailAccount
+      .mockResolvedValueOnce({ account: target })
+      .mockRejectedValueOnce(new Error('database unavailable'))
+    const accounts = [person, { ...person, email: 'other@example.com' }]
+    await expect(adminCreateAccount(ctx, db, null, 'token', { accounts, otpCode: '123456' })).rejects.toThrow(
+      'database unavailable'
+    )
+    expect(logAdminAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips a concurrent duplicate only when the email has an account', async () => {
+    createEmailAccount.mockRejectedValueOnce(Object.assign(new Error('duplicate'), { code: '23505' }))
+    const raceDb = {
+      createEmailAccount,
+      socialId: { findOne: jest.fn().mockResolvedValue({ personUuid: target }) },
+      account: { findOne: jest.fn().mockResolvedValue({ uuid: target }) }
+    } as unknown as AccountDB
+    await expect(adminCreateAccount(ctx, raceDb, null, 'token', params)).resolves.toBeUndefined()
+    expect(logAdminAction).not.toHaveBeenCalled()
+  })
+
+  it('propagates an unrelated unique constraint error', async () => {
+    createEmailAccount.mockRejectedValueOnce(Object.assign(new Error('duplicate'), { code: '23505' }))
+    const raceDb = {
+      createEmailAccount,
+      socialId: { findOne: jest.fn().mockResolvedValue(null) }
+    } as unknown as AccountDB
+    await expect(adminCreateAccount(ctx, raceDb, null, 'token', params)).rejects.toThrow('duplicate')
+  })
+
+  it('consumes one operation OTP for a batch and hashes each password', async () => {
+    const second = { ...person, email: ' SECOND@example.com ', password: 'OtherSecret123!', blocked: true }
+    createEmailAccount.mockResolvedValueOnce({ account: target }).mockResolvedValueOnce({ account: 'user-2' })
+    await adminCreateAccount(ctx, db, null, 'token', { accounts: [person, second], otpCode: '123456' })
+    expect(requireAdminOp).toHaveBeenCalledTimes(1)
+    const created = createEmailAccount.mock.calls[1][0]
+    expect(created).toMatchObject({ email: 'second@example.com', blocked: true })
+    expect(verifyPassword(second.password, created.password.hash, created.password.salt)).toBe(true)
+    expect(verifyPassword(person.password, created.password.hash, created.password.salt)).toBe(false)
+    expect(logAdminAction).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    { accounts: [] },
+    { accounts: Array.from({ length: 101 }, () => person) },
+    { accounts: [person, { ...person, email: ' PERSON@example.com ' }] },
+    { accounts: [{ ...person, email: 'not-an-email' }] }
+  ])('rejects invalid batches before consuming OTP', async ({ accounts }) => {
+    await expect(adminCreateAccount(ctx, db, null, 'token', { accounts, otpCode: '123456' })).rejects.toBeInstanceOf(
+      PlatformError
+    )
+    expect(requireAdminOp).not.toHaveBeenCalled()
+    expect(createEmailAccount).not.toHaveBeenCalled()
   })
 })

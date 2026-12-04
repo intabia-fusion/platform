@@ -1,5 +1,15 @@
 {
   "string": {
+    "CreateAccount": "Создать аккаунт",
+    "AccountCsvImport": "Импорт CSV",
+    "AccountCsvInvalid": "Ошибка CSV. Используйте email,password,firstName,lastName.",
+    "AccountAdd": "Добавить аккаунт",
+    "CreateAccountBlocked": "Создать неактивный аккаунт",
+    "LicenseWriteAccess": "Может редактировать",
+    "LicenseReadOnlyAccess": "Только чтение",
+    "AccountFirstName": "Имя",
+    "AccountLastName": "Фамилия",
+    "AccountPassword": "Пароль",
     "Workspaces": "Пространства",
     "Accounts": "Аккаунты",
     "AdminPanelTitle": "Панель администрирования",
@@ -62,6 +72,7 @@
     "AutoRefresh": "Автообновление",
     "UpdatedAt": "Обновлено",
     "AccountsAdminTitle": "Администрирование аккаунтов",
+    "ActiveAccountsUsage": "Активные аккаунты / лимит редактирования",
     "EnableDeletion": "Разрешить удаление",
     "ShowActive": "Показывать активные пространства",
     "ShowArchived": "Показывать архивные пространства",

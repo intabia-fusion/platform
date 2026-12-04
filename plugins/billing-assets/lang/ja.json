@@ -168,6 +168,9 @@
     "AsrByModel": "モデル別 (ASR)",
     "DirectProvider": "直接プロバイダー",
     "SetUsed": "使用量を設定",
-    "ResetAllUsedConfirm": "すべてのモデルプールの使用量がリセットされます。続けますか?"
+    "ResetAllUsedConfirm": "すべてのモデルプールの使用量がリセットされます。続けますか?",
+    "CommunityEdition": "Community edition",
+    "Corporate": "コーポレート",
+    "Dev": "Dev"
   }
 }

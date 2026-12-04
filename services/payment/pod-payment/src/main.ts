@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +16,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import { configureAnalytics, createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
-import { newMetrics, systemAccountUuid, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
+import { newMetrics, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 import { getPlatformQueue } from '@hcengineering/kafka'
 import { setMetadata } from '@hcengineering/platform'
 import serverClient from '@hcengineering/server-client'
@@ -32,30 +33,13 @@ import {
   type QueuePaymentOperationMessage
 } from '@hcengineering/server-core'
 import { SubscriptionType, type SubscriptionData } from '@hcengineering/account-client'
-import { getAccountClient, isFinalizedUserCancel } from './utils'
+import { isFinalizedUserCancel } from './utils'
 import type { SubscriptionPublisher } from './providers'
-import serverToken, { generateToken } from '@hcengineering/server-token'
+import serverToken, { canRunPayment } from '@hcengineering/server-token'
 import { join } from 'path'
 import { createQueueSender, type EmailNotification } from '@hcengineering/billing-mail'
 import config from './config'
 import { createServer, listen } from './server'
-
-// account is the single license-key holder. Ask it whether payment may run: dev always yes, licensed
-// per key, community no. Refusing here (before HTTP) stops anyone standing up a paid SaaS on our
-// bundle without our sign-off. Fail closed on an unreachable account only outside dev.
-const assertPaymentAllowed = async (): Promise<void> => {
-  const token = generateToken(systemAccountUuid, undefined, { service: 'payment' })
-  let info
-  try {
-    info = await getAccountClient(config.AccountsUrl, token).getLicenseInfo()
-  } catch (err) {
-    console.error('Failed to resolve license from account, refusing to start payment:', err)
-    process.exit(1)
-  }
-  if (info.edition === 'dev' || info.canRunPayment) return
-  console.error(`Payment service is not permitted for this license (edition: ${info.edition}). Exiting.`)
-  process.exit(1)
-}
 
 const setupMetadata = (): void => {
   setMetadata(serverToken.metadata.Secret, config.Secret)
@@ -65,7 +49,10 @@ const setupMetadata = (): void => {
 
 export const main = async (): Promise<void> => {
   setupMetadata()
-  await assertPaymentAllowed()
+  if (!canRunPayment()) {
+    console.error('Payment service is not permitted by the license. Exiting.')
+    process.exit(1)
+  }
 
   configureAnalytics('payment', process.env.VERSION ?? '0.7.0')
   Analytics.setTag('application', 'payment')

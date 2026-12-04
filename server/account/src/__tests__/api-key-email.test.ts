@@ -47,6 +47,7 @@ describe('createApiKey email notification', () => {
   const owner = 'owner-uuid' as AccountUuid
   const mailSend = jest.fn()
 
+  const accountInsert = jest.fn()
   const mockDb = {
     workspace: { findOne: jest.fn().mockResolvedValue({ uuid: workspace, name: 'Test WS', url: 'test-ws' }) },
     getWorkspaceRole: jest.fn().mockResolvedValue(AccountRole.Owner),
@@ -59,7 +60,8 @@ describe('createApiKey email notification', () => {
     },
     person: { findOne: jest.fn().mockResolvedValue({ firstName: 'Jane', lastName: 'Doe' }) },
     ensurePerson: jest.fn().mockResolvedValue({ uuid: 'key-person-uuid' as PersonUuid, socialId: 'key-social-id' }),
-    account: { insertOne: jest.fn() },
+    account: { insertOne: accountInsert },
+    insertLicensedAccount: accountInsert,
     accountEvent: { insertOne: jest.fn() },
     userProfile: { insertOne: jest.fn() },
     assignWorkspace: jest.fn(),

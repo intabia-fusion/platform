@@ -13,18 +13,20 @@
 // limitations under the License.
 //
 
-import { type MeasureContext, systemAccountUuid } from '@hcengineering/core'
+import { type MeasureContext, SocialIdType, systemAccountUuid } from '@hcengineering/core'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import {
   ADMIN_SESSION_TTL_SEC,
-  decodeTokenVerbose,
+  decodeAdminToken,
   hasAdminSession,
   isHumanAdmin,
   type Token
 } from '@hcengineering/server-token'
 
 import { type AccountDB } from './types'
-import { logAdminAction, verifyOperationOtp } from './utils'
+import { isAdminEmail, isBillingAdminEmail } from './admin'
+import { consumeAdminOtp } from './adminLogin'
+import { ensureNotBlocked, logAdminAction, verifyOperationOtp } from './utils'
 
 const OTP_FAIL_WINDOW_SEC = 300
 const OTP_FAIL_LIMIT = 5
@@ -38,8 +40,34 @@ function forbidden (): PlatformError {
  * they carry `admin: 'true'`, the same rule `isHumanAdmin` applies to mutations.
  */
 export function isHumanAdminLogin ({ account, extra }: Token): boolean {
-  const isAdminEmail = extra?.admin === 'true' || extra?.billingAdmin === 'true'
-  return isAdminEmail && account !== systemAccountUuid && extra?.service === undefined
+  const isAdmin = extra?.admin === 'true' || extra?.billingAdmin === 'true'
+  return isAdmin && extra?.adminOnly !== 'true' && account !== systemAccountUuid && extra?.service === undefined
+}
+
+export async function checkAdminIdentity (db: AccountDB, decoded: Token): Promise<void> {
+  if (decoded.extra?.adminSession === 'true') {
+    const email = decoded.extra.adminEmail
+    if (
+      typeof email !== 'string' ||
+      (decoded.extra.admin === 'true'
+        ? !isAdminEmail(email)
+        : decoded.extra.billingAdmin !== 'true' || !isBillingAdminEmail(email))
+    ) {
+      throw forbidden()
+    }
+    return
+  }
+  const account = await db.account.findOne({ uuid: decoded.account })
+  if (account == null) throw forbidden()
+  ensureNotBlocked(account)
+  if (decoded.extra?.admin === 'true') {
+    const emails = await db.socialId.find({
+      personUuid: decoded.account,
+      type: SocialIdType.EMAIL,
+      verifiedOn: { $gt: 0 }
+    })
+    if (!emails.some((email) => isAdminEmail(email.value))) throw forbidden()
+  }
 }
 
 /**
@@ -48,7 +76,7 @@ export function isHumanAdminLogin ({ account, extra }: Token): boolean {
  * token - or one older than ADMIN_SESSION_TTL_SEC - is refused.
  */
 export function requireAdminSession (ctx: MeasureContext, token: string): Token {
-  const decoded = decodeTokenVerbose(ctx, token)
+  const decoded = decodeAdminToken(token)
   if (!isHumanAdminLogin(decoded)) {
     throw forbidden()
   }
@@ -69,7 +97,11 @@ export async function verifyAdminOtpLimited (
   token: string,
   otpCode: string
 ): Promise<void> {
-  const { account } = decodeTokenVerbose(ctx, token)
+  const { account, extra } = decodeAdminToken(token)
+  if (extra?.adminSession === 'true') {
+    await consumeAdminOtp(db, extra.adminEmail, 'operation', otpCode)
+    return
+  }
   const since = Date.now() - OTP_FAIL_WINDOW_SEC * 1000
   const recent = await db.adminAction.find({ actor: account, createdOn: { $gt: since } })
   // A freshly issued code starts its own budget: guesses against the previous one do not carry over.
@@ -81,7 +113,7 @@ export async function verifyAdminOtpLimited (
   }
 
   try {
-    await verifyOperationOtp(ctx, db, token, otpCode)
+    await verifyOperationOtp(ctx, db, token, otpCode, true)
   } catch (err: any) {
     await logAdminAction(ctx, db, token, 'otp_failed', undefined, undefined, {
       attempts: failures.length + 1
@@ -102,12 +134,13 @@ export async function requireAdminOp (
   otpCode: string,
   target?: string
 ): Promise<Token> {
-  const decoded = decodeTokenVerbose(ctx, token)
-  if (!isHumanAdmin(decoded)) {
+  const decoded = decodeAdminToken(token)
+  if (!isHumanAdmin(decoded) || decoded.extra?.adminOnly === 'true') {
     await logAdminAction(ctx, db, token, 'forbidden', target, undefined, { attempted: action })
     throw forbidden()
   }
   requireAdminSession(ctx, token)
+  await checkAdminIdentity(db, decoded)
   await verifyAdminOtpLimited(ctx, db, token, otpCode)
   return decoded
 }

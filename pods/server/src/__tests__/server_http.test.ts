@@ -13,7 +13,15 @@
 // limitations under the License.
 //
 
-import { MeasureMetricsContext, systemAccountUuid, toFindResult, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  MeasureMetricsContext,
+  systemAccountUuid,
+  toFindResult,
+  type AccountUuid,
+  type WorkspaceIds,
+  type WorkspaceUuid
+} from '@hcengineering/core'
+import platform from '@hcengineering/platform'
 import { createDummyStorageAdapter } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 import { createServer, type AddressInfo } from 'net'
@@ -81,6 +89,24 @@ describe('http handlers', () => {
     })
   })
 
+  it('accepts a scoped admin for profiling but rejects it from ordinary RPC', async () => {
+    const account = '123e4567-e89b-12d3-a456-426614174000' as AccountUuid
+    const token = generateToken(account, undefined, {
+      adminSession: 'true',
+      admin: 'true',
+      mfaAt: String(Math.floor(Date.now() / 1000))
+    })
+    expect((await fetch(url('/api/v1/profiling'), { headers: auth(token) })).status).toBe(200)
+    // An admin-session token has no workspace: decodeToken refuses it, so ping never reaches a session.
+    expect((await fetch(url(`/api/v1/ping/${workspace}`), { headers: auth(token) })).status).toBe(500)
+    const billing = generateToken(account, undefined, {
+      adminSession: 'true',
+      billingAdmin: 'true',
+      mfaAt: String(Math.floor(Date.now() / 1000))
+    })
+    expect((await fetch(url('/api/v1/profiling'), { headers: auth(billing) })).status).toBe(404)
+  })
+
   describe('rpc', () => {
     it('answers 401 without an Authorization header', async () => {
       const res = await fetch(url(`/api/v1/ping/${workspace}`))
@@ -116,6 +142,33 @@ describe('http handlers', () => {
       expect((await res.json()).localPerson).not.toBeNull()
       const personApplies = txRaw.mock.calls.filter(([, tx]: any[]) => tx.scope?.startsWith('ensure-person-') === true)
       expect(personApplies).toHaveLength(1)
+    })
+
+    it('answers 403 to a write from a read-only session', async () => {
+      const readOnlyWorkspace = '123e4567-e89b-12d3-a456-426614174002' as WorkspaceUuid
+      const account = '9a7c3e11-6f4b-4a55-9f0e-1f3d6b7c8a90' as AccountUuid
+      const tx = jest.fn()
+      const session = {
+        workspace: { uuid: readOnlyWorkspace } as unknown as WorkspaceIds,
+        includeSessionContext: jest.fn(),
+        getRawAccount: () => ({ primarySocialId: 'social-id' }),
+        isReadOnly: () => true
+      }
+      sessions.addSession.mockResolvedValue({ session, workspaceId: readOnlyWorkspace, context: ctx })
+      sessions.handleRPC.mockImplementation(async (ctx, session, method, client, operation) => {
+        await operation({ ctx, pipeline: { tx } }, undefined)
+        return undefined
+      })
+
+      const res = await fetch(url(`/api/v1/create/${readOnlyWorkspace}`), {
+        method: 'POST',
+        headers: auth(generateToken(account, readOnlyWorkspace)),
+        body: JSON.stringify({ _class: 'x', space: 'y', attributes: {} })
+      })
+
+      expect(res.status).toBe(403)
+      expect((await res.json()).error.code).toBe(platform.status.WorkspaceReadOnly)
+      expect(tx).not.toHaveBeenCalled()
     })
   })
 })

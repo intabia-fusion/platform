@@ -28,6 +28,8 @@
   import { upgradePlan } from '../utils'
   import { MessageBox } from '@hcengineering/presentation'
 
+  export let showBilling = true
+
   // Read-only banner (error) when over free-seat limit; free-plan chip (info) when on free limits.
   $: readOnly = $isLimited
   $: message = billing.string.SeatLimitReadonly
@@ -66,7 +68,7 @@
     </button>
   </span>
 {/if}
-{#if readOnly}
+{#if showBilling && readOnly}
   <button
     type="button"
     class="read-only-indicator"
@@ -79,7 +81,7 @@
     <Icon icon={billing.icon.Billing} size="small" />
     <span><Label label={billing.string.PayOrUpgrade} /></span>
   </button>
-{:else if $onTrial}
+{:else if showBilling && $onTrial}
   <button
     type="button"
     class="trial-plan-indicator"
@@ -92,7 +94,7 @@
     <Icon icon={billing.icon.Billing} size="small" />
     <span><Label label={billing.string.TrialPlan} /> · {$trialDaysLeft}</span>
   </button>
-{:else if $onFreePlan}
+{:else if showBilling && $onFreePlan}
   <button
     type="button"
     class="free-plan-indicator"
@@ -107,7 +109,7 @@
   </button>
 {/if}
 
-{#if $workspaceLimitsExhausted}
+{#if showBilling && $workspaceLimitsExhausted}
   <button
     type="button"
     class="read-only-indicator"

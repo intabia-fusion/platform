@@ -1,0 +1,13 @@
+{
+  "name": "@hcengineering/selfhost-tests",
+  "version": "0.7.0",
+  "private": true,
+  "scripts": {
+    "format": "prettier --write '*.ts'",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "prettier": "catalog:"
+  }
+}

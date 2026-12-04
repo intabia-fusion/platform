@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,29 +17,13 @@
   import { onMount } from 'svelte'
 
   import { getCurrentAccount } from '@hcengineering/core'
-  import { getMetadata } from '@hcengineering/platform'
   import { pushRootBarComponent } from '@hcengineering/ui'
-  import presentation from '@hcengineering/presentation'
 
   import billing from '../plugin'
-  import { checkWorkspaceLimits, checkIsLimited } from '../utils'
 
-  // Usage indicator and read-only banner are shown to every role; only the plan-change popup
-  // gates on role. Resolve the subscription store here so the banner reacts immediately.
-  onMount(async () => {
-    try {
-      const paymentUrl = getMetadata(presentation.metadata.PaymentUrl)
-      if (paymentUrl == null || paymentUrl === '') {
-        return
-      }
-      if (getCurrentAccount() == null) {
-        return
-      }
-      await checkWorkspaceLimits()
-      await checkIsLimited()
+  onMount(() => {
+    if (getCurrentAccount() != null) {
       pushRootBarComponent('right', billing.component.UsageExtension, 10)
-    } catch (e) {
-      console.error('Failed to load WorkbenchExtension:', e)
     }
   })
 </script>

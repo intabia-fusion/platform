@@ -34,6 +34,7 @@ jest.mock('@hcengineering/platform', () => {
 })
 
 jest.mock('@hcengineering/server-token', () => ({
+  isLicenseExpired: jest.fn(() => false),
   TokenError: jest.requireActual('@hcengineering/server-token').TokenError,
   isHumanAdmin: jest.requireActual('@hcengineering/server-token').isHumanAdmin,
   hasAdminSession: jest.requireActual('@hcengineering/server-token').hasAdminSession,

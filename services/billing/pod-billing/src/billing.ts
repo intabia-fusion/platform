@@ -65,10 +65,12 @@ export async function handleGetWorkspaceLimitStates (
 ): Promise<void> {
   const workspace = getWorkspaceUuid(req)
   const categories: LimitCategory[] = ['disk', 'tokens', 'transcript']
+  const subscriptions = await getSubscriptionsCached(workspace)
+  const selfHosted = subscriptions.some((sub) => sub.type === SubscriptionType.Tier && sub.provider === 'selfhost')
   const states = await Promise.all(
     categories.map(async (category) => ({
       category,
-      exhausted: (await db.getLimitState(ctx, workspace, category))?.exhausted ?? false
+      exhausted: selfHosted ? false : ((await db.getLimitState(ctx, workspace, category))?.exhausted ?? false)
     }))
   )
   res.json(states)
