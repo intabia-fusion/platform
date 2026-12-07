@@ -1,5 +1,7 @@
-import { test as setup, Page } from '@playwright/test'
+import { type Page } from '@playwright/test'
 import path from 'path'
+
+import { test as setup } from '../fixtures'
 
 import { PlatformUser, PlatformUserSecond, PlatformUserThird, PlatformWs, PlatformURI, setTestOptions } from '../utils'
 import { LoginPage } from '../model/login-page'
@@ -24,8 +26,9 @@ async function authenticate (page: Page, user: string, password: string): Promis
   const swp = new SelectWorkspacePage(page)
   await swp.selectWorkspace(PlatformWs)
   await page.waitForURL((url) => {
-    return url.pathname.startsWith(`/workbench/${PlatformWs}/`)
+    return url.pathname === `/workbench/${PlatformWs}` || url.pathname.startsWith(`/workbench/${PlatformWs}/`)
   })
+  await page.locator('div.antiPanel-navigator').waitFor({ state: 'visible' })
 }
 
 if (!existsSync(authFile)) {

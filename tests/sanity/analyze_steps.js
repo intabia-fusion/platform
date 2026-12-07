@@ -107,7 +107,7 @@ for (const r of rows) {
   const k = `${r.file} :: ${r.test}`
   const e = byTest.get(k) ?? { k, hooks: 0, body: 0 }
   if (r.depth === 0 && r.category === 'hook') e.hooks += r.ms
-  else if (r.depth === 0 && r.category !== 'fixture') e.body += r.ms
+  else if (r.depth === 0 && r.category !== 'fixture' && r.category !== 'network') e.body += r.ms
   byTest.set(k, e)
 }
 const hooks = [...byTest.values()].sort((a, b) => b.hooks - a.hooks)
@@ -126,3 +126,45 @@ table(
     { h: 'test', f: (r) => r.k.slice(0, 80) }
   ]
 )
+
+const net = rows.filter((r) => r.category === 'network')
+if (net.length > 0) {
+  const bytes = net.reduce((a, r) => a + (r.size || 0), 0)
+  console.log(`\n=== network: ${net.length} requests, ${(bytes / 1024 / 1024).toFixed(1)} MiB ===`)
+  table(
+    `top ${top} slowest requests`,
+    [...net].sort((a, b) => b.ms - a.ms).slice(0, top),
+    [
+      { h: 'ms', f: (r) => r.ms },
+      { h: 'http', f: (r) => r.http },
+      { h: 'KiB', f: (r) => ((r.size || 0) / 1024).toFixed(0) },
+      { h: 'kind', f: (r) => r.kind },
+      { h: 'request', f: (r) => r.title.slice(0, 90) }
+    ]
+  )
+}
+
+// A first write of a just-joined member is retried while the member propagates to the transactor.
+// The failed attempts leave no step, so without these rows the wait looks like one slow call.
+const retries = rows.filter((r) => r.category === 'retry')
+if (retries.length > 0) {
+  const joins = new Map()
+  for (const r of retries) {
+    const k = `${r.file} :: ${r.test}`
+    const e = joins.get(k) ?? { k, attempts: 0, failed: 0 }
+    e.attempts++
+    if (r.status === 'retry') e.failed++
+    joins.set(k, e)
+  }
+  const hist = new Map()
+  for (const e of joins.values()) hist.set(e.attempts, (hist.get(e.attempts) ?? 0) + 1)
+  const errors = new Map()
+  for (const r of retries) if (r.error !== undefined) errors.set(r.error, (errors.get(r.error) ?? 0) + 1)
+  console.log(
+    `\n=== createEmployee retries: ${joins.size} joins, ${(retries.length - joins.size)} failed attempts ===\n` +
+      `attempts per join: ${[...hist.entries()].sort((a, b) => a[0] - b[0]).map(([n, c]) => `${n}x${c}`).join(' ')}`
+  )
+  for (const [err, n] of [...errors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)) {
+    console.log(`${n}\t${err.slice(0, 150)}`)
+  }
+}

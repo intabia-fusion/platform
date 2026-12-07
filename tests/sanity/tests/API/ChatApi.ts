@@ -30,6 +30,7 @@ import {
   type Space
 } from '@hcengineering/core'
 import { test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { appendFileSync } from 'node:fs'
 import { type SignUpData } from '../model/common-types'
 import { LocalUrl, loginByToken } from '../utils'
 
@@ -527,14 +528,44 @@ export async function createEmployee (member: ChatMember, ws: WorkspaceLoginInfo
   // then the first write of the member is Forbidden.
   // Same 4s budget as 4 x 1s, but a member that becomes writable after 200ms no longer waits a second.
   for (let attempt = 1; ; attempt++) {
+    const started = Date.now()
     try {
       await ensureEmployee(noMetrics, account, member.client, socialIds, async () => await accountClient.getPerson())
+      recordEmployeeAttempt(attempt, started)
       return
     } catch (err) {
+      recordEmployeeAttempt(attempt, started, err)
       if (attempt === 21) throw err
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
   }
+}
+
+// A retried first write is invisible in the trace and in the step time: the failed attempt leaves
+// no step behind, only a gap. One row per attempt turns "createEmployee took 1.8s" into "7 attempts,
+// 6 x Forbidden" without adding steps to the report.
+function recordEmployeeAttempt (attempt: number, started: number, err?: unknown): void {
+  const info = test.info()
+  appendFileSync(
+    process.env.STEP_REPORT ?? 'step-report.ndjson',
+    JSON.stringify({
+      file: info.file.split('/tests/').pop(),
+      test: info.title,
+      retry: info.retry,
+      status: err === undefined ? 'ok' : 'retry',
+      depth: 1,
+      category: 'retry',
+      title: `ChatApi.createEmployee attempt ${attempt}`,
+      ms: Date.now() - started,
+      t: started,
+      error: err === undefined ? undefined : describeError(err)
+    }) + '\n'
+  )
+}
+
+function describeError (err: unknown): string {
+  if (err instanceof Error) return `${err.name}: ${err.message}`.slice(0, 240)
+  return typeof err === 'string' ? err.slice(0, 240) : 'non-error thrown'
 }
 
 /**
