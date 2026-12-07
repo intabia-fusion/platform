@@ -36,6 +36,8 @@ export interface DialogProps {
   labelParams?: Record<string, any>
   width?: DialogWidth
   padding?: DialogPadding
+  /** Reduces the vertical padding of the header and footer and uses smaller footer buttons. */
+  compact?: boolean
   /** `true` by default: the body scrolls; `false` when the content scrolls on its own. */
   scrollable?: boolean
   /** Fills the place without the card look: a settings aside, a page. */

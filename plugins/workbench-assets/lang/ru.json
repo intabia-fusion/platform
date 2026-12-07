@@ -1,5 +1,10 @@
 {
   "string": {
+    "WhatsNew": "Что нового",
+    "WhatsNewTitle": "Что нового в {version}",
+    "WhatsNewAdded": "Новое",
+    "WhatsNewImproved": "Улучшения",
+    "WhatsNewFixed": "Исправления",
     "More": "Еще...",
     "Delete": "Удалить",
     "ShowMenu": "Показать меню",
