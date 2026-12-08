@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Ref } from '@hcengineering/core'
+import type { Class, Doc, Ref, WorkspaceUuid } from '@hcengineering/core'
 
 import {
   apnsAlertPayload,
@@ -127,6 +127,38 @@ describe('alert payloads', () => {
         createdOn: '1000'
       },
       android: { ttl: '86400s', notification: { tag: 'msg-1' } }
+    })
+  })
+})
+
+describe('RuStore data-only alerts', () => {
+  it('puts all display fields in data and omits the SDK alert', () => {
+    expect(
+      rustoreAlertMessage(
+        'tok',
+        {
+          title: 'Title',
+          body: 'Body',
+          url: 'https://app/x',
+          tag: 'message',
+          objectId: 'chat' as Ref<Doc>,
+          workspace: 'ws' as WorkspaceUuid,
+          createdOn: 1000
+        },
+        true
+      )
+    ).toEqual({
+      token: 'tok',
+      data: {
+        title: 'Title',
+        body: 'Body',
+        url: 'https://app/x',
+        tag: 'message',
+        objectId: 'chat',
+        workspace: 'ws',
+        createdOn: '1000'
+      },
+      android: { ttl: '86400s' }
     })
   })
 })

@@ -111,6 +111,7 @@ export interface PushSubscription extends Doc {
   endpoint: string
   keys: PushSubscriptionKeys
   name?: string
+  rustoreDataOnly?: boolean
 }
 
 export interface PushSubscriptionSetting extends Preference {
