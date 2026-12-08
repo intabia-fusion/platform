@@ -37,9 +37,8 @@
   const me = getCurrentEmployee()
   const objectQuery = createQuery()
 
-  // The card is a snapshot of the event it was opened with. Answering writes the copy, and without
-  // this the buttons kept their old state until the card was reopened - which reads as "the click
-  // does nothing". The local value answers instantly, the query corrects it once the write lands.
+  // The card is a snapshot: the local value answers at once and the query corrects it when the
+  // write lands - without it the buttons kept their old state until the card was reopened.
   let current: RsvpStatus | undefined = object.rsvp
   let liveSummary: RsvpSummary | undefined = object.rsvpSummary
   $: objectQuery.query(object._class, { _id: object._id }, (r) => {
@@ -116,8 +115,8 @@
 {/if}
 
 <style lang="scss">
-  // Every other row of the event card starts after its icon column: an icon of `small` size plus the
-  // `flex-gap-1` gap. The answer row has no icon of its own, so the same offset is kept as padding.
+  // The answer row has no icon of its own: `small` icon plus the `flex-gap-1` gap is kept as
+  // padding, so the row stays flush with every other row of the card.
   .rsvp-indent {
     padding-left: 1.25rem;
   }

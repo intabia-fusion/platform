@@ -76,9 +76,8 @@
   const dispatch = createEventDispatcher()
   const client = getClient()
 
-  // A modal must be dismissible: clicking the overlay or pressing Esc is how a user leaves a popup.
-  // The previous rule allowed closing only while the title was empty, which for an existing event is
-  // never true, so the popup could not be closed at all.
+  // A modal must be dismissible: overlay click and Esc are how a user leaves it. The old rule
+  // closed only while the title was empty - never true for an existing event.
   export function canClose (): boolean {
     return true
   }

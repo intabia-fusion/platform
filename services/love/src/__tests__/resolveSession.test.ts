@@ -26,6 +26,9 @@ interface FakeOpts {
   /** Calendar overrides of the series: cancelled and moved occurrences. */
   instances?: any[]
   meetings?: any[]
+  permanentMeetings?: any[]
+  /** Link mixin rows: the series of a meeting that keeps no `event` on itself. */
+  links?: any[]
   persons?: any[]
   identities?: any[]
   /** commit() verdicts, consumed in order; missing entries mean success. */
@@ -34,18 +37,18 @@ interface FakeOpts {
   onLostCommit?: () => void
 }
 
-function makeClient (opts: FakeOpts): { wc: WorkspaceClient, created: any[], applyIds: string[] } {
+function makeClient (opts: FakeOpts): { wc: WorkspaceClient, created: any[], applyIds: string[], notMatches: any[] } {
   const created: any[] = []
   const applyIds: string[] = []
+  const notMatches: any[] = []
   const commits = [...(opts.commits ?? [])]
 
   const match = (rows: any[], query: any): any[] =>
     rows.filter((row) =>
       Object.entries(query).every(([key, cond]: [string, any]) => {
         if (key === '$or') {
-          // The Postgres adapter does not translate `$or`: it compares the column with an array and
-          // fails with 42883 `operator does not exist: text = text[]`. That is exactly what made
-          // moved occurrences unreadable and joins into them a 403, so the fake refuses it too.
+          // The Postgres adapter does not translate `$or`: it compares the column with an
+          // array and fails with 42883 - moved occurrences unreadable, joins into them a 403.
           throw new Error('operator does not exist: text = text[]')
         }
         const value = row[key]
@@ -63,6 +66,8 @@ function makeClient (opts: FakeOpts): { wc: WorkspaceClient, created: any[], app
     if (_class === calendar.class.Event) return opts.events ?? []
     if (_class === calendar.class.ReccuringInstance) return opts.instances ?? []
     if (_class === love.class.MeetingMinutes) return opts.meetings ?? []
+    if (_class === love.class.PermanentMeeting) return opts.permanentMeetings ?? []
+    if (_class === love.mixin.MeetingEventLink) return opts.links ?? []
     if (_class === contact.class.Person) return opts.persons ?? []
     if (_class === contact.class.SocialIdentity) return opts.identities ?? []
     return []
@@ -88,11 +93,12 @@ function makeClient (opts: FakeOpts): { wc: WorkspaceClient, created: any[], app
   }
 
   const txOps = {
+    getHierarchy: () => ({ asIf: (doc: any, mixin: string) => doc[mixin] }),
     apply: (id: string) => {
       applyIds.push(id)
       let pending: any
       return {
-        notMatch: jest.fn(),
+        notMatch: jest.fn((_cls: any, query: any) => notMatches.push(query)),
         createDoc: jest.fn(async (_class: any, space: any, data: any, _id: any) => {
           pending = { ...data, _id, _class }
           return _id
@@ -112,7 +118,7 @@ function makeClient (opts: FakeOpts): { wc: WorkspaceClient, created: any[], app
   wc.client = client
   wc.txOps = txOps
   wc.workspace = 'ws-1'
-  return { wc: wc as WorkspaceClient, created, applyIds }
+  return { wc: wc as WorkspaceClient, created, applyIds, notMatches }
 }
 
 function masterEvent (extra: Record<string, unknown> = {}): any {
@@ -124,6 +130,7 @@ function masterEvent (extra: Record<string, unknown> = {}): any {
     date: start,
     dueDate: start + hour,
     title: 'Weekly sync',
+    [love.mixin.MeetingEventLink]: {},
     participants: ['person-1'],
     user: 'social-1',
     ...extra
@@ -132,6 +139,27 @@ function masterEvent (extra: Record<string, unknown> = {}): any {
 
 function liveSession (extra: Record<string, unknown> = {}): any {
   return { _id: 'mm-live', _class: love.class.MeetingMinutes, eventId: 'E1', status: MeetingStatus.Active, ...extra }
+}
+
+function permanentMeeting (extra: Record<string, unknown> = {}): any {
+  return {
+    _id: 'PM1',
+    _class: love.class.PermanentMeeting,
+    name: 'Design corner',
+    members: ['acc-1'],
+    owners: ['acc-1'],
+    private: false,
+    language: 'en',
+    ...extra
+  }
+}
+
+/** The calendar card of a permanent meeting: an event whose mixin points back at the meeting. */
+function permanentSeries (extra: Record<string, unknown> = {}, link: Record<string, unknown> = {}): any {
+  return masterEvent({
+    [love.mixin.MeetingEventLink]: { linkVersion: 1, permanentMeeting: 'PM1', ...link },
+    ...extra
+  })
 }
 
 describe('WorkspaceClient.resolveSession', () => {
@@ -164,7 +192,7 @@ describe('WorkspaceClient.resolveSession', () => {
   })
 
   it('replaces an active session of another slot as well', async () => {
-    // Decision 2026-11-13: a move during a call finishes that call too.
+    // A move during a call finishes that call too.
     const movedMaster = masterEvent({ date: start + 2 * hour, dueDate: start + 3 * hour })
     const stale = liveSession({ occurrence: start, status: MeetingStatus.Active })
     const { wc, created } = makeClient({
@@ -269,6 +297,22 @@ describe('WorkspaceClient.resolveSession', () => {
     expect(created).toHaveLength(0)
   })
 
+  it('ignores a cancellation in a participant calendar', async () => {
+    const series = masterEvent({ space: 'owner-calendar', rules: [{ freq: 'DAILY', interval: 1 }] })
+    const cancelled = {
+      _id: 'reader-cancelled',
+      _class: calendar.class.ReccuringInstance,
+      space: 'reader-calendar',
+      recurringEventId: 'E1',
+      originalStartTime: start,
+      date: start,
+      isCancelled: true
+    }
+    const { wc } = makeClient({ events: [series], instances: [cancelled], meetings: [liveSession()] })
+
+    expect(await wc.resolveSession('E1', start)).toEqual({ meeting: expect.objectContaining({ _id: 'mm-live' }) })
+  })
+
   it('opens a moved occurrence at its new time instead of the old one', async () => {
     const series = masterEvent({ rules: [{ freq: 'DAILY', interval: 1 }] })
     const moved = {
@@ -326,6 +370,236 @@ describe('WorkspaceClient.resolveSession', () => {
     expect(created).toHaveLength(0)
   })
 
+  it('reuses a session filed under the series when resolving the meeting', async () => {
+    // A series session created before the PermanentMeeting existed is filed by `eventId`.
+    const { wc, created } = makeClient({
+      events: [permanentSeries()],
+      permanentMeetings: [permanentMeeting({ event: 'ev-master' })],
+      meetings: [liveSession({ _id: 'mm-series' })]
+    })
+
+    const res = await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(res).toEqual({ meeting: expect.objectContaining({ _id: 'mm-series' }) })
+    expect(created).toHaveLength(0)
+  })
+
+  it('reuses a session filed under the meeting when resolving by its series', async () => {
+    // A session created from the calendar card once was filed only by `meeting`.
+    const { wc, created } = makeClient({
+      events: [permanentSeries()],
+      permanentMeetings: [permanentMeeting({ event: 'ev-master' })],
+      meetings: [liveSession({ _id: 'mm-meeting', eventId: undefined, meeting: 'PM1' })]
+    })
+
+    const res = await wc.resolveSession('E1', start)
+
+    expect(res).toEqual({ meeting: expect.objectContaining({ _id: 'mm-meeting' }) })
+    expect(created).toHaveLength(0)
+  })
+
+  it('guards both keys of a meeting with a series against a concurrent creator', async () => {
+    const { wc, notMatches } = makeClient({
+      events: [permanentSeries()],
+      permanentMeetings: [permanentMeeting({ event: 'ev-master' })]
+    })
+
+    await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(notMatches).toEqual([
+      expect.objectContaining({ meeting: 'PM1' }),
+      expect.objectContaining({ eventId: 'E1' })
+    ])
+  })
+
+  it('replaces the live session of a one-off meeting moved to another time', async () => {
+    const moved = permanentSeries({ date: start + 2 * hour, dueDate: start + 3 * hour })
+    const meeting = permanentMeeting({ event: 'ev-master', startDate: start + 2 * hour, duration: hour })
+    const stale = liveSession({ meeting: 'PM1', occurrence: start, status: MeetingStatus.Active })
+    const { wc, created } = makeClient({ events: [moved], permanentMeetings: [meeting], meetings: [stale] })
+
+    const result = await wc.resolveSession('PM1', start + 2 * hour, true, 'meeting')
+
+    expect(stale.status).toBe(MeetingStatus.Finished)
+    expect(result).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start + 2 * hour)
+  })
+
+  it('refuses a one-off meeting before its window', async () => {
+    const meeting = permanentMeeting({ calendar: false, startDate: start, duration: hour, room: 'room-1' })
+    const { wc, created } = makeClient({ permanentMeetings: [meeting] })
+
+    const res = await wc.resolveSession('PM1', start - 2 * hour, true, 'meeting')
+
+    expect(res).toEqual({ error: 'no-occurrence', nextOccurrence: start })
+    expect(created).toHaveLength(0)
+  })
+
+  it('opens a one-off meeting inside its window in its own room', async () => {
+    const meeting = permanentMeeting({ calendar: false, startDate: start, duration: hour, room: 'room-1' })
+    const { wc, created } = makeClient({ permanentMeetings: [meeting] })
+
+    const res = await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(res).toMatchObject({ created: true })
+    expect(created[0]).toMatchObject({ meeting: 'PM1', roomId: 'room-1', occurrence: start })
+  })
+
+  it('replaces a pinned session when a one-off without a calendar moves', async () => {
+    const meeting = permanentMeeting({ calendar: false, startDate: start + 2 * hour, duration: hour })
+    const stale = liveSession({ eventId: undefined, meeting: 'PM1', occurrence: start })
+    const { wc, created } = makeClient({ permanentMeetings: [meeting], meetings: [stale] })
+
+    expect(await wc.resolveSession('PM1', start, false, 'meeting')).toEqual({
+      error: 'no-occurrence',
+      nextOccurrence: start + 2 * hour
+    })
+    expect(stale.status).toBe(MeetingStatus.Active)
+    expect(await wc.resolveSession('PM1', start + 2 * hour, true, 'meeting')).toMatchObject({ created: true })
+    expect(stale.status).toBe(MeetingStatus.Finished)
+    expect(created[0].occurrence).toBe(start + 2 * hour)
+  })
+
+  it('keeps an unpinned legacy one-off session after a move', async () => {
+    const meeting = permanentMeeting({ calendar: false, startDate: start + 2 * hour, duration: hour })
+    const live = liveSession({ eventId: undefined, meeting: 'PM1' })
+    const { wc, created } = makeClient({ permanentMeetings: [meeting], meetings: [live] })
+
+    expect(await wc.resolveSession('PM1', start, true, 'meeting')).toEqual({ meeting: live })
+    expect(created).toHaveLength(0)
+  })
+
+  it('refuses a one-off meeting with a calendar event before its window', async () => {
+    // A one-off shown in the calendar gets an `event` too: it is still one call at `startDate`.
+    const meeting = permanentMeeting({
+      calendar: false,
+      event: 'ev-master',
+      startDate: start,
+      duration: hour,
+      room: 'room-1'
+    })
+    const { wc, created } = makeClient({ permanentMeetings: [meeting] })
+
+    const res = await wc.resolveSession('PM1', start - 2 * hour, true, 'meeting')
+
+    expect(res).toEqual({ error: 'no-occurrence', nextOccurrence: start })
+    expect(created).toHaveLength(0)
+  })
+
+  it('opens a one-off meeting with a calendar event inside its window', async () => {
+    const meeting = permanentMeeting({
+      calendar: false,
+      event: 'ev-master',
+      startDate: start,
+      duration: hour,
+      room: 'room-1'
+    })
+    const { wc, created } = makeClient({ permanentMeetings: [meeting] })
+
+    const res = await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(res).toMatchObject({ created: true })
+    expect(created).toHaveLength(1)
+  })
+
+  it('keeps a permanent meeting with a repeat interval open outside any window', async () => {
+    const { wc, created } = makeClient({
+      events: [permanentSeries({ rules: [{ freq: 'DAILY', interval: 1 }] })],
+      permanentMeetings: [permanentMeeting({ event: 'ev-master', repeatEvery: hour, startDate: start })]
+    })
+
+    const res = await wc.resolveSession('PM1', start + 1000 * hour, true, 'meeting')
+
+    expect(res).toMatchObject({ created: true })
+    expect(created).toHaveLength(1)
+  })
+
+  it('keeps a meeting without a start date open', async () => {
+    // The booking path creates the meeting document without a schedule of its own.
+    const { wc, created } = makeClient({ permanentMeetings: [permanentMeeting({})] })
+
+    const res = await wc.resolveSession('PM1', start + 1000 * hour, true, 'meeting')
+
+    expect(res).toMatchObject({ created: true })
+    expect(created).toHaveLength(1)
+  })
+
+  it('reuses a one-off session that outlived its window', async () => {
+    const meeting = permanentMeeting({ calendar: false, startDate: start, duration: hour, room: 'room-1' })
+    const { wc, created } = makeClient({
+      permanentMeetings: [meeting],
+      meetings: [liveSession({ _id: 'mm-one-off', eventId: undefined, meeting: 'PM1' })]
+    })
+
+    const res = await wc.resolveSession('PM1', start + 100 * hour, true, 'meeting')
+
+    expect(res).toEqual({ meeting: expect.objectContaining({ _id: 'mm-one-off' }) })
+    expect(created).toHaveLength(0)
+  })
+
+  it('finds the series of a meeting through its link mixin', async () => {
+    // A meeting created before `event` was kept on the document carries the series only in the mixin.
+    const { wc, created } = makeClient({
+      events: [permanentSeries()],
+      links: [{ _id: 'ev-master', eventId: 'E1', permanentMeeting: 'PM1' }],
+      permanentMeetings: [permanentMeeting({})],
+      meetings: [liveSession({ _id: 'mm-series' })]
+    })
+
+    const res = await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(res).toEqual({ meeting: expect.objectContaining({ _id: 'mm-series' }) })
+    expect(created).toHaveLength(0)
+  })
+
+  it('pins a session of a permanent meeting to the occurrence it opens in', async () => {
+    // Without the pin the calendar's cancel has no pair to match the session with.
+    const { wc, created } = makeClient({
+      events: [permanentSeries({ rules: [{ freq: 'DAILY', interval: 1 }] })],
+      permanentMeetings: [permanentMeeting({ event: 'ev-master' })]
+    })
+
+    const res = await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(res).toMatchObject({ created: true })
+    expect(created[0]).toMatchObject({ meeting: 'PM1', occurrence: start })
+  })
+
+  it('takes the window of a one-off meeting from its event', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master', startDate: start, duration: hour, room: 'room-1' })
+    const moved = masterEvent({ date: start + 2 * hour, dueDate: start + 3 * hour })
+    const { wc, created } = makeClient({ events: [moved], permanentMeetings: [meeting] })
+
+    const early = await wc.resolveSession('PM1', start, true, 'meeting')
+    expect(early).toEqual({ error: 'no-occurrence', nextOccurrence: start + 2 * hour })
+    expect(created).toHaveLength(0)
+
+    const atTime = await wc.resolveSession('PM1', start + 2 * hour, true, 'meeting')
+    expect(atTime).toMatchObject({ created: true })
+    expect(created[0]).toMatchObject({ roomId: 'room-1' })
+  })
+
+  it('refuses a one-off meeting whose event is over', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master', startDate: start, duration: hour })
+    const { wc, created } = makeClient({ events: [masterEvent()], permanentMeetings: [meeting] })
+
+    const res = await wc.resolveSession('PM1', start + 100 * hour, true, 'meeting')
+
+    expect(res).toEqual({ error: 'no-occurrence', nextOccurrence: start })
+    expect(created).toHaveLength(0)
+  })
+
+  it('prefers the room of the event mixin over the one of the meeting', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master', repeatEvery: 24 * hour, room: 'meeting-room' })
+    const series = permanentSeries({ rules: [{ freq: 'DAILY', interval: 1 }] }, { room: 'series-room' })
+    const { wc, created } = makeClient({ events: [series], permanentMeetings: [meeting] })
+
+    const res = await wc.resolveSession('PM1', start, true, 'meeting')
+
+    expect(res).toMatchObject({ created: true })
+    expect(created[0]).toMatchObject({ roomId: 'series-room' })
+  })
+
   it('reports a missing event rather than inventing a session', async () => {
     const { wc } = makeClient({ events: [] })
     expect(await wc.resolveSession('E1', start)).toEqual({ error: 'not-found' })
@@ -338,5 +612,27 @@ describe('WorkspaceClient.resolveSession', () => {
     // Only copies exist - there is no series to open a session for.
     expect(await wc.resolveSession('E1', start)).toEqual({ error: 'not-found' })
     expect(created).toHaveLength(0)
+  })
+
+  it('reads the master once per join when the caller already resolved the target', async () => {
+    // Every endpoint gates a join with `findMeetingTarget` first; resolving it again inside
+    // `resolveSession` doubled the calendar reads of one join.
+    const { wc } = makeClient({ events: [masterEvent()], meetings: [liveSession()] })
+    const client = (wc as any).client as { findOne: jest.Mock }
+    const target = await wc.findMeetingTarget('E1', 'event', start)
+    expect(target).toBeDefined()
+    client.findOne.mockClear()
+
+    const res = await wc.resolveSession('E1', start, true, 'event', target)
+
+    expect(res).toEqual({ meeting: expect.objectContaining({ _id: 'mm-live' }) })
+    const masterReads = client.findOne.mock.calls.filter(
+      ([cls, query]) => cls === calendar.class.Event && (query as any).eventId === 'E1'
+    )
+    expect(masterReads).toHaveLength(0)
+    // The overrides were read with the target: the series is asked for them once, too.
+    const findAll = (wc as any).client.findAll as jest.Mock
+    const overrideReads = findAll.mock.calls.filter(([cls]) => cls === calendar.class.ReccuringInstance)
+    expect(overrideReads).toHaveLength(1)
   })
 })

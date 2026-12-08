@@ -26,7 +26,7 @@
   let sessions: MeetingMinutes[] = []
 
   const query = createQuery()
-  $: void query.query(love.class.MeetingMinutes, { meeting: value._id } as any, (res) => {
+  $: void query.query(love.class.MeetingMinutes, { meeting: value._id }, (res) => {
     sessions = res
   })
 

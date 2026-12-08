@@ -19,7 +19,7 @@
   calendar event (place as free text, visibility).
 -->
 <script lang="ts">
-  import calendar, { type Event, type RsvpMembers } from '@hcengineering/calendar'
+  import calendar, { type Event, type ReccuringInstance, type RsvpMembers } from '@hcengineering/calendar'
   import { AddParticipant } from '@hcengineering/calendar-resources'
   // The strings of the calendar form (About / When / Where / reminders) live in the resources
   // plugin: the model one types only what the calendar service and the model itself use.
@@ -130,9 +130,8 @@
   // The access policy lives where the link resolves: on the meeting when there is one, on the
   // series' mixin otherwise - the same two places the link popup writes.
   function applyAccess (): void {
-    access = permanent?.meetingAccess ?? link?.meetingAccess ?? defaultMeetingAccess
-    passwordSet = access.guestPassword !== undefined
-    linkVersion = permanent?.linkVersion ?? link?.linkVersion ?? 1
+    access = { ...defaultMeetingAccess, ...(permanent?.meetingAccess ?? link?.meetingAccess) }
+    passwordSet = access.guestPassword != null
     plainPassword = undefined
     void loadLink()
   }
@@ -141,7 +140,7 @@
   // in its own calendar, the same way the calendar's own updater finds it.
   async function resolveSeries (event: Event): Promise<Event> {
     if (event._class !== calendar.class.ReccuringInstance) return event
-    const instance = event as unknown as { recurringEventId?: string }
+    const instance = event as ReccuringInstance
     if (instance.recurringEventId === undefined) return event
     const found = await client.findOne(calendar.class.ReccuringEvent, {
       calendar: event.calendar,
@@ -288,9 +287,6 @@
   let plainPassword: string | undefined
   let linkUrl = ''
   let linkBusy = false
-  // The version is what the server turns into the address; kept here too, so a second revoke in the
-  // same window does not write the same number again and answer with the same link.
-  let linkVersion = 1
   let editingPassword = false
   let passwordInput = ''
 
@@ -312,18 +308,17 @@
     linkUrl = pointer === undefined ? '' : await getEventMeetingLink(pointer, kind)
   }
 
-  async function saveAccess (update: Partial<MeetingAccess>): Promise<void> {
-    access = { ...access, ...update }
-    if (permanent !== undefined) {
-      await client.update(permanent, { meetingAccess: access })
-      return
-    }
-    await client.updateMixin(live._id, live._class, live.space, love.mixin.MeetingEventLink, {
-      meetingAccess: access
-    })
+  // The start policy goes through the service, which merges it into the stored policy: a client
+  // snapshot would drop the password hash the service wrote.
+  async function setStartAccess (start: 'link' | 'members'): Promise<void> {
+    access = { ...access, start }
+    const { pointer, kind } = linkTarget()
+    if (pointer === undefined) return
+    await getLoveClient().setMeetingAccess(pointer, { start }, kind)
   }
 
-  // The password and the revoke are server calls: one click at a time, or the same request goes twice.
+  // The password and the revoke are server calls: one click at a time, or the request goes
+  // twice.
   async function savePassword (): Promise<void> {
     const { pointer, kind } = linkTarget()
     if (linkBusy || pointer === undefined || passwordInput === '') return
@@ -374,16 +369,9 @@
     if (linkBusy) return
     linkBusy = true
     try {
-      // The version is what the server hashes into the address, so bumping it replaces the link: a
-      // series can be revoked on the document it was opened from, and a meeting on its own.
-      linkVersion += 1
-      if (permanent !== undefined) {
-        await client.update(permanent, { linkVersion })
-      } else {
-        await client.updateMixin(live._id, live._class, live.space, love.mixin.MeetingEventLink, {
-          linkVersion
-        })
-      }
+      const { pointer, kind } = linkTarget()
+      if (pointer === undefined) return
+      await getLoveClient().revokeMeetingLink(pointer, kind)
       await loadLink()
     } finally {
       linkBusy = false
@@ -537,9 +525,8 @@
 
   let saving = false
 
-  // The repeat of a meeting lives in two places: the period on the meeting and the rule of its
-  // series. Writing only the meeting left the calendar untouched, so a change of the period looked
-  // like it did nothing. The schedule helper writes both.
+  // The repeat lives in two places, the period on the meeting and the rule of its series:
+  // writing only the meeting left the calendar untouched, so the helper writes both.
   async function saveSchedule (): Promise<void> {
     if (permanent === undefined) return
     const calendarId = await findPrimaryCalendarId(client)
@@ -552,15 +539,21 @@
       me: account.uuid,
       primarySocialId: account.primarySocialId,
       language: getCurrentLanguage(),
-      setGuestPassword: async (meeting, value) => {
-        await getLoveClient().setGuestPassword(meeting, value, 'meeting')
+      setGuestPassword: async (meeting, value, start) => {
+        await getLoveClient().setGuestPassword(meeting, value, 'meeting', start)
+      },
+      setMeetingAccess: async (meeting, patch) => {
+        await getLoveClient().setMeetingAccess(meeting, patch, 'meeting')
       }
     }
     const input: PermanentMeetingInput = {
       name: title.trim(),
-      startDate,
-      duration: Math.max(15 * MINUTE, dueDate - startDate),
-      description: descriptionMarkup(description),
+      // The schedule and the description travel only when the user changed them: a rename must not
+      // rewrite the date of the series or its markup.
+      ...(startDate !== live.date || dueDate !== live.dueDate
+        ? { startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) }
+        : {}),
+      ...(description.trim() !== descriptionText(live.description) ? { description: description.trim() } : {}),
       allDay,
       timeZone,
       // A recurring meeting keeps its period on the meeting and its rule in the series; a one-off
@@ -573,7 +566,8 @@
       reminderBefore: reminders.length > 0 ? Math.min(...reminders) : 0,
       reminders,
       group,
-      calendar: inCalendar ?? permanent.calendar !== false
+      calendar: inCalendar ?? permanent.calendar !== false,
+      startAccess: access.start
     }
     await updatePermanentMeetingWithSchedule(client, permanent, input, ctx)
   }
@@ -964,7 +958,7 @@
               kind="secondary"
               fullWidth
               on:selected={(event) => {
-                void saveAccess({ start: event.detail })
+                void setStartAccess(event.detail)
               }}
             />
           </div>

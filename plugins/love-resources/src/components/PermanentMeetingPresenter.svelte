@@ -35,9 +35,8 @@
   export let shouldShowAvatar = true
   export let type: ObjectPresenterType = 'link'
 
-  // The meeting keeps the reference to its event, so the row knows whether it has anything in the
-  // calendar. A live query over the event's link mixin did not refresh the icon; the meeting document
-  // is a plain live query, and the writer updates it when the series appears or goes away.
+  // The meeting keeps the reference to its event, so the row knows whether it has anything in
+  // the calendar: a live query over the link mixin did not refresh the icon, this one does.
   $: icon = value.event !== undefined ? love.icon.MeetingMinutes : ui.icon.EyeSlash
 
   // A link is the only thing a permanent meeting shares: keep it one click away in every row.

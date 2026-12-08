@@ -14,6 +14,7 @@ export enum QueueMeetingEvent {
   transcriptionStarted = 'transcription-started',
   transcriptionFinished = 'transcription-finished',
   webhook = 'webhook', // A raw webhook message
+  closeRoom = 'close-room',
   egressEvent = 'egress',
   updateMetadata = 'update-metadata'
 }
@@ -52,6 +53,10 @@ export interface QueueMeetingUpdateMetadataMessage extends QueueMeetingMessage {
 export const queueEvents = {
   started: (meetingId: Ref<MeetingMinutes>): QueueMeetingMessage => ({ type: QueueMeetingEvent.started, meetingId }),
   finished: (meetingId: Ref<MeetingMinutes>): QueueMeetingMessage => ({ type: QueueMeetingEvent.finished, meetingId }),
+  closeRoom: (meetingId: Ref<MeetingMinutes>): QueueMeetingMessage => ({
+    type: QueueMeetingEvent.closeRoom,
+    meetingId
+  }),
   personJoined: (meetingId: Ref<MeetingMinutes>, person: Ref<Person>, identity: string): QueueMeetingPersonMessage => ({
     type: QueueMeetingEvent.personJoined,
     meetingId,

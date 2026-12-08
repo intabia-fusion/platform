@@ -51,7 +51,12 @@ const personB = 'person:b' as Ref<Person>
 const accountA = 'account:a' as AccountUuid
 const accountB = 'account:b' as AccountUuid
 
-function createMeetingDoc (opts?: { status?: MeetingStatus, members?: AccountUuid[] }): MeetingMinutes {
+function createMeetingDoc (opts?: {
+  status?: MeetingStatus
+  members?: AccountUuid[]
+  eventId?: string
+  occurrence?: number
+}): MeetingMinutes {
   return {
     _id: meetingRef,
     _class: love.class.MeetingMinutes,
@@ -62,6 +67,8 @@ function createMeetingDoc (opts?: { status?: MeetingStatus, members?: AccountUui
     archived: false,
     members: opts?.members ?? [accountA],
     owners: [accountA],
+    eventId: opts?.eventId ?? 'E1',
+    occurrence: opts?.occurrence,
     status: opts?.status ?? MeetingStatus.Pending,
     roomId: roomRef,
     modifiedOn: Date.now(),
@@ -74,11 +81,12 @@ function createEvent (opts?: {
   date?: number
   eventId?: string
   access?: AccessLevel
+  space?: Ref<Space>
 }): Event {
   const ev = {
     _id: eventRef,
     _class: calendar.class.Event,
-    space: core.space.Workspace as unknown as Ref<Space>,
+    space: opts?.space ?? (core.space.Workspace as unknown as Ref<Space>),
     eventId: opts?.eventId ?? 'E1',
     // The trigger only follows the master; participant copies mirror it and must not fan back.
     access: opts?.access ?? AccessLevel.Owner,
@@ -167,7 +175,8 @@ function createRemoveTx (
 
 function createCreateTx (
   attributes: Record<string, any>,
-  objectClass: Ref<Class<Doc>> = calendar.class.ReccuringInstance
+  objectClass: Ref<Class<Doc>> = calendar.class.ReccuringInstance,
+  objectSpace: Ref<Space> = core.space.Workspace as unknown as Ref<Space>
 ): Tx {
   return {
     _id: generateId(),
@@ -175,7 +184,7 @@ function createCreateTx (
     space: core.space.DerivedTx,
     objectId: generateId(),
     objectClass: objectClass as Ref<Class<Doc>>,
-    objectSpace: core.space.Workspace as unknown as Ref<Space>,
+    objectSpace,
     modifiedOn: Date.now(),
     modifiedBy: 'creator' as PersonId,
     attributes
@@ -204,6 +213,10 @@ function createMockControl (findAllImpl: FindAllFn, removed: Doc[] = []): Trigge
         (base === calendar.class.Event &&
           (_class === calendar.class.ReccuringEvent || _class === calendar.class.ReccuringInstance)),
       hasMixin: (_doc: Doc, _mixin: Ref<Class<Doc>>) => true,
+      asIf: (doc: Doc | undefined, mixin: string) => {
+        const data = (doc as (Doc & Record<string, object>) | undefined)?.[mixin]
+        return data === undefined ? undefined : { ...doc, ...data }
+      },
       // The mixin carries no session reference any more; fabricating one hid the fact that the
       // trigger could never find a meeting.
       as: (doc: Doc) => ({ ...doc }) as unknown as MeetingEventLink
@@ -224,12 +237,24 @@ function createMockControl (findAllImpl: FindAllFn, removed: Doc[] = []): Trigge
   } as unknown as TriggerControl
 }
 
+function matchesSession (meeting: MeetingMinutes, query: any): boolean {
+  if (query.eventId !== undefined && query.eventId !== meeting.eventId) return false
+  if (query.occurrence !== undefined && query.occurrence !== meeting.occurrence) return false
+  if (Array.isArray(query.status?.$in) && !(query.status.$in as MeetingStatus[]).includes(meeting.status)) return false
+  return true
+}
+
+/** A master stored as `ReccuringEvent` and a plain `Event` answer the same in these fakes. */
+function isEventQuery (clazz: Ref<Class<Doc>>): boolean {
+  return clazz === calendar.class.Event || clazz === calendar.class.ReccuringEvent
+}
+
 function buildFindAll (opts: { meeting?: MeetingMinutes, event?: Event, persons?: Person[] }): FindAllFn {
   return (_class, query) => {
     if (_class === love.class.MeetingMinutes) {
-      return opts.meeting !== undefined ? [opts.meeting] : []
+      return opts.meeting !== undefined && matchesSession(opts.meeting, query) ? [opts.meeting] : []
     }
-    if (_class === calendar.class.Event) {
+    if (isEventQuery(_class)) {
       return opts.event !== undefined ? [opts.event] : []
     }
     if (_class === contact.class.Person) {
@@ -267,6 +292,37 @@ describe('OnEventUpdate', () => {
   })
 
   describe('members update with $push', () => {
+    it('sends the parent roster changes as deltas', async () => {
+      const meeting = createMeetingSpace({ members: [accountA, accountB] })
+      const accountC = 'account:c' as AccountUuid
+      const personC = 'person:c' as Ref<Person>
+      const event = {
+        ...createEvent({ participants: [personA, personC] }),
+        [love.mixin.MeetingEventLink]: { permanentMeeting: meeting._id }
+      }
+      const persons = [createPersonDoc(personA, accountA), createPersonDoc(personC, accountC)]
+      const control = createMockControl((clazz, query) => {
+        if (clazz === calendar.class.Event) return [event]
+        if (clazz === love.class.PermanentMeeting) return [meeting]
+        if (clazz === contact.class.Person) {
+          return persons.filter((person) =>
+            Array.isArray(query._id?.$in) ? query._id.$in.includes(person._id) === true : person._id === query._id
+          )
+        }
+        return []
+      })
+
+      const result = await OnEventUpdate([createUpdateTx({ participants: [personA, personC] })], control)
+      const operations = result
+        .filter(
+          (tx): tx is TxUpdateDoc<PermanentMeeting> =>
+            tx._class === core.class.TxUpdateDoc && (tx as TxUpdateDoc<Doc>).objectClass === love.class.PermanentMeeting
+        )
+        .map((tx) => tx.operations)
+      expect(operations).toContainEqual({ $pull: { members: { $in: [accountB] } } })
+      expect(operations).toContainEqual({ $push: { members: { $each: [accountC], $position: 0 } } })
+    })
+
     it('should use $push to add new members', async () => {
       const control = createMockControl(
         buildFindAll({
@@ -360,7 +416,7 @@ describe('OnEventUpdate', () => {
         if (_class === love.class.MeetingMinutes) {
           return query.eventId === 'E1' ? [createMeetingDoc()] : []
         }
-        if (_class === calendar.class.Event) return [createEvent({ eventId: 'E1' })]
+        if (isEventQuery(_class)) return [createEvent({ eventId: 'E1' })]
         if (_class === contact.class.Person) return [createPersonDoc(personB, accountB as unknown as PersonUuid)]
         return []
       })
@@ -488,7 +544,7 @@ describe('OnEventUpdate', () => {
             if (query.event !== undefined) return []
             return query._id === meeting._id ? [meeting] : []
           }
-          if (clazz === calendar.class.Event) return query._id === master._id ? [master] : []
+          if (isEventQuery(clazz)) return query._id === master._id ? [master] : []
           return []
         },
         [master]
@@ -511,7 +567,7 @@ describe('OnEventUpdate', () => {
           const meeting = createMeetingSpace({ event: 'event:master' })
           return meeting.event === query.event ? [meeting] : []
         }
-        if (clazz === calendar.class.Event) {
+        if (isEventQuery(clazz)) {
           return copy._id === query._id ? [copy] : []
         }
         return []
@@ -576,7 +632,7 @@ describe('OnEventUpdate', () => {
           if (query.event !== undefined) return opts.meeting.event === query.event ? [opts.meeting] : []
           return opts.meeting._id === query._id ? [opts.meeting] : []
         }
-        if (clazz === calendar.class.Event) {
+        if (isEventQuery(clazz)) {
           if (query._id !== undefined) return opts.copy._id === query._id ? [opts.copy] : []
           if (query.eventId !== undefined) {
             return opts.master !== undefined && opts.master.eventId === query.eventId ? [opts.master] : []
@@ -748,18 +804,39 @@ describe('OnEventUpdate', () => {
   })
 
   describe('cancelled occurrence', () => {
+    // An occurrence is a copy of the series with an eventId of its own; the session is filed under
+    // the master's eventId. `recurringEventId` is the only thing tying the two together.
+    function createOccurrence (opts: {
+      eventId: string
+      recurringEventId: string
+      originalStartTime: number
+      access?: AccessLevel
+    }): Event {
+      return {
+        ...createEvent({ access: opts.access }),
+        _class: calendar.class.ReccuringInstance,
+        eventId: opts.eventId,
+        recurringEventId: opts.recurringEventId,
+        originalStartTime: opts.originalStartTime
+      } as unknown as Event
+    }
+
     it('ends the session of the cancelled occurrence', async () => {
       // Deleting one occurrence replaces it with a copy marked `isCancelled`; its session is already
       // running and its card is gone from the calendar, so nobody could end it any more.
       const occurrence = Date.now() + 3600000
       const control = createMockControl(
-        buildFindAll({ meeting: createMeetingDoc({ status: MeetingStatus.Active }), event: createEvent() })
+        buildFindAll({
+          meeting: createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+          event: createEvent()
+        })
       )
 
       const result = await OnEventUpdate(
         [
           createCreateTx({
-            eventId: 'E1',
+            eventId: 'occ-1',
+            recurringEventId: 'E1',
             originalStartTime: occurrence,
             date: occurrence,
             isCancelled: true
@@ -774,20 +851,64 @@ describe('OnEventUpdate', () => {
       expect(ops[0].meetingEnd).toBeDefined()
     })
 
+    it('stamps the finish as a system tx', async () => {
+      // The love service closes a LiveKit room only for a `Finished` tx the system wrote; a trigger
+      // tx carries the person of whoever made the edit unless it says otherwise.
+      const occurrence = Date.now() + 3600000
+      const control = createMockControl(
+        buildFindAll({
+          meeting: createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+          event: createEvent()
+        })
+      )
+
+      // The pipeline builds this factory per tx author; the plain mock factory is the system.
+      control.txFactory = new TxFactory('person:participant' as PersonId)
+
+      const result = await OnEventUpdate(
+        [
+          createCreateTx({
+            eventId: 'occ-1',
+            recurringEventId: 'E1',
+            originalStartTime: occurrence,
+            date: occurrence,
+            isCancelled: true
+          })
+        ],
+        control
+      )
+
+      const finish = result.filter(
+        (tx) =>
+          tx._class === core.class.TxUpdateDoc &&
+          (tx as TxUpdateDoc<MeetingMinutes>).objectClass === love.class.MeetingMinutes
+      ) as Array<TxUpdateDoc<MeetingMinutes>>
+      expect(finish).toHaveLength(1)
+      expect(finish[0].modifiedBy).toBe(core.account.System)
+    })
+
     it('asks the query for that very occurrence, not for the whole series', async () => {
       const occurrence = Date.now() + 3600000
       const queries: any[] = []
       const control = createMockControl((_class, query) => {
         if (_class === love.class.MeetingMinutes) {
           queries.push(query)
-          return [createMeetingDoc({ status: MeetingStatus.Active })]
+          return [createMeetingDoc({ status: MeetingStatus.Active, occurrence })]
         }
-        if (_class === calendar.class.Event) return [createEvent()]
+        if (isEventQuery(_class)) return [createEvent()]
         return []
       })
 
       await OnEventUpdate(
-        [createCreateTx({ eventId: 'E1', originalStartTime: occurrence, date: occurrence, isCancelled: true })],
+        [
+          createCreateTx({
+            eventId: 'occ-1',
+            recurringEventId: 'E1',
+            originalStartTime: occurrence,
+            date: occurrence,
+            isCancelled: true
+          })
+        ],
         control
       )
 
@@ -798,17 +919,235 @@ describe('OnEventUpdate', () => {
 
     it('finishes the occurrence session marked cancelled in place', async () => {
       const occurrence = Date.now() + 3600000
-      const event = { ...createEvent(), originalStartTime: occurrence }
+      const event = createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence })
       const control = createMockControl(
         buildFindAll({
-          meeting: createMeetingDoc({ status: MeetingStatus.Active }),
-          event: event as Event
+          meeting: createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+          event
         })
       )
 
       const result = await OnEventUpdate([createUpdateTx({ isCancelled: true } as unknown as Partial<Event>)], control)
 
       const ops = getUpdateOps(result)
+      expect(ops).toHaveLength(1)
+      expect(ops[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    // A session opened from the meeting list is filed by `meeting` + `occurrence` and carries no
+    // `eventId`, so a lookup by the series comes back empty even though the call is running.
+    function findAllInPlace (instance: Event, master: Event, session: MeetingMinutes): FindAllFn {
+      return (clazz, query) => {
+        if (isEventQuery(clazz)) {
+          if (query._id !== undefined) return query._id === instance._id ? [instance] : []
+          return query.eventId === master.eventId ? [master] : []
+        }
+        if (clazz === love.class.MeetingMinutes) return matchesSession(session, query) ? [session] : []
+        if (clazz === love.class.PermanentMeeting) return [createMeetingSpace()]
+        return []
+      }
+    }
+
+    function cancelledInPlace (space: Ref<Space>, occurrence: number): Event {
+      return {
+        ...createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence }),
+        space
+      }
+    }
+
+    it('finishes a permanent-meeting session when the occurrence is cancelled in place', async () => {
+      const occurrence = Date.now() + 3600000
+      const instance = cancelledInPlace('calendar:space:organiser' as Ref<Space>, occurrence)
+      const master = createEvent({ space: 'calendar:space:organiser' as Ref<Space> })
+      const session = {
+        ...createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+        eventId: undefined,
+        meeting: 'meeting:space:1'
+      } as unknown as MeetingMinutes
+      const control = createMockControl(findAllInPlace(instance, master, session))
+
+      const result = await OnEventUpdate(
+        [createUpdateTx({ isCancelled: true } as unknown as Partial<Event>, calendar.class.ReccuringInstance)],
+        control
+      )
+
+      const ops = getUpdateOps(result)
+      expect(ops).toHaveLength(1)
+      expect(ops[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    it('leaves the session running when the cancelled occurrence lives in a participant calendar', async () => {
+      const occurrence = Date.now() + 3600000
+      const instance = cancelledInPlace('calendar:space:participant' as Ref<Space>, occurrence)
+      const master = createEvent({ space: 'calendar:space:organiser' as Ref<Space> })
+      const session = {
+        ...createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+        eventId: undefined,
+        meeting: 'meeting:space:1'
+      } as unknown as MeetingMinutes
+      const control = createMockControl(findAllInPlace(instance, master, session))
+
+      const result = await OnEventUpdate(
+        [createUpdateTx({ isCancelled: true } as unknown as Partial<Event>, calendar.class.ReccuringInstance)],
+        control
+      )
+
+      expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    // The migration strips the mixin from a persisted occurrence: only its master can say the
+    // series is a meeting, so an in-place cancellation has to resolve the link there.
+    function findAllPersistedCopy (instance: Event, master: Event, session: MeetingMinutes): FindAllFn {
+      return (clazz, query) => {
+        if (isEventQuery(clazz)) {
+          if (query._id !== undefined) return query._id === instance._id ? [instance] : []
+          return query.eventId === master.eventId ? [master] : []
+        }
+        if (clazz === love.class.MeetingMinutes) return matchesSession(session, query) ? [session] : []
+        return []
+      }
+    }
+
+    function meetingOnlySession (occurrence: number): MeetingMinutes {
+      return {
+        ...createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+        eventId: undefined,
+        meeting: 'meeting:space:1'
+      } as unknown as MeetingMinutes
+    }
+
+    function linkedMaster (space: Ref<Space> = core.space.Workspace as unknown as Ref<Space>): Event {
+      const master = createEvent({ space })
+      ;(master as any)[love.mixin.MeetingEventLink] = { permanentMeeting: 'meeting:space:1' }
+      return master
+    }
+
+    it('finishes the session of a persisted occurrence cancelled in place without a mixin', async () => {
+      // The document the update lands on carries no mixin; the master's calendar is where the
+      // session of the meeting was opened.
+      const occurrence = Date.now() + 3600000
+      const instance = createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence })
+      const control = createMockControl(findAllPersistedCopy(instance, linkedMaster(), meetingOnlySession(occurrence)))
+      ;(control.hierarchy as any).hasMixin = (doc: Doc, mixin: Ref<Class<Doc>>) => (doc as any)[mixin] !== undefined
+
+      const result = await OnEventUpdate(
+        [createUpdateTx({ isCancelled: true } as unknown as Partial<Event>, calendar.class.ReccuringInstance)],
+        control
+      )
+
+      const ops = getUpdateOps(result)
+      expect(ops).toHaveLength(1)
+      expect(ops[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    it('leaves the session running when the persisted copy is cancelled in a participant calendar', async () => {
+      const occurrence = Date.now() + 3600000
+      const instance = {
+        ...createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence }),
+        space: 'calendar:space:participant' as Ref<Space>
+      }
+      const control = createMockControl(
+        findAllPersistedCopy(
+          instance,
+          linkedMaster('calendar:space:organiser' as Ref<Space>),
+          meetingOnlySession(occurrence)
+        )
+      )
+      ;(control.hierarchy as any).hasMixin = (doc: Doc, mixin: Ref<Class<Doc>>) => (doc as any)[mixin] !== undefined
+
+      const result = await OnEventUpdate(
+        [createUpdateTx({ isCancelled: true } as unknown as Partial<Event>, calendar.class.ReccuringInstance)],
+        control
+      )
+
+      expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    it('finishes nothing when the cancelled occurrence belongs to a series that is not a meeting', async () => {
+      const occurrence = Date.now() + 3600000
+      const instance = createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence })
+      const control = createMockControl(findAllPersistedCopy(instance, createEvent(), meetingOnlySession(occurrence)))
+      ;(control.hierarchy as any).hasMixin = (doc: Doc, mixin: Ref<Class<Doc>>) => (doc as any)[mixin] !== undefined
+
+      const result = await OnEventUpdate(
+        [createUpdateTx({ isCancelled: true } as unknown as Partial<Event>, calendar.class.ReccuringInstance)],
+        control
+      )
+
+      expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    it('finishes the session when the cancelled occurrence is removed', async () => {
+      // Truncating a series removes its materialised occurrences, each of which is a copy with its
+      // own eventId: the session to end is still the one filed under the master.
+      const occurrence = Date.now() + 3600000
+      const instance = createOccurrence({
+        eventId: 'occ-1',
+        recurringEventId: 'E1',
+        originalStartTime: occurrence
+      })
+      const control = createMockControl(
+        buildFindAll({
+          meeting: createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+          event: instance
+        })
+      )
+
+      const result = await OnEventUpdate([createRemoveTx(calendar.class.ReccuringInstance)], control)
+
+      const ops = getUpdateOps(result)
+      expect(ops).toHaveLength(1)
+      expect(ops[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    // `deleteRecHandler` persists an `isCancelled` copy in the calendar of whoever deletes it,
+    // carrying the master's eventId: only its space tells it from the series' own occurrence.
+    function findAllForRemoval (instance: Event, master: Event, session: MeetingMinutes): FindAllFn {
+      return (clazz, query) => {
+        if (isEventQuery(clazz)) {
+          if (query._id !== undefined) return query._id === instance._id ? [instance] : []
+          return query.eventId === master.eventId ? [master] : []
+        }
+        if (clazz === love.class.MeetingMinutes) return matchesSession(session, query) ? [session] : []
+        return []
+      }
+    }
+
+    function removedInstance (space: Ref<Space>): Event {
+      const occurrence = Date.now() + 3600000
+      const instance = {
+        ...createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence }),
+        space
+      }
+      return instance
+    }
+
+    it('leaves the session running when the removed occurrence lives in a participant calendar', async () => {
+      const instance = removedInstance('calendar:space:participant' as Ref<Space>)
+      const master = createEvent({ space: 'calendar:space:organiser' as Ref<Space> })
+      const session = createMeetingDoc({
+        status: MeetingStatus.Active,
+        occurrence: (instance as any).originalStartTime
+      })
+      const control = createMockControl(findAllForRemoval(instance, master, session))
+
+      const result = await OnEventUpdate([createRemoveTx(calendar.class.ReccuringInstance, instance._id)], control)
+
+      expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    it('finishes the session when the occurrence is removed from the calendar of its master', async () => {
+      const instance = removedInstance('calendar:space:organiser' as Ref<Space>)
+      const master = createEvent({ space: 'calendar:space:organiser' as Ref<Space> })
+      const session = createMeetingDoc({
+        status: MeetingStatus.Active,
+        occurrence: (instance as any).originalStartTime
+      })
+      const control = createMockControl(findAllForRemoval(instance, master, session))
+
+      const result = await OnEventUpdate([createRemoveTx(calendar.class.ReccuringInstance, instance._id)], control)
+      const ops = getUpdateOps(result)
+
       expect(ops).toHaveLength(1)
       expect(ops[0].status).toBe(MeetingStatus.Finished)
     })
@@ -820,11 +1159,265 @@ describe('OnEventUpdate', () => {
       )
 
       const result = await OnEventUpdate(
-        [createCreateTx({ eventId: 'E1', originalStartTime: Date.now(), date: Date.now() })],
+        [
+          createCreateTx({
+            eventId: 'occ-1',
+            recurringEventId: 'E1',
+            originalStartTime: Date.now(),
+            date: Date.now()
+          })
+        ],
         control
       )
 
       expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    // A session opened from the meeting list is filed by `meeting` + `occurrence`, not by the series.
+    function findAllMeetingSessions (session: MeetingMinutes, master: Event, meeting: PermanentMeeting): FindAllFn {
+      return (clazz, query) => {
+        if (clazz === love.class.MeetingMinutes) {
+          return matchesSession(session, query) && query.meeting === session.meeting ? [session] : []
+        }
+        if (isEventQuery(clazz)) return [master]
+        if (clazz === love.class.PermanentMeeting) return query.event === master._id ? [meeting] : []
+        return []
+      }
+    }
+
+    function meetingSession (occurrence: number): MeetingMinutes {
+      const session = createMeetingDoc({ status: MeetingStatus.Active, occurrence })
+      return { ...session, eventId: undefined, meeting: 'meeting:space:1' } as unknown as MeetingMinutes
+    }
+
+    function cancelOccurrence (occurrence: number): Tx {
+      return createCreateTx({
+        eventId: 'occ-1',
+        recurringEventId: 'E1',
+        originalStartTime: occurrence,
+        date: occurrence,
+        isCancelled: true
+      })
+    }
+
+    it('finishes a permanent-meeting session pinned to the cancelled occurrence', async () => {
+      const occurrence = Date.now() + 3600000
+      const control = createMockControl(
+        findAllMeetingSessions(meetingSession(occurrence), createEvent(), createMeetingSpace())
+      )
+
+      const result = await OnEventUpdate([cancelOccurrence(occurrence)], control)
+      const ops = getUpdateOps(result)
+
+      expect(ops).toHaveLength(1)
+      expect(ops[0].status).toBe(MeetingStatus.Finished)
+      expect(ops[0].meetingEnd).toBeDefined()
+    })
+
+    it('leaves the session of another occurrence of that meeting running', async () => {
+      const occurrence = Date.now() + 3600000
+      const control = createMockControl(
+        findAllMeetingSessions(meetingSession(occurrence + 86400000), createEvent(), createMeetingSpace())
+      )
+
+      const result = await OnEventUpdate([cancelOccurrence(occurrence)], control)
+
+      expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    // deleteRecHandler writes the cancelled copy into the calendar space of the copy's holder: only
+    // the organiser's space says the meeting itself is off.
+    it('ignores a cancellation written into a participant own calendar', async () => {
+      const occurrence = Date.now() + 3600000
+      const control = createMockControl(
+        buildFindAll({
+          meeting: createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+          event: createEvent({ space: 'calendar:space:organiser' as Ref<Space> })
+        })
+      )
+
+      const result = await OnEventUpdate(
+        [
+          createCreateTx(
+            {
+              eventId: 'occ-1',
+              recurringEventId: 'E1',
+              originalStartTime: occurrence,
+              date: occurrence,
+              isCancelled: true
+            },
+            calendar.class.ReccuringInstance,
+            'calendar:space:participant' as Ref<Space>
+          )
+        ],
+        control
+      )
+
+      expect(getUpdateOps(result)).toHaveLength(0)
+    })
+
+    it('ends the occurrence cancelled in the organiser own calendar', async () => {
+      const occurrence = Date.now() + 3600000
+      const control = createMockControl(
+        buildFindAll({
+          meeting: createMeetingDoc({ status: MeetingStatus.Active, occurrence }),
+          event: createEvent({ space: 'calendar:space:organiser' as Ref<Space> })
+        })
+      )
+
+      const result = await OnEventUpdate(
+        [
+          createCreateTx(
+            {
+              eventId: 'occ-1',
+              recurringEventId: 'E1',
+              originalStartTime: occurrence,
+              date: occurrence,
+              isCancelled: true
+            },
+            calendar.class.ReccuringInstance,
+            'calendar:space:organiser' as Ref<Space>
+          )
+        ],
+        control
+      )
+
+      expect(getUpdateOps(result)).toHaveLength(1)
+      expect(getUpdateOps(result)[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    it('finishes the session of a persisted occurrence that carries no mixin', async () => {
+      // The migration strips the mixin from a persisted ReccuringInstance: the removed document
+      // cannot say whether it belongs to a meeting, its master can.
+      const occurrence = Date.now() + 3600000
+      const instance = createOccurrence({ eventId: 'occ-1', recurringEventId: 'E1', originalStartTime: occurrence })
+      const master: Event = { ...createEvent() }
+      ;(master as any)[love.mixin.MeetingEventLink] = { permanentMeeting: 'meeting:space:1' }
+      const session = createMeetingDoc({ status: MeetingStatus.Active, occurrence })
+      const control = createMockControl((clazz, query) => {
+        if (isEventQuery(clazz)) {
+          if (query._id !== undefined) return query._id === instance._id ? [instance] : []
+          return query.eventId === 'E1' ? [master] : []
+        }
+        if (clazz === love.class.MeetingMinutes) {
+          return query.eventId === 'E1' && matchesSession(session, query) ? [session] : []
+        }
+        return []
+      })
+      ;(control.hierarchy as any).hasMixin = (doc: Doc, mixin: Ref<Class<Doc>>) => (doc as any)[mixin] !== undefined
+
+      const result = await OnEventUpdate([createRemoveTx(calendar.class.ReccuringInstance, instance._id)], control)
+
+      expect(getUpdateOps(result)).toHaveLength(1)
+      expect(getUpdateOps(result)[0].status).toBe(MeetingStatus.Finished)
+    })
+  })
+
+  describe('master lookup', () => {
+    // A persisted copy matches `{ eventId, access: Owner }` too: only the class keeps it apart.
+    // The copies come first - an unsorted `[0]` hit one of them and the cancellation was skipped.
+    function findAllAmongCopies (
+      copy: Event,
+      master: Event,
+      session: MeetingMinutes,
+      asked: Array<Ref<Class<Doc>>>
+    ): FindAllFn {
+      const docs = [copy, master]
+      return (clazz, query) => {
+        if (clazz === love.class.MeetingMinutes) return matchesSession(session, query) ? [session] : []
+        if (clazz !== calendar.class.Event && clazz !== calendar.class.ReccuringEvent) return []
+        if (query._id !== undefined) return docs.filter((it) => it._id === query._id)
+        asked.push(clazz)
+        return docs.filter((it) => it._class === clazz && it.eventId === query.eventId)
+      }
+    }
+
+    const organizerSpace = 'calendar:space:organiser' as Ref<Space>
+
+    function persistedCopy (occurrence: number): Event {
+      return {
+        ...createEvent({ space: organizerSpace }),
+        _class: calendar.class.ReccuringInstance,
+        eventId: 'occ-1',
+        recurringEventId: 'E1',
+        originalStartTime: occurrence
+      } as unknown as Event
+    }
+
+    function seriesMaster (): Event {
+      const master: Event = { ...createEvent({ space: organizerSpace }), _class: calendar.class.ReccuringEvent }
+      ;(master as any)[love.mixin.MeetingEventLink] = { permanentMeeting: 'meeting:space:1' }
+      return master
+    }
+
+    function copyWithMixinCheck (
+      copy: Event,
+      master: Event,
+      session: MeetingMinutes,
+      asked: Array<Ref<Class<Doc>>>
+    ): TriggerControl {
+      const control = createMockControl(findAllAmongCopies(copy, master, session, asked))
+      ;(control.hierarchy as any).hasMixin = (doc: Doc, mixin: Ref<Class<Doc>>) => (doc as any)[mixin] !== undefined
+      return control
+    }
+
+    it('resolves the master of a cancelled occurrence by ReccuringEvent, not any Owner match', async () => {
+      const occurrence = Date.now() + 3600000
+      const asked: Array<Ref<Class<Doc>>> = []
+      const session = createMeetingDoc({ status: MeetingStatus.Active, occurrence })
+      const control = copyWithMixinCheck(persistedCopy(occurrence), seriesMaster(), session, asked)
+
+      const result = await OnEventUpdate(
+        [createUpdateTx({ isCancelled: true } as unknown as Partial<Event>, calendar.class.ReccuringInstance)],
+        control
+      )
+
+      expect(asked[0]).toBe(calendar.class.ReccuringEvent)
+      const ops = getUpdateOps(result)
+      expect(ops).toHaveLength(1)
+      expect(ops[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    it('ends the session when a second occurrence is cancelled next to a persisted copy', async () => {
+      const occurrence = Date.now() + 7200000
+      const asked: Array<Ref<Class<Doc>>> = []
+      const session = createMeetingDoc({ status: MeetingStatus.Active, occurrence })
+      const control = copyWithMixinCheck(persistedCopy(occurrence), seriesMaster(), session, asked)
+
+      const result = await OnEventUpdate(
+        [
+          createCreateTx(
+            {
+              eventId: 'occ-2',
+              recurringEventId: 'E1',
+              originalStartTime: occurrence,
+              date: occurrence,
+              isCancelled: true
+            },
+            calendar.class.ReccuringInstance,
+            organizerSpace
+          )
+        ],
+        control
+      )
+
+      expect(asked[0]).toBe(calendar.class.ReccuringEvent)
+      expect(getUpdateOps(result)).toHaveLength(1)
+      expect(getUpdateOps(result)[0].status).toBe(MeetingStatus.Finished)
+    })
+
+    it('ends the session when the organizer deletes their persisted copy', async () => {
+      const occurrence = Date.now() + 3600000
+      const asked: Array<Ref<Class<Doc>>> = []
+      const copy = persistedCopy(occurrence)
+      const session = createMeetingDoc({ status: MeetingStatus.Active, occurrence })
+      const control = copyWithMixinCheck(copy, seriesMaster(), session, asked)
+
+      const result = await OnEventUpdate([createRemoveTx(calendar.class.ReccuringInstance, copy._id)], control)
+
+      expect(asked[0]).toBe(calendar.class.ReccuringEvent)
+      expect(getUpdateOps(result)).toHaveLength(1)
+      expect(getUpdateOps(result)[0].status).toBe(MeetingStatus.Finished)
     })
   })
 })

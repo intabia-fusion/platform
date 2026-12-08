@@ -226,23 +226,17 @@ export async function joinMeeting (meeting: MeetingMinutes): Promise<void> {
 }
 
 /**
- * The id a calendar event is joined by.
- *
- * An occurrence expanded in a calendar view is virtual: its `eventId` exists in no database, so the
- * service answers 404 for it. The series is the identity of the meeting, and it keeps the guest link
- * and the members of the whole series rather than of one occurrence.
+ * The id a calendar event is joined by. An expanded occurrence is virtual - no database has
+ * its `eventId` - so the series is the identity: it keeps the guest link and the members.
  */
 export function seriesIdOf (event: Event): string {
-  const recurring = (event as ReccuringInstance).recurringEventId as unknown as string | undefined
+  const recurring = (event as ReccuringInstance).recurringEventId
   return recurring ?? event.eventId
 }
 
 /**
- * Enter the meeting of a calendar event (`event`) or a permanent meeting (`meeting`).
- *
- * The session is resolved - and opened, if this occurrence has come - by the love service, which
- * is the only writer allowed to create one. A permanent meeting is always open, so it always
- * yields a session.
+ * Enter the meeting of a calendar event (`event`) or a permanent meeting (`meeting`). The
+ * session is resolved and opened by the love service, the only writer allowed to create one.
  */
 export async function joinMeetingBySession (id: string, kind: MeetingLinkKind): Promise<void> {
   try {
@@ -263,10 +257,8 @@ export async function joinMeetingBySession (id: string, kind: MeetingLinkKind): 
 }
 
 /**
- * A scheduled meeting may name the room it happens in. That room hosts one meeting at a time: a
- * second one leaves the room card showing one of two live sessions, so whoever starts later is asked
- * first and may take the room over. Resolves `true` when the caller may go on - no room, a free
- * room, or the other meeting was finished.
+ * A scheduled meeting may name a room, and that room hosts one meeting at a time: a second
+ * one leaves the room card with two sessions, so the caller is asked before taking it.
  */
 export async function confirmRoomAvailable (room: Ref<Room> | undefined, selfEventId?: string): Promise<boolean> {
   if (room === undefined) return true

@@ -321,7 +321,7 @@ export async function occupiedCells (page: Page, roomName: string): Promise<numb
 
 export async function openLove (page: Page): Promise<OfficePage> {
   const office = new OfficePage(page)
-  await (await page.goto(`${PlatformURI}/workbench/${MEETINGS_WS}/love`))?.finished()
+  await (await page.goto(`${PlatformURI}/workbench/${MEETINGS_WS}/love/${love.ids.MainFloor}`))?.finished()
   await expect(office.floorGrid()).toBeVisible({ timeout: 15000 })
   return office
 }
@@ -363,7 +363,7 @@ export async function loveWindow (browser: Browser, user: LoveUser): Promise<Lov
 
 /** Back to the floor. Already there means the app is booted, which is the whole point. */
 async function ensureOffice (page: Page): Promise<void> {
-  if (onOffice(page)) {
+  if (new URL(page.url()).pathname === `/workbench/${MEETINGS_WS}/love/${love.ids.MainFloor}`) {
     await expect(new OfficePage(page).floorGrid()).toBeVisible({ timeout: 15000 })
     return
   }

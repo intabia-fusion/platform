@@ -158,9 +158,8 @@ export class TOffice extends TRoom implements Office {
 export class TFloor extends TDoc implements Floor {
   name!: string
 
-  // Drag-and-drop in the office navigator rewrites this LexoRank; the list sorts by it and nothing
-  // else. A rank places a floor between two others without touching them, so a drop writes one
-  // document. Floors created before the list existed carry no rank and sort after the ranked ones.
+  // Drag-and-drop rewrites this LexoRank; the list sorts by it only. Floors made before the
+  // list existed carry no rank and sort after the ranked ones.
   @Prop(TypeRank(), love.string.MeetingOrder)
   @Hidden()
   @Index(IndexKind.Indexed)
@@ -241,8 +240,8 @@ export class TMeeting extends TEvent implements MeetingEventLink {
   @Prop(TypeRef(love.class.Room), love.string.Room)
   room?: Ref<Room>
 
-  // Looked up by the link resolver on every guest join.
-  @Index(IndexKind.Indexed)
+  // shortId of the meeting link: absent until the link is first issued, replaced when a bump of
+  // `linkVersion` revokes the previous one.
   linkId?: string
 
   linkVersion?: number
@@ -268,8 +267,8 @@ export class TMeeting extends TEvent implements MeetingEventLink {
   // master agree on it: the reminder belongs to the meeting, not to one of its occurrences.
   reminderBefore?: number
 
-  // Group of the permanent meeting this event is the series of. Copied from `PermanentMeeting.group`
-  // so the meetings list can group by it: a viewlet groups by an attribute of its own class only.
+  // Copied from `PermanentMeeting.group`, because a viewlet groups by an attribute of its own
+  // class only, so the meetings list reads the group here.
   @Prop(TypeRef(love.class.MeetingGroup), love.string.MeetingGroup)
   group?: Ref<MeetingGroup>
 
@@ -421,10 +420,13 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
   @Prop(TypeNumber(), love.string.RepeatEvery, { editor: love.component.RepeatEveryEditor })
   repeatEvery?: number
 
-  // A permanent meeting can exist as a link and a row in the list only: no series, nothing in the
-  // calendar and the planner. Undefined means "in the calendar", so meetings created before the
-  // flag keep their series.
+  // Set when the meeting is a link and a row: no series, nothing in the calendar or Planner.
+  // Undefined means "in the calendar", so a meeting made before the flag keeps its series.
   calendar?: boolean
+
+  // The series lives in the personal calendar of the Planner: re-adding it after "hide from
+  // calendar" has to put it back on the grid, not into the meetings calendar of the section.
+  planner?: boolean
 
   // The schedule kept on the meeting itself. A meeting with a series keeps it on the series; this
   // copy is what the "next meeting" column reads when there is no series to ask.
@@ -443,9 +445,8 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
 
   timeZone?: string
 
-  // The calendar event of the meeting. Kept on the meeting itself: a query by the link mixin's nested
-  // field found nothing on some adapters, so the writer could neither update nor remove the series,
-  // and the row had no way to tell whether the meeting is in the calendar.
+  // Kept on the meeting itself: a query by the link mixin's nested field found nothing on some
+  // adapters, so the writer could neither update nor remove the series.
   @Hidden()
   @Index(IndexKind.Indexed)
   event?: Ref<CalendarEvent>
@@ -484,9 +485,8 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
   attachments?: number
 }
 
-// A flat group of permanent meetings: a name and a position. The group belongs to the person who
-// made it, so a meeting of somebody else cannot be grouped on the meeting itself: its id is kept
-// here, in the list of the group of the person who put it there.
+// The group belongs to whoever made it: a meeting of somebody else stores the id here, in the
+// group of the person who put it there, not on the meeting itself.
 @Model(love.class.MeetingGroup, core.class.Doc, DOMAIN_LOVE)
 @UX(love.string.MeetingGroup, love.icon.MeetingMinutes, undefined, undefined, undefined, undefined, 'name')
 export class TMeetingGroup extends TDoc implements MeetingGroup {
@@ -566,9 +566,8 @@ export function createModel (builder: Builder): void {
     TMeeting,
     TMeetingMinutes,
     TPermanentMeeting,
-    // Without this entry the class doc is never created: the `group` attribute of a permanent
-    // meeting still points at `love:class:MeetingGroup`, and the workspace fails with
-    // `ancestors not found: love:class:MeetingGroup` on the first view that resolves ancestors.
+    // Without this entry the workspace fails with `ancestors not found` on the first view that
+    // resolves ancestors: `group` points at `love:class:MeetingGroup`.
     TMeetingGroup,
     TMeetingSchedule,
     TUserMeetingInvite,
@@ -622,8 +621,8 @@ export function createModel (builder: Builder): void {
     component: love.component.WorkbenchExtension
   })
 
-  // A meeting can be started from a calendar event, and the Planner is where such an event is
-  // created: the switch in the event form turns the event into a meeting of the sections.
+  // A meeting starts from a calendar event, and the Planner is where such an event is made:
+  // the switch in the event form turns it into a meeting of the sections.
   builder.createDoc(presentation.class.DocCreateExtension, core.space.Model, {
     ofClass: calendar.class.Event,
     apply: love.function.CreateMeeting,
@@ -893,9 +892,8 @@ export function createModel (builder: Builder): void {
     }
   })
 
-  // A permanent meeting is deleted like any space. The generic `Delete` is gated by object
-  // permissions a space does not pass, so the tab's selection toolbar needs its own action; the
-  // server trigger ends the live sessions of the removed meeting.
+  // The generic `Delete` is gated by object permissions a space does not pass, so the tab's
+  // selection toolbar needs its own action; the server trigger ends the live sessions.
   createAction(builder, {
     action: view.actionImpl.Delete,
     label: view.string.Delete,
@@ -921,10 +919,8 @@ export function createModel (builder: Builder): void {
     context: { mode: ['context', 'browser'] }
   })
 
-  // A meeting card in a calendar deletes the meeting, and a meeting has one scope: the calendar's own
-  // delete asks "this event, this and the following, or all of them", and every answer but the last
-  // would leave a meeting without the series it is defined by. Overriding that action keeps a single
-  // Delete entry in the menu; the impl resolves the series and drops it whole.
+  // A meeting has one scope, so the calendar's own delete (event, following, all) would leave
+  // it without its series: this override keeps one Delete entry and drops the series whole.
   createAction(builder, {
     action: love.actionImpl.DeleteMeetingSeries,
     label: view.string.Delete,
@@ -942,9 +938,8 @@ export function createModel (builder: Builder): void {
     editor: love.component.EditScheduledMeeting
   })
 
-  // A series is edited through the window that created it: the calendar editor of a recurring event
-  // asks on every save whether the scope is the occurrence or the series, and a meeting has only one
-  // honest scope - the meeting itself. The action hides on a plain event (`CanEditMeetingSettings`).
+  // A meeting has one scope, but the calendar editor of a recurring event asks on every save
+  // whether it is the occurrence or the series: this window edits the meeting itself.
   createAction(builder, {
     action: love.actionImpl.EditMeetingSettings,
     label: love.string.MeetingSettings,
@@ -1009,8 +1004,8 @@ export function createModel (builder: Builder): void {
     'repeatEvery'
   ]
 
-  // A sort key is offered only when the viewlet names it: one entry left the sorting dropdown with a
-  // single choice, so the list could not be ordered by creation or change date at all.
+  // A sort key is offered only when the viewlet names it: one entry left the sorting dropdown
+  // with a single choice, so the list could not be ordered by creation or change date at all.
   const PERMANENT_MEETING_ORDER: OrderOption[] = [
     ['name', SortingOrder.Ascending],
     ['createdOn', SortingOrder.Descending],
@@ -1085,9 +1080,8 @@ export function createModel (builder: Builder): void {
     love.viewlet.ListPermanentMeetings
   )
 
-  // A category header and a mention of a group both go through ObjectPresenter. It must not be
-  // `view.component.ObjectPresenter` here: that component resolves the presenter of its own class,
-  // finds itself and renders itself with the same value - an endless recursion that freezes the tab.
+  // Not `view.component.ObjectPresenter`: it resolves the presenter of its own class, finds
+  // itself and renders itself with the same value - endless recursion that freezes the tab.
   builder.mixin(love.class.MeetingGroup, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: love.component.PermanentMeetingGroupPresenter
   })

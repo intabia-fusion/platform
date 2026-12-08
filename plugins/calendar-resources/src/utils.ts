@@ -129,11 +129,8 @@ export async function updatePast (ops: DocumentUpdate<Event>, object: ReccuringI
 }
 
 /**
- * Applies a change made on one occurrence of a series.
- *
- * A change to an occurrence was once a question - "this event or all of them" - asked on every save.
- * It is not a question here: the series is the scope of the change, so it goes to the master event
- * straight away and no `UpdateRecInstancePopup` stands between the user and the edit.
+ * Applies a change made on one occurrence to its master: the series is the scope, so no "this
+ * event or all of them" question stands between the user and the edit.
  */
 export async function updateReccuringInstance (
   ops: DocumentUpdate<ReccuringEvent>,

@@ -212,9 +212,8 @@
         }}
       >
         {#if isOffice(room) && rX === 0 && rY === 0}
-          <!-- `contact.mixin.Employee`, not `contact.class.Person`: the picker queries `active: true`,
-               a field of the Employee mixin, so asking by the Person class listed nobody and an office
-               could never be given an owner. -->
+          <!-- `contact.mixin.Employee`, not `contact.class.Person`: the picker queries
+               `active`, a mixin field, so asking by the Person class listed nobody. -->
           <AssigneeBox
             _class={contact.mixin.Employee}
             excluded={excludedPersons}

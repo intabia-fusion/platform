@@ -65,22 +65,19 @@
   ]
 
   let master: Event | undefined
-  // The mixin of the series, resolved once. The popup is opened from two places - the meeting card
-  // (a `meeting` is passed) and the event card (only an `event` is passed), and in the second case
-  // nothing says whether the series belongs to a permanent meeting until its mixin is read.
+  // The mixin of the series, resolved once. The popup opens from the meeting card and from the
+  // event card, the second carrying no hint of whether the series is a permanent meeting's.
   let link: MeetingEventLink | undefined
   let access: MeetingAccess = defaultMeetingAccess
 
   // A permanent meeting has no series to outlive, so `past` and `afterTtl` decide nothing there.
   $: isPermanent = meeting !== undefined
-  // A series that a permanent meeting built inherits that meeting's link: it never expires and has
-  // no "after the series" behaviour to pick, so neither setting is offered on its event card either.
+  // A series a permanent meeting built inherits that meeting's link: it never expires and
+  // has no "after the series" behaviour, so neither setting is offered on its event card.
   $: isPermanentSeries = link?.permanentMeeting !== undefined
   $: offersSeriesSettings = !isPermanent && !isPermanentSeries
-  // A series built by a permanent meeting is not a target of its own: the link, the password and
-  // the revoke all belong to the meeting, otherwise the same meeting answers with two URLs - one
-  // from its own card and one from the series card - and a password set on the series never
-  // reaches the link guests open.
+  // A series built by a permanent meeting is not a target of its own: the link, the password
+  // and the revoke belong to the meeting, or a password set here never reaches its link.
   $: permanentMeetingId = meeting?._id ?? link?.permanentMeeting
   $: linkKind = (permanentMeetingId !== undefined ? 'meeting' : 'event') as MeetingLinkKind
   $: pointer = permanentMeetingId ?? master?.eventId
@@ -88,8 +85,8 @@
   // Kept only in this popup's memory after a successful save, to power "copy link + password" -
   // the server never returns the plaintext, so a freshly reopened popup has nothing to copy.
   let plainPassword: string | undefined
-  // A password saved in an earlier session is a hash on the server: the popup has no plaintext to put
-  // into the link, so the copy asks for it once instead of hiding the action entirely.
+  // A password saved in an earlier session is a hash on the server: the popup has no plaintext
+  // for the link, so the copy asks for it once instead of hiding the action.
   let askingPasswordToCopy = false
   let copyPassword = ''
   // The hash is write-only: the server stores it and never sends it back, so "is there a password"
@@ -98,15 +95,12 @@
   let editingPassword = false
   let passwordInput = ''
 
-  // Loaded once per opened popup, not derived. A reactive `$:` block here would depend on `access`
-  // too (it is read to compute `passwordSet`) and write it back: every write invalidates the block,
-  // it re-runs, issues another `findOne`, gets a fresh object and writes again - an endless query
-  // loop that locks the tab up. Owning the value also lets the dropdowns below keep what the user
-  // picked instead of having it overwritten by the stored one on the next pass.
+  // Loaded once per opened popup, not derived: a reactive `$:` block would depend on `access`
+  // too and write it back, re-running `findOne` forever and locking the tab up.
   onMount(() => {
     if (meeting !== undefined) {
-      access = meeting.meetingAccess ?? defaultMeetingAccess
-      passwordSet = access.guestPassword !== undefined
+      access = { ...defaultMeetingAccess, ...meeting.meetingAccess }
+      passwordSet = access.guestPassword != null
       return
     }
     const seriesEvent = event
@@ -114,14 +108,12 @@
     void client.findOne(calendar.class.Event, meetingMasterQuery(seriesEvent)).then(async (res) => {
       master = res
       if (res === undefined) return
-      // Read through the mixin document: a master fetched by the event class arrives without the
-      // mixin fields, so `hierarchy.as` on it returns the event itself - both the stored policy and
-      // `permanentMeeting` read as undefined, which is what showed the series settings on a
-      // permanent meeting's card.
+      // Read through the mixin document: a master fetched by the event class arrives without
+      // mixin fields, so its policy and `permanentMeeting` read as undefined.
       link = await findMeetingLink(client, res)
       const owned = await permanentMeetingOf(link)
-      access = owned?.meetingAccess ?? link?.meetingAccess ?? defaultMeetingAccess
-      passwordSet = access.guestPassword !== undefined
+      access = { ...defaultMeetingAccess, ...(owned?.meetingAccess ?? link?.meetingAccess) }
+      passwordSet = access.guestPassword != null
     })
   })
 
@@ -132,22 +124,12 @@
     return await client.findOne(love.class.PermanentMeeting, { _id: id })
   }
 
+  // Only the change travels: the service merges it into the stored policy, so a password set in
+  // another window survives. The snapshot stays the display, updated once the write landed.
   async function save (update: Partial<MeetingAccess>): Promise<void> {
+    if (pointer === undefined) return
+    await loveClient.setMeetingAccess(pointer, update, linkKind)
     access = { ...access, ...update }
-    if (meeting !== undefined) {
-      await client.update(meeting, { meetingAccess: access })
-      return
-    }
-    const owned = await permanentMeetingOf(link)
-    if (owned !== undefined) {
-      // The link resolves to the meeting, so the policy has to live there too.
-      await client.update(owned, { meetingAccess: access })
-      return
-    }
-    if (master === undefined) return
-    await client.updateMixin(master._id, master._class, master.space, love.mixin.MeetingEventLink, {
-      meetingAccess: access
-    })
   }
 
   function startEditPassword (): void {
@@ -190,7 +172,8 @@
 
   async function copyLink (): Promise<void> {
     if (pointer === undefined) return
-    // The promise goes in as is: Safari drops the clipboard write once the user gesture is awaited away.
+    // The promise goes in as is: Safari drops the clipboard write once the user gesture is
+    // awaited away.
     await copyTextToClipboard(getEventMeetingLink(pointer, linkKind))
     await notifyCopied(plugin.string.LinkCopied)
   }

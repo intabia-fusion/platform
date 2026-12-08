@@ -164,13 +164,15 @@ export interface RoomInfo extends Doc {
 export interface MeetingAccess {
   /** Who may open a new session outside an occurrence window. */
   start: 'members' | 'link'
-  /** How long the link outlives the series, ms; `null` - forever. Counted from the last session's end,
-   *  and only while the series has no future occurrence - otherwise a weekly meeting would die weekly. */
+  /** How long the link outlives the series, ms; `null` - forever, from the last session's end
+   *  and only with no future occurrence left - else a weekly meeting dies weekly. */
   afterTtl: number | null
   /** What the link gives access to once the series is over. */
   past: 'none' | 'last'
-  /** pbkdf2-sha256 hash+salt, base64. Absent - no password. Written only by the love service. */
-  guestPassword?: { hash: string, salt: string }
+  /** Whether a guest may join at all; absent - open. A password not yet applied keeps it `closed`. */
+  guestAccess?: 'open' | 'closed'
+  /** pbkdf2-sha256 hash+salt, base64. Absent or null - no password. Written only by the love service. */
+  guestPassword?: { hash: string, salt: string } | null
 }
 
 export const defaultMeetingAccess: MeetingAccess = {
@@ -294,9 +296,8 @@ export interface MeetingMinutes extends Space {
 }
 
 /**
- * A meeting with a name and no time: it is started whenever someone needs it, and every start
- * opens its own `MeetingMinutes` session. Documents and chat live here, on the parent, so they
- * outlive the sessions - a session is terminal, this is not (F4).
+ * A meeting with a name and no time: every start opens its own `MeetingMinutes` session, while
+ * documents and chat live here, on the parent, so they outlive the sessions (F4).
  */
 export interface PermanentMeeting extends Space {
   /** The meeting's own document. Sessions keep their own minutes. */
@@ -316,6 +317,11 @@ export interface PermanentMeeting extends Space {
    * meeting created before the flag existed always had its series.
    */
   calendar?: boolean
+  /**
+   * Whether the series lives in the personal calendar of the Planner. Undefined means it lives in
+   * the meetings calendar of the section.
+   */
+  planner?: boolean
   /**
    * Start of the schedule kept on the meeting itself. A meeting with a series keeps it there; this
    * copy is what the "next meeting" column reads when the meeting was not put into the calendar.
@@ -356,9 +362,8 @@ export interface PermanentMeeting extends Space {
 /**
  * @public
  *
- * A flat named group of permanent meetings. A group belongs to the person who made it: the field
- * `PermanentMeeting.group` is the grouping of the meeting's author, so a meeting somebody else
- * created is kept in the group's own list instead.
+ * A flat named group of permanent meetings. A group belongs to the person who made it, so a
+ * meeting somebody else created is kept in the group's own list instead.
  */
 export interface MeetingGroup extends Doc {
   name: string

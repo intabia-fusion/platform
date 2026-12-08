@@ -82,6 +82,7 @@ import { NotificationMiddleware } from '@hcengineering/server-notification'
 import { TaskMiddleware } from '@hcengineering/server-task'
 import { WorkflowMiddleware } from '@hcengineering/server-workflow'
 import { BoardMiddleware } from '@hcengineering/server-tracker'
+import { LoveMiddleware } from '@hcengineering/server-love-resources'
 import { DriveMiddleware } from '@hcengineering/server-drive-resources'
 import { ActivityMiddleware } from '@hcengineering/server-activity'
 
@@ -188,6 +189,7 @@ export function createServerPipeline (
       MarkDerivedEntryMiddleware.create,
 
       UserStatusMiddleware.create,
+      LoveMiddleware.create,
       ApplyTxMiddleware.create, // Extract apply
       VersioningMiddleware.create,
       TaskMiddleware.create,

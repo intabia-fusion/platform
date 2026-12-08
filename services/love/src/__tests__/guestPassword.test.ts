@@ -22,21 +22,24 @@ import { createMockContext } from './test-helpers'
 jest.mock('../workspaceClient')
 
 const workspace = 'workspace-1' as WorkspaceUuid
-const stored = hashGuestPassword('correct-horse')
 
 function req (body: Record<string, any>, ip = '1.2.3.4'): any {
-  return { body, headers: {}, ip }
+  return { body: { shortId: 'S1', ...body }, headers: {}, ip }
 }
 
 function res (): any {
   return { status: jest.fn().mockReturnThis(), send: jest.fn().mockReturnThis() }
 }
 
+// The payload the mocked short link of the account service points at.
+let issued: string | undefined
+
 function pointer (): string {
-  return buildMeetingLinkPayload({ eventId: 'E1', workspace, linkVersion: 1 })
+  issued = buildMeetingLinkPayload({ eventId: 'E1', workspace, linkVersion: 1 })
+  return issued
 }
 
-function wsClientWith (): any {
+function wsClientWith (stored: any): any {
   return {
     findMeetingTarget: jest.fn().mockResolvedValue({
       kind: 'event',
@@ -45,19 +48,108 @@ function wsClientWith (): any {
       title: 'Protected meeting',
       link: { linkVersion: 1, meetingAccess: { start: 'link', afterTtl: 0, past: 'last', guestPassword: stored } }
     }),
-    resolveSession: jest.fn().mockResolvedValue({ meeting: { _id: 'm1', status: 0 } })
+    resolveSession: jest.fn().mockResolvedValue({ meeting: { _id: 'm1', status: 0 } }),
+    readMeetingById: jest.fn().mockResolvedValue({ _id: 'm1', status: 0 })
   }
 }
+
+describe('guest access closed until the requested password lands', () => {
+  // `start: 'members'` keeps a guest from *opening* a session; joining one a member started still
+  // works through it. `guestAccess: 'closed'` is what holds the link shut in between.
+  let manager: GuestManager
+  let wsClient: any
+
+  function wsClientWith (meetingAccess: any): any {
+    return {
+      findMeetingTarget: jest.fn().mockResolvedValue({
+        kind: 'event',
+        pointer: 'E1',
+        master: { eventId: 'E1' },
+        title: 'Design corner',
+        link: { linkVersion: 1, meetingAccess }
+      }),
+      resolveSession: jest.fn().mockResolvedValue({ meeting: { _id: 'm1', status: 0 } }),
+      readMeetingById: jest.fn().mockResolvedValue({ _id: 'm1', status: 0 }),
+      ensurePersonByName: jest.fn().mockResolvedValue('person-1')
+    }
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    issued = undefined
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ payload: issued }) })) as any
+    manager = new GuestManager(createMockContext(), {
+      listRooms: jest.fn().mockResolvedValue([{ name: 'room' }])
+    } as any)
+  })
+
+  function closed (): any {
+    return { start: 'members', afterTtl: 0, past: 'last', guestAccess: 'closed' }
+  }
+
+  it('guestInfo answers 403 for a closed link', async () => {
+    wsClient = wsClientWith(closed())
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestInfo(req({ token: pointer() }), response)
+
+    expect(response.status).toHaveBeenCalledWith(403)
+    expect(response.send).toHaveBeenCalledWith({ error: 'Guest access is closed' })
+    expect(wsClient.resolveSession).not.toHaveBeenCalled()
+  })
+
+  it('guestJoin answers 403 for a closed link even with a member-started session', async () => {
+    wsClient = wsClientWith(closed())
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestJoin(req({ token: pointer(), firstName: 'A', lastName: 'B' }), response)
+
+    expect(response.status).toHaveBeenCalledWith(403)
+    expect(response.send).toHaveBeenCalledWith({ error: 'Guest access is closed' })
+    expect(wsClient.resolveSession).not.toHaveBeenCalled()
+  })
+
+  it('lets the same link through once the password is applied', async () => {
+    wsClient = wsClientWith({
+      ...closed(),
+      guestAccess: 'open',
+      guestPassword: await hashGuestPassword('correct-horse')
+    })
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestJoin(
+      req({ token: pointer(), password: 'correct-horse', firstName: 'A', lastName: 'B' }),
+      response
+    )
+
+    expect(response.status).toHaveBeenCalledWith(200)
+    expect(wsClient.resolveSession).toHaveBeenCalled()
+  })
+
+  it('does not request a password after the hash is cleared', async () => {
+    wsClient = wsClientWith({ ...closed(), guestAccess: 'open', guestPassword: null })
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+    await manager.handleGuestInfo(req({ token: pointer() }), response)
+    expect(response.status).toHaveBeenCalledWith(200)
+    expect(response.send).not.toHaveBeenCalledWith(expect.objectContaining({ guestPasswordRequired: true }))
+  })
+})
 
 describe('guest link password gate', () => {
   let manager: GuestManager
   let roomClient: any
   let wsClient: any
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks()
+    issued = undefined
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ payload: issued }) })) as any
     roomClient = { listRooms: jest.fn().mockResolvedValue([{ name: 'room' }]) }
-    wsClient = wsClientWith()
+    wsClient = wsClientWith(await hashGuestPassword('correct-horse'))
     ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
     manager = new GuestManager(createMockContext(), roomClient)
   })

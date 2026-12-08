@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import type { RecurringRule } from '@hcengineering/calendar'
+import { generateRecurringValues, type Event, type ReccuringEvent, type RecurringRule } from '@hcengineering/calendar'
 import type { Timestamp } from '@hcengineering/core'
+import { meetingOccurrences, type OccurrenceOverride } from '@hcengineering/love'
 
-// The dialog and the meeting card speak in "every N days/weeks/months", the calendar speaks in
-// recurrence rules. The two directions live here, apart from the component code, so they are the
-// same conversion everywhere and can be tested without a browser.
+// The dialog speaks in "every N days/weeks/months", the calendar in recurrence rules. Both
+// directions live here, apart from the components, so the conversion is the same everywhere.
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
@@ -54,8 +54,8 @@ export function periodRules (date: Timestamp, period: number): RecurringRule[] {
 }
 
 /**
- * The rule with a new period but the same ending: a card that changes "every week" to "every month"
- * must not silently drop "until the 1st of December" or "after 10 times".
+ * The rule with a new period but the same ending: a card that changes "every week" to "every
+ * month" must not drop "until the 1st of December" or "after 10 times".
  */
 export function retimedRules (date: Timestamp, period: number, previous?: RecurringRule): RecurringRule[] {
   const [base] = periodRules(date, period)
@@ -69,11 +69,71 @@ export function retimedRules (date: Timestamp, period: number, previous?: Recurr
 }
 
 /**
- * The first occurrence that is still ahead of `now`. A meeting without a period has a single one:
- * its start date, which is in the past once the meeting has begun.
+ * The rule of a series moved to another day. A weekly rule keeps its weekdays and a monthly
+ * one its days of month; only the anchor follows. A rule with neither has nothing to move.
  */
-export function nextOccurrence (date: Timestamp, period: number | undefined, now: Timestamp): Timestamp | undefined {
+export function movedRule (rule: RecurringRule, from: Timestamp, to: Timestamp): RecurringRule | undefined {
+  if ((rule.byDay?.length ?? 0) > 0) {
+    const oldDay = WEEKDAYS[new Date(from).getDay()]
+    const newDay = WEEKDAYS[new Date(to).getDay()]
+    return { ...rule, byDay: rule.byDay?.map((it) => (it === oldDay ? newDay : it)) }
+  }
+  if ((rule.byMonthDay?.length ?? 0) > 0) {
+    const oldDate = new Date(from).getDate()
+    const newDate = new Date(to).getDate()
+    return { ...rule, byMonthDay: rule.byMonthDay?.map((it) => (it === oldDate ? newDate : it)) }
+  }
+  return undefined
+}
+
+// One step of a rule, a bit larger than the average length of its unit: a month has 31 days in a
+// window, a year 366.
+const RULE_STEP_MS: Record<string, number> = {
+  DAILY: DAY_MS,
+  WEEKLY: 7 * DAY_MS,
+  MONTHLY: 31 * DAY_MS,
+  YEARLY: 366 * DAY_MS
+}
+
+/** How far the search for the next occurrence grows before it calls the series over. */
+const LOOKAHEAD_CAP_MS = 3 * 365 * DAY_MS
+
+/**
+ * The first occurrence still ahead of `now`. Without a period the start date answers, in the
+ * past once it began; `rule` is the recurrence, as milliseconds cannot express a month.
+ */
+export function nextOccurrence (
+  date: Timestamp,
+  period: number | undefined,
+  now: Timestamp,
+  rule?: RecurringRule
+): Timestamp | undefined {
   if (date >= now) return date
   if (period === undefined || period <= 0) return undefined
-  return date + Math.ceil((now - date) / period) * period
+  const recurring = rule ?? periodRules(date, period)[0]
+  // Two steps cover the longest gap a rule leaves: a 31st has no February, 61 days between months.
+  const step = (RULE_STEP_MS[recurring.freq] ?? DAY_MS) * (recurring.interval ?? 1)
+  return generateRecurringValues(recurring, date, now, now + 2 * step)[0]
+}
+
+/**
+ * The next occurrence of a series as the calendar expands it, so `rdate`, `exdate` and a
+ * cancelled or moved occurrence of one date count; no series keeps `nextOccurrence`.
+ */
+export function seriesNextOccurrence (
+  master: Event,
+  now: Timestamp,
+  overrides: OccurrenceOverride[] = []
+): Timestamp | undefined {
+  const rule = (master as ReccuringEvent).rules?.[0]
+  const step = (RULE_STEP_MS[rule?.freq ?? 'DAILY'] ?? DAY_MS) * (rule?.interval ?? 1)
+  // A flat window would call a yearly series over for most of the year.
+  let horizon = Math.max(90 * DAY_MS, 2 * step)
+  while (true) {
+    const next = meetingOccurrences(master, now, now + horizon, overrides)[0]
+    // Past this a schedule is not "the next meeting" any more.
+    if (next !== undefined || horizon >= LOOKAHEAD_CAP_MS) return next
+    // Three cancelled months in a row hide the next occurrence behind the first window.
+    horizon *= 2
+  }
 }

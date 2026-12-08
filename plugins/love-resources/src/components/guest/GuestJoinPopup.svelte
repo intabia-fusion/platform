@@ -30,12 +30,16 @@
 
   export let meetingId: string | undefined
   export let guestToken: string | undefined
+  // The short id the pointer was issued as, when the link came through the path: the love service
+  // rejects a pointer without it. A legacy `?guestToken=` link has none.
+  export let shortId: string | undefined = undefined
   export let workspaceId: string | undefined
   export let workspaceName: string | undefined
   // Set only when /guestInfo answered `passwordRequired: true` - the field stays hidden otherwise.
   export let passwordRequired: boolean = false
   // Prefilled when the guest opened a link copied together with its password.
   export let initialPassword: string | undefined = undefined
+  export let hostRequired: boolean = true
 
   const identityKey = 'platform.love_uniq_person_identity'
 
@@ -210,9 +214,8 @@
   }
 
   async function join (firstName: string, lastName: string): Promise<void> {
-    // The token alone is enough: the love service resolves the link itself. For a link behind a
-    // password `/guestInfo` never reveals a meetingId - nothing about the meeting leaks before the
-    // password is checked - so requiring one here blocked every guest of a protected link.
+    // The token alone is enough: the love service resolves the link itself. A protected
+    // link never reveals a meetingId before the check, so requiring one blocked every guest.
     if (guestToken == null) {
       error = 'Missing invite information'
       return
@@ -248,6 +251,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token: guestToken,
+          shortId,
           firstName,
           lastName,
           personToken,
@@ -269,6 +273,7 @@
       }
 
       const data = await resp.json()
+      hostRequired = data.hostRequired !== false
       const roomToken = data.token as string
       const personRef = data.person as string | undefined
 

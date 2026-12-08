@@ -18759,6 +18759,9 @@ importers:
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
+      date-fns-tz:
+        specifier: 'catalog:'
+        version: 2.0.1(date-fns@2.30.0)
     devDependencies:
       '@hcengineering/platform-rig':
         specifier: workspace:^0.7.19

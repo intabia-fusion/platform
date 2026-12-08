@@ -16,13 +16,13 @@
   Next occurrence: the schedule lives on the series, the interval on the meeting.
 -->
 <script lang="ts">
-  import calendar, { type Event } from '@hcengineering/calendar'
-  import { DateRangeMode } from '@hcengineering/core'
-  import love, { type PermanentMeeting } from '@hcengineering/love'
+  import calendar, { type Event, type ReccuringInstance } from '@hcengineering/calendar'
+  import { DateRangeMode, type DocumentQuery } from '@hcengineering/core'
+  import love, { type OccurrenceOverride, type PermanentMeeting } from '@hcengineering/love'
   import { createQuery } from '@hcengineering/presentation'
   import { formatDateValue } from '@hcengineering/ui/kit'
 
-  import { nextOccurrence } from '../period'
+  import { nextOccurrence, seriesNextOccurrence } from '../period'
 
   export let value: PermanentMeeting
 
@@ -30,27 +30,38 @@
   let series: Event[] = []
 
   const query = createQuery()
-  $: void query.query(
-    calendar.class.Event,
-    {
-      [`${love.mixin.MeetingEventLink as string}.permanentMeeting`]: value._id,
-      recurringEventId: { $exists: false }
-    } as any,
-    (res) => {
-      series = res
-    }
-  )
+  $: seriesQuery = {
+    [`${love.mixin.MeetingEventLink}.permanentMeeting`]: value._id,
+    recurringEventId: { $exists: false }
+  } satisfies DocumentQuery<Event> & Pick<DocumentQuery<ReccuringInstance>, 'recurringEventId'>
+  $: void query.query(calendar.class.Event, seriesQuery, (res) => {
+    series = res
+  })
 
-  // The series answers when there is one; a meeting that exists only as a link keeps its schedule
-  // on the document itself.
-  $: start =
-    series.length > 0
-      ? series.reduce<number | undefined>((acc, it) => (acc === undefined || it.date < acc ? it.date : acc), undefined)
-      : value.startDate
+  // The calendar's exceptions to the series: a cancelled or moved occurrence lives only here.
+  let overrides: OccurrenceOverride[] = []
+  let overridesFor: string | undefined
+  const overrideQuery = createQuery()
+  $: seriesEventId = series[0]?.eventId
+  $: if (seriesEventId !== overridesFor) {
+    overridesFor = seriesEventId
+    overrides = []
+    const id = seriesEventId
+    if (id !== undefined) {
+      void overrideQuery.query(calendar.class.ReccuringInstance, { recurringEventId: id }, (res) => {
+        if (seriesEventId === id) overrides = res
+      })
+    }
+  }
+
+  // The series answers through the calendar's own expansion; a meeting that exists only as a link
+  // keeps its schedule on the document itself.
   $: next =
-    start === undefined || value.repeatEvery === undefined || value.repeatEvery <= 0
-      ? undefined
-      : nextOccurrence(start, value.repeatEvery, Date.now())
+    series.length > 0
+      ? seriesNextOccurrence(series[0], Date.now(), overrides)
+      : value.startDate === undefined || value.repeatEvery === undefined || value.repeatEvery <= 0
+        ? undefined
+        : nextOccurrence(value.startDate, value.repeatEvery, Date.now())
   $: label = next === undefined ? '' : formatDateValue(next, DateRangeMode.DATETIME)
 </script>
 

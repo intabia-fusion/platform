@@ -71,14 +71,13 @@
   // A group in a header is drawn by the presenter the list uses for the attribute. The header hands
   // it to `svelte:component`, so the resource is resolved to the component itself.
   let groupHeader: AttributeModel | undefined = undefined
-  void getResource(lovePlugin.component.PermanentMeetingGroupPresenter).then((presenter) => {
-    groupHeader = {
-      key: 'group',
-      presenter,
-      label: lovePlugin.string.MeetingGroup
-    } as unknown as AttributeModel
+  void Promise.all([
+    buildModel({ client, _class: love.class.PermanentMeeting, keys: ['group'] }),
+    getResource(lovePlugin.component.PermanentMeetingGroupPresenter)
+  ]).then(([attributes, presenter]) => {
+    groupHeader = { ...attributes[0], presenter, label: lovePlugin.string.MeetingGroup }
   })
-  const headerOptions = { groupBy: ['group'], orderBy: [], other: [] } as unknown as ViewOptions
+  const headerOptions: ViewOptions = { ...getDefaults(), groupBy: ['group'] }
 
   let meetings: PermanentMeeting[] = []
   let groups: MeetingGroup[] = []
@@ -101,9 +100,8 @@
     }
   }
 
-  // Every meeting this person takes part in, invited ones included: a guest has to see the meeting
-  // in their own list to be able to put it into a group of their own. Search and filters of the view
-  // narrow the same set, the way they narrow the list of meetings.
+  // Every meeting this person takes part in, invited ones included: a guest needs it in their
+  // list to put it into a group of their own. Search and filters narrow the same set.
   const meetingQuery = createQuery()
   $: void meetingQuery.query(
     love.class.PermanentMeeting,
@@ -151,8 +149,8 @@
     })
   }
 
-  // A header draws the group it points at from this map: the documents of the groups of this person.
-  $: groupDocs = new Map([['group', new Map(groups.map((it) => [it._id as Ref<Doc>, it as unknown as Doc]))]])
+  // A header draws the group it points at from this map: this person's group documents.
+  $: groupDocs = new Map([['group', new Map(groups.map((it) => [it._id as Ref<Doc>, it]))]])
   $: sections = meetingGroupSections(meetings, groups)
   $: checkedIds = new Set($selection.map((it) => it._id))
 
@@ -324,8 +322,8 @@
 </div>
 
 <style lang="scss">
-  // A section is as wide as the columns of its rows: the rows roll sideways instead of squeezing the
-  // cells into unreadable slivers, the same way a category of the list does it.
+  // A section is as wide as the columns of its rows: the rows roll sideways instead of
+  // squeezing the cells into unreadable slivers, as a category of the list does.
   .category-container :global(.expandcollapse-content) {
     width: max-content;
     min-width: 100%;

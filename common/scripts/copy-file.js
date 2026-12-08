@@ -14,13 +14,8 @@
 // limitations under the License.
 //
 
-// Copies one file, tolerating the Windows share that keeps a freshly written destination busy.
-// `fs.cpSync` reports the collision as `EBUSY`/`EACCES` with an empty code ("The operation
-// completed successfully"), which failed `bundle:template` on dev machines whenever a watcher or a
-// docker build touched `bundle/` at the same time. Retrying a plain copy is enough: the file is
-// small and the lock lives for milliseconds.
-//
-// Usage: node common/scripts/copy-file.js <source> <destination>
+// `fs.cpSync` reports a Windows share locking a fresh destination as `EBUSY`/`EACCES` with an
+// empty code, so the copy is retried: the file is small and the lock lives milliseconds.
 
 const { copyFileSync, mkdirSync, rmSync } = require('node:fs')
 const { dirname } = require('node:path')

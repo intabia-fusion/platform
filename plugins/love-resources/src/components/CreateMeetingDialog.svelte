@@ -23,7 +23,7 @@
   import { AccountArrayEditor } from '@hcengineering/contact-resources'
   import type { AccountUuid, Ref, Space } from '@hcengineering/core'
   import core, { DateRangeMode, getCurrentAccount } from '@hcengineering/core'
-  import type { MeetingGroup, Room } from '@hcengineering/love'
+  import type { MeetingGroup, PermanentMeeting, Room } from '@hcengineering/love'
   import { setPlatformStatus, Severity, Status } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
   import { getCurrentLanguage } from '@hcengineering/theme'
@@ -48,7 +48,8 @@
     createOneOffMeeting,
     createPermanentMeetingWithSchedule,
     findPrimaryCalendarId,
-    type PermanentMeetingInput,
+    retryMeetingSave,
+    type NewPermanentMeetingInput,
     type ScheduleContext,
     withOwners
   } from '../permanentMeetingSchedule'
@@ -67,7 +68,8 @@
   export let group: Ref<MeetingGroup> | undefined = undefined
   // Only the permanent meetings list may create a meeting without a calendar series.
   export let allowNoCalendar: boolean = false
-  // Set by the calendar grid: the moment the user clicked, and whether that row was an hour or a day.
+  // Set by the calendar grid: the moment the user clicked, and whether that row was an hour
+  // or a day.
   export let date: Date | number | undefined = undefined
   export let withTime: boolean | undefined = undefined
   export let initialKind: Kind | undefined = undefined
@@ -89,9 +91,8 @@
   // calendar form. A permanent one owns no office room at all.
   let room: Ref<Room> | undefined = $myOffice?._id
   let period: number = WEEK
-  // The flag the toggle sets: whether the meeting is meant to be shown in the calendar. It is not what
-  // creates the series - only the planner grid does that, so a meeting from the section never reaches
-  // the Planner, with the toggle on or off.
+  // The toggle only marks the intent to show the meeting in the calendar: the planner grid
+  // creates the series, so a meeting from the section stays out of the Planner either way.
   let inCalendar = true
   let remind = true
   // The calendar keeps every lead time, the meeting itself only the earliest one.
@@ -99,6 +100,10 @@
   let password = ''
   let members: AccountUuid[] = []
   let saving = false
+  // The meeting a failed save already wrote: the next Save edits it instead of creating another.
+  let retryId: Ref<PermanentMeeting> | undefined
+  // The first attempt wrote the meeting but the service refused the password: the link is shut and
+  // only a password or the explicit clear opens it again.
 
   function startOf (moment: Date | number | undefined, time: boolean | undefined): number {
     if (moment === undefined) return Date.now() + 30 * 60 * 1000
@@ -119,8 +124,8 @@
 
   const reminderItems: Array<DropdownIntlItem<number>> = REMINDER_PRESETS.map(reminderItem)
 
-  // The two fields keep the length of the meeting: moving the start moves the end, and pulling the end
-  // before the start takes the start back with it.
+  // The two fields keep the length of the meeting: moving the start moves the end, and pulling
+  // the end before the start takes the start back with it.
   function setStart (value: number | null): void {
     if (value == null) return
     const duration = due - start
@@ -155,7 +160,7 @@
     )
   }
 
-  // `getTimeZoneName` cuts the continent off; `Etc/GMT` has none, so the id itself is shown instead.
+  // `getTimeZoneName` cuts the continent off; `Etc/GMT` has none, so the id itself is shown.
   $: zoneName = getTimeZoneName(timeZone) === '' ? timeZone : getTimeZoneName(timeZone)
 
   function membersChanged (value: AccountUuid[]): void {
@@ -181,11 +186,14 @@
         me: acc.uuid,
         primarySocialId: acc.primarySocialId,
         language: getCurrentLanguage(),
-        setGuestPassword: async (meeting, value) => {
-          await getLoveClient().setGuestPassword(meeting, value, 'meeting')
+        setGuestPassword: async (meeting, value, start) => {
+          await getLoveClient().setGuestPassword(meeting, value, 'meeting', start)
+        },
+        setMeetingAccess: async (meeting, patch) => {
+          await getLoveClient().setMeetingAccess(meeting, patch, 'meeting')
         }
       }
-      const input: PermanentMeetingInput = {
+      const input: NewPermanentMeetingInput = {
         name: name.trim(),
         description: description.trim(),
         startDate: start,
@@ -202,21 +210,40 @@
         reminders: remind ? [...reminders].sort((a, b) => a - b) : [0],
         guestPassword: password !== '' ? password : undefined,
         calendar: inCalendar,
-        // A series belongs to the planner grid: only a dialog opened from the Planner creates one.
-        // A date in the props only prefills the time - the calendar of the meetings section passes
-        // it too, and a meeting made there must not land in the personal calendar of the Planner.
+        // Only a dialog opened from the Planner creates a series: the section passes a
+        // date too, and its meeting must not land in the planner's personal calendar.
         series: false,
         group
       }
-      if (permanent) {
-        const created = await createPermanentMeetingWithSchedule(client, input, ctx)
-        // The plaintext password is known only here: the ready popup offers a link with it inside.
-        dispatch('created', { ...created, password: input.guestPassword })
-      } else {
-        // A one-off is a calendar meeting: no standing meeting document is created for it.
-        const created = await createOneOffMeeting(client, input, ctx)
-        dispatch('created', { ...created, password: input.guestPassword })
+      // A save after a failed one edits the meeting that save wrote: the document is read again here,
+      // and a read that fails keeps the dialog open instead of updating a shell holding only an id.
+      if (retryId !== undefined) {
+        const outcome = await retryMeetingSave(client, retryId, input, ctx)
+        if (outcome !== 'created') {
+          await setPlatformStatus(
+            new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
+          )
+          return
+        }
+        dispatch('created', { meeting: retryId, eventId: '', password: input.guestPassword })
+        dispatch('close')
+        return
       }
+      // A one-off is a calendar meeting: no standing meeting document is created for it.
+      const created = permanent
+        ? await createPermanentMeetingWithSchedule(client, input, ctx)
+        : await createOneOffMeeting(client, input, ctx)
+      if (created.passwordFailed === true || created.setupFailed === true) {
+        // The meeting is already written: remembering its id makes the next Save an update of it, not
+        // a second one.
+        retryId = created.meeting
+        await setPlatformStatus(
+          new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
+        )
+        return
+      }
+      // The plaintext password is known only here: the ready popup offers a link with it inside.
+      dispatch('created', { ...created, password: input.guestPassword })
       dispatch('close')
     } catch (err: any) {
       // A failure leaves the dialog open with everything typed in it: an uncaught rejection here
@@ -340,9 +367,8 @@
         </div>
       {/if}
 
-      <!-- From the calendar grid the series is what the click creates, so there is nothing to choose.
-           From the meetings section the toggle only marks the intent to show the meeting in a
-           calendar: the section itself creates no event, so nothing lands in the Planner. -->
+      <!-- From the calendar grid the click creates the series, so there is no choice; from the
+           meetings section the toggle only marks the intent, the section creates no event. -->
       {#if date === undefined}
         <span class="create-meeting__label"><Label label={love.string.CalendarMeetingView} /></span>
         <div class="create-meeting__inline">

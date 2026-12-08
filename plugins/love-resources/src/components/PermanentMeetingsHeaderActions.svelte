@@ -34,7 +34,7 @@
   export let initialKind: 'permanent' | 'one-off' | undefined = undefined
   // The groups tab only groups what is there: no meeting is created from it.
   export let groupOnly: boolean = false
-  // `Component` (ui) hands every child these two; declaring them keeps the console free of warnings.
+  // `Component` (ui) hands every child these two; declaring them keeps the console quiet.
   export let inline: boolean | undefined = undefined
   export let disabled: boolean | undefined = undefined
   // Rows checked in the list the button belongs to: the dialog opens with them already picked.

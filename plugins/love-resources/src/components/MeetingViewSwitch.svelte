@@ -34,5 +34,6 @@
   }
 </script>
 
-<!-- The same height as the buttons standing beside it in the header: a larger plate read as a heavier control. -->
+<!-- The same height as the buttons beside it in the header: a larger plate read as a heavier
+     control. -->
 <SegmentedControl {items} {selected} size="small" iconOnly on:select={select} />

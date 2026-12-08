@@ -14,10 +14,8 @@
 //
 
 /**
- * Columns of the grouped list of meetings, one per entry of the config of
- * `love.viewlet.ListPermanentMeetings`: the meeting itself, its next occurrence, the members and the
- * last session. Fixed widths are what makes the row a grid, so the caption row above the list has the
- * same columns as the cells under it.
+ * Columns of the grouped list of meetings, one per entry of the config of its viewlet. Fixed
+ * widths are what makes the row a grid, so the caption above the list matches the cells.
  */
 export const MEETING_LIST_COLUMNS = [
   'minmax(14rem, 1fr)',

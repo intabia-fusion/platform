@@ -23,7 +23,7 @@
   // Icons come off the default export: `@hcengineering/ui` exports no `Icon<Name>` components, so a
   // named import is `undefined` and the button renders empty.
   import ui, { Label, eventToHTMLElement, showPopup } from '@hcengineering/ui'
-  // The kit, not the legacy barrel: `x-small` is not a kit size, and mixing the two buttons in one row
+  // The kit, not the legacy barrel: `x-small` is not a kit size, and mixing the two in one row
   // left the primary action a different height from the icon button next to it.
   import { Button, Section, SettingRow } from '@hcengineering/ui/kit'
   import MeetingMinutesStatusPresenter from './MeetingMinutesStatusPresenter.svelte'
@@ -49,10 +49,8 @@
   })
   const client = getClient()
 
-  // The mixin is resolved through its document, not read off the event: the calendar hands over bare
-  // events, and an expanded occurrence carries no mixin at all - only its master does. Reading it off
-  // the object hid the whole meeting row for every occurrence of a series, which for a permanent
-  // meeting also meant no way to open its card or join it.
+  // The mixin is read through its document: the calendar hands over bare events, and an
+  // occurrence carries none - reading it off the object hid the row for every occurrence.
   let meeting: MeetingEventLink | undefined
   $: void resolveMeeting(_value)
 
@@ -138,9 +136,8 @@
     await leaveMeeting()
   }
 
-  // A running session is entered by its own document; the click handler closes over the variable,
-  // which loses the `!== undefined` narrowing the template block had. Joining dials the room, so
-  // a second click while it is in flight is dropped instead of opening a second connection.
+  // The session is entered by its own document: the handler closes over the variable and loses
+  // the `!== undefined` narrowing. A second click while joining is dropped, not dialled again.
   let joining = false
   async function joinCurrent (): Promise<void> {
     if (meetingDoc === undefined || joining) return
@@ -157,10 +154,8 @@
   <!-- A section of the event card, not a lone row: the card groups its rows, and the meeting is
        one of its subjects rather than a field of the event. -->
   <Section label={love.string.Meeting} icon={love.icon.MeetingMinutes} level={3}>
-    <!-- The room the meeting takes place in. A live session is shown as the session card, a room as
-         a link into the room card - the same drill-down the session row has. A permanent meeting has
-         no room at all: its own card is shown instead, and a roomless one-off event says where it
-         runs and still offers to pick a room. -->
+    <!-- The room the meeting takes place in: a live session as the session card, a room as
+         a link into the room card. A permanent meeting has none and shows its own card. -->
     <SettingRow label={love.string.MeetingRoom}>
       <div class="meeting-value">
         {#if meetingDoc !== undefined}
@@ -218,9 +213,8 @@
               on:click={joinCurrent}
             />
           {/if}
-          <!-- Any participant may start a scheduled meeting, not only its owner; a permanent one is
-               always open, so its action is joining it rather than starting it. The row spends one
-               emphasis level only: the filled button of the card is its own submit. -->
+          <!-- Any participant may start a scheduled meeting; a permanent one is always open,
+               so it joins. The row spends one emphasis level: the filled button submits. -->
           {#if meetingDoc !== undefined}
             <Button kind="negative-ghost" label={love.string.EndMeeting} size="small" on:click={closeMeeting} />
           {:else if isPermanent}

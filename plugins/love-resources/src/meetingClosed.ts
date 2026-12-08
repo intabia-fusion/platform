@@ -23,12 +23,8 @@ const MEETING_CLOSED = 403
 const MEETING_MISSING = 404
 
 /**
- * The status to show when a join was refused because the meeting is not open, or `undefined` when
- * the refusal is something else and has to be reported as an error.
- *
- * `nextOccurrence` decides the wording: a series with a future occurrence says when the meeting
- * opens, a series with none says it is over. The time arrives here as a raw timestamp and leaves as
- * a formatted string, so the message is complete by the time it reaches the status bar.
+ * The status to show when a join was refused because the meeting is not open, `undefined`
+ * for any other refusal; `nextOccurrence` picks the wording, formatted for the status bar.
  */
 export function meetingClosedStatus (
   status: number | undefined,

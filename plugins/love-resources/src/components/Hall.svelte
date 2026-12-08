@@ -59,9 +59,8 @@
       <span class="content-color"><Label label={lovePlugin.string.SelectFloor} /></span>
     </div>
   {:else if $officeView === 'groups'}
-    <!-- Three sets of rows: calendar meetings, permanent meetings with a series, and the meetings
-         that exist only as a link. The sets share the viewlets of the class, so each keeps grouping
-         and sorting. -->
+    <!-- Three sets of rows: calendar meetings, permanent meetings with a series, and link-only
+         meetings. Each shares the viewlets of the class, so grouping and sorting hold. -->
     <MeetingGroupsView />
   {:else if configure}
     <FloorConfigure

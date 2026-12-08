@@ -22,7 +22,7 @@
   import { type DocumentQuery, getCurrentAccount, type Ref } from '@hcengineering/core'
   import love, { type PermanentMeeting } from '@hcengineering/love'
   import type { Asset, IntlString } from '@hcengineering/platform'
-  import ui, { type AnyComponent } from '@hcengineering/ui'
+  import ui from '@hcengineering/ui'
   import view, { type ViewletDescriptor } from '@hcengineering/view'
   import { SpecialView } from '@hcengineering/workbench-resources'
 
@@ -32,9 +32,8 @@
 
   type MeetingView = 'calendar' | 'table'
 
-  // Only the model declares the calendar descriptor, the client plugin has no id for it, so the
-  // descriptor list is what pins this tab to the calendar: a viewlet picked before (the list, say)
-  // would otherwise win over the default and the tab would open as a list.
+  // Only the model declares the calendar descriptor, the client plugin has no id for it, so
+  // the descriptor list pins this tab to the calendar: a viewlet picked before wins.
   const CALENDAR_VIEWLET = 'calendar:viewlet:Calendar' as Ref<ViewletDescriptor>
 
   let selected: MeetingView = 'calendar'
@@ -48,16 +47,13 @@
     selected = id as MeetingView
   }
 
-  const viewSwitch = MeetingViewSwitch as unknown as AnyComponent
+  const viewSwitch = MeetingViewSwitch
   // The calendar grid asks the viewlet for a create dialog; the property is a resource id, not a
   // component, so the component is handed over as one.
-  const createDialog = CreatePermanentMeetingPopup as unknown as AnyComponent
+  const createDialog = CreatePermanentMeetingPopup
 
-  // The list is the meetings this person belongs to. Deleting the card of somebody else's meeting
-  // takes that person out of `members` - the guest leaves - so the row has to go with the departure:
-  // a query over every meeting in the workspace kept it in the list of somebody who had left.
-  // `members` is an array column and only `$in` is answered for one; the owner is always a member,
-  // the server pushes an owner straight back in.
+  // The list is the meetings this person belongs to: deleting the card of somebody else's
+  // meeting takes them out of `members`, so a workspace-wide query kept it for whoever left.
   const me = getCurrentAccount().uuid
   const myMeetings: DocumentQuery<PermanentMeeting> = { members: { $in: [me] } }
 </script>

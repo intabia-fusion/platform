@@ -13,18 +13,13 @@
 // limitations under the License.
 //
 import core, { generateId, type Ref } from '@hcengineering/core'
-import love, {
-  buildMeetingLinkPayload,
-  type MeetingMinutes,
-  type PermanentMeeting,
-  RoomType
-} from '@hcengineering/love'
+import { loadServerConfig } from '@hcengineering/api-client'
+import love, { type MeetingMinutes, type PermanentMeeting, RoomType } from '@hcengineering/love'
 import { expect, test } from '@playwright/test'
-import { PlatformSetting } from '../utils'
+import { PlatformSetting, PlatformURI } from '../utils'
 import {
   dropStaleMeetings,
   getMeetingsUser,
-  getMeetingsWorkspace,
   getPlatformToken,
   getSystemRestClient,
   getSystemToken,
@@ -51,8 +46,8 @@ async function createPermanentMeeting (name = 'Design corner'): Promise<{ _id: R
       archived: false,
       members: [account],
       owners: [account]
-    } as any,
-    _id as any
+    },
+    _id
   )
   return { _id }
 }
@@ -84,13 +79,19 @@ async function guestCall (path: string, body: Record<string, any>): Promise<{ st
   return { status: res.status, body: await res.json().catch(() => ({})) }
 }
 
-async function pointerFor (id: Ref<PermanentMeeting>): Promise<string> {
-  return buildMeetingLinkPayload({
-    eventId: id,
-    workspace: await getMeetingsWorkspace(),
-    linkVersion: 1,
-    kind: 'meeting'
+async function pointerFor (id: Ref<PermanentMeeting>): Promise<{ token: string, shortId: string }> {
+  const link = await fetch(`${loveEndpoint()}/meetingLink?eventId=${id}&kind=meeting`, {
+    headers: { Authorization: `Bearer ${await getPlatformToken()}` }
   })
+  expect(link.status).toBe(200)
+  const { shortId } = await link.json()
+  expect(typeof shortId).toBe('string')
+  const config = await loadServerConfig(PlatformURI ?? 'http://localhost:8083')
+  const resolved = await fetch(`${config.ACCOUNTS_URL}/api/v1/resolveShortLink/${encodeURIComponent(shortId)}`)
+  expect(resolved.status).toBe(200)
+  const { payload } = await resolved.json()
+  expect(typeof payload).toBe('string')
+  return { token: payload, shortId }
 }
 
 export function registerPermanentMeetingTests (): void {
@@ -106,7 +107,7 @@ export function registerPermanentMeetingTests (): void {
       const { _id } = await createPermanentMeeting()
       const sys = await getSystemRestClient()
 
-      const sessions = await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id } as any)
+      const sessions = await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id })
       expect(sessions).toHaveLength(0)
     })
 
@@ -130,7 +131,7 @@ export function registerPermanentMeetingTests (): void {
       expect(second.body.meetingId).toBe(first.body.meetingId)
 
       const sys = await getSystemRestClient()
-      const sessions = await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id } as any)
+      const sessions = await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id })
       expect(sessions).toHaveLength(1)
       // Neither kind of scheduled meeting occupies an ordinary room.
       expect(sessions[0].roomId).toBe(love.ids.ScheduledRoom)
@@ -170,7 +171,7 @@ export function registerPermanentMeetingTests (): void {
       const { _id } = await createPermanentMeeting('Secret corner')
       expect(await setPassword(_id, 'sunny-otter-42')).toBe(200)
 
-      const { status, body } = await guestCall('guestInfo', { token: await pointerFor(_id) })
+      const { status, body } = await guestCall('guestInfo', await pointerFor(_id))
 
       expect(status).toBe(200)
       expect(body.passwordRequired).toBe(true)
@@ -184,15 +185,16 @@ export function registerPermanentMeetingTests (): void {
       expect(await setPassword(_id, 'sunny-otter-42')).toBe(200)
 
       const wrong = await guestCall('guestJoin', {
-        token: await pointerFor(_id),
+        ...(await pointerFor(_id)),
         firstName: 'Guest',
         lastName: 'One',
         password: 'nope'
       })
       expect(wrong.status).toBe(401)
+      expect(wrong.body.error).toBe('Wrong password')
 
       const sys = await getSystemRestClient()
-      const sessions = await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id } as any)
+      const sessions = await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id })
       expect(sessions).toHaveLength(0)
     })
 
@@ -201,8 +203,9 @@ export function registerPermanentMeetingTests (): void {
       expect(await setPassword(_id, 'sunny-otter-42')).toBe(200)
       expect(await setPassword(_id, null)).toBe(200)
 
-      const { body } = await guestCall('guestInfo', { token: await pointerFor(_id) })
+      const { status, body } = await guestCall('guestInfo', await pointerFor(_id))
 
+      expect(status).toBe(200)
       expect(body.passwordRequired).toBeUndefined()
       expect(body.title).toBe('Open corner')
     })

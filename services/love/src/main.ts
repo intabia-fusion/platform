@@ -36,7 +36,6 @@ import {
 import { type Person } from '@hcengineering/contact'
 import {
   loveId,
-  type MeetingLinkKind,
   MeetingMinutes,
   MeetingStatus,
   parseRoomName,
@@ -65,7 +64,7 @@ import {
 import { storageConfigFromEnv } from '@hcengineering/server-storage'
 import serverToken, { decodeToken, generateToken } from '@hcengineering/server-token'
 import cors from 'cors'
-import express, { type Request, type Response } from 'express'
+import express, { type Request } from 'express'
 import {
   EgressClient,
   RoomAgentDispatch,
@@ -82,9 +81,20 @@ import { LimitsState } from './limits'
 import { BillingClient } from '@hcengineering/billing-client'
 import { RecordingProcessor } from './recordings'
 import { WebhookProcessor } from './webhook'
-import { type MeetingTarget, type ResolveSessionResult, WorkspaceClient } from './workspaceClient'
+import { type ResolveSessionResult, WorkspaceClient } from './workspaceClient'
 import { GuestManager } from './guests'
-import { createToken, decodeMeetingToken, extractToken, getRoomName, getWorkspaceId, updateMetadata } from './utils'
+import {
+  authorizeTarget,
+  createToken,
+  decodeMeetingToken,
+  deleteFinishedRoom,
+  extractToken,
+  finishedSessionRoom,
+  getRoomName,
+  getWorkspaceId,
+  parseMeetingAccessPatch,
+  updateMetadata
+} from './utils'
 import { hashGuestPassword } from './passwords'
 import { setBillingProducer, type BillingMessage } from './queue'
 /**
@@ -333,6 +343,17 @@ export const main = async (): Promise<void> => {
     }
   })
 
+  const closeRoomConsumer = queue.createConsumer<QueueMeetingMessage>(
+    ctx,
+    QueueTopic.LoveQueue,
+    'love-close-room',
+    async (ctx, msg) => {
+      if (msg.value.type !== QueueMeetingEvent.closeRoom) return
+      await deleteFinishedRoom(ctx, roomClient, getRoomName(msg.workspace, msg.value.meetingId))
+    },
+    { fromBegining: true }
+  )
+
   // Recording template for egress. Public: the recorder has no session, and the page joins only the
   // room its egress token names.
   app.use('/egress-template', express.static(config.RecordingTemplateDir, { index: 'index.html', maxAge: '1h' }))
@@ -470,6 +491,20 @@ export const main = async (): Promise<void> => {
       }
     }
 
+    try {
+      const wsClient = await WorkspaceClient.create(workspaceId, ctx)
+      const current = await wsClient.readMeetingById(meetingId)
+      if (current === undefined || current.status === MeetingStatus.Finished) {
+        await deleteFinishedRoom(ctx, roomClient, roomName)
+        res.status(409).send({ error: 'Meeting is finished' })
+        return
+      }
+    } catch (err: any) {
+      ctx.error('Failed to recheck meeting status', { error: err?.message ?? String(err), meetingId })
+      res.status(503).send({ error: 'Meeting is unavailable' })
+      return
+    }
+
     res.send(
       await createToken(
         roomName,
@@ -492,43 +527,7 @@ export const main = async (): Promise<void> => {
     return await wsClient.findPersonByAccount(account)
   }
 
-  // Shared gate of /meetingLink, /meetingPassword and /resolveSession: sends the error and
-  // returns undefined unless the caller is a participant of the meeting.
-  async function authorizeTarget (
-    req: Request,
-    res: Response,
-    eventId: string,
-    kind: MeetingLinkKind
-  ): Promise<{ workspaceId: WorkspaceUuid, wsClient: WorkspaceClient, target: MeetingTarget } | undefined> {
-    const token = extractToken(req.headers)
-    const workspaceId = getWorkspaceId(req)
-    if (token === undefined || workspaceId === undefined) {
-      res.status(401).send()
-      return undefined
-    }
-
-    let account: AccountUuid
-    try {
-      account = decodeToken(token).account
-    } catch {
-      res.status(401).send()
-      return undefined
-    }
-    const wsClient = await WorkspaceClient.create(workspaceId, ctx)
-    const target = await wsClient.findMeetingTarget(eventId, kind)
-    if (target === undefined) {
-      res.status(404).send({ error: 'Meeting not found' })
-      return undefined
-    }
-    if (account !== systemAccountUuid && !(await wsClient.isMeetingParticipant(target, account))) {
-      res.status(403).send({ error: 'Not a participant of this meeting' })
-      return undefined
-    }
-    return { workspaceId, wsClient, target }
-  }
-
-  // The shareable link of a meeting. Only a participant may ask for one - the link is a pointer,
-  // but handing it out is still an invitation.
+  // Only a participant may ask: the link is a pointer, but handing it out is an invitation.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
   app.get('/meetingLink', async (req, res) => {
     const eventId = req.query.eventId
@@ -537,16 +536,11 @@ export const main = async (): Promise<void> => {
       return
     }
     const kind = req.query.kind === 'meeting' ? 'meeting' : 'event'
-    const authorized = await authorizeTarget(req, res, eventId, kind)
+    const authorized = await authorizeTarget(ctx, req, res, eventId, kind)
     if (authorized === undefined) return
     const { workspaceId, wsClient, target } = authorized
 
-    const shortId = await guestManager.createMeetingLink(
-      target.pointer,
-      workspaceId,
-      target.link?.linkVersion ?? 1,
-      kind
-    )
+    const shortId = await guestManager.createMeetingLink(target, workspaceId)
     if (shortId === null) {
       res.status(502).send({ error: 'Failed to create link' })
       return
@@ -563,8 +557,7 @@ export const main = async (): Promise<void> => {
     res.status(200).send({ shortId })
   })
 
-  // Sets or clears the guest password of a meeting link. Only love ever computes the hash - the
-  // plaintext never reaches a document, and the hash never reaches back out of this endpoint.
+  // Only love computes the hash: the plaintext never reaches a document, nor does the hash.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
   app.post('/meetingPassword', async (req, res) => {
     const eventId = req.body.eventId
@@ -573,6 +566,8 @@ export const main = async (): Promise<void> => {
       return
     }
     const kind = req.body.kind === 'meeting' ? 'meeting' : 'event'
+    // The service writes only the password and requested policy fields.
+    const start = req.body.start === 'link' || req.body.start === 'members' ? req.body.start : undefined
     const password = req.body.password
     if (password !== null && typeof password !== 'string') {
       res.status(400).send({ error: 'Invalid password' })
@@ -583,12 +578,13 @@ export const main = async (): Promise<void> => {
       res.status(400).send({ error: 'Password must not be empty' })
       return
     }
-    const authorized = await authorizeTarget(req, res, eventId, kind)
+    // Rewriting the policy is the meeting owner's act, not any participant's.
+    const authorized = await authorizeTarget(ctx, req, res, eventId, kind, 'manager')
     if (authorized === undefined) return
     const { wsClient, target } = authorized
 
     try {
-      await wsClient.setGuestPassword(target, password === null ? undefined : hashGuestPassword(password))
+      await wsClient.setGuestPassword(target, password === null ? undefined : await hashGuestPassword(password), start)
       res.status(200).send()
     } catch (err: any) {
       ctx.error('Failed to set guest password', { error: err?.message ?? String(err), eventId })
@@ -596,8 +592,64 @@ export const main = async (): Promise<void> => {
     }
   })
 
-  // A scheduled meeting is addressed by its series, not by a session id: the session for the
-  // current occurrence may not exist yet, and the service is the only place allowed to open one.
+  // The policy half of /meetingPassword: directives only, so a stale client snapshot never lands.
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
+  app.post('/meetingAccess', async (req, res) => {
+    const eventId = req.body.eventId
+    if (typeof eventId !== 'string' || eventId === '') {
+      res.status(400).send({ error: 'Missing eventId' })
+      return
+    }
+    const kind = req.body.kind
+    if (kind !== undefined && kind !== 'event' && kind !== 'meeting') {
+      res.status(400).send({ error: 'Invalid kind' })
+      return
+    }
+    const patch = parseMeetingAccessPatch(req.body)
+    if (patch === undefined) {
+      res.status(400).send({ error: 'Invalid meeting access' })
+      return
+    }
+    // Rewriting the policy is the meeting owner's act, the same right /meetingPassword asks for.
+    const authorized = await authorizeTarget(
+      ctx,
+      req,
+      res,
+      eventId,
+      kind === 'meeting' ? 'meeting' : 'event',
+      'manager'
+    )
+    if (authorized === undefined) return
+    const { wsClient, target } = authorized
+
+    try {
+      await wsClient.setMeetingAccess(target, patch)
+      res.status(200).send()
+    } catch (err: any) {
+      ctx.error('Failed to set meeting access', { error: err?.message ?? String(err), eventId })
+      res.status(500).send({ error: 'Failed to set meeting access' })
+    }
+  })
+
+  // eslint-disable-next-line @typescript-eslint/no-misused-promises
+  app.post('/revokeMeetingLink', async (req, res) => {
+    const { eventId, kind } = req.body
+    if (typeof eventId !== 'string' || eventId === '' || (kind !== 'meeting' && kind !== 'event')) {
+      res.status(400).send({ error: 'Invalid meeting target' })
+      return
+    }
+    const authorized = await authorizeTarget(ctx, req, res, eventId, kind, 'manager')
+    if (authorized === undefined) return
+    try {
+      await authorized.wsClient.revokeMeetingLink(authorized.target)
+      res.status(200).send()
+    } catch (err: any) {
+      ctx.error('Failed to revoke meeting link', { error: err?.message ?? String(err), eventId })
+      res.status(500).send({ error: 'Failed to revoke meeting link' })
+    }
+  })
+
+  // Addressed by series, not session id: the current occurrence's session may not exist yet.
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
   app.post('/resolveSession', async (req, res) => {
     const eventId = req.body.eventId
@@ -609,10 +661,10 @@ export const main = async (): Promise<void> => {
     let resolved: ResolveSessionResult
     try {
       // Opening a session materializes a MeetingMinutes, so it needs the same gate as /meetingLink.
-      const authorized = await authorizeTarget(req, res, eventId, kind)
+      const authorized = await authorizeTarget(ctx, req, res, eventId, kind)
       if (authorized === undefined) return
-      const { wsClient } = authorized
-      resolved = await wsClient.resolveSession(eventId, Date.now(), true, kind)
+      const { wsClient, target } = authorized
+      resolved = await wsClient.resolveSession(eventId, Date.now(), true, kind, target)
     } catch (err: any) {
       // Without this the caller waits for a response that never comes.
       ctx.error('Failed to resolve a meeting session', { error: err?.message ?? String(err), eventId })
@@ -1014,6 +1066,10 @@ export const main = async (): Promise<void> => {
         // Without the filter any tx in any workspace makes the transactor build a full pipeline.
         if (!isLoveTx(msg.value)) continue
         workspaces.add(msg.workspace)
+        const finished = finishedSessionRoom(msg.value)
+        if (finished !== undefined) {
+          await eventProducer.send(ctx, msg.workspace, [queueEvents.closeRoom(finished)])
+        }
       }
       for (const ws of workspaces) {
         pollingService.addWorkspaceToCheck(ws)
@@ -1054,6 +1110,7 @@ export const main = async (): Promise<void> => {
     clearInterval(activeWorkspacesSyncHandle)
     void workspaceConsumer.close()
     void workspaceTxConsumer.close()
+    void closeRoomConsumer.close()
     void eventConsumer.close()
     void eventProducer.close()
     void billingProducer.close()

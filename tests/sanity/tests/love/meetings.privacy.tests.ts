@@ -30,6 +30,7 @@ export function registerPrivacyTests (): void {
       officePage = new OfficePage(page)
       await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
     })
 
@@ -41,6 +42,7 @@ export function registerPrivacyTests (): void {
         const office2 = new OfficePage(page2)
         const mm2 = new MeetingMinutesPage(page2)
         await office2.navigateToOffice()
+        await office2.selectFloor()
         await expect(office2.floorGrid()).toBeVisible({ timeout: 15000 })
 
         const rooms = page2.locator('div.floorGrid-room')

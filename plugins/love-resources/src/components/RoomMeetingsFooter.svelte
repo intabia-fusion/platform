@@ -59,8 +59,8 @@
 <div class="step-tb-6">
   <Section label={love.string.MeetingMinutes} icon={love.icon.MeetingMinutes}>
     <svelte:fragment slot="header">
-      <!-- One settings entry: `ViewletsSettingButton` already renders both the grouping selector and
-           the "customize view" button, so a second `ViewletSettingButton` drew the same pair twice. -->
+      <!-- One settings entry: `ViewletsSettingButton` already renders the grouping selector
+           and the "customize view" button, so a second one drew the pair twice. -->
       <ViewletsSettingButton
         viewletQuery={{ _id: love.viewlet.TableMeetingMinutesEmbedded }}
         kind="tertiary"

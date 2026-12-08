@@ -1306,9 +1306,8 @@
       background-color: var(--accent-color-base, var(--highlight-red));
     }
     .now-line {
-      // Stretched by `left`/`right` alone: a `width: 100%` here measures from the grid's left edge,
-      // not from `left`, so the line ran 3rem past the last column and gave the grid a horizontal
-      // scrollbar to hide that overflow with.
+      // `width: 100%` measures from the grid's left edge, not from `left`, and ran the line
+      // 3rem past the last column; stretching by `left`/`right` alone keeps it inside.
       left: 3rem;
       right: 0;
       height: 1px;

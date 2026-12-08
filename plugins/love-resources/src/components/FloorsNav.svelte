@@ -273,9 +273,8 @@
     min-width: 0;
   }
 
-  /* Rooms sit one step under the floor title: the row starts where the title's label does, so the
-     avatar of a room reads as a child of that floor. 1.75rem is the header's own left padding
-     (0.5rem) plus the room row's inner padding, measured against the rendered navigator. */
+  /* Rooms sit one step under the floor title: 1.75rem is the header's left padding (0.5rem)
+     plus the room row's inner padding, measured against the rendered navigator. */
   .rooms {
     display: flex;
     flex-direction: column;

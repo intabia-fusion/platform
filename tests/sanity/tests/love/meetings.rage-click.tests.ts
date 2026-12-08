@@ -18,7 +18,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { AccountUuid, Ref, Space, TxOperations } from '@hcengineering/core'
 import calendar, { AccessLevel, generateEventId, type Event, type Calendar } from '@hcengineering/calendar'
 import contact from '@hcengineering/contact'
-import love, { RoomType, defaultMeetingAccess, type Room } from '@hcengineering/love'
+import love, { RoomType, type Room } from '@hcengineering/love'
 import { generateId as generateCoreId } from '@hcengineering/core'
 
 import { connectTracker } from '../API/TrackerApi'
@@ -128,9 +128,8 @@ function countMatchingTx (frames: TxFrame[], objectId: string, opKey: string): n
   return count
 }
 
-// --- EditMeetingData setup: a calendar event carrying the love.mixin.MeetingEventLink mixin.
-// Since FUSIO-1307 the meeting lives on the master event and the session is created by the love
-// service on the first join, so no `MeetingMinutes` document is written here. ---
+// EditMeetingData setup: the master event, not a `MeetingMinutes` document - love creates the
+// session on the first join (FUSIO-1307).
 interface ScheduledMeetingSetup {
   client: TxOperations
   eventId: Ref<Event>
@@ -193,8 +192,6 @@ async function createScheduledMeetingEvent (roomName: string): Promise<Scheduled
 
   await client.createMixin(eventId, calendar.class.Event, personSpace._id, love.mixin.MeetingEventLink, {
     type: RoomType.Video,
-    linkVersion: 1,
-    meetingAccess: defaultMeetingAccess,
     private: room.startPrivate ?? false,
     language: room.language ?? 'en',
     startWithRecording: room.startWithRecording ?? false,

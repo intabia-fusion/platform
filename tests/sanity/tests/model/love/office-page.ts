@@ -46,6 +46,10 @@ export class OfficePage extends CommonPage {
     await this.roomCell(roomName).click()
   }
 
+  async selectFloor (): Promise<void> {
+    await this.page.locator('.floor .hulyNavGroup-container.selectableHeader > .hulyNavGroup-header').first().click()
+  }
+
   async expectRoomVisible (roomName: string): Promise<void> {
     await expect(this.roomCell(roomName)).toBeVisible()
   }

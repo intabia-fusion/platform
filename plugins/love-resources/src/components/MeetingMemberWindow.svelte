@@ -18,7 +18,7 @@
   `EditMeeting`, which only an organiser gets.
 -->
 <script lang="ts">
-  import calendar, { type Event, type RsvpStatus } from '@hcengineering/calendar'
+  import calendar, { type Event, type ReccuringInstance, type RsvpStatus } from '@hcengineering/calendar'
   import type { Person } from '@hcengineering/contact'
   import contact, { getName } from '@hcengineering/contact'
   import { DateRangeMode, getCurrentAccount, type Ref } from '@hcengineering/core'
@@ -40,7 +40,7 @@
   } from '@hcengineering/ui/kit'
   import { createEventDispatcher } from 'svelte'
   import { getCurrentLanguage } from '@hcengineering/theme'
-  // The form strings of the calendar (About / When / Where / reminders) live in its resources plugin.
+  // The calendar's form strings (About, When, Where, reminders) live in its resources plugin.
   import calendarRes from '@hcengineering/calendar-resources/src/plugin'
   import love from '../plugin'
   import { descriptionText } from '../description'
@@ -100,7 +100,7 @@
   // in its own calendar, the same way the calendar's own updater finds it.
   async function resolveSeries (event: Event): Promise<Event> {
     if (event._class !== calendar.class.ReccuringInstance) return event
-    const instance = event as unknown as { recurringEventId?: string }
+    const instance = event as ReccuringInstance
     if (instance.recurringEventId === undefined) return event
     const found = await client.findOne(calendar.class.ReccuringEvent, {
       calendar: event.calendar,
@@ -167,16 +167,15 @@
     roomLabel = person?.name ?? ''
   }
 
-  // The meeting is open while the service holds a session for it. Read with a targeted query, not
-  // with the office store: that one is a module with its own startup work, and pulling it into the
-  // plugin's import path broke the plugin's own load.
+  // The meeting is open while the service holds a session for it. Read with a targeted query:
+  // pulling the office store in broke the plugin's own load with its startup work.
   let liveSessionId: Ref<MeetingMinutes> | undefined
   const sessionQuery = createQuery()
   $: sessionQuery.query(
     love.class.MeetingMinutes,
     permanent === undefined
       ? { eventId: liveEvent.eventId, meetingEnd: { $exists: false } }
-      : ({ meeting: permanent._id, meetingEnd: { $exists: false } } as any),
+      : { meeting: permanent._id, meetingEnd: { $exists: false } },
     (res) => {
       liveSessionId = res[0]?._id
     }
@@ -252,8 +251,8 @@
       : `${day.format(start)}, ${time.format(start)}–${time.format(due)}, ${await translate(love.string.HoursShort, { hours: h }, lang)}`
   }
 
-  // The rule reads as a phrase ("Every week"), not as a number of days: the period itself is an
-  // implementation of the rule, not something a guest has to translate in their head.
+  // The rule reads as a phrase ("Every week"), not as a number of days: the period carries the
+  // same fact, and a guest should not have to translate it in their head.
   $: repeatDays = Math.max(1, Math.round((permanent?.repeatEvery ?? 0) / DAY))
   $: repeatLabel =
     repeatDays % 30 === 0 ? love.string.EveryMonth : repeatDays % 7 === 0 ? love.string.EveryWeek : love.string.EveryDay
@@ -274,8 +273,7 @@
   }
 
   // Reminders are the second field an invitee owns: they live on the person's own copy of the
-  // event, so the window writes them straight there. A plural label carries its number, so it is
-  // translated here and not in the chip or the menu.
+  // event, written straight there. A plural label carries its number, translated here.
   const REMINDER_STEPS = [5, 15, 30, 60, 1440]
   let reminders: number[] = []
   let remindersLoaded = false

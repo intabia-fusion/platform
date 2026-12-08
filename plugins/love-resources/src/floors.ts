@@ -21,7 +21,7 @@ import type { Ref } from '@hcengineering/core'
 import type { Floor } from '@hcengineering/love'
 import { moveItem } from './groups'
 
-/** New order of floor ids after `moved` is dropped onto `target`; unchanged order if either is unknown. */
+/** New order of floor ids after `moved` lands on `target`; unchanged if either is unknown. */
 export function reorderFloors (floors: Floor[], moved: Ref<Floor>, target: Ref<Floor>): Array<Ref<Floor>> {
   const ids = floors.map((it) => it._id)
   const from = ids.indexOf(moved)

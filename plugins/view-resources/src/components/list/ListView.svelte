@@ -43,8 +43,6 @@
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let props: Record<string, any> = {}
   export let baseMenuClass: Ref<Class<Doc>> | undefined = undefined
-  // A caption block of the view's own, above the rows of the list.
-  export let contentHeader: AnyComponent | undefined = undefined
   export let emptyState: BlankViewProps | undefined = undefined
 
   let empty = false
@@ -108,7 +106,6 @@
       {createItemLabel}
       {createItemEvent}
       {viewOptions}
-      {contentHeader}
       props={{
         ...props,
         columnWidths: viewlet.props?.columnWidths ?? props.columnWidths,

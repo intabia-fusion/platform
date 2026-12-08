@@ -65,9 +65,8 @@ export function meetingMasterQuery (event: Pick<Event, 'eventId'>): DocumentQuer
   return {
     eventId: recurringEventId ?? event.eventId,
     access: AccessLevel.Owner,
-    // An occurrence is a `ReccuringInstance` with `access: 'owner'` in the calendar of whoever moved
-    // it, so the class has to be excluded explicitly: resolving through an occurrence would make
-    // that one occurrence the identity of the whole series.
+    // An occurrence keeps `access: 'owner'` in its mover's calendar, so the class is excluded
+    // explicitly: resolving through one would make it the identity of the whole series.
     _class: { $ne: calendar.class.ReccuringInstance }
   }
 }
@@ -348,9 +347,8 @@ export function getFreeRoomPlace (
 }
 
 /**
- * One occurrence that differs from what the rules say: it moved, or it was cancelled. Calendar keeps
- * both as a `ReccuringInstance` of the master - `originalStartTime` names the occurrence, `date` is
- * where it moved to (the original time for a cancelled one), `isCancelled` marks a cancellation.
+ * An occurrence that differs from the rules, kept as a `ReccuringInstance` of the master:
+ * `originalStartTime` names it, `date` is where it moved, `isCancelled` marks a cancellation.
  */
 export interface OccurrenceOverride {
   originalStartTime: Timestamp
@@ -359,9 +357,8 @@ export interface OccurrenceOverride {
 }
 
 /**
- * Occurrence starts of a meeting inside `[from, to)`, sorted. `overrides` are the calendar's own
- * exceptions to the series: a cancelled occurrence disappears, a moved one leaves its old place
- * and appears at the new time.
+ * Occurrence starts inside `[from, to)`, sorted. `overrides` are the calendar's exceptions: a
+ * cancelled one disappears, a moved one leaves its old place and appears at the new time.
  */
 export function meetingOccurrences (
   master: Event,
@@ -380,7 +377,7 @@ export function meetingOccurrences (
   for (const rule of rec.rules ?? []) {
     // generateRecurringValues treats `to` as inclusive; the half-open range keeps `resolveOccurrence`
     // from reporting an occurrence that starts exactly at the far edge of the lookahead.
-    for (const value of generateRecurringValues(rule, master.date, from, to)) {
+    for (const value of generateRecurringValues(rule, master.date, from, to, master.timeZone)) {
       if (value < to) values.add(value)
     }
   }
@@ -414,9 +411,8 @@ const FREQ_MS: Record<string, number> = {
 }
 
 /**
- * How far ahead the next occurrence can be. A flat window would report a yearly series as over for
- * most of the year, and `checkMeetingLink` would then start expiring a link that is still live -
- * so the window follows the rule's own period, with room for a skipped occurrence.
+ * How far ahead the next occurrence can be: a flat window would call a yearly series over
+ * for most of the year and expire a live link, so it follows the rule's period plus a skip.
  */
 function lookaheadFor (master: Event): number {
   let horizon = 90 * DAY_MS
@@ -428,9 +424,8 @@ function lookaheadFor (master: Event): number {
 }
 
 /**
- * Which occurrence a session may be opened for right now: `current` is the one whose join window
- * is open, `next` is what a caller outside the window is told to wait for. `overrides` are the
- * calendar's cancelled and moved occurrences - a meeting cancelled in the calendar is not open.
+ * Which occurrence a session may open now: `current` in its join window, `next` for a caller
+ * outside it. `overrides` are the calendar's cancelled and moved occurrences.
  */
 export function resolveOccurrence (
   master: Event,
@@ -444,14 +439,8 @@ export function resolveOccurrence (
 }
 
 /**
- * The point in the series a session of the `current` occurrence is pinned to, or `undefined` when
- * there is no open occurrence to pin to.
- *
- * A moved occurrence is pinned to its **original** start, not to the time it moved to: that is what
- * `MeetingMinutes.occurrence` means, and it keeps a session of the series stitched to its own slot
- * when the calendar moves the slot around. Everything that has to compare a session with "the
- * occurrence that is open right now" goes through this function, so the comparison cannot drift
- * from `meetingOccurrences`.
+ * Pin of a session to the series, `undefined` with no open occurrence. A moved one pins to its
+ * original start, and every caller compares through here so the comparison cannot drift.
  */
 export function occurrencePin (
   current: Timestamp | undefined,
@@ -466,9 +455,8 @@ export function occurrencePin (
 export type LinkRejection = 'revoked' | 'expired'
 
 /**
- * Whether a link still opens its meeting. Revoking bumps `linkVersion`, so the old short id keeps
- * resolving but carries a stale version; `afterTtl` counts only once the series has no future
- * occurrence - otherwise a weekly meeting's link would die every week.
+ * A link still opens its meeting unless revoked: `linkVersion` bumps, so an old short id keeps
+ * resolving with a stale version; `afterTtl` counts only once no future occurrence is left.
  */
 export function checkMeetingLink (
   link: Pick<MeetingEventLink, 'linkVersion' | 'meetingAccess'>,
@@ -481,7 +469,7 @@ export function checkMeetingLink (
   if (series.permanent === true) return undefined
   if (series.nextOccurrence !== undefined) return undefined
 
-  const afterTtl = (link.meetingAccess ?? defaultMeetingAccess).afterTtl
+  const afterTtl = { ...defaultMeetingAccess, ...link.meetingAccess }.afterTtl
   // Nothing has run and nothing is coming - the link had a series once, and it is over.
   const since = series.lastMeetingEnd
   if (since === undefined || afterTtl === null) return undefined
@@ -504,9 +492,8 @@ export interface MeetingLinkPayload {
 export type MeetingLinkKind = 'event' | 'meeting'
 
 export function buildMeetingLinkPayload (payload: MeetingLinkPayload): string {
-  // Key order is fixed: the account service deduplicates short links by the exact payload string,
-  // and a reordered object would mint a second id for the same meeting. `kind` goes last and is
-  // omitted for events, so every link issued before F4 keeps its short id.
+  // Key order is fixed: the account service deduplicates links by the payload string,
+  // so a reordered object mints a second id; `kind` last, omitted for events, keeps old ids.
   return JSON.stringify({
     eventId: payload.eventId,
     workspace: payload.workspace,

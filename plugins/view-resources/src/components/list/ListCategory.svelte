@@ -63,8 +63,8 @@
   export let flatHeaders = false
   export let disableHeader = false
   export let props: Record<string, any> = {}
-  // A list with fixed columns is as wide as its columns: the rows are laid out by their content and the
-  // section rolls them sideways, together with the caption row above it.
+  // A list with fixed columns is as wide as its columns: the rows are laid out by content and
+  // the section rolls them sideways together with the caption row.
   export let wideRows: boolean = false
   export let level: number
   export let lookup: Lookup<Doc>

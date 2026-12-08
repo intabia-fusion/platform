@@ -30,7 +30,7 @@
   import { Card, copyTextToClipboard, createQuery, getClient } from '@hcengineering/presentation'
   import presentation from '@hcengineering/presentation'
   import { getCurrentLanguage } from '@hcengineering/theme'
-  import { getEmbeddedLabel } from '@hcengineering/platform'
+  import { getEmbeddedLabel, setPlatformStatus, Severity, Status } from '@hcengineering/platform'
   import ui, {
     convertTimeZone,
     EditBox,
@@ -46,7 +46,7 @@
   import { Button, Dropdown, TextArea } from '@hcengineering/ui/kit'
   import { createEventDispatcher } from 'svelte'
   import love from '../plugin'
-  import { descriptionMarkup, descriptionText } from '../description'
+  import { descriptionText } from '../description'
   import { myGroups } from '../groups'
   import RepeatEveryEditor from './RepeatEveryEditor.svelte'
   import RoomSelector from './RoomSelector.svelte'
@@ -55,6 +55,8 @@
   import {
     createPermanentMeetingWithSchedule,
     findPrimaryCalendarId,
+    retryMeetingSave,
+    savedGuestPassword,
     updatePermanentMeetingWithSchedule,
     type PermanentMeetingInput,
     type ScheduleContext,
@@ -79,12 +81,17 @@
   const HOUR = 60 * MINUTE
   const WEEK = 7 * 24 * HOUR
 
-  // Editing must start from what the document says: a form that defaulted to "half an hour from now"
-  // moved a meeting to the present on the first save, and replaced its zone with the reader's own.
+  // Editing must start from what the document says: defaulting to "half an hour from now"
+  // moved a meeting to the present on the first save and took the reader's zone.
   let name: string = object?.name ?? ''
   let description: string = descriptionText(object?.description)
+  const initialDescription = description
   let startDate: number = object?.startDate ?? Date.now() + 30 * MINUTE
   let dueDate: number = startDate + (object?.duration ?? HOUR)
+  // A save passes the schedule and the description only when the user changed them: a rename must
+  // not rewrite the series' date or its description markup.
+  const initialStartDate = startDate
+  const initialDueDate = dueDate
   const allDay = false
   let timeZone: string = object?.timeZone ?? getUserTimezone()
   // A one-off meeting has no period at all. Defaulting to a week for every edited meeting turned a
@@ -103,11 +110,11 @@
       period = undefined
     }
   }
-  // The kind is read from the series after the form is drawn. A click made in the meantime must win:
-  // without the flag the answer flipped the switch back under the finger.
+  // The kind is read from the series after the form is drawn, so a click made in the meantime
+  // must win: without the flag the answer flipped the switch back under the finger.
   let kindTouched = false
 
-  // A row of a switch is clickable as a whole: only the tiny switch itself used to react, and a click on
+  // A row of a switch is clickable as a whole: only the tiny switch reacted, and a click on
   // the caption beside it looked like a dead control.
   function toggleKind (event: Event): void {
     if ((event.target as HTMLElement | null)?.closest('.toggle') != null) return
@@ -119,10 +126,8 @@
     inCalendar = !inCalendar
   }
   let inCalendar: boolean = object === undefined ? true : object.event !== undefined || object.calendar !== false
-  // The kind comes from the series itself: a repeating event carries rules, a single one does not.
-  // One document read by id is enough, and unlike a filter over the link mixin's nested field it
-  // always answers - that filter came back empty and the form then called a meeting in the calendar
-  // "hidden" and a repeating one "one-off".
+  // The kind comes from the series: a repeating event carries rules, a single one does not.
+  // A filter over the mixin's nested field came back empty and mislabelled both kinds.
   let seriesChecked = object?.event === undefined
   async function initSeriesKind (): Promise<void> {
     if (seriesChecked) return
@@ -183,13 +188,15 @@
   let password: string = ''
   // The plaintext never comes back from the service: only the hash on the document says whether a
   // password is set. Without that a form would always show an empty field and look broken.
-  let passwordSet: boolean = object?.meetingAccess?.guestPassword !== undefined
+  let passwordSet: boolean = object?.meetingAccess?.guestPassword != null
   let editingPassword = false
   let saving = false
   // Both of these write straight to the service, so the button that started it shows progress
   // and a second click while it runs is dropped.
   let passwordBusy = false
   let linkBusy = false
+  // The meeting a failed create already wrote: the next Save edits it instead of creating another.
+  let retryId: Ref<PermanentMeeting> | undefined
 
   async function applyPassword (): Promise<void> {
     if (object === undefined || password.trim() === '') return
@@ -261,17 +268,26 @@
         me: acc.uuid,
         primarySocialId: acc.primarySocialId,
         language: getCurrentLanguage(),
-        setGuestPassword: async (meeting, value) => {
-          await getLoveClient().setGuestPassword(meeting, value, 'meeting')
+        setGuestPassword: async (meeting, value, start) => {
+          await getLoveClient().setGuestPassword(meeting, value, 'meeting', start)
+        },
+        setMeetingAccess: async (meeting, patch) => {
+          await getLoveClient().setMeetingAccess(meeting, patch, 'meeting')
         }
       }
+      // A meeting with no start date at all (the booking path creates one) takes the schedule from
+      // the form on its first save, or `rebuiltInput` has nothing to build the series with.
+      const scheduled = object?.startDate === undefined || startDate !== initialStartDate || dueDate !== initialDueDate
       const input: PermanentMeetingInput = {
         name: name.trim(),
-        startDate,
-        duration: Math.max(15 * MINUTE, dueDate - startDate),
+        // The schedule and the description travel only when the user changed them: a rename must not
+        // rewrite the date of the series or its markup.
+        ...(scheduled ? { startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) } : {}),
         period,
         members,
-        description: description.trim(),
+        ...(object === undefined || description.trim() !== initialDescription
+          ? { description: description.trim() }
+          : {}),
         timeZone,
         // A repeating meeting never holds a room: it is an always-open space, and a room would
         // reserve one for every occurrence. A one-off meeting runs in the room it was given.
@@ -279,20 +295,51 @@
         ...(group !== undefined ? { group } : {}),
         // 0 turns the reminder off, absent falls back to the default, so the value is explicit.
         reminderBefore: Math.max(0, Math.round(reminderMinutes)) * MINUTE,
-        guestPassword: password !== '' ? password : undefined,
-        calendar: inCalendar
+        guestPassword: savedGuestPassword(password),
+        calendar: inCalendar,
+        ...(object === undefined || startAccess !== (object.meetingAccess?.start ?? defaultMeetingAccess.start)
+          ? { startAccess }
+          : {})
       }
-      const created = object === undefined ? await createPermanentMeetingWithSchedule(client, input, ctx) : undefined
+      // A save after a failed create edits the meeting that create wrote. The document is read again
+      // here: a shell holding only the id carries no `space`, `_class` or schedule for the update.
+      if (retryId !== undefined) {
+        if ((await retryMeetingSave(client, retryId, input, ctx)) !== 'created') {
+          await setPlatformStatus(
+            new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
+          )
+          return
+        }
+        dispatch('created', { meeting: retryId, eventId: '' })
+        dispatch('close')
+        return
+      }
       if (object !== undefined) {
         await updatePermanentMeetingWithSchedule(client, object, input, ctx)
-        // Only the switch is written: the rest of the policy (the password hash, the lifetime) is
-        // read back by the server and must survive a save that did not change it.
-        await client.update(object, {
-          meetingAccess: { ...(object.meetingAccess ?? defaultMeetingAccess), start: startAccess }
-        })
+        dispatch('close')
+        return
       }
-      if (created !== undefined) dispatch('created', created)
+      const created = await createPermanentMeetingWithSchedule(
+        client,
+        { ...input, startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) },
+        ctx
+      )
+      if (created.passwordFailed === true || created.setupFailed === true) {
+        // The meeting exists: remembering its id makes the next Save an update of it, not a second one.
+        retryId = created.meeting
+        await setPlatformStatus(
+          new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
+        )
+        return
+      }
+      dispatch('created', created)
       dispatch('close')
+    } catch (err: any) {
+      // A failed create or password must keep the window open with everything typed in it.
+      console.error('Failed to save the meeting', { error: err?.message ?? err })
+      await setPlatformStatus(
+        new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
+      )
     } finally {
       saving = false
     }

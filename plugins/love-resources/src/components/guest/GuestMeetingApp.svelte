@@ -35,7 +35,7 @@
   import type { MeetingMinutes } from '@hcengineering/love'
   import { workbenchId } from '@hcengineering/workbench'
   import GuestControlBar from './GuestControlBar.svelte'
-  import type { Ref, Timestamp, WorkspaceUuid } from '@hcengineering/core'
+  import { reduceCalls, type Ref, type Timestamp, type WorkspaceUuid } from '@hcengineering/core'
 
   import { LoginAppBase, loginTheme, Label } from '@hcengineering/login-resources'
   import loginResources from '@hcengineering/login-resources/src/plugin'
@@ -48,6 +48,9 @@
 
   // Route params
   let guestToken: string | undefined = undefined
+  // The short id the pointer was issued as: the love service rejects a pointer without it, and
+  // only a link that came through the path has one - `?guestToken=` is the legacy JWT form.
+  let shortId: string | undefined = undefined
   let errorMessage: IntlString | null = null
   // Set only when the link was copied together with its password (`?password=...`).
   let urlPassword: string | undefined = undefined
@@ -66,7 +69,7 @@
     meetingEnd?: Timestamp
     roomFound?: boolean
     title?: string
-    // The link carries a guest password - nothing else in this object is populated until it checks out.
+    // The link carries a guest password - nothing else here is populated until it checks out.
     passwordRequired?: boolean
   } | null = null
   let resolving = false
@@ -80,6 +83,7 @@
   // Guest-only detection
   let guestOnlyCheckInterval: number | undefined
   let guestOnlyTimeout: number | undefined
+  let hostRequired = true
 
   // Live view state for guest presentation
   let withScreenSharing: boolean = false
@@ -112,7 +116,7 @@
 
   // Check if there are any non-guest participants in the room
   function checkForNonGuestParticipants (): void {
-    if (!lk || !$lkSessionConnected) return
+    if (!lk || !$lkSessionConnected || !hostRequired) return
 
     // Get all remote participants
     const remoteParticipants = Array.from(lk.remoteParticipants.values())
@@ -205,36 +209,45 @@
   // The link itself was refused (revoked, expired, unknown). Polling it again would only repeat the
   // same refusal, and the answer never changes for as long as this page lives.
   let linkRejected = false
+  let infoAbort = new AbortController()
 
   function handleLocation (loc: Location): void {
+    infoAbort.abort()
+    infoAbort = new AbortController()
+    guestInfo = null
     if (loc.path[0] !== 'meetings') {
       return
     }
     const q = loc.query ?? {}
-    const shortId = loc.path[1] // /meetings/aB3kR9mXqW2p
+    const pathShortId = loc.path[1] // /meetings/aB3kR9mXqW2p
     // A link copied together with its password carries it here; the join popup only prefills it.
     urlPassword = typeof q.password === 'string' && q.password !== '' ? q.password : undefined
 
     if (q.guestToken != null) {
       guestToken = q.guestToken
+      shortId = undefined
       errorMessage = null
       linkRejected = false
-      void fetchGuestInfo()
-    } else if (shortId != null && shortId !== '') {
+      void refreshGuestInfo(infoAbort.signal, false)
+    } else if (pathShortId != null && pathShortId !== '') {
+      shortId = pathShortId
       errorMessage = null
       linkRejected = false
       resolvingShortLink = true
-      void resolveShortLink(shortId).then((resolved) => {
+      const signal = infoAbort.signal
+      void resolveShortLink(pathShortId).then((resolved) => {
+        if (signal.aborted) return
         resolvingShortLink = false
         if (resolved == null) {
           errorMessage = love.string.InvalidOrExpiredLink
           guestInfo = null
         } else {
           guestToken = resolved
-          void fetchGuestInfo()
+          void refreshGuestInfo(signal, false)
         }
       })
     } else {
+      shortId = undefined
       errorMessage = love.string.InvalidOrExpiredLink
       guestInfo = null
     }
@@ -266,8 +279,9 @@
     }
   }
 
-  async function fetchGuestInfo (): Promise<void> {
-    if (guestToken == null || linkRejected) return
+  const refreshGuestInfo = reduceCalls(async (signal: AbortSignal, polling: boolean): Promise<void> => {
+    if (signal.aborted || guestToken == null || linkRejected) return
+    if (polling && (guestInfo?.mode !== 'before' || $lkSessionConnected)) return
 
     const token = guestToken
     if (guestInfo == null) {
@@ -281,14 +295,19 @@
         throw new Error('Love service endpoint not found')
       }
 
+      // The pointer is checked against the short id it was issued as; a legacy token has none.
       const resp = await fetch(`${endpoint}/guestInfo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token })
+        body: JSON.stringify({ token, shortId }),
+        signal
       })
+
+      if (signal.aborted) return
 
       if (!resp.ok) {
         const txt = await resp.text().catch(() => '')
+        if (signal.aborted) return
         // 401/403/404 are the link's own verdicts: unknown, expired, or revoked. They are final, so the
         // lobby says the link is dead instead of polling a refusal forever behind a blank form.
         if (resp.status === 401 || resp.status === 403 || resp.status === 404) {
@@ -301,20 +320,22 @@
       }
 
       const data = await resp.json()
+      if (signal.aborted) return
       guestInfo = data
 
       if (guestInfo === undefined) {
         return
       }
 
-      // Attempt automatic workspace resolve/select if URL is present. Skipped while a password is
-      // pending - there is no meetingId to deep-link into yet, and a member goes through the
-      // password field like everyone else, or opens the workspace directly on their own.
+      // Attempt automatic workspace resolve/select if URL is present. Skipped while a password
+      // is pending: no meetingId to deep-link into yet, and a member goes through it too.
       const wsUrl = guestInfo?.workspaceUrl ?? guestInfo?.workspace ?? null
-      if (wsUrl != null && guestInfo?.passwordRequired !== true) {
+      if (wsUrl != null && guestInfo?.meetingId !== undefined && guestInfo.passwordRequired !== true) {
         try {
           const selectFn = await getResource(login.function.SelectWorkspace)
+          if (signal.aborted) return
           const selectResult = await selectFn?.(wsUrl, null, false)
+          if (signal.aborted) return
           const [, loginInfo, ok] = selectResult ?? [undefined, null, false]
           // If selection completed successfully and returned login token — perform login/navigation
           if (ok && loginInfo?.token != null) {
@@ -327,12 +348,15 @@
         }
       }
     } catch (err: any) {
+      if (signal.aborted) return
       console.error('Failed to fetch guest info', err)
       resolveError = err?.message ?? String(err)
     } finally {
-      resolving = false
+      if (!signal.aborted) {
+        resolving = false
+      }
     }
-  }
+  })
 
   onMount(() => {
     roomEl?.addEventListener('fullscreenchange', handleFullScreen)
@@ -345,15 +369,19 @@
 
     // Start checking when connected
     const unsubscribe = lkSessionConnected.subscribe((connected) => {
-      if (connected) {
+      if (connected && hostRequired) {
         startGuestOnlyCheck()
       } else {
         stopGuestOnlyCheck()
       }
     })
+    const unsubscribeTicker = ticker.subscribe(() => {
+      if (guestInfo?.mode === 'before' && !$lkSessionConnected) void refreshGuestInfo(infoAbort.signal, true)
+    })
 
     return () => {
       unsubscribe()
+      unsubscribeTicker()
       stopGuestOnlyCheck()
       if (lk) {
         lk.off(RoomEvent.ParticipantConnected, onParticipantConnected)
@@ -371,6 +399,7 @@
 
   // Ensure LiveKit is disconnected when this component is destroyed (e.g., modal closed)
   onDestroy(() => {
+    infoAbort.abort()
     stopGuestOnlyCheck()
     if ($lkSessionConnected) {
       void liveKitClient.disconnect().catch((err: any) => {
@@ -542,10 +571,12 @@
             bind:this={guestJoinRef}
             meetingId={guestInfo.meetingId}
             {guestToken}
+            {shortId}
             workspaceId={guestInfo.workspace ?? undefined}
             workspaceName={guestInfo.workspaceUrl ?? undefined}
             passwordRequired={guestInfo.passwordRequired === true}
             initialPassword={urlPassword}
+            bind:hostRequired
           />
         </div>
       {/if}

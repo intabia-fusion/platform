@@ -41,6 +41,17 @@ describe('resolveOccurrence lookahead', () => {
 })
 
 describe('meetingOccurrences', () => {
+  it('uses the series time zone across a DST change', () => {
+    const master = series({
+      date: Date.parse('2026-03-01T15:00:00Z'),
+      timeZone: 'America/New_York',
+      rules: [{ freq: 'WEEKLY', count: 2 }]
+    })
+    expect(meetingOccurrences(master, Date.parse('2026-03-08T00:00:00Z'), Date.parse('2026-03-09T00:00:00Z'))).toEqual([
+      Date.parse('2026-03-08T14:00:00Z')
+    ])
+  })
+
   it('returns the single start of a plain event inside the window', () => {
     expect(meetingOccurrences(plain(), start - day, start + day)).toEqual([start])
     expect(meetingOccurrences(plain(), start + hour, start + day)).toEqual([])

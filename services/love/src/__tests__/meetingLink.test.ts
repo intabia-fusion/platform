@@ -12,8 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { type Ref, type WorkspaceUuid } from '@hcengineering/core'
-import { buildMeetingLinkPayload, defaultMeetingAccess, MeetingStatus, type MeetingMinutes } from '@hcengineering/love'
+import { type Ref, type WorkspaceUuid, TxProcessor } from '@hcengineering/core'
+import love, {
+  buildMeetingLinkPayload,
+  defaultMeetingAccess,
+  MeetingStatus,
+  type MeetingMinutes
+} from '@hcengineering/love'
 import { GuestManager } from '../guests'
 import { WorkspaceClient } from '../workspaceClient'
 import { decodeToken } from '@hcengineering/server-token'
@@ -27,7 +32,7 @@ const meetingId = 'meeting-1' as Ref<MeetingMinutes>
 const day = 24 * 60 * 60 * 1000
 
 function req (body: Record<string, any>): any {
-  return { body, headers: {} }
+  return { body: { shortId: 'S1', ...body }, headers: {} }
 }
 
 function res (): any {
@@ -39,22 +44,35 @@ function wsClientWith (target: any, session: any): any {
   const resolved =
     target === undefined
       ? undefined
-      : { kind: 'event', pointer: target.master?.eventId, title: target.master?.title, ...target }
+      : {
+          kind: 'event',
+          pointer: target.master?.eventId,
+          title: target.master?.title,
+          ...target,
+          ...(target.kind === 'meeting' && target.meeting === undefined ? { meeting: {} } : {})
+        }
   return {
     findMeetingTarget: jest.fn().mockResolvedValue(resolved),
+    readMeetingById: jest.fn().mockResolvedValue(session?.meeting),
     resolveSession: jest.fn().mockResolvedValue(session),
-    findMeetingById: jest.fn()
+    findMeetingById: jest.fn(),
+    ensurePersonByName: jest.fn().mockResolvedValue('person-1')
   }
 }
 
 const liveSession = { meeting: { _id: meetingId, status: MeetingStatus.Active } }
 
+// The last pointer a fixture built - what the short link of the mocked account service points at.
+let issued: string | undefined
+
 function pointer (linkVersion = 1): string {
-  return buildMeetingLinkPayload({ eventId: 'E1', workspace, linkVersion })
+  issued = buildMeetingLinkPayload({ eventId: 'E1', workspace, linkVersion })
+  return issued
 }
 
 function permanentPointer (linkVersion = 1): string {
-  return buildMeetingLinkPayload({ eventId: 'PM1', workspace, linkVersion, kind: 'meeting' })
+  issued = buildMeetingLinkPayload({ eventId: 'PM1', workspace, linkVersion, kind: 'meeting' })
+  return issued
 }
 
 describe('guest link pointer payload', () => {
@@ -63,8 +81,61 @@ describe('guest link pointer payload', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
+    issued = undefined
+    // The pointer is only a pointer: the account service is what proves a link was actually issued.
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ payload: issued }) })) as any
     roomClient = { listRooms: jest.fn().mockResolvedValue([{ name: `${workspace}_${meetingId}` }]) }
     manager = new GuestManager(createMockContext(), roomClient)
+  })
+
+  it('refuses a forged pointer that carries no short id', async () => {
+    const wsClient = wsClientWith(
+      { master: { eventId: 'E1' }, link: { linkVersion: 2 }, nextOccurrence: Date.now() + day },
+      liveSession
+    )
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestJoin(
+      req({ token: pointer(2), shortId: undefined, firstName: 'A', lastName: 'B' }),
+      response
+    )
+
+    // A copied `linkVersion` is not a credential, and this one was never issued.
+    expect(response.status).toHaveBeenCalledWith(401)
+    expect(response.send).toHaveBeenCalledWith({ error: 'Invalid or expired token' })
+  })
+
+  it('refuses a pointer whose short id resolves to a different payload', async () => {
+    const forged = pointer(2)
+    // The short id belongs to the earlier, revoked link.
+    pointer(1)
+    const wsClient = wsClientWith(
+      { master: { eventId: 'E1' }, link: { linkVersion: 2 }, nextOccurrence: Date.now() + day },
+      liveSession
+    )
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestJoin(req({ token: forged, firstName: 'A', lastName: 'B' }), response)
+
+    expect(response.status).toHaveBeenCalledWith(401)
+    expect(response.send).toHaveBeenCalledWith({ error: 'Invalid or expired token' })
+    expect(wsClient.resolveSession).not.toHaveBeenCalled()
+  })
+
+  it('accepts the pointer its short id was issued for', async () => {
+    const wsClient = wsClientWith(
+      { master: { eventId: 'E1' }, link: { linkVersion: 1 }, nextOccurrence: Date.now() + day },
+      liveSession
+    )
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestJoin(req({ token: pointer(), firstName: 'A', lastName: 'B' }), response)
+
+    expect(response.status).toHaveBeenCalledWith(200)
+    expect(wsClient.resolveSession).toHaveBeenCalled()
   })
 
   it('opens a meeting addressed by its series, without decoding a token', async () => {
@@ -79,7 +150,13 @@ describe('guest link pointer payload', () => {
 
     // A pointer is not a credential - nothing is verified by signature here.
     expect(decodeToken).not.toHaveBeenCalled()
-    expect(wsClient.resolveSession).toHaveBeenCalledWith('E1', expect.any(Number), false, 'event')
+    expect(wsClient.resolveSession).toHaveBeenCalledWith(
+      'E1',
+      expect.any(Number),
+      false,
+      'event',
+      expect.objectContaining({ pointer: 'E1' })
+    )
   })
 
   it('refuses a link issued before the meeting was revoked', async () => {
@@ -146,7 +223,13 @@ describe('guest link pointer payload', () => {
 
     await manager.handleGuestJoin(req({ token: pointer(), firstName: 'A', lastName: 'B' }), res())
 
-    expect(wsClient.resolveSession).toHaveBeenCalledWith('E1', expect.any(Number), true, 'event')
+    expect(wsClient.resolveSession).toHaveBeenCalledWith(
+      'E1',
+      expect.any(Number),
+      true,
+      'event',
+      expect.objectContaining({ pointer: 'E1' })
+    )
   })
 
   it('makes a guest wait for a participant when only members may start', async () => {
@@ -162,7 +245,13 @@ describe('guest link pointer payload', () => {
 
     await manager.handleGuestJoin(req({ token: pointer(), firstName: 'A', lastName: 'B' }), res())
 
-    expect(wsClient.resolveSession).toHaveBeenCalledWith('E1', expect.any(Number), false, 'event')
+    expect(wsClient.resolveSession).toHaveBeenCalledWith(
+      'E1',
+      expect.any(Number),
+      false,
+      'event',
+      expect.objectContaining({ pointer: 'E1' })
+    )
   })
 
   it('withholds the name of a finished series when past access is none', async () => {
@@ -299,7 +388,13 @@ describe('guest link pointer payload', () => {
     await manager.handleGuestJoin(req({ token: permanentPointer(), firstName: 'A', lastName: 'B' }), response)
 
     expect(wsClient.findMeetingTarget).toHaveBeenCalledWith('PM1', 'meeting')
-    expect(wsClient.resolveSession).toHaveBeenCalledWith('PM1', expect.any(Number), false, 'meeting')
+    expect(wsClient.resolveSession).toHaveBeenCalledWith(
+      'PM1',
+      expect.any(Number),
+      false,
+      'meeting',
+      expect.objectContaining({ pointer: 'PM1' })
+    )
   })
 
   it('keeps a permanent link alive however long since the last session', async () => {
@@ -322,11 +417,37 @@ describe('guest link pointer payload', () => {
     expect(response.send.mock.calls[0][0]).toMatchObject({ mode: 'live' })
   })
 
+  it('expires a one-off meeting link after its configured TTL', async () => {
+    const wsClient = wsClientWith(
+      {
+        kind: 'meeting',
+        pointer: 'PM1',
+        title: 'One-off',
+        meeting: { startDate: Date.now() - 3 * day, duration: 3600000 },
+        link: { linkVersion: 1, meetingAccess: { ...defaultMeetingAccess, afterTtl: day } },
+        lastMeetingEnd: Date.now() - 2 * day
+      },
+      liveSession
+    )
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+
+    await manager.handleGuestInfo(req({ token: permanentPointer() }), response)
+
+    expect(response.status).toHaveBeenCalledWith(403)
+    expect(response.send).toHaveBeenCalledWith({ error: 'Link has expired.' })
+  })
+
   it('offers to join a permanent meeting before anything has run', async () => {
     // No occurrence and no session, but a permanent meeting is an always-open room: the lobby must
     // show the join form, not a "wait for the host" screen - a guest may be the first one in.
     const wsClient = wsClientWith(
-      { kind: 'meeting', pointer: 'PM1', title: 'Design corner', link: { linkVersion: 1 } },
+      {
+        kind: 'meeting',
+        pointer: 'PM1',
+        title: 'Design corner',
+        link: { linkVersion: 1, meetingAccess: { ...defaultMeetingAccess, start: 'link' } }
+      },
       { error: 'not-started' }
     )
     ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
@@ -345,5 +466,162 @@ describe('guest link pointer payload', () => {
     await manager.handleGuestInfo(req({ token: pointer() }), response)
 
     expect(response.status).toHaveBeenCalledWith(404)
+  })
+})
+
+describe('WorkspaceClient.setGuestPassword ends the pending state of a link', () => {
+  const actual = jest.requireActual('../workspaceClient') as typeof import('../workspaceClient')
+
+  function meetingClient (initial: any, failOnPassword = false): { wc: any, meeting: any } {
+    const meeting: any = {
+      _id: 'PM1',
+      name: 'Design corner',
+      linkVersion: 1,
+      meetingAccess: initial
+    }
+    const wc = Object.create(actual.WorkspaceClient.prototype)
+    wc.ctx = createMockContext()
+    wc.client = {
+      findOne: jest.fn(async (cls: any, query: any) =>
+        cls === love.class.PermanentMeeting && query._id === meeting._id ? meeting : undefined
+      ),
+      findAll: jest.fn(async () => []),
+      update: jest.fn(async (doc: any, update: any) => {
+        if (failOnPassword && update['meetingAccess.guestPassword'] !== undefined) {
+          throw new Error('write failed')
+        }
+        TxProcessor.applyUpdate(doc, update)
+      })
+    }
+    return { wc, meeting }
+  }
+
+  function targetOf (meeting: any): any {
+    return {
+      kind: 'meeting',
+      pointer: 'PM1',
+      title: 'Design corner',
+      meeting,
+      link: { linkVersion: 1, meetingAccess: meeting.meetingAccess }
+    }
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    issued = undefined
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ payload: issued }) })) as any
+  })
+
+  it('opens guest access once a password lands', async () => {
+    const { wc, meeting } = meetingClient({ start: 'members', guestAccess: 'closed' })
+
+    await wc.setGuestPassword(targetOf(meeting), { hash: 'h', salt: 's' })
+
+    expect(meeting.meetingAccess).toEqual({
+      start: 'members',
+      guestAccess: 'open',
+      guestPassword: { hash: 'h', salt: 's' }
+    })
+  })
+
+  it('writes the password and opens the link in one update', async () => {
+    const { wc, meeting } = meetingClient({ start: 'members', guestAccess: 'closed' })
+
+    await wc.setGuestPassword(targetOf(meeting), { hash: 'h', salt: 's' }, 'link')
+
+    expect(wc.client.update).toHaveBeenCalledTimes(1)
+    expect(meeting.meetingAccess).toEqual({
+      start: 'link',
+      guestAccess: 'open',
+      guestPassword: { hash: 'h', salt: 's' }
+    })
+  })
+
+  it('keeps the existing access when the write fails', async () => {
+    const { wc, meeting } = meetingClient({ start: 'members', guestAccess: 'open' }, true)
+
+    await expect(wc.setGuestPassword(targetOf(meeting), { hash: 'h', salt: 's' })).rejects.toThrow('write failed')
+
+    expect(meeting.meetingAccess).toMatchObject({ start: 'members', guestAccess: 'open' })
+  })
+
+  it('opens guest access when the password is removed', async () => {
+    const { wc, meeting } = meetingClient({
+      start: 'members',
+      guestAccess: 'closed',
+      guestPassword: { hash: 'h', salt: 's' }
+    })
+
+    await wc.setGuestPassword(targetOf(meeting), undefined)
+
+    expect(meeting.meetingAccess).toEqual({ start: 'members', guestAccess: 'open', guestPassword: null })
+  })
+
+  it('lets the guest back in on the same link', async () => {
+    const { wc, meeting } = meetingClient({ start: 'members', guestAccess: 'closed' })
+    const wsClient = {
+      findMeetingTarget: jest.fn(async () => targetOf(meeting)),
+      resolveSession: jest.fn().mockResolvedValue({
+        meeting: { _id: meetingId, status: MeetingStatus.Active }
+      })
+    }
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const manager = new GuestManager(createMockContext(), { listRooms: jest.fn() } as any)
+
+    const before = res()
+    await manager.handleGuestInfo(req({ token: permanentPointer() }), before)
+    expect(before.status).toHaveBeenCalledWith(403)
+    expect(before.send).toHaveBeenCalledWith({ error: 'Guest access is closed' })
+
+    await wc.setGuestPassword(targetOf(meeting), { hash: 'h', salt: 's' })
+
+    const after = res()
+    await manager.handleGuestInfo(req({ token: permanentPointer() }), after)
+    expect(after.status).toHaveBeenCalledWith(200)
+  })
+})
+
+describe('meeting link issuance', () => {
+  // The series of a permanent meeting resolves to a `meeting` target: the pointer is the meeting
+  // id, and a link minted with the request's `event` kind resolves to nothing.
+  it('mints a permanent meeting link from the resolved target', async () => {
+    let body: any
+    let payload: string | undefined
+    global.fetch = jest.fn(async (url: any, init: any) => {
+      if (String(url).includes('/resolveShortLink/')) return { ok: true, json: async () => ({ payload }) }
+      body = JSON.parse(init.body)
+      payload = body.payload
+      return { ok: true, json: async () => ({ shortId: 'short-1' }) }
+    }) as any
+    const manager = new GuestManager(createMockContext(), { listRooms: jest.fn() } as any)
+    const target = { kind: 'meeting', pointer: 'PM1', title: 'Design corner', link: { linkVersion: 2 } }
+
+    const shortId = await manager.createMeetingLink(target as any, workspace)
+
+    expect(shortId).toBe('short-1')
+    expect(JSON.parse(body.payload)).toEqual({
+      eventId: 'PM1',
+      workspace,
+      linkVersion: 2,
+      kind: 'meeting'
+    })
+
+    // Joining with the minted link resolves the meeting itself.
+    const wsClient = wsClientWith(target, liveSession)
+    ;(WorkspaceClient.create as jest.Mock).mockResolvedValue(wsClient)
+    const response = res()
+    await manager.handleGuestJoin(
+      req({ token: body.payload, shortId: 'short-1', firstName: 'A', lastName: 'B' }),
+      response
+    )
+
+    expect(wsClient.findMeetingTarget).toHaveBeenCalledWith('PM1', 'meeting')
+    expect(wsClient.resolveSession).toHaveBeenCalledWith(
+      'PM1',
+      expect.any(Number),
+      false,
+      'meeting',
+      expect.objectContaining({ pointer: 'PM1' })
+    )
   })
 })

@@ -40,10 +40,8 @@ export class LoveClient {
   }
 
   /**
-   * The shareable link of a meeting series.
-   *
-   * Assembled on demand rather than stored: the account service deduplicates short links by
-   * payload, so the same meeting always yields the same URL.
+   * The shareable link of a meeting series. Assembled on demand, not stored: the account
+   * service deduplicates short links by payload, so a meeting always yields the same URL.
    */
   async getMeetingLink (eventId: string, kind: MeetingLinkKind = 'event'): Promise<string> {
     const query = new URLSearchParams({ eventId, kind })
@@ -55,10 +53,8 @@ export class LoveClient {
   }
 
   /**
-   * The session to join for a scheduled meeting, opening it if this occurrence has come.
-   *
-   * Sessions of a series are created by the service alone - a client doing it left two writers
-   * racing over one occurrence.
+   * The session to join for a scheduled meeting, opened if this occurrence has come. Sessions
+   * of a series are created by the service alone: a client doing it left two writers racing.
    */
   async resolveSession (
     eventId: string,
@@ -79,14 +75,52 @@ export class LoveClient {
    * Sets or clears (`password: null`) the guest password of a meeting link. The plaintext never
    * touches a document - love hashes it server-side and never sends the hash back either.
    */
-  async setGuestPassword (eventId: string, password: string | null, kind: 'event' | 'meeting' = 'event'): Promise<void> {
+  async setGuestPassword (
+    eventId: string,
+    password: string | null,
+    kind: 'event' | 'meeting' = 'event',
+    start?: 'link' | 'members'
+  ): Promise<void> {
     await this.request('/meetingPassword', {
       method: 'POST',
       headers: {
         Authorization: 'Bearer ' + getPlatformToken(),
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ eventId, kind, password })
+      // The policy goes with the password: the service writes both at once, so nothing rewrites the
+      // access the password write just produced.
+      body: JSON.stringify({ eventId, kind, password, ...(start !== undefined ? { start } : {}) })
+    })
+  }
+
+  /**
+   * Changes the guest policy of a link. The service merges the patch into what it stores, so the
+   * hash written elsewhere - the password - survives the write.
+   */
+  async setMeetingAccess (
+    eventId: string,
+    patch: { start?: 'link' | 'members', past?: 'none' | 'last', afterTtl?: number | null },
+    kind: MeetingLinkKind = 'event'
+  ): Promise<void> {
+    await this.request('/meetingAccess', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + getPlatformToken(),
+        'Content-Type': 'application/json'
+      },
+      // `JSON.stringify` drops undefined fields, so only what the caller wrote travels.
+      body: JSON.stringify({ eventId, kind, ...patch })
+    })
+  }
+
+  async revokeMeetingLink (eventId: string, kind: MeetingLinkKind): Promise<void> {
+    await this.request('/revokeMeetingLink', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + getPlatformToken(),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ eventId, kind })
     })
   }
 

@@ -60,7 +60,7 @@ describe('eventCard', () => {
   })
 
   it('ignores a mixin that only repeats the calendar editor', async () => {
-    // The calendar's own editor on a mixin means the popup is the right place to edit: nothing to open.
+    // Calendar's own editor on a mixin means the popup is right: nothing to open.
     const client = fakeClient({ [meetingMixin]: calendarEditor }, [meetingMixin as string])
     expect(await eventCard(client, event(), calendarEditor)).toBeUndefined()
   })
@@ -76,8 +76,8 @@ describe('eventCard', () => {
   })
 })
 
-// Last in the file: a resolver is registered for the lifetime of the module, and it answers before
-// the mixin lookup, so every later case would get its document.
+// Last in the file: the resolver lives for the module lifetime and answers before the mixin
+// lookup, so every later case would get its document.
 describe('eventCard plugin resolvers', () => {
   it('lets a plugin name the document the event opens as', async () => {
     const meeting = {

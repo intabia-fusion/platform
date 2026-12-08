@@ -18,10 +18,8 @@ import { makeRank } from '@hcengineering/rank'
 import core, { getCurrentAccount, SortingOrder } from '@hcengineering/core'
 
 /**
- * Groups are personal: everybody makes their own, and nobody sees the groups of somebody else.
- * The one thing a group cannot own is the grouping of a meeting of another author - a meeting
- * carries a single `group`, written by the person who created it - so the meetings of other
- * authors that this person grouped are listed in `MeetingGroup.meetings` instead.
+ * Groups are personal: nobody sees somebody else's. The one thing a group cannot own is the
+ * grouping of another author's meeting, so those are listed in `MeetingGroup.meetings`.
  */
 function isMine (doc: { createdBy?: PersonId }): boolean {
   const mine = new Set<PersonId>(getCurrentAccount().socialIds.filter((it) => it !== undefined))
@@ -34,9 +32,8 @@ export function myGroups (groups: MeetingGroup[]): MeetingGroup[] {
 }
 
 /**
- * The group this person put the meeting into, if any. The group of the meeting's author is not
- * considered: a meeting invited into somebody else's group is ungrouped here until this person
- * groups it themselves.
+ * The group this person put the meeting into, if any. The meeting author's group is not
+ * considered: a meeting invited into it stays ungrouped here until this person groups it.
  */
 export function myGroupOf (meeting: PermanentMeeting, groups: MeetingGroup[]): MeetingGroup | undefined {
   return groups.find((it) => it._id === meeting.group || (it.meetings?.includes(meeting._id) ?? false))
@@ -50,9 +47,8 @@ export interface MeetingGroupSection {
 }
 
 /**
- * The rows of the groups tab: one section per group of this person in the order of the groups, and
- * the meetings left over last, under "Not specified". A group with no meetings is skipped - the tab
- * is a list of meetings, and an empty header would only add noise.
+ * The rows of the groups tab: one section per group of this person, the leftovers last
+ * under "Not specified". A group with no meetings is skipped, an empty header adds only noise.
  */
 export function meetingGroupSections (meetings: PermanentMeeting[], groups: MeetingGroup[]): MeetingGroupSection[] {
   const byName = (a: PermanentMeeting, b: PermanentMeeting): number => (a.name ?? '').localeCompare(b.name ?? '')
@@ -73,8 +69,8 @@ export function meetingGroupSections (meetings: PermanentMeeting[], groups: Meet
 }
 
 /**
- * Moves an item of `ids` from `from` to `to` and returns the new order. Kept pure and separate from
- * the component: the drag-and-drop code only has to say where, and the test can check the result.
+ * Moves an item of `ids` from `from` to `to` and returns the new order. Kept pure and apart
+ * from the component: the drag-and-drop only says where, and the test checks the result.
  */
 export function moveItem<T> (ids: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= ids.length || to >= ids.length) return ids
@@ -121,9 +117,8 @@ export async function assignMeetingToGroup (
   // A meeting of another author may still point at a group of this person: the field was written
   // before a group belonged to one person only. The group is mine, so clearing it is mine to do.
   const stale = meeting.group !== undefined && groups.some((it) => it._id === meeting.group)
-  // The `group` field of a meeting is written by its author and read by the calendar, the forms and
-  // the meeting's own window, so only the author points it at a group. Everybody else keeps their
-  // grouping in the list of their own group, where it belongs to them alone.
+  // The `group` field of a meeting is written by its author and read by the calendar and the
+  // forms, so only the author points it at a group; everybody else groups in their own list.
   if (isMine(meeting)) {
     if (target === undefined) {
       if (meeting.group !== undefined) await client.update(meeting, { $unset: { group: 1 } })

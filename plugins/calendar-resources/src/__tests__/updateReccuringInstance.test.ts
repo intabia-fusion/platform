@@ -61,7 +61,7 @@ jest.mock('svelte/store', () => {
   return { writable }
 })
 
-// `utils.ts` also re-exports calendar helpers that pull svelte components; the test only needs the
+// `utils.ts` re-exports calendar helpers that pull svelte components; the test needs only the
 // recurring-update path, so the components are stubbed out.
 jest.mock('../components/CalDavAccess.svelte', () => ({}), { virtual: true })
 

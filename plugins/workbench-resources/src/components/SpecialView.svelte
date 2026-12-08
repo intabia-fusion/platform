@@ -56,7 +56,7 @@
   export let label: IntlString
   export let createEvent: string | undefined = undefined
   export let createLabel: IntlString | undefined = undefined
-  export let createComponent: AnyComponent | undefined = undefined
+  export let createComponent: AnyComponent | AnySvelteComponent | undefined = undefined
   export let createComponentProps: Record<string, any> = {}
   export let createButton: AnyComponent | undefined = undefined
   export let isCreationDisabled = false
@@ -70,14 +70,10 @@
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
   // A switch of the section's own, drawn where the viewlet icons would be: the section then renders
   // its views itself, so it needs no viewlet selector of ours.
-  export let beforeTitle: AnyComponent | undefined = undefined
+  export let beforeTitle: AnyComponent | AnySvelteComponent | undefined = undefined
   export let beforeTitleProps: Record<string, any> = {}
-  /** A view that is not the user's to arrange hides the gear: the settings it opens mean nothing there. */
+  /** A view the user cannot arrange hides the gear: its settings mean nothing there. */
   export let hideViewSettings: boolean = false
-  /** Content the viewlet draws above its rows, such as a caption row of the list. */
-  export let contentHeader: AnyComponent | undefined = undefined
-  /** Props of the viewlet of this view, for a section that sets them rather than the model. */
-  export let viewletProps: Record<string, any> | undefined = undefined
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -101,9 +97,8 @@
   let options = viewlet?.options
   let _options = viewlet?.options ?? {}
 
-  // `viewOptions` used to be computed by the settings button alone, so a view that hides the gear
-  // (`hideViewSettings`) rendered nothing at all: its content waits for these options. The value is
-  // the same one the button would have produced.
+  // A view that hides the gear still needs `viewOptions`: the gear's handler is the only other
+  // place that sets it, so without this the view's content renders nothing.
   $: if (hideViewSettings) {
     viewOptions = getViewOptions(viewlet, $viewOptionStore, getDefaults(viewlet?.viewOptions))
   }
@@ -260,11 +255,9 @@
         viewOptionsConfig: viewlet.viewOptions?.other,
         createItemDialog: createComponent,
         createItemLabel: createLabel,
-        contentHeader,
         query: resultQuery,
         totalQuery: query,
-        ...viewlet.props,
-        ...viewletProps
+        ...viewlet.props
       }}
     />
   {:else}
@@ -282,11 +275,9 @@
         viewOptionsConfig: viewlet.viewOptions?.other,
         createItemDialog: createComponent,
         createItemLabel: createLabel,
-        contentHeader,
         query: resultQuery,
         totalQuery: query,
-        ...viewlet.props,
-        ...viewletProps
+        ...viewlet.props
       }}
       {...navigationModel}
     />

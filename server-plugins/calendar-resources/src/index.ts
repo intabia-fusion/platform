@@ -25,7 +25,7 @@ import calendar, {
   ReccuringEvent,
   ReccuringInstance
 } from '@hcengineering/calendar'
-import contactPlugin, { Employee, Person } from '@hcengineering/contact'
+import contactPlugin, { Employee, Person, type SocialIdentityRef } from '@hcengineering/contact'
 import core, {
   AccountUuid,
   Class,
@@ -303,9 +303,8 @@ export async function onEventMixin (ctx: TxMixin<Event, Event>, control: Trigger
   void putEventToQueue(control, 'mixin', event, ctx.modifiedBy, ops)
   if (event === undefined) return []
   if (event.access !== 'owner') return []
-  // Only the master carries the identity mixin. An occurrence is a `ReccuringInstance` that keeps
-  // `access: 'owner'` in the calendar of whoever moved it, and a mixin there would give the series a
-  // second identity - the same reason `meetingMasterQuery` excludes the class.
+  // Only the master carries the identity mixin. An occurrence keeps `access: 'owner'` in the
+  // calendar of its mover, and a mixin there would give the series a second identity.
   if (control.hierarchy.isDerived(event._class, calendar.class.ReccuringInstance)) {
     // A client that writes the mixin to an occurrence is a bug, not an old document: this is worth
     // seeing in the log, while the transaction itself is simply not propagated.
@@ -366,8 +365,8 @@ async function rsvpSummaryTxes (
 }
 
 /**
- * The answers resolved to people. A copy stores the social id of its owner in `user`, which is not
- * something a card can show or compare with the participants of the event.
+ * The answers resolved to people. A copy stores its owner's social id in `user`, which a card
+ * cannot show or compare with the participants of the event.
  */
 async function rsvpMembersOf (copies: Event[], control: TriggerControl): Promise<RsvpMembers> {
   const answers = collectRsvpAnswers(copies)
@@ -375,11 +374,9 @@ async function rsvpMembersOf (copies: Event[], control: TriggerControl): Promise
   if (answers.length === 0) return members
 
   const identities = await control.findAll(control.ctx, contactPlugin.class.SocialIdentity, {
-    _id: { $in: answers.map((it) => it.user) } as any
+    _id: { $in: answers.map((it) => it.user as SocialIdentityRef) }
   })
-  const personOf = new Map<PersonId, Ref<Person>>(
-    identities.map((it) => [it._id as unknown as PersonId, it.attachedTo])
-  )
+  const personOf = new Map<PersonId, Ref<Person>>(identities.map((it) => [it._id, it.attachedTo]))
   for (const answer of answers) {
     const person = personOf.get(answer.user)
     if (person === undefined) continue

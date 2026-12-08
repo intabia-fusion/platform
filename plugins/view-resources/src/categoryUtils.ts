@@ -28,9 +28,8 @@ export function categoryKey (category: CategoryType): string {
 }
 
 /**
- * Drops repeated buckets. A grouping can produce the same category twice - one empty value from
- * two sources, or a value that arrives both raw and as an aggregate - and a keyed list rendering
- * duplicates throws, taking the whole view down.
+ * Drops repeated buckets - a grouping can produce the same category twice, and a keyed list
+ * rendering duplicates throws, taking the whole view down.
  * @public
  */
 export function dedupeCategories (list: CategoryType[]): CategoryType[] {

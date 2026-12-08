@@ -17,7 +17,7 @@ import activity, { ActivityInfoMessage } from '@hcengineering/activity'
 import { RestClient } from '@hcengineering/api-client'
 import attachment, { Attachment } from '@hcengineering/attachment'
 import calendar, { AccessLevel, type Event, type ReccuringEvent } from '@hcengineering/calendar'
-import contact, { Person } from '@hcengineering/contact'
+import contact, { Person, type SocialIdentityRef } from '@hcengineering/contact'
 import core, {
   Data,
   SortingOrder,
@@ -27,6 +27,7 @@ import core, {
   TxFactory,
   TxOperations,
   generateId,
+  getDiffUpdate,
   systemAccountUuid,
   type AccountUuid,
   type Blob,
@@ -41,7 +42,6 @@ import core, {
   SocialIdType
 } from '@hcengineering/core'
 import love, {
-  defaultMeetingAccess,
   LIVE_MEETING_STATUSES,
   type MeetingAccess,
   type MeetingEventLink,
@@ -53,6 +53,7 @@ import love, {
   occurrencePin,
   resolveOccurrence,
   type OccurrenceOverride,
+  SCHEDULED_JOIN_LEAD_MS,
   SCHEDULED_MEETING_WINDOW_MS,
   Office,
   ParticipantInfo,
@@ -92,11 +93,29 @@ interface MeetingTargetBase {
 }
 
 export type MeetingTarget =
-  | (MeetingTargetBase & { kind: 'event', master: Event, nextOccurrence?: Timestamp })
+  | (MeetingTargetBase & {
+    kind: 'event'
+    master: Event
+    nextOccurrence?: Timestamp
+    /** Read once with the target: `resolveSession` judges the same slot with them. */
+    overrides?: OccurrenceOverride[]
+  })
   | (MeetingTargetBase & { kind: 'meeting', meeting: PermanentMeeting })
+
+/** The policy keys a client may change; the password and the link version are love's own. */
+export type MeetingAccessPatch = Partial<Pick<MeetingAccess, 'start' | 'past' | 'afterTtl'>>
 
 // 2x poll interval: don't force-finish meetings younger than this (see checkUnfinishedMeetings)
 export const UNFINISHED_MEETING_GRACE_MS = 60_000
+
+/**
+ * Start of a meeting that runs once, `undefined` when it is always open: the repeat interval,
+ * not the calendar event, is the discriminator - a one-off may be shown in the calendar too.
+ */
+function oneOffStart (meeting: PermanentMeeting): Timestamp | undefined {
+  if (meeting.repeatEvery !== undefined) return undefined
+  return meeting.startDate
+}
 
 export class WorkspaceClient {
   private client!: RestClient
@@ -652,11 +671,19 @@ export class WorkspaceClient {
   }
 
   /**
+   * Find MeetingMinutes document by id. Throws when the workspace cannot answer, so a caller that
+   * must fail closed can tell "no such session" from "could not read".
+   */
+  async readMeetingById (meetingId: Ref<MeetingMinutes>): Promise<MeetingMinutes | undefined> {
+    return await this.client.findOne(love.class.MeetingMinutes, { _id: meetingId })
+  }
+
+  /**
    * Find MeetingMinutes document by id.
    */
   async findMeetingById (meetingId: Ref<MeetingMinutes>): Promise<MeetingMinutes | undefined> {
     try {
-      return await this.client.findOne(love.class.MeetingMinutes, { _id: meetingId })
+      return await this.readMeetingById(meetingId)
     } catch (err: any) {
       this.ctx.error('[WorkspaceClient.findMeetingById] Failed', { error: err?.message ?? String(err), meetingId })
       return undefined
@@ -664,9 +691,8 @@ export class WorkspaceClient {
   }
 
   /**
-   * What a link points at, with everything needed to judge it: `afterTtl` counts from
-   * `lastMeetingEnd`, and only once the series has no future occurrence. A permanent meeting
-   * has no series at all, hence the discriminant.
+   * Everything needed to judge a link: `afterTtl` counts from `lastMeetingEnd`, only once
+   * the series has no future occurrence; a permanent meeting has none, hence `kind`.
    */
   async findMeetingTarget (
     id: string,
@@ -680,17 +706,16 @@ export class WorkspaceClient {
     const master = await this.client.findOne(calendar.class.Event, meetingMasterQuery(event))
     if (master === undefined) return undefined
 
-    // A permanent meeting also has a series, and that event carries no participants: the people
-    // are the meeting's members, and the series points back at the meeting. Resolving through the
-    // back-reference keeps one rule for who may join, whether the caller clicked the calendar card
-    // (an event id) or the meeting list (a meeting id).
-    const permanent = ((master as any)[love.mixin.MeetingEventLink] as MeetingEventLink | undefined)?.permanentMeeting
+    // The series of a permanent meeting carries no participants; resolving through the back-
+    // reference keeps one join rule for an event id and a meeting id alike.
+    const link = (await this.getTxOps()).getHierarchy().asIf(master, love.mixin.MeetingEventLink)
+    if (link === undefined) return undefined
+    const permanent = link.permanentMeeting
     if (permanent !== undefined) {
       const meeting = await this.permanentMeetingTarget(permanent)
       if (meeting !== undefined) return meeting
-      // The back-reference names a meeting that is gone: the series is an orphan, not a plain series.
-      // Falling through to the occurrence rules would answer "the meeting is not open" whenever the
-      // slot is not current, which reads as a schedule restriction on a meeting that no longer exists.
+      // A back-reference to a missing meeting makes this an orphan, not a plain series:
+      // falling through reads as a schedule restriction on a meeting that is gone.
       this.ctx.warn('[findMeetingTarget] Series points at a missing permanent meeting', {
         eventId: master.eventId,
         permanentMeeting: permanent
@@ -698,16 +723,18 @@ export class WorkspaceClient {
       return undefined
     }
 
-    const { current, next } = resolveOccurrence(master, now, await this.occurrenceOverrides(master, now))
+    const overrides = await this.occurrenceOverrides(master, now)
+    const { current, next } = resolveOccurrence(master, now, overrides)
     return {
       kind: 'event',
       master,
       pointer: master.eventId,
       title: master.title,
-      link: (master as any)[love.mixin.MeetingEventLink],
+      link,
       // An occurrence in progress keeps the link alive just as a future one does.
       nextOccurrence: current ?? next,
-      lastMeetingEnd: await this.lastSessionEnd({ eventId: master.eventId })
+      lastMeetingEnd: await this.lastSessionEnd({ eventId: master.eventId }),
+      overrides
     }
   }
 
@@ -734,26 +761,84 @@ export class WorkspaceClient {
     return sessions[0]?.meetingEnd
   }
 
-  /** Writes the guest password (or clears it) into the target's MeetingAccess - system account only. */
-  async setGuestPassword (target: MeetingTarget, guestPassword: MeetingAccess['guestPassword']): Promise<void> {
-    const meetingAccess: MeetingAccess = { ...(target.link?.meetingAccess ?? defaultMeetingAccess), guestPassword }
+  /**
+   * The keys a live session of this target may be filed under. A meeting with a series has two:
+   * sessions opened from the meeting list carry `meeting`, ones from the calendar card `eventId`.
+   */
+  private async sessionQueries (
+    target: MeetingTarget,
+    series: Event | undefined
+  ): Promise<Array<DocumentQuery<MeetingMinutes>>> {
+    if (target.kind === 'event') return [{ eventId: target.master.eventId }]
+    const queries: Array<DocumentQuery<MeetingMinutes>> = [{ meeting: target.meeting._id }]
+    if (series !== undefined) queries.push({ eventId: series.eventId })
+    return queries
+  }
+
+  private async seriesOf (meeting: PermanentMeeting): Promise<Event | undefined> {
+    if (meeting.event !== undefined) return await this.client.findOne(calendar.class.Event, { _id: meeting.event })
+    // A meeting made before `event` lived on the doc keeps the series only in its link mixin,
+    // read the same way the calendar trigger reads it.
+    const link = await this.client.findOne(love.mixin.MeetingEventLink, { permanentMeeting: meeting._id })
+    if (link === undefined) return undefined
+    return await this.client.findOne(calendar.class.Event, { eventId: link.eventId, access: AccessLevel.Owner })
+  }
+
+  private async writeMeetingAccess (target: MeetingTarget, patch: Partial<MeetingAccess>): Promise<void> {
+    const operations = Object.fromEntries(Object.entries(patch).map(([key, value]) => [`meetingAccess.${key}`, value]))
     if (target.kind === 'meeting') {
-      await this.client.update(target.meeting, { meetingAccess })
+      await this.client.update(target.meeting, operations)
     } else {
       await this.client.updateMixin(
         target.master._id,
         target.master._class,
         target.master.space,
         love.mixin.MeetingEventLink,
-        { meetingAccess }
+        operations
       )
     }
   }
 
   /**
-   * Remembers the shortId the meeting's link resolves to. The model documents `linkId` as "absent
-   * until the link is first issued", so the issuer fills it in: otherwise the field is a promise
-   * nothing keeps. A revoked link bumps `linkVersion`, and the next issuance stores the new shortId.
+   * Writes the guest password (or clears it) into the target's MeetingAccess - system account only.
+   * The password and guest access change in the same database write.
+   */
+  async setGuestPassword (
+    target: MeetingTarget,
+    guestPassword: MeetingAccess['guestPassword'],
+    start?: MeetingAccess['start']
+  ): Promise<void> {
+    await this.writeMeetingAccess(target, {
+      guestPassword: guestPassword ?? null,
+      guestAccess: 'open',
+      ...(start !== undefined ? { start } : {})
+    })
+  }
+
+  /**
+   * Writes only the keys the caller sent, without replacing the stored password.
+   */
+  async setMeetingAccess (target: MeetingTarget, patch: MeetingAccessPatch): Promise<void> {
+    const doc = target.kind === 'meeting' ? target.meeting : target.master
+    const { _id, _class, space, modifiedOn, modifiedBy } = doc
+    const original: Doc & MeetingAccessPatch = {
+      _id,
+      _class,
+      space,
+      modifiedOn,
+      modifiedBy,
+      start: target.link?.meetingAccess?.start,
+      afterTtl: target.link?.meetingAccess?.afterTtl,
+      past: target.link?.meetingAccess?.past
+    }
+    const diff = getDiffUpdate<Doc & MeetingAccessPatch>(original, patch)
+    if (Object.keys(diff).length === 0) return
+    await this.writeMeetingAccess(target, diff)
+  }
+
+  /**
+   * `linkId` is "absent until the link is first issued", so the issuer fills it in; a revoked
+   * link bumps `linkVersion`, and the next issuance stores the new shortId.
    */
   async setMeetingLinkId (target: MeetingTarget, linkId: string): Promise<void> {
     if ((target.link?.linkId ?? '') === linkId) return
@@ -770,6 +855,23 @@ export class WorkspaceClient {
     }
   }
 
+  async revokeMeetingLink (target: MeetingTarget): Promise<void> {
+    const increment = target.link?.linkVersion === undefined ? 2 : 1
+    if (target.kind === 'meeting') {
+      await this.client.update(target.meeting, { $inc: { linkVersion: increment } })
+    } else {
+      await this.client.updateMixin(
+        target.master._id,
+        target.master._class,
+        target.master.space,
+        love.mixin.MeetingEventLink,
+        {
+          $inc: { linkVersion: increment }
+        }
+      )
+    }
+  }
+
   /** Whether this account is invited to the meeting - the check `/meetingLink` gates on. */
   async isMeetingParticipant (target: MeetingTarget, account: AccountUuid): Promise<boolean> {
     // A permanent meeting is a Space: membership is already accounts, no Person to resolve.
@@ -779,21 +881,28 @@ export class WorkspaceClient {
   }
 
   /**
-   * Cancelled and moved occurrences of a series. Calendar keeps each as a `ReccuringInstance` of the
-   * master in the calendar space of whoever holds it, so reading them needs a system client - which
-   * this service is. Only overrides that can still change an answer about `now` are read: neither an
-   * occurrence well in the past nor an old original start of one matters any more.
+   * Whether this account may rewrite the guest policy - the check `/meetingPassword` gates on.
+   * Managing is not participating: the whole participant list must not own the link.
+   */
+  async mayManageMeeting (target: MeetingTarget, account: AccountUuid): Promise<boolean> {
+    if (target.kind === 'meeting') return target.meeting.owners?.includes(account) === true
+    // A series belongs to the calendar space it was made in; a personal one has the person as owner.
+    const space = await this.client.findOne(core.class.Space, { _id: target.master.space as Ref<Space> })
+    return space?.owners?.includes(account) === true
+  }
+
+  /**
+   * Kept in the calendar space of whoever holds the series, so reading them needs a system
+   * client, which this service is; only overrides that can still change `now` are read.
    */
   private async occurrenceOverrides (master: Event, now: number): Promise<OccurrenceOverride[]> {
     const from = now - SCHEDULED_MEETING_WINDOW_MS
     try {
-      // No `$or` here on purpose: the Postgres adapter does not translate it and the query fails
-      // with `operator does not exist: text = text[]`, which used to make every moved occurrence
-      // invisible and every join into one a 403. Occurrences of a single series are few, so the
-      // second half of the condition (a moved occurrence can leave a future original start behind)
-      // is applied in memory.
+      // No `$or` here: Postgres does not translate it and the query fails with 42883, so the
+      // half of the condition that filters a future original start is applied in memory.
       const instances = await this.client.findAll(calendar.class.ReccuringInstance, {
-        recurringEventId: master.eventId as Ref<ReccuringEvent>
+        recurringEventId: master.eventId as Ref<ReccuringEvent>,
+        space: master.space
       })
       return instances
         .filter((it) => it.date >= from || it.originalStartTime >= from)
@@ -823,39 +932,75 @@ export class WorkspaceClient {
     // A lobby only asks what is going on; opening a session there would start meetings by
     // merely looking at the link.
     create: boolean = true,
-    kind: MeetingLinkKind = 'event'
+    kind: MeetingLinkKind = 'event',
+    // The target a caller has resolved already - every endpoint gates a join with it first.
+    resolved?: MeetingTarget
   ): Promise<ResolveSessionResult> {
-    const target = await this.findMeetingTarget(id, kind, now)
+    const target = resolved ?? (await this.findMeetingTarget(id, kind, now))
     if (target === undefined) return { error: 'not-found' }
-    const query: DocumentQuery<MeetingMinutes> =
-      target.kind === 'meeting' ? { meeting: target.meeting._id } : { eventId: target.master.eventId }
-    const overrides = target.kind === 'event' ? await this.occurrenceOverrides(target.master, now) : []
+    const series = target.kind === 'meeting' ? await this.seriesOf(target.meeting) : undefined
+    const queries = await this.sessionQueries(target, series)
+    const overrides =
+      target.kind === 'event' ? (target.overrides ?? (await this.occurrenceOverrides(target.master, now))) : []
 
     // Bounded: each turn either returns or loses the notMatch to another creator, whose session
     // the next lookup then finds.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const live = await this.client.findOne(love.class.MeetingMinutes, {
-        ...query,
-        status: { $in: LIVE_MEETING_STATUSES }
-      })
+      let live: MeetingMinutes | undefined
+      for (const query of queries) {
+        live = await this.client.findOne(love.class.MeetingMinutes, {
+          ...query,
+          status: { $in: LIVE_MEETING_STATUSES }
+        })
+        if (live !== undefined) break
+      }
 
       // A permanent meeting has no occurrence to wait for: it is open whenever someone starts it.
       let occurrence: Timestamp | undefined
       let pin: Timestamp | undefined
+      const oneOff = target.kind === 'meeting' ? oneOffStart(target.meeting) : undefined
+      const oneOffDate = oneOff !== undefined ? (series?.date ?? oneOff) : undefined
+      const movedOneOff =
+        oneOffDate !== undefined &&
+        (series === undefined || ((series as ReccuringEvent).rules?.length ?? 0) === 0) &&
+        live?.occurrence !== undefined &&
+        live.occurrence !== oneOffDate
       if (target.kind === 'event') {
         const { current, next } = resolveOccurrence(target.master, now, overrides)
         if (current === undefined) return { error: 'no-occurrence', nextOccurrence: next }
         occurrence = current
         // What a session is pinned to: the moved occurrence keeps its original start.
         pin = occurrencePin(current, overrides)
+      } else if (live === undefined || movedOneOff) {
+        // A permanent meeting with a series is pinned to the occurrence it is opened in: that pair is
+        // what the calendar's cancel and move go by.
+        if (series !== undefined) {
+          // A repeating series is open at any hour; a one-off runs once, around its own event's time.
+          if (((series as ReccuringEvent).rules?.length ?? 0) === 0) {
+            const ends = series.date + ((series.dueDate ?? series.date) - series.date)
+            if (now < series.date - SCHEDULED_JOIN_LEAD_MS || now >= ends + SCHEDULED_MEETING_WINDOW_MS) {
+              return { error: 'no-occurrence', nextOccurrence: series.date }
+            }
+          }
+          const seriesOverrides = await this.occurrenceOverrides(series, now)
+          pin = occurrencePin(resolveOccurrence(series, now, seriesOverrides).current, seriesOverrides)
+        } else {
+          // A one-off meeting runs once: outside its own window there is nothing to join. A call that
+          // started inside and outlived it is returned above instead of being cut short by a rejoin.
+          const starts = oneOffStart(target.meeting)
+          if (starts !== undefined) {
+            pin = starts
+            const opens = starts - SCHEDULED_JOIN_LEAD_MS
+            const closes = starts + (target.meeting.duration ?? 0) + SCHEDULED_MEETING_WINDOW_MS
+            if (now < opens || now >= closes) return { error: 'no-occurrence', nextOccurrence: starts }
+          }
+        }
       }
 
       if (live !== undefined) {
-        // A session of another slot means the meeting was moved (calendar writes the new time to
-        // the master, the link stays the same). It is closed and replaced on the next join, so the
-        // same link opens the new time instead of the room of the old one. A session without a pin
-        // predates the field - it is accepted as is rather than ended on a guess.
-        if (target.kind === 'meeting' || live.occurrence === undefined || live.occurrence === pin) {
+        // A session of another slot means the meeting moved; the next join replaces it, so the
+        // same link opens the new time; an unpinned session predates the field and is kept.
+        if ((target.kind === 'meeting' && !movedOneOff) || live.occurrence === undefined || live.occurrence === pin) {
           return { meeting: live }
         }
         // Only a caller who is about to join may end it: a lobby merely looking must not.
@@ -871,19 +1016,24 @@ export class WorkspaceClient {
 
       if (!create) return { error: 'not-started', occurrence }
 
-      const created = await this.createSession(target, pin)
+      const created = await this.createSession(target, pin, queries, series)
       if (created !== undefined) return { meeting: created, created: true }
     }
     return { error: 'conflict' }
   }
 
-  private async createSession (target: MeetingTarget, occurrence?: Timestamp): Promise<MeetingMinutes | undefined> {
+  private async createSession (
+    target: MeetingTarget,
+    occurrence: Timestamp | undefined,
+    queries: Array<DocumentQuery<MeetingMinutes>>,
+    series: Event | undefined
+  ): Promise<MeetingMinutes | undefined> {
     const master = target.kind === 'event' ? target.master : undefined
     const parent = target.kind === 'meeting' ? target.meeting : undefined
-    // Mixin data is stored flat under the mixin id, so it is read off the document directly -
-    // there is no Hierarchy on this client to call `as()` with.
-    const link =
-      master !== undefined ? ((master as any)[love.mixin.MeetingEventLink] as MeetingEventLink | undefined) : undefined
+    const hierarchy = (await this.getTxOps()).getHierarchy()
+    const link = master !== undefined ? hierarchy.asIf(master, love.mixin.MeetingEventLink) : undefined
+    // A one-off meeting keeps its room on the series mixin, not on the meeting document.
+    const seriesLink = series !== undefined ? hierarchy.asIf(series, love.mixin.MeetingEventLink) : undefined
 
     let members: AccountUuid[]
     let owners: AccountUuid[]
@@ -898,16 +1048,19 @@ export class WorkspaceClient {
 
     const ops = await this.getTxOps()
     const apply = ops.apply(`love_session_${target.pointer}`)
-    // Loses to a concurrent creator instead of opening a second session for the same meeting.
-    apply.notMatch(love.class.MeetingMinutes, {
-      ...(parent !== undefined ? { meeting: parent._id } : { eventId: target.pointer }),
-      status: { $in: LIVE_MEETING_STATUSES }
-    })
+    // Loses to a concurrent creator instead of opening a second session for the same meeting. One
+    // call per key: the adapter has no `$or`, and a meeting with a series can be reached by both.
+    for (const query of queries) {
+      apply.notMatch(love.class.MeetingMinutes, {
+        ...query,
+        status: { $in: LIVE_MEETING_STATUSES }
+      })
+    }
 
     const _id = generateId<MeetingMinutes>()
     await apply.createDoc(
       love.class.MeetingMinutes,
-      _id as unknown as Ref<Space>,
+      _id,
       {
         name: target.title,
         description: '',
@@ -919,14 +1072,16 @@ export class WorkspaceClient {
         summary: null,
         // The room the meeting was scheduled in; a meeting without one runs in the single service
         // room of the workspace, which is where every meeting used to run.
-        roomId: link?.room ?? love.ids.ScheduledRoom,
+        roomId: seriesLink?.room ?? parent?.room ?? link?.room ?? love.ids.ScheduledRoom,
         status: MeetingStatus.Pending,
         transcriptionState: TranscriptionState.NotStarted,
         recordingState: RecordingState.NotStarted,
         language: parent?.language ?? link?.language ?? 'en',
         startWithRecording: parent?.startWithRecording ?? link?.startWithRecording ?? false,
         startWithTranscription: parent?.startWithTranscription ?? link?.startWithTranscription ?? false,
-        ...(parent !== undefined ? { meeting: parent._id } : { eventId: target.pointer, occurrence })
+        ...(parent !== undefined
+          ? { meeting: parent._id, ...(occurrence !== undefined ? { occurrence } : {}) }
+          : { eventId: target.pointer, occurrence })
       },
       _id
     )
@@ -956,7 +1111,7 @@ export class WorkspaceClient {
 
   private async accountOfSocialId (socialId: PersonId | undefined): Promise<AccountUuid | undefined> {
     if (socialId === undefined) return undefined
-    const identity = await this.client.findOne(contact.class.SocialIdentity, { _id: socialId as any })
+    const identity = await this.client.findOne(contact.class.SocialIdentity, { _id: socialId as SocialIdentityRef })
     if (identity === undefined) return undefined
     const persons = await this.accountsOf([identity.attachedTo])
     return persons[0]

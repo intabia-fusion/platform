@@ -31,9 +31,8 @@
   $: narrow = event.dueDate - event.date < MILLISECONDS_IN_MINUTE * 25
   $: empty = size.width < 44
 
-  // The card of the event is resolved first: a meeting is a document of its own and opens in the
-  // meeting's window, while a plain event keeps the calendar's quick-edit popup. `center` and not
-  // `content`: only a position that shows the modal overlay gives the window a click outside it.
+  // A meeting opens in the window of its own document, a plain event in the quick-edit popup.
+  // `center`, not `content`: only that position draws the overlay a click-outside needs.
   function click (): void {
     if (!visible) return
     void openEventCard(client, event, calendar.component.EditEvent)

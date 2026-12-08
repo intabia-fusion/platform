@@ -24,8 +24,8 @@ interface Recorded {
   id: string
 }
 
-// The view settings offer a key only when the viewlet names it in `viewOptions`: an empty `groupBy`
-// or a single `orderBy` entry left the dropdowns with nothing to pick (QA-2).
+// The view settings offer a key only when the viewlet names it in `viewOptions`: an empty
+// `groupBy` or a single `orderBy` entry left the dropdowns with nothing to pick (QA-2).
 function recordedViewlets (): Recorded[] {
   const docs: Recorded[] = []
   const builder = {

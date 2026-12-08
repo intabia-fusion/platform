@@ -1,5 +1,6 @@
 import { AccountUuid, Data, type PersonId, Ref, Timestamp, generateId } from '@hcengineering/core'
 import { Person } from '@hcengineering/contact'
+import { zonedTimeToUtc } from 'date-fns-tz'
 import calendar, {
   AccessLevel,
   BusySlot,
@@ -33,24 +34,84 @@ export function generateRecurringValues (
   rule: RecurringRule,
   startDate: Timestamp,
   from: Timestamp,
-  to: Timestamp
+  to: Timestamp,
+  timeZone?: string | number
 ): Timestamp[] {
-  const currentDate = new Date(startDate)
+  let zone =
+    typeof timeZone === 'string' && timeZone !== '' && !/^[+-]?\d+$/.test(timeZone)
+      ? timeZone
+      : Intl.DateTimeFormat().resolvedOptions().timeZone
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: zone })
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  }
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  })
+  const wallTime = (value: Timestamp): Timestamp => {
+    const parts = Object.fromEntries(formatter.formatToParts(value).map(({ type, value }) => [type, value]))
+    const milliseconds = new Date(value).getUTCMilliseconds()
+    return (
+      Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}Z`) +
+      milliseconds
+    )
+  }
+  const day = 24 * 60 * 60 * 1000
+  const realTime = (value: Timestamp): Timestamp => {
+    const time = zonedTimeToUtc(new Date(value).toISOString().slice(0, -1), zone).getTime()
+    const earlier = time - day + value - wallTime(time - day)
+    return earlier < time && wallTime(earlier) === value ? earlier : time
+  }
+  const startWallTime = wallTime(startDate)
+  const currentDate = new Date(startWallTime)
+  const wallRule = { ...rule, endDate: rule.endDate === undefined ? undefined : wallTime(rule.endDate) + day }
+  const wallFrom = wallTime(from) - day
+  const wallTo = wallTime(to) + day
+  const instant = (value: Timestamp): Timestamp => (value === startWallTime ? startDate : realTime(value))
+  const valid = (value: Timestamp): boolean => wallTime(instant(value)) === value
+  let values: Timestamp[]
   switch (rule.freq) {
     case 'DAILY':
-      return generateDailyValues(rule, currentDate, from, to)
+      values = generateDailyValues(wallRule, currentDate, wallFrom, wallTo, valid)
+      break
     case 'WEEKLY':
-      return generateWeeklyValues(rule, currentDate, from, to)
+      values = generateWeeklyValues(wallRule, currentDate, wallFrom, wallTo, valid)
+      break
     case 'MONTHLY':
-      return generateMonthlyValues(rule, currentDate, from, to)
+      values = generateMonthlyValues(wallRule, currentDate, wallFrom, wallTo, valid)
+      break
     case 'YEARLY':
-      return generateYearlyValues(rule, currentDate, from, to)
+      values = generateYearlyValues(wallRule, currentDate, wallFrom, wallTo, valid)
+      break
     default:
       throw new Error('Invalid recurring rule frequency')
   }
+  const result: Timestamp[] = []
+  for (const value of values) {
+    const time = instant(value)
+    if (wallTime(time) !== value || time < startDate) continue
+    if (rule.endDate !== undefined && time > rule.endDate) continue
+    if (time >= from && time <= to) result.push(time)
+  }
+  return result
 }
 
-function generateDailyValues (rule: RecurringRule, currentDate: Date, from: Timestamp, to: Timestamp): Timestamp[] {
+function generateDailyValues (
+  rule: RecurringRule,
+  currentDate: Date,
+  from: Timestamp,
+  to: Timestamp,
+  valid: (date: Timestamp) => boolean
+): Timestamp[] {
   const values: Timestamp[] = []
   const { count, endDate, interval } = rule
   const { bySetPos } = rule
@@ -64,26 +125,32 @@ function generateDailyValues (rule: RecurringRule, currentDate: Date, from: Time
       if (res >= from && res <= to) {
         values.push(res)
       }
-      i++
+      if (count === undefined || valid(res)) i++
     }
 
-    currentDate.setDate(currentDate.getDate() + (interval ?? 1))
+    currentDate.setUTCDate(currentDate.getUTCDate() + (interval ?? 1))
     if (count !== undefined && i === count) break
   }
   return values
 }
 
-function generateWeeklyValues (rule: RecurringRule, currentDate: Date, from: Timestamp, to: Timestamp): Timestamp[] {
+function generateWeeklyValues (
+  rule: RecurringRule,
+  currentDate: Date,
+  from: Timestamp,
+  to: Timestamp,
+  valid: (date: Timestamp) => boolean
+): Timestamp[] {
   const values: Timestamp[] = []
   const { count, endDate, interval } = rule
   let { byDay, bySetPos } = rule
   let i = 0
 
-  byDay ??= [getWeekday(currentDate)]
+  byDay ??= [getRecurringWeekday(currentDate)]
 
   while (true) {
-    const next = new Date(currentDate).setDate(currentDate.getDate() + (interval ?? 1) * 7)
-    const end = new Date(new Date(currentDate).setDate(currentDate.getDate() + 7))
+    const next = new Date(currentDate).setUTCDate(currentDate.getUTCDate() + (interval ?? 1) * 7)
+    const end = new Date(new Date(currentDate).setUTCDate(currentDate.getUTCDate() + 7))
     let date = currentDate
     while (date < end) {
       if (endDate != null && date.getTime() > endDate) return values
@@ -93,9 +160,9 @@ function generateWeeklyValues (rule: RecurringRule, currentDate: Date, from: Tim
         if (res >= from && res <= to) {
           values.push(res)
         }
-        i++
+        if (count === undefined || valid(res)) i++
       }
-      date = new Date(date.setDate(date.getDate() + 1))
+      date = new Date(date.setUTCDate(date.getUTCDate() + 1))
       if (count !== undefined && i === count) return values
     }
 
@@ -104,8 +171,8 @@ function generateWeeklyValues (rule: RecurringRule, currentDate: Date, from: Tim
 }
 
 function matchesByDay (date: Date, byDay: string[]): boolean {
-  const weekday = getWeekday(date)
-  const dayOfMonth = Math.floor((date.getDate() - 1) / 7) + 1
+  const weekday = getRecurringWeekday(date)
+  const dayOfMonth = Math.floor((date.getUTCDate() - 1) / 7) + 1
 
   for (const byDayItem of byDay) {
     if (byDayItem === weekday) {
@@ -128,11 +195,11 @@ function matchesByDay (date: Date, byDay: string[]): boolean {
 }
 
 function getNegativePosition (date: Date, weekday: string, pos: number): number | undefined {
-  const lastDayOfMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  const lastDayOfMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
   const occurrences = []
   for (let day = lastDayOfMonth; day >= 1; day--) {
-    const tempDate = new Date(date.getFullYear(), date.getMonth(), day)
-    if (getWeekday(tempDate) === weekday) {
+    const tempDate = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), day))
+    if (getRecurringWeekday(tempDate) === weekday) {
       occurrences.push(day)
     }
     if (occurrences.length === Math.abs(pos)) {
@@ -142,19 +209,26 @@ function getNegativePosition (date: Date, weekday: string, pos: number): number 
   throw new Error(`Unable to calculate negative position ${pos}`)
 }
 
-function generateMonthlyValues (rule: RecurringRule, currentDate: Date, from: Timestamp, to: Timestamp): Timestamp[] {
+function generateMonthlyValues (
+  rule: RecurringRule,
+  currentDate: Date,
+  from: Timestamp,
+  to: Timestamp,
+  valid: (date: Timestamp) => boolean
+): Timestamp[] {
   const values: Timestamp[] = []
   const { count, endDate, interval } = rule
   let { byDay, byMonthDay, bySetPos } = rule
   let i = 0
+  const start = currentDate.getTime()
 
   if (byDay == null && byMonthDay == null) {
-    byMonthDay = [currentDate.getDate()]
+    byMonthDay = [currentDate.getUTCDate()]
   }
 
   while (true) {
-    const next = new Date(currentDate).setMonth(currentDate.getMonth() + (interval ?? 1), 1)
-    const end = new Date(new Date(currentDate).setMonth(currentDate.getMonth() + 1, 1))
+    const next = new Date(currentDate).setUTCMonth(currentDate.getUTCMonth() + (interval ?? 1), 1)
+    const end = new Date(new Date(currentDate).setUTCMonth(currentDate.getUTCMonth() + 1, 1))
     let date = currentDate
     const candidates: Date[] = []
 
@@ -163,15 +237,17 @@ function generateMonthlyValues (rule: RecurringRule, currentDate: Date, from: Ti
       for (const day of byMonthDay) {
         const originalDate = new Date(currentDate.getTime())
         const sameDate = new Date(
-          currentDate.getFullYear(),
-          currentDate.getMonth(),
-          day,
-          originalDate.getHours(),
-          originalDate.getMinutes(),
-          originalDate.getSeconds(),
-          originalDate.getMilliseconds()
+          Date.UTC(
+            currentDate.getUTCFullYear(),
+            currentDate.getUTCMonth(),
+            day,
+            originalDate.getUTCHours(),
+            originalDate.getUTCMinutes(),
+            originalDate.getUTCSeconds(),
+            originalDate.getUTCMilliseconds()
+          )
         )
-        if (sameDate.getMonth() === currentDate.getMonth()) {
+        if (sameDate.getUTCMonth() === currentDate.getUTCMonth()) {
           // Valid day for this month
           candidates.push(sameDate)
         }
@@ -180,11 +256,11 @@ function generateMonthlyValues (rule: RecurringRule, currentDate: Date, from: Ti
       while (date < end) {
         if (
           (byDay == null || matchesByDay(date, byDay)) &&
-          (byMonthDay == null || byMonthDay.includes(date.getDate()))
+          (byMonthDay == null || byMonthDay.includes(date.getUTCDate()))
         ) {
           candidates.push(new Date(date))
         }
-        date = new Date(date.setDate(date.getDate() + 1))
+        date = new Date(date.setUTCDate(date.getUTCDate() + 1))
       }
     }
 
@@ -201,11 +277,12 @@ function generateMonthlyValues (rule: RecurringRule, currentDate: Date, from: Ti
 
     for (const d of filtered) {
       const res = d.getTime()
+      if (res < start) continue
       if (res >= from && res <= to) {
         values.push(res)
-        i++
-        if (count !== undefined && i === count) return values
       }
+      if (count === undefined || valid(res)) i++
+      if (count !== undefined && i === count) return values
     }
     if (endDate != null && next > endDate) return values
     if (next >= to) return values
@@ -213,15 +290,22 @@ function generateMonthlyValues (rule: RecurringRule, currentDate: Date, from: Ti
   }
 }
 
-function generateYearlyValues (rule: RecurringRule, currentDate: Date, from: Timestamp, to: Timestamp): Timestamp[] {
+function generateYearlyValues (
+  rule: RecurringRule,
+  currentDate: Date,
+  from: Timestamp,
+  to: Timestamp,
+  valid: (date: Timestamp) => boolean
+): Timestamp[] {
   const values: Timestamp[] = []
   const { count, endDate, interval } = rule
   const { byDay, byMonthDay, byYearDay, byWeekNo, byMonth, bySetPos } = rule
   let i = 0
+  const start = currentDate.getTime()
 
   while (true) {
-    const next = new Date(currentDate).setFullYear(currentDate.getFullYear() + (interval ?? 1), 0, 1)
-    const end = new Date(new Date(currentDate).setFullYear(currentDate.getFullYear() + 1, 0, 1))
+    const next = new Date(currentDate).setUTCFullYear(currentDate.getUTCFullYear() + (interval ?? 1), 0, 1)
+    const end = new Date(new Date(currentDate).setUTCFullYear(currentDate.getUTCFullYear() + 1, 0, 1))
     let date = currentDate
     const candidates: Date[] = []
 
@@ -251,18 +335,14 @@ function generateYearlyValues (rule: RecurringRule, currentDate: Date, from: Tim
       while (date < end) {
         if (
           (byDay == null || matchesByDay(date, byDay)) &&
-          (byMonthDay == null || byMonthDay.includes(date.getDate())) &&
+          (byMonthDay == null || byMonthDay.includes(date.getUTCDate())) &&
           (byYearDay == null || byYearDay.includes(getYearDay(date))) &&
           (byWeekNo == null || byWeekNo.includes(getWeekNumber(date))) &&
-          (byMonth == null || byMonth.includes(date.getMonth()))
+          (byMonth == null || byMonth.includes(date.getUTCMonth()))
         ) {
-          const res = date.getTime()
-          if (res >= from && res <= to) {
-            candidates.push(new Date(res))
-          }
-          i++
+          candidates.push(new Date(date))
         }
-        date = new Date(date.setDate(date.getDate() + 1))
+        date = new Date(date.setUTCDate(date.getUTCDate() + 1))
       }
     }
 
@@ -279,26 +359,49 @@ function generateYearlyValues (rule: RecurringRule, currentDate: Date, from: Tim
 
     for (const d of filtered) {
       const res = d.getTime()
+      if (res < start) continue
       if (res >= from && res <= to) {
         values.push(res)
-        i++
-        if (count !== undefined && i === count) return values
       }
+      if (count === undefined || valid(res)) i++
+      if (count !== undefined && i === count) return values
     }
     if (endDate != null && next > endDate) return values
     if (next >= to) return values
-    currentDate = new Date(currentDate.setFullYear(currentDate.getFullYear() + (interval ?? 1)))
+    currentDate = new Date(currentDate.setUTCFullYear(currentDate.getUTCFullYear() + (interval ?? 1)))
   }
 }
 
 function getSetPos (date: Date): number {
-  const month = date.getMonth()
-  const year = date.getFullYear()
-  const firstOfMonth = new Date(year, month, 1)
-  const daysOffset = firstOfMonth.getDay()
-  const day = date.getDate()
+  const month = date.getUTCMonth()
+  const year = date.getUTCFullYear()
+  const firstOfMonth = new Date(Date.UTC(year, month, 1))
+  const daysOffset = firstOfMonth.getUTCDay()
+  const day = date.getUTCDate()
 
   return Math.ceil((day + daysOffset) / 7)
+}
+
+function getRecurringWeekday (date: Date): string {
+  const weekdays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+  const weekday = weekdays[date.getUTCDay()]
+
+  return weekday
+}
+
+function getWeekNumber (date: Date): number {
+  const firstDayOfYear = new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
+  const daysOffset = firstDayOfYear.getUTCDay()
+  const diff = (date.getTime() - firstDayOfYear.getTime()) / 86400000
+
+  return Math.floor((diff + daysOffset + 1) / 7)
+}
+
+function getYearDay (date: Date): number {
+  const startOfYear = new Date(Date.UTC(date.getUTCFullYear(), 0, 0))
+  const diff = date.getTime() - startOfYear.getTime()
+
+  return Math.floor(diff / 86400000)
 }
 
 /**
@@ -306,24 +409,7 @@ function getSetPos (date: Date): number {
  */
 export function getWeekday (date: Date): string {
   const weekdays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
-  const weekday = weekdays[date.getDay()]
-
-  return weekday
-}
-
-function getWeekNumber (date: Date): number {
-  const firstDayOfYear = new Date(date.getFullYear(), 0, 1)
-  const daysOffset = firstDayOfYear.getDay()
-  const diff = (date.getTime() - firstDayOfYear.getTime()) / 86400000
-
-  return Math.floor((diff + daysOffset + 1) / 7)
-}
-
-function getYearDay (date: Date): number {
-  const startOfYear = new Date(date.getFullYear(), 0, 0)
-  const diff = date.getTime() - startOfYear.getTime()
-
-  return Math.floor(diff / 86400000)
+  return weekdays[date.getDay()]
 }
 
 function getReccuringEventInstances (
@@ -334,7 +420,7 @@ function getReccuringEventInstances (
 ): ReccuringInstance[] {
   let res: ReccuringInstance[] = []
   for (const rule of event.rules ?? []) {
-    const values = generateRecurringValues(rule, event.date, from, to)
+    const values = generateRecurringValues(rule, event.date, from, to, event.timeZone)
     for (const val of values) {
       const instance = getInstance(event, val)
       res.push(instance)
@@ -523,7 +609,7 @@ function getSlotOccurrences (slot: BusySlot, from: Timestamp, to: Timestamp): Ti
   // A slot starting before `from` may still be running inside the window.
   const start = from - duration
   for (const rule of slot.rules ?? []) {
-    for (const value of generateRecurringValues(rule, slot.date, start, to)) {
+    for (const value of generateRecurringValues(rule, slot.date, start, to, slot.timeZone)) {
       values.add(value)
     }
   }
@@ -588,9 +674,8 @@ export function rsvpPending (participants: number, summary: RsvpSummary | undefi
 /**
  * @public
  *
- * The same pass as `collectRsvp`, keeping the answers instead of counting them. A social id and not
- * a person ref: that is what a copy carries in `user`, and only the server can resolve it further.
- * Sorted, so two passes over the same answers compare equal and nothing is rewritten needlessly.
+ * The same pass as `collectRsvp`, keeping the answers, not counting. `user` is a social id
+ * only the server resolves. Sorted, so equal passes compare equal and nothing is rewritten.
  */
 export function collectRsvpAnswers (
   copies: Array<Pick<Event, 'access' | 'rsvp' | 'user'>>

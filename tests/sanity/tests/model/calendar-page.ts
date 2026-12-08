@@ -216,7 +216,7 @@ export class CalendarPage extends CommonPage {
   // form: it must follow the inputs, and what it shows is what Save writes.
   repeatPreview = (): Locator => this.recurrencePopup().locator('div.preview')
 
-  // ReccurancePopup.svelte: the interval input of "Every <n> <period>", the first number in the form.
+  // ReccurancePopup.svelte: the interval of "Every <n> <period>", the form's first number.
   private readonly inputRepeatInterval = (): Locator => this.recurrencePopup().locator('input[type="number"]').first()
 
   // Opens the repeat popup and sets the interval, leaving the period as it is (Week by default).

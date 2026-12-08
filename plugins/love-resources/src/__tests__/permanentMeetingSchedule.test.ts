@@ -13,16 +13,21 @@
 // limitations under the License.
 //
 
-import calendar, { type Calendar, type ReccuringEvent } from '@hcengineering/calendar'
-import type { AccountUuid, PersonId, Ref, Space, TxOperations } from '@hcengineering/core'
-import love, { type PermanentMeeting, type Room } from '@hcengineering/love'
+import calendar, { type Calendar, type Event, type ReccuringEvent } from '@hcengineering/calendar'
+import core, { type AccountUuid, type PersonId, type Ref, type Space, type TxOperations } from '@hcengineering/core'
+import love, { defaultMeetingAccess, RoomType, type PermanentMeeting, type Room } from '@hcengineering/love'
 import {
   createPermanentMeetingWithSchedule,
+  createPermanentMeeting,
+  retryMeetingSave,
+  savedGuestPassword,
   updatePermanentMeetingWithSchedule,
   withOwners,
+  type NewPermanentMeetingInput,
   type PermanentMeetingInput,
   type ScheduleContext
 } from '../permanentMeetingSchedule'
+import { descriptionMarkup } from '../description'
 import { periodRules } from '../period'
 
 const me = 'account:me' as AccountUuid
@@ -37,19 +42,39 @@ interface Recorded {
   args: any[]
 }
 
-function createFakeClient (): { client: TxOperations, calls: Recorded[] } {
+// The documents the fake client answers with: no store, just what a test needs to be found.
+interface FakeDocs {
+  meeting?: PermanentMeeting
+  events?: Array<Record<string, any>>
+  /** The event write of a create dies: the meeting document is already there. */
+  failAddCollection?: boolean
+}
+
+function createFakeClient (docs: FakeDocs = {}): { client: TxOperations, calls: Recorded[] } {
   const calls: Recorded[] = []
   const client = {
+    getHierarchy: () => ({ hasMixin: (doc: Record<string, unknown>, mixin: string) => doc[mixin] !== undefined }),
     findOne: async (cls: any, query: any) => {
       calls.push({ method: 'findOne', args: [cls, query] })
+      if (cls === love.class.PermanentMeeting) return docs.meeting
+      if (cls === calendar.class.Event) {
+        return docs.events?.find((it) => query?._id === undefined || it._id === query._id)
+      }
       return undefined
     },
     findAll: async (cls: any, query: any) => {
       calls.push({ method: 'findAll', args: [cls, query] })
+      if (cls === calendar.class.Event) {
+        const events = docs.events ?? []
+        // The writer asks by the link's back-reference; an event that never got its link does not match.
+        const key = Object.keys(query ?? {}).find((it) => it.endsWith('.permanentMeeting'))
+        return key === undefined ? events : events.filter((it) => it.permanentMeeting === query[key])
+      }
       return []
     },
     addCollection: async (...args: any[]) => {
       calls.push({ method: 'addCollection', args })
+      if (docs.failAddCollection === true) throw new Error('network is down')
       return args[6]
     },
     createMixin: async (...args: any[]) => {
@@ -73,12 +98,19 @@ function createFakeClient (): { client: TxOperations, calls: Recorded[] } {
     updateDoc: async (...args: any[]) => {
       calls.push({ method: 'updateDoc', args })
       return undefined
+    },
+    removeDoc: async (...args: any[]) => {
+      calls.push({ method: 'removeDoc', args })
+      return undefined
     }
   } as unknown as TxOperations
   return { client, calls }
 }
 
-function createContext (setGuestPassword = jest.fn(async () => {})): ScheduleContext {
+function createContext (
+  setGuestPassword = jest.fn(async () => {}),
+  setMeetingAccess = jest.fn(async () => {})
+): ScheduleContext {
   return {
     calendarId,
     space,
@@ -86,7 +118,8 @@ function createContext (setGuestPassword = jest.fn(async () => {})): ScheduleCon
     me,
     primarySocialId: 'social:me' as PersonId,
     language: 'ru',
-    setGuestPassword
+    setGuestPassword,
+    setMeetingAccess
   }
 }
 
@@ -94,7 +127,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
 const startDate = new Date('2026-11-10T09:00:00Z').getTime()
 
-function input (opts?: Partial<PermanentMeetingInput>): PermanentMeetingInput {
+function input (opts?: Partial<PermanentMeetingInput>): NewPermanentMeetingInput {
   return {
     name: 'Daily standup',
     startDate,
@@ -113,6 +146,27 @@ function find (calls: Recorded[], method: string): Recorded[] {
 }
 
 describe('createPermanentMeetingWithSchedule', () => {
+  it('uses the supplied meeting id for a retryable create', async () => {
+    const { client, calls } = createFakeClient()
+    await createPermanentMeeting(
+      client,
+      {
+        name: 'Daily standup',
+        type: RoomType.Video,
+        language: 'en',
+        startWithRecording: false,
+        startWithTranscription: false,
+        members: [me],
+        owners: [me],
+        duration: HOUR
+      },
+      meetingId
+    )
+    const created = find(calls, 'createDoc')[0]
+    expect(created.args[3]).toBe(meetingId)
+    expect(created.args[2].duration).toBe(HOUR)
+  })
+
   it('creates the series and the meeting, and links them both ways', async () => {
     const { client, calls } = createFakeClient()
 
@@ -137,12 +191,17 @@ describe('createPermanentMeetingWithSchedule', () => {
     const mixin = find(calls, 'createMixin')
     expect(mixin).toHaveLength(1)
     expect(mixin[0].args[3]).toBe(love.mixin.MeetingEventLink)
-
-    // The back-reference is what a later settings save uses to find the series.
-    const back = find(calls, 'updateMixin')
-    expect(back).toHaveLength(1)
-    expect(back[0].args[3]).toBe(love.mixin.MeetingEventLink)
-    expect(back[0].args[4]).toEqual({ permanentMeeting: meetingId })
+    expect(mixin[0].args[4]).toMatchObject({ permanentMeeting: meetingId })
+    expect(mixin[0].args[4]).not.toHaveProperty('meetingAccess')
+    expect(mixin[0].args[4]).not.toHaveProperty('linkVersion')
+    // The meeting is written first and names its event, so a failure after this point is a retry
+    // of one meeting, not a second create.
+    const meetingIndex = calls.findIndex((it) => it.method === 'createDoc')
+    const eventIndex = calls.findIndex((it) => it.method === 'addCollection')
+    expect(meetingIndex).toBeGreaterThanOrEqual(0)
+    expect(meetingIndex).toBeLessThan(eventIndex)
+    expect(meeting[0].args[2].event).toBe(series[0].args[6])
+    expect(find(calls, 'updateMixin')).toHaveLength(0)
 
     expect(result.meeting).toBe(meetingId)
   })
@@ -178,7 +237,26 @@ describe('createPermanentMeetingWithSchedule', () => {
       createContext(setGuestPassword)
     )
 
-    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret')
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', 'link')
+  })
+
+  it('reports the password failure and keeps the created meeting', async () => {
+    const setGuestPassword = jest.fn(async () => {
+      throw new Error('love is down')
+    })
+    const { client, calls } = createFakeClient()
+
+    const result = await createPermanentMeetingWithSchedule(
+      client,
+      input({ guestPassword: 'secret' }),
+      createContext(setGuestPassword)
+    )
+
+    // The meeting exists: the form keeps it and the next save only sets the password, so a retry
+    // cannot leave a second document behind.
+    expect(find(calls, 'createDoc')).toHaveLength(1)
+    expect(result.meeting).toBe(meetingId)
+    expect(result.passwordFailed).toBe(true)
   })
 
   it('keeps the meeting standalone: no room is read and the language comes from the caller', async () => {
@@ -235,11 +313,101 @@ describe('createPermanentMeetingWithSchedule', () => {
     expect(find(calls, 'createDoc')[0].args[2].calendar).toBeUndefined()
     expect(find(calls, 'createDoc')[0].args[2].startDate).toBe(startDate)
   })
+
+  it('marks a meeting created with its series as a planner meeting', async () => {
+    const { client, calls } = createFakeClient()
+
+    await createPermanentMeetingWithSchedule(client, input(), createContext())
+
+    // Re-adding the series after "hide from calendar" reads this to put it back on the grid.
+    expect(find(calls, 'createDoc')[0].args[2].planner).toBe(true)
+  })
+
+  it('opens the link through the same service call that sets the password', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    const { client, calls } = createFakeClient()
+
+    await createPermanentMeetingWithSchedule(
+      client,
+      input({ guestPassword: 'secret' }),
+      createContext(setGuestPassword)
+    )
+
+    // The guest link may not work without the password the user asked for.
+    expect(find(calls, 'createDoc')[0].args[2].meetingAccess).toMatchObject({
+      start: 'members',
+      guestAccess: 'closed'
+    })
+    // The hash, the policy and the opening travel in one service write: a client write next to it
+    // could read the document before the hash landed and put the old access back.
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', 'link')
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)).toHaveLength(0)
+  })
+
+  it('leaves guest access closed when the requested password fails', async () => {
+    const setGuestPassword = jest.fn(async () => {
+      throw new Error('love is down')
+    })
+    const { client, calls } = createFakeClient()
+
+    await createPermanentMeetingWithSchedule(
+      client,
+      input({ guestPassword: 'secret' }),
+      createContext(setGuestPassword)
+    )
+
+    expect(find(calls, 'createDoc')[0].args[2].meetingAccess).toMatchObject({
+      start: 'members',
+      guestAccess: 'closed'
+    })
+    // Nothing opened the link: the password never reached the service.
+    expect(find(calls, 'update')).toHaveLength(0)
+  })
+
+  it('keeps the meeting and the event ref when the event write fails', async () => {
+    const { client, calls } = createFakeClient({ failAddCollection: true })
+
+    const result = await createPermanentMeetingWithSchedule(client, input(), createContext())
+
+    // Without the meeting and its ref the form retries a create and leaves a second event behind.
+    expect(result.meeting).toBe(meetingId)
+    expect(result.setupFailed).toBe(true)
+    expect(result.eventId).toBe('')
+    const stored = find(calls, 'createDoc')[0].args[2].event
+    expect(stored).toBeDefined()
+    expect(find(calls, 'addCollection')[0].args[6]).toBe(stored)
+  })
+
+  it('creates one meeting across two saves that follow a failed write', async () => {
+    const first = createFakeClient({ failAddCollection: true })
+    const created = await createPermanentMeetingWithSchedule(first.client, input(), createContext())
+    const meeting = {
+      _id: created.meeting,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      event: find(first.calls, 'createDoc')[0].args[2].event,
+      startDate,
+      duration: HOUR
+    } as unknown as PermanentMeeting
+    const retry = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      retry.client,
+      meeting,
+      input({ startDate: undefined, duration: undefined }),
+      createContext()
+    )
+
+    expect(find(retry.calls, 'createDoc')).toHaveLength(1)
+    // The retry took the ref the meeting already carried: both event writes name the same event.
+    expect(find(retry.calls, 'addCollection')[0].args[6]).toBe(meeting.event)
+  })
 })
 
 describe('withOwners', () => {
   it('keeps an owner the list lost', () => {
-    // The server pushes the owner back (`OnPermanentMeetingUpdate`); the form must not show otherwise.
+    // The server pushes the owner back (`OnPermanentMeetingUpdate`), so the form must not show
+    // otherwise.
     expect(withOwners([other], [me])).toEqual([me, other])
   })
 
@@ -254,10 +422,36 @@ describe('withOwners', () => {
 })
 
 describe('updatePermanentMeetingWithSchedule', () => {
+  it('saves member additions and removals as deltas', async () => {
+    const removed = 'account:removed' as AccountUuid
+    const meeting: PermanentMeeting = {
+      _id: meetingId,
+      _class: love.class.PermanentMeeting,
+      space,
+      name: 'Meeting',
+      description: '',
+      descriptionRef: null,
+      private: true,
+      archived: false,
+      members: [me, removed],
+      type: RoomType.Video,
+      language: 'ru',
+      modifiedOn: 0,
+      modifiedBy: core.account.System
+    }
+    const { client, calls } = createFakeClient()
+
+    await updatePermanentMeetingWithSchedule(client, meeting, input(), createContext())
+
+    const updates = find(calls, 'update').map((call) => call.args[1])
+    expect(updates).toContainEqual({ $pull: { members: { $in: [removed] } } })
+    expect(updates).toContainEqual({ $push: { members: { $each: [other], $position: 0 } } })
+  })
+
   it('updates the meeting itself and every series pointing at it', async () => {
     const { client, calls } = createFakeClient()
     // The fake `findAll` returns the series the back-reference points at.
-    const doc = { _id: meetingId, name: 'Old name' }
+    const doc = { _id: meetingId, name: 'Old name', members: [me, other] }
     const meeting = doc as unknown as PermanentMeeting
 
     await updatePermanentMeetingWithSchedule(client, meeting, input({ name: 'New name' }), createContext())
@@ -303,5 +497,813 @@ describe('updatePermanentMeetingWithSchedule', () => {
     expect(update.args[1].$unset).toEqual({ repeatEvery: 1 })
     expect(update.args[1].room).toBe('room:1')
     expect(update.args[1].repeatEvery).toBeUndefined()
+  })
+
+  it('severs the link before removing the series, so the meeting survives', async () => {
+    const master = { _id: 'event:1', _class: calendar.class.ReccuringEvent, space, date: startDate }
+    const meeting = { _id: meetingId, name: 'Daily standup', event: 'event:1' } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(client, meeting, input({ calendar: false }), createContext())
+
+    const removed = calls.findIndex((it) => it.method === 'removeDoc' && it.args[2] === master._id)
+    // Both pointers go first: the server trigger deletes a meeting that still names the old
+    // series.
+    const unlinked = calls.findIndex(
+      (it) => it.method === 'updateMixin' && it.args[0] === master._id && it.args[4].$unset?.permanentMeeting === 1
+    )
+    const unsetEvent = calls.findIndex(
+      (it) => it.method === 'update' && it.args[0] === meeting && it.args[1].$unset?.event === 1
+    )
+    expect(removed).toBeGreaterThanOrEqual(0)
+    expect(unlinked).toBeGreaterThanOrEqual(0)
+    expect(unlinked).toBeLessThan(removed)
+    expect(unsetEvent).toBeGreaterThanOrEqual(0)
+    expect(unsetEvent).toBeLessThan(removed)
+    expect(calls.filter((it) => it.method === 'removeDoc' && it.args[0] === love.class.PermanentMeeting)).toHaveLength(
+      0
+    )
+  })
+
+  it('builds the series from the meeting schedule when the caller did not pass one', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      startDate,
+      duration: HOUR
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: undefined, duration: undefined, calendar: true }),
+      createContext()
+    )
+
+    const series = find(calls, 'addCollection')
+    expect(series).toHaveLength(1)
+    expect(series[0].args[5].date).toBe(startDate)
+    expect(series[0].args[5].dueDate).toBe(startDate + HOUR)
+  })
+
+  it('creates the series with the given date for a meeting that has none', async () => {
+    // The booking path writes a meeting without `startDate`: the first save passes the form's date.
+    const meeting = { _id: meetingId, name: 'Booked meeting' } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(client, meeting, input({ calendar: true }), createContext())
+
+    const series = find(calls, 'addCollection')
+    expect(series).toHaveLength(1)
+    expect(series[0].args[5].date).toBe(startDate)
+    expect(series[0].args[5].dueDate).toBe(startDate + HOUR)
+  })
+
+  it('writes the start policy through the service, never as a client snapshot', async () => {
+    const hash = 'hash:abc'
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      meetingAccess: { ...defaultMeetingAccess, guestPassword: hash }
+    } as unknown as PermanentMeeting
+    const setMeetingAccess = jest.fn(async () => {})
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startAccess: 'link' }),
+      createContext(undefined, setMeetingAccess)
+    )
+
+    // The service merges the change into the policy it stores, so the hash cannot be dropped by a
+    // snapshot read before the password write landed.
+    expect(setMeetingAccess).toHaveBeenCalledWith(meetingId, { start: 'link' })
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)).toHaveLength(0)
+  })
+
+  it('keeps the series end and the event description when only the name changes', async () => {
+    const endDate = startDate + 4 * WEEK
+    const description = descriptionMarkup('Agenda')
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      description,
+      rules: [{ freq: 'WEEKLY', interval: 1, endDate, count: 7 }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ name: 'Renamed', startDate: undefined, duration: undefined, description: undefined }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update).toBeDefined()
+    expect(update?.args[1]).toMatchObject({ title: 'Renamed' })
+    expect(update?.args[1].date).toBeUndefined()
+    expect(update?.args[1].dueDate).toBeUndefined()
+    // The markup is the series' own: a rename must not replace it with anything.
+    expect(update?.args[1].description).toBeUndefined()
+    // The rule is untouched: rebuilding it from the period dropped every weekday but the first.
+    expect(update?.args[1].rules).toBeUndefined()
+  })
+
+  it('keeps the weekdays of a Monday and Wednesday series on a rename', async () => {
+    const rules = [{ freq: 'WEEKLY', interval: 1, byDay: ['MO', 'WE'] }]
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      rules
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ name: 'Renamed', startDate: undefined, duration: undefined }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules).toBeUndefined()
+  })
+
+  it('leaves the rule alone when it already repeats with the incoming period', async () => {
+    const rules = [{ freq: 'MONTHLY', interval: 1, byMonthDay: [10] }]
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      rules
+    }
+    // The stored period is stale: the series itself says the meeting is monthly.
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ period: 30 * 24 * HOUR, startDate: undefined, duration: undefined }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules).toBeUndefined()
+  })
+
+  it('sets the guest password on a retry without creating a second meeting', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    // The meeting the failed create left behind: the retry is an update, not another create.
+    const meeting = { _id: meetingId, name: 'Daily standup', repeatEvery: WEEK } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ guestPassword: 'secret', startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword)
+    )
+
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', undefined)
+    expect(find(calls, 'createDoc')).toHaveLength(0)
+  })
+
+  it('keeps the end of the recurrence when the period changes', async () => {
+    const endDate = startDate + 4 * WEEK
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      rules: [{ freq: 'WEEKLY', interval: 1, endDate, count: 5 }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ period: 2 * WEEK, startDate: undefined, duration: undefined }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules[0]).toMatchObject({ interval: 2, endDate, count: 5 })
+  })
+
+  it('writes the description when the user changes it', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      rules: [{ freq: 'WEEKLY', interval: 1 }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: undefined, duration: undefined, description: 'New agenda' }),
+      createContext()
+    )
+
+    const eventUpdate = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(eventUpdate?.args[1].description).toBe(descriptionMarkup('New agenda'))
+    const meetingUpdate = calls.find(
+      (it) => it.method === 'update' && it.args[0] === meeting && it.args[1].description !== undefined
+    )
+    expect(meetingUpdate?.args[1].description).toBe('New agenda')
+  })
+
+  it('records the event id before rebuilding a calendar event', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      startDate,
+      duration: HOUR,
+      repeatEvery: WEEK,
+      calendar: false
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting, failAddCollection: true })
+
+    await expect(
+      updatePermanentMeetingWithSchedule(client, meeting, input({ calendar: true }), createContext())
+    ).rejects.toThrow('network is down')
+    const savedRef = calls.find((it) => it.method === 'update' && it.args[1].event !== undefined)
+    expect(savedRef?.args[1].event).toBe(find(calls, 'addCollection')[0].args[6])
+    expect(calls.findIndex((it) => it === savedRef)).toBeLessThan(
+      calls.findIndex((it) => it.method === 'addCollection')
+    )
+  })
+
+  it('reuses the stored event id when the form holds an older meeting', async () => {
+    const stale = {
+      _id: meetingId,
+      name: 'Daily standup',
+      startDate,
+      duration: HOUR,
+      repeatEvery: WEEK,
+      calendar: false
+    } as unknown as PermanentMeeting
+    const meeting: PermanentMeeting = { ...stale, event: 'event:reserved' as Ref<Event> }
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(client, stale, input({ calendar: true }), createContext())
+
+    expect(find(calls, 'addCollection')[0].args[6]).toBe('event:reserved')
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].event !== undefined)).toHaveLength(0)
+  })
+
+  it('re-adds the series of a planner meeting to the personal calendar', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      planner: true,
+      startDate,
+      duration: HOUR,
+      repeatEvery: WEEK,
+      calendar: false
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: undefined, duration: undefined, calendar: true }),
+      createContext()
+    )
+
+    const series = find(calls, 'addCollection')
+    expect(series).toHaveLength(1)
+    // The series comes back to the Planner it was made on, not to the meetings calendar.
+    expect(series[0].args[5].calendar).toBe(calendarId)
+    expect(find(calls, 'createMixin')[0].args[4].planner).toBe(true)
+  })
+
+  it('re-adds the series of a meeting made in the section to the meetings calendar', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      startDate,
+      duration: HOUR,
+      repeatEvery: WEEK,
+      calendar: false
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: undefined, duration: undefined, calendar: true }),
+      createContext()
+    )
+
+    expect(find(calls, 'addCollection')[0].args[5].calendar).toBe(`${me}_meetings_calendar`)
+  })
+
+  it('moves the weekday anchor when a weekly series moves to another day', async () => {
+    const monday = new Date('2026-11-09T09:00:00Z').getTime()
+    const tuesday = new Date('2026-11-10T09:00:00Z').getTime()
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: monday,
+      dueDate: monday + HOUR,
+      rules: [{ freq: 'WEEKLY', interval: 1, byDay: ['MO', 'WE'] }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: tuesday, duration: undefined }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules).toEqual([{ freq: 'WEEKLY', interval: 1, byDay: ['TU', 'WE'] }])
+  })
+
+  it('preserves every rule when a series moves', async () => {
+    const monday = new Date('2026-11-09T09:00:00Z').getTime()
+    const tuesday = new Date('2026-11-10T09:00:00Z').getTime()
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: monday,
+      dueDate: monday + HOUR,
+      rules: [
+        { freq: 'WEEKLY', interval: 1, byDay: ['MO'] },
+        { freq: 'WEEKLY', interval: 2, byDay: ['WE'] }
+      ]
+    }
+    const meeting: PermanentMeeting = {
+      _id: meetingId,
+      _class: love.class.PermanentMeeting,
+      space,
+      modifiedOn: 0,
+      modifiedBy: 'social:me' as PersonId,
+      name: 'Daily standup',
+      description: '',
+      descriptionRef: null,
+      type: RoomType.Video,
+      language: 'en',
+      private: true,
+      archived: false,
+      members: [me],
+      event: 'event:1' as Ref<Event>,
+      repeatEvery: WEEK
+    }
+    const { client, calls } = createFakeClient({ events: [master] })
+    await updatePermanentMeetingWithSchedule(client, meeting, input({ startDate: tuesday }), createContext())
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules).toEqual([
+      { freq: 'WEEKLY', interval: 1, byDay: ['TU'] },
+      { freq: 'WEEKLY', interval: 2, byDay: ['WE'] }
+    ])
+  })
+
+  it('moves the day-of-month anchor of a monthly series', async () => {
+    const march31 = new Date('2026-03-31T09:00:00Z').getTime()
+    const april30 = new Date('2026-04-30T09:00:00Z').getTime()
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: march31,
+      dueDate: march31 + HOUR,
+      rules: [{ freq: 'MONTHLY', interval: 1, byMonthDay: [31] }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: 30 * 24 * HOUR
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: april30, duration: undefined, period: 30 * 24 * HOUR }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules).toEqual([{ freq: 'MONTHLY', interval: 1, byMonthDay: [30] }])
+  })
+
+  it('leaves a rule with no weekday or day-of-month anchor alone on a move', async () => {
+    const monday = new Date('2026-11-09T09:00:00Z').getTime()
+    const tuesday = new Date('2026-11-10T09:00:00Z').getTime()
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: monday,
+      dueDate: monday + HOUR,
+      rules: [{ freq: 'DAILY', interval: 1 }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: 24 * HOUR
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: tuesday, duration: undefined, period: 24 * HOUR }),
+      createContext()
+    )
+
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].rules).toBeUndefined()
+  })
+
+  it('keeps the existing start policy when changing only the password', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { ...defaultMeetingAccess, start: 'members' }
+    } as unknown as PermanentMeeting
+    const { client } = createFakeClient({ meeting })
+    const setGuestPassword = jest.fn(async () => {})
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ guestPassword: 'secret' }),
+      createContext(setGuestPassword)
+    )
+
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', undefined)
+  })
+
+  it('opens the link only through the service call that sets the password', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    const setMeetingAccess = jest.fn(async () => {})
+    // The retry of a create whose password failed: the meeting is closed for guests.
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { ...defaultMeetingAccess, start: 'members' }
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ guestPassword: 'secret', startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword, setMeetingAccess)
+    )
+
+    // The service shuts the link, lands the hash and opens it again with the requested policy in the
+    // same write: the client must not write the policy next to it.
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', undefined)
+    expect(setMeetingAccess).not.toHaveBeenCalled()
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)).toHaveLength(0)
+  })
+
+  it('applies the password of a save that changes the kind of the meeting', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    const setMeetingAccess = jest.fn(async () => {})
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      rules: [{ freq: 'WEEKLY', interval: 1 }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      event: 'event:1',
+      repeatEvery: WEEK,
+      startDate,
+      duration: HOUR
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting, events: [master] })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ period: undefined, guestPassword: 'secret', startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword, setMeetingAccess)
+    )
+
+    // The rebuilt series must not cost the password: the kind-change branch used to return first.
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', undefined)
+    expect(setMeetingAccess).not.toHaveBeenCalled()
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)).toHaveLength(0)
+  })
+
+  it('writes no password change when the field is empty', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    const setMeetingAccess = jest.fn(async () => {})
+    const hash = 'hash:abc'
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { ...defaultMeetingAccess, guestPassword: hash }
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ guestPassword: savedGuestPassword(''), startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword, setMeetingAccess)
+    )
+
+    // A Save with an empty field is not a removal: only the Clear button removes the password.
+    expect(setGuestPassword).not.toHaveBeenCalled()
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)).toHaveLength(0)
+  })
+
+  it('keeps the stored password when the save carries none', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    const hash = 'hash:abc'
+    // A failed replacement left the link shut and the old hash in place; a plain rename follows.
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { start: 'members', guestAccess: 'closed', guestPassword: hash }
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword)
+    )
+
+    // A save that carries no password is not a request to touch the policy at all.
+    expect(setGuestPassword).not.toHaveBeenCalled()
+    const written = calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)
+    expect(written).toHaveLength(0)
+  })
+
+  it('removes the stored password when the save asks for that', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { start: 'members', guestAccess: 'closed', guestPassword: 'hash:abc' }
+    } as unknown as PermanentMeeting
+    const { client } = createFakeClient({ meeting })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: undefined, duration: undefined, guestPassword: null }),
+      createContext(setGuestPassword)
+    )
+
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, null)
+  })
+
+  it('leaves a shut link alone on a save that carries no password', async () => {
+    const setGuestPassword = jest.fn(async () => {})
+    // The form opened before the closing write: its copy still says the link is open.
+    const stale = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { ...defaultMeetingAccess, start: 'members' }
+    } as unknown as PermanentMeeting
+    const stored = {
+      ...stale,
+      meetingAccess: { ...defaultMeetingAccess, start: 'members', guestAccess: 'closed' }
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting: stored })
+
+    await updatePermanentMeetingWithSchedule(
+      client,
+      stale,
+      input({ startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword)
+    )
+
+    // A rename is not a request to remove a password: the document keeps the shut link it has.
+    expect(setGuestPassword).not.toHaveBeenCalled()
+    expect(calls.filter((it) => it.method === 'update' && it.args[1].meetingAccess !== undefined)).toHaveLength(0)
+  })
+})
+
+describe('savedGuestPassword', () => {
+  it('yields nothing for an empty field: only the Clear button removes the password', () => {
+    expect(savedGuestPassword('')).toBeUndefined()
+  })
+
+  it('passes a typed password through', () => {
+    expect(savedGuestPassword('secret')).toBe('secret')
+  })
+})
+
+describe('retryMeetingSave', () => {
+  // A save that follows a create whose later step failed: only the id of the meeting is known.
+  it('aborts instead of updating a meeting it could not read', async () => {
+    const { client, calls } = createFakeClient()
+    const setGuestPassword = jest.fn(async () => {})
+
+    const updated = await retryMeetingSave(
+      client,
+      meetingId,
+      input({ guestPassword: 'secret' }),
+      createContext(setGuestPassword)
+    )
+
+    expect(updated).toBe('missing')
+    expect(find(calls, 'update')).toHaveLength(0)
+    expect(setGuestPassword).not.toHaveBeenCalled()
+  })
+
+  it('edits the document it read again', async () => {
+    const meeting = { _id: meetingId, name: 'Daily standup', repeatEvery: WEEK } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+    const setGuestPassword = jest.fn(async () => {})
+
+    const updated = await retryMeetingSave(
+      client,
+      meetingId,
+      input({ guestPassword: 'secret', startDate: undefined, duration: undefined }),
+      createContext(setGuestPassword)
+    )
+
+    expect(updated).toBe('created')
+    expect(find(calls, 'findOne')[0].args).toEqual([love.class.PermanentMeeting, { _id: meetingId }])
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', 'link')
+    expect(find(calls, 'createDoc')).toHaveLength(0)
+  })
+
+  it('keeps the selected start policy on retry', async () => {
+    const meeting = { _id: meetingId, name: 'Daily standup', repeatEvery: WEEK } as unknown as PermanentMeeting
+    const { client } = createFakeClient({ meeting })
+    const setGuestPassword = jest.fn(async () => {})
+
+    await retryMeetingSave(
+      client,
+      meetingId,
+      input({ guestPassword: 'secret', startAccess: 'members' }),
+      createContext(setGuestPassword)
+    )
+
+    expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', 'members')
+  })
+
+  it('builds the event the failed create could not write, with the ref the meeting carries', async () => {
+    const first = createFakeClient({ failAddCollection: true })
+    await createPermanentMeetingWithSchedule(first.client, input(), createContext())
+    const ref = find(first.calls, 'createDoc')[0].args[2].event
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      event: ref,
+      startDate,
+      duration: HOUR
+    } as unknown as PermanentMeeting
+    const retry = createFakeClient({ meeting })
+
+    const updated = await retryMeetingSave(
+      retry.client,
+      meetingId,
+      input({ startDate: undefined, duration: undefined }),
+      createContext()
+    )
+
+    expect(updated).toBe('created')
+    // One event, under the ref the meeting already names: a retry adds no second one.
+    const series = find(retry.calls, 'addCollection')
+    expect(series).toHaveLength(1)
+    expect(series[0].args[6]).toBe(ref)
+    expect(
+      retry.calls.filter((it) => it.method === 'createDoc' && it.args[0] === love.class.PermanentMeeting)
+    ).toHaveLength(0)
+  })
+
+  it('links an event that lost its mixin on a retry', async () => {
+    const master = { _id: 'event:1', _class: calendar.class.Event, space, date: startDate, dueDate: startDate + HOUR }
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      event: 'event:1',
+      startDate,
+      duration: HOUR
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting, events: [master] })
+
+    await retryMeetingSave(client, meetingId, input({ startDate: undefined, duration: undefined }), createContext())
+
+    // A series without the link mixin never reaches its meeting: the retry writes the mixin, and
+    // built no second event for it.
+    expect(find(calls, 'addCollection')).toHaveLength(0)
+    const linked = find(calls, 'createMixin')
+    expect(linked).toHaveLength(1)
+    expect(linked[0].args[0]).toBe('event:1')
+    expect(linked[0].args[4]).toMatchObject({ permanentMeeting: meetingId })
+  })
+
+  it('still builds an event on a retry that carries no event ref', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      startDate,
+      duration: HOUR
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ meeting })
+
+    await retryMeetingSave(
+      client,
+      meetingId,
+      input({ startDate: undefined, duration: undefined, calendar: true }),
+      createContext()
+    )
+
+    // Nothing carries the ref: the writer has to build the series it never saw.
+    expect(find(calls, 'addCollection')).toHaveLength(1)
+  })
+})
+
+describe('retry after incomplete creation', () => {
+  it('keeps a closed link open for another retry when no password was applied', async () => {
+    const meeting = {
+      _id: meetingId,
+      name: 'Daily standup',
+      repeatEvery: WEEK,
+      meetingAccess: { ...defaultMeetingAccess, guestAccess: 'closed' }
+    } as unknown as PermanentMeeting
+    const { client } = createFakeClient({ meeting })
+
+    expect(await retryMeetingSave(client, meetingId, input({ calendar: false }), createContext())).toBe('locked')
+  })
+
+  it('returns the created meeting after a successful retry', async () => {
+    const meeting = { _id: meetingId, name: 'Daily standup', repeatEvery: WEEK } as unknown as PermanentMeeting
+    const { client } = createFakeClient({ meeting })
+
+    expect(await retryMeetingSave(client, meetingId, input({ calendar: false }), createContext())).toBe('created')
   })
 })

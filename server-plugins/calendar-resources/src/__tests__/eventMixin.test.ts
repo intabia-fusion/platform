@@ -26,8 +26,8 @@ function eventDoc (id: Ref<Event>, cls: Ref<Class<Doc>>, access: AccessLevel): E
 }
 
 /**
- * The trigger only reads the stored document and asks the hierarchy what it is; a queue is absent,
- * so `putEventToQueue` returns without sending anything.
+ * The trigger only reads the stored document and asks the hierarchy what it is; with no queue,
+ * `putEventToQueue` returns without sending anything.
  */
 function controlFor (event: Event): { control: TriggerControl, created: number } {
   const state = { created: 0 }

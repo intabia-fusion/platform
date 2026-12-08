@@ -117,8 +117,8 @@ describe('personal meeting groups', () => {
     expect(myGroupOf(meetingInGroup('m1'), groups)?._id).toBe(groupA)
   })
 
-  // The group of the organiser is not among the groups of this person: the same meeting is ungrouped
-  // here until this person groups it themselves.
+  // The organiser's group is not among this person's groups: the meeting stays ungrouped here
+  // until they group it themselves.
   it('does not count the group somebody else put the meeting in', () => {
     expect(myGroupOf(meetingInGroup('m1', groupA), [])).toBeUndefined()
   })

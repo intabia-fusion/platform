@@ -31,6 +31,7 @@ export function registerMigrationTests (): void {
 
     test('floor and rooms restored from backup', async ({ page }) => {
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
       const rooms = page.locator('div.floorGrid-room')
       await expect(rooms.first()).toBeVisible()
@@ -39,6 +40,7 @@ export function registerMigrationTests (): void {
 
     test('meeting minutes panel renders for restored office', async ({ page }) => {
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       const rooms = page.locator('div.floorGrid-room')
@@ -52,6 +54,7 @@ export function registerMigrationTests (): void {
       // If the legacy table was missing, the page would fail to load with a 500 from restore.
       // Reaching the office floor confirms restore succeeded end-to-end.
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
     })
   })

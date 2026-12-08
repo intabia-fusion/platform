@@ -19,7 +19,7 @@
   from a timestamp difference.
 -->
 <script lang="ts">
-  import type { Doc } from '@hcengineering/core'
+  import type { MeetingEventLink } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
   import { DropdownLabelsIntl, type DropdownIntlItem } from '@hcengineering/ui'
   import { REMINDER_PRESETS, reminderItem } from '../reminderOptions'
@@ -28,7 +28,7 @@
   // An attribute editor is handed the document and no callback: it writes itself. A caller in a
   // custom header passes `onChange` instead, and then the caller owns the write.
   export let onChange: ((value: number) => void) | undefined = undefined
-  export let object: Doc | undefined = undefined
+  export let object: MeetingEventLink | undefined = undefined
   export let readonly: boolean = false
 
   let items: Array<DropdownIntlItem<number>> = []
@@ -47,7 +47,7 @@
       return
     }
     if (object !== undefined) {
-      void getClient().diffUpdate(object, { reminderBefore: msec } as any)
+      void getClient().diffUpdate(object, { reminderBefore: msec })
     }
   }
 </script>

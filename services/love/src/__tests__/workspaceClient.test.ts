@@ -15,6 +15,7 @@
 
 import core, {
   findProperty,
+  type AccountUuid,
   type Class,
   type Doc,
   type DocumentQuery,
@@ -92,7 +93,7 @@ describe('WorkspaceClient.upsertParticipantFromLiveKit → new ParticipantInfo s
   })
 })
 
-// The model documents `linkId` as "absent until the link is first issued" - the issuer fills it in.
+// `linkId` is documented as "absent until the link is first issued": the issuer fills it in.
 describe('WorkspaceClient.setMeetingLinkId → the shortId is remembered on the meeting', () => {
   const eventMaster = {
     _id: 'event-master' as Ref<Event>,
@@ -183,6 +184,53 @@ describe('WorkspaceClient.setMeetingLinkId → the shortId is remembered on the 
       love.mixin.MeetingEventLink,
       { linkId: 'short-2' }
     )
+  })
+})
+
+describe('WorkspaceClient.mayManageMeeting → only the owner of the meeting may rewrite its policy', () => {
+  const account = 'account:owner' as AccountUuid
+  const other = 'account:other' as AccountUuid
+  const master = {
+    _id: 'event-master' as Ref<Event>,
+    _class: calendar.class.Event,
+    space: 'space-1',
+    eventId: 'E1'
+  } as unknown as Event
+
+  function clientWithSpace (space: any): any {
+    return {
+      findOne: jest.fn(async (cls: any) => (cls === core.class.Space ? space : undefined))
+    }
+  }
+
+  const meetingTarget = {
+    kind: 'meeting',
+    meeting: { _id: 'permanent-1', owners: [account] },
+    pointer: 'permanent-1',
+    title: 'Daily',
+    link: { linkVersion: 1 }
+  } as unknown as MeetingTarget
+
+  const seriesTarget = {
+    kind: 'event',
+    master,
+    pointer: 'E1',
+    title: 'Weekly',
+    link: { linkVersion: 1 }
+  } as unknown as MeetingTarget
+
+  it('lets an owner of the permanent meeting manage it', async () => {
+    const wc = makeWorkspaceClient(createMockContext(), clientWithSpace(undefined))
+
+    expect(await wc.mayManageMeeting(meetingTarget, account)).toBe(true)
+    expect(await wc.mayManageMeeting(meetingTarget, other)).toBe(false)
+  })
+
+  it('follows the owners of the calendar space of a series', async () => {
+    const wc = makeWorkspaceClient(createMockContext(), clientWithSpace({ _id: 'space-1', owners: [account] }))
+
+    expect(await wc.mayManageMeeting(seriesTarget, account)).toBe(true)
+    expect(await wc.mayManageMeeting(seriesTarget, other)).toBe(false)
   })
 })
 

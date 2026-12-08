@@ -20,14 +20,15 @@
   import MeetingLinkReadyPopup from './MeetingLinkReadyPopup.svelte'
   import { getEventMeetingLink } from '../utils'
 
-  // The popup is only a host: the window itself lives in `CreateMeetingDialog`, so creation from the
-  // header, from a group and from the calendar grid all open the same form.
+  // The popup is only a host: the window lives in `CreateMeetingDialog`, so creation from
+  // the header, a group and the calendar grid all open the same form.
   const dispatch = createEventDispatcher()
 
   // Created from a group header: the meeting has to land in that group, not in "no group".
   export let group: Ref<MeetingGroup> | undefined = undefined
   export let space: Ref<Space> | undefined = undefined
-  // Only the permanent meetings list offers the choice: anywhere else a meeting goes to the calendar.
+  // Only the permanent meetings list offers the choice: anywhere else a meeting goes to the
+  // calendar.
   export let allowNoCalendar: boolean = false
   // Sent by the calendar grid: the moment clicked and whether that row was an hour or a whole day.
   export let date: Date | number | undefined = undefined

@@ -14,6 +14,7 @@ import core, {
   type DocData,
   type DocumentQuery,
   getCurrentAccount,
+  generateId,
   type Ref,
   type RelatedDocument,
   type Space,
@@ -67,6 +68,7 @@ import { derived, get, writable } from 'svelte/store'
 
 import { ruleToPeriod } from './period'
 import { attachMeetingLink, createPermanentMeeting } from './permanentMeetingSchedule'
+import { DEFAULT_MEETING_REMINDER } from './meetingReminderLead'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import MeetingMinutesSearchItem from './components/MeetingMinutesSearchItem.svelte'
 import RoomSettingsPopup from './components/RoomSettingsPopup.svelte'
@@ -204,8 +206,8 @@ export async function navigateToOfficeDoc (object: Doc): Promise<void> {
   const current = getCurrentLocation()
   const loc = await getObjectLinkFragment(hierarchy, object, {}, comp)
   loc.path[2] = loveId
-  // The navigator keeps its selection in `path[3]`: cutting the path to three segments dropped the
-  // user back to the default section as soon as a document opened from a call (FUSIO-1307 follow-up).
+  // The navigator keeps its selection in `path[3]`: cutting the path to three segments dropped
+  // the user to the default section when a call opened a document (FUSIO-1307 follow-up).
   if (current.path[2] === loveId && current.path[3] !== undefined) {
     loc.path[3] = current.path[3]
     loc.path.length = 4
@@ -249,9 +251,6 @@ async function checkRecordAvailable (): Promise<void> {
 
 void checkRecordAvailable()
 
-/** Lead time of the meeting reminder unless the meeting says otherwise: a quarter of an hour. */
-export const DEFAULT_MEETING_REMINDER = 15 * 60 * 1000
-
 export async function createMeeting (
   client: TxOperations,
   _id: Ref<Event>,
@@ -263,63 +262,73 @@ export async function createMeeting (
   if (phase === 'post' && store.isMeeting === true) {
     const event = await client.findOne(calendar.class.Event, { _id })
     if (event === undefined) return
-    // The mixin goes on the series master alone: onEventMixin mirrors it onto every copy sharing
-    // the eventId, and a copy cannot fan changes back (it returns early on access !== 'owner').
-    // The recurrence rule itself lives on the event: the calendar editor turns it into a series
-    // (`rules`) before this post hook runs, so no conversion happens here.
+    // The mixin goes on the series master alone: onEventMixin mirrors it onto every copy; a
+    // copy cannot fan changes back (it returns early on access !== 'owner').
     const master = await client.findOne(calendar.class.Event, meetingMasterQuery(event))
     if (master === undefined) return
 
-    // A repeating meeting is a permanent one, and a permanent meeting owns no office room: it lives in
-    // the workspace meeting room. Whatever room the form still holds is ignored for it.
+    // A repeating meeting is a permanent one, and a permanent meeting owns no office room: it
+    // lives in the workspace meeting room, so whatever room the form still holds is ignored.
     const rules = (master as ReccuringEvent).rules ?? []
     const isPermanent = rules.length > 0
 
     // A meeting is its own entity: scheduling only records what the meeting is, the session is
     // opened by the love service when an occurrence comes (the only writer allowed to, F1 §5).
-    await attachMeetingLink(client, master, {
-      room: isPermanent ? undefined : (store.room as Ref<Room> | undefined),
-      language: getCurrentLanguage(),
-      // The meeting form may carry its own lead time; the calendar checkbox does not, and keeps the
-      // default quarter of an hour.
-      reminderBefore: typeof store.reminderBefore === 'number' ? store.reminderBefore : DEFAULT_MEETING_REMINDER
-    })
+    if (!client.getHierarchy().hasMixin(master, love.mixin.MeetingEventLink)) {
+      await attachMeetingLink(client, master, {
+        room: isPermanent ? undefined : (store.room as Ref<Room> | undefined),
+        language: getCurrentLanguage(),
+        // The meeting form may carry its own lead time; the calendar checkbox does not, and keeps the
+        // default quarter of an hour.
+        reminderBefore: typeof store.reminderBefore === 'number' ? store.reminderBefore : DEFAULT_MEETING_REMINDER
+      })
+    }
 
-    // A meeting is a document of the sections, not only a series: the meetings list, the groups and
-    // the table are built from `PermanentMeeting`, so a meeting scheduled from the planner used to
-    // show in the calendar alone. Both kinds get their row now: a repeating one carries the period,
-    // a one-off keeps the room and the length the event form picked.
+    // A meeting is a document of the sections, not only a series: the lists and the table read
+    // `PermanentMeeting`, so a meeting scheduled from the planner showed only in the calendar.
     const me = getCurrentAccount().uuid
     const persons = await client.findAll(contact.class.Person, { _id: { $in: master.participants } })
     const members = persons
       .map((it) => it.personUuid as AccountUuid | undefined)
       .filter((it): it is AccountUuid => it !== undefined)
-    const permanentMeeting = await createPermanentMeeting(client, {
-      name: master.title,
-      // Defaults, not the room's settings: there is no room to inherit from.
-      type: RoomType.Video,
-      language: getCurrentLanguage(),
-      startWithRecording: false,
-      startWithTranscription: false,
-      // The organiser is always a member: the list is filtered by membership, and a meeting the
-      // creator cannot see in their own tab would look like the same bug again.
-      members: members.includes(me) ? members : [me, ...members],
-      owners: [me],
-      repeatEvery: isPermanent ? ruleToPeriod(rules[0]) : undefined,
-      reminderBefore: DEFAULT_MEETING_REMINDER,
-      startDate: master.date,
-      timeZone: master.timeZone,
-      ...(isPermanent ? {} : { room: store.room as Ref<Room> | undefined, duration: master.dueDate - master.date })
-    })
+    const permanentMeetingId: Ref<PermanentMeeting> = store.permanentMeetingId ?? generateId<PermanentMeeting>()
+    store.permanentMeetingId = permanentMeetingId
+    const existing = await client.findOne(love.class.PermanentMeeting, { _id: permanentMeetingId })
+    const permanentMeeting =
+      existing?._id ??
+      (await createPermanentMeeting(
+        client,
+        {
+          name: master.title,
+          // Defaults, not the room's settings: there is no room to inherit from.
+          type: RoomType.Video,
+          language: getCurrentLanguage(),
+          startWithRecording: false,
+          startWithTranscription: false,
+          // The organiser is always a member: the list is filtered by membership, and a meeting the
+          // creator cannot see in their own tab would look like the same bug again.
+          members: members.includes(me) ? members : [me, ...members],
+          owners: [me],
+          repeatEvery: isPermanent ? ruleToPeriod(rules[0]) : undefined,
+          reminderBefore: DEFAULT_MEETING_REMINDER,
+          startDate: master.date,
+          duration: master.dueDate - master.date,
+          event: master._id,
+          timeZone: master.timeZone,
+          // The series already lives on the planner grid: remember it, so a re-add puts it back there.
+          planner: true,
+          ...(isPermanent ? {} : { room: store.room as Ref<Room> | undefined })
+        },
+        permanentMeetingId
+      ))
     // `planner`: the meeting was scheduled from the planner grid, which keeps it on that grid.
     await client.updateMixin(master._id, master._class, master.space, love.mixin.MeetingEventLink, {
       permanentMeeting,
       planner: true
     })
 
-    // One meeting, one link: a permanent meeting is addressed by its own id, a plain scheduled
-    // series by its eventId. Asking for the series link of a permanent meeting would mint a second
-    // URL for the same meeting, and a password set through it would never reach the meeting's link.
+    // One meeting, one link: a permanent meeting is addressed by its own id, a plain one
+    // by its eventId; the series link of a permanent one minted a second URL.
     const link =
       permanentMeeting !== undefined
         ? await getEventMeetingLink(permanentMeeting, 'meeting')
@@ -415,10 +424,8 @@ export async function copyGuestLink (mm: MeetingMinutes): Promise<void> {
 }
 
 /**
- * Confirms a copy to the user. A clipboard write that says nothing looks like a dead button, and a
- * link is exactly what people paste without checking, so the text is the only proof it worked.
- * Plain status on purpose: a status with `display: Notification` is swallowed by the notification
- * store, which nothing renders, and never reaches the status bar.
+ * Confirms a copy to the user: a silent clipboard write looks like a dead button. Plain status
+ * on purpose: one with `display: Notification` is swallowed, never reaching the status bar.
  */
 export async function notifyCopied (text: IntlString): Promise<void> {
   await setPlatformStatus(new Status(Severity.INFO, text, {}, undefined, { timeout: 2500 }))
@@ -431,7 +438,7 @@ export async function toggleRoomPrivacy (mm: MeetingMinutes): Promise<void> {
 
 /** Revoking a permanent meeting's link: same bump, but its policy lives on the doc, not a mixin. */
 export async function revokePermanentMeetingLink (meeting: PermanentMeeting): Promise<void> {
-  await getClient().update(meeting, { linkVersion: (meeting.linkVersion ?? 1) + 1 })
+  await getLoveClient().revokeMeetingLink(meeting._id, 'meeting')
 }
 
 /**
@@ -442,17 +449,12 @@ export async function revokeMeetingLink (event: Event): Promise<void> {
   const client = getClient()
   const master = await client.findOne(calendar.class.Event, meetingMasterQuery(event))
   if (master === undefined) return
-  const link = client.getHierarchy().as(master, love.mixin.MeetingEventLink)
-  await client.updateMixin(master._id, master._class, master.space, love.mixin.MeetingEventLink, {
-    linkVersion: (link.linkVersion ?? 1) + 1
-  })
+  await getLoveClient().revokeMeetingLink(master.eventId, 'event')
 }
 
 /**
- * Shareable link of a scheduled meeting, addressed by its calendar event.
- *
- * Unlike the session-scoped guest link, this one survives every occurrence of the series - it
- * points at the meeting, not at one of its sessions.
+ * Shareable link of a scheduled meeting, addressed by its calendar event. Unlike the
+ * session-scoped guest link, this one survives every occurrence: it points at the meeting.
  */
 export async function getEventMeetingLink (eventId: string, kind: MeetingLinkKind = 'event'): Promise<string> {
   try {
@@ -467,9 +469,8 @@ export async function getEventMeetingLink (eventId: string, kind: MeetingLinkKin
 }
 
 /**
- * The guest link with the password in it. The password travels as a query parameter: the guest page
- * reads it and fills its own field, while a bare "link + password" text is not a link at all once
- * pasted into a chat.
+ * The guest link with the password in it. The password travels as a query parameter so the
+ * guest page reads it; a bare "link + password" text is not a link once pasted into a chat.
  */
 export function withPassword (link: string, password: string): string {
   const url = new URL(link)

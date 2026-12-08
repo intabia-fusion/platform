@@ -131,9 +131,8 @@
   $: raw = rawEvent
     .concat(rawReq)
     .filter((it, idx, arr) => arr.findIndex((e) => e.eventId === it.eventId) === idx)
-    // A meeting of the meetings section keeps its master in its own calendar, but the calendar gives
-    // every participant a copy and the series an occurrence - both carry the master's eventId and
-    // land in a personal calendar, which this query does read. The Planner shows none of them.
+    // A meeting keeps its master in its section's calendar, but everyone gets a copy and the
+    // series an occurrence: both carry the master's eventId and land in a personal calendar.
     .filter((it) => !meetingEventIds.includes(it.eventId))
 
   // Every event and WorkSlot has a paired BusySlot per participant. Whenever the detailed

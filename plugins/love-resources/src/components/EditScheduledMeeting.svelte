@@ -21,7 +21,7 @@
 <script lang="ts">
   import calendar, { type Event } from '@hcengineering/calendar'
   import type { Ref } from '@hcengineering/core'
-  import { meetingMasterQuery, type MeetingEventLink, type PermanentMeeting } from '@hcengineering/love'
+  import { meetingMasterQuery, type PermanentMeeting } from '@hcengineering/love'
   import { EventRsvp } from '@hcengineering/calendar-resources'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import { CheckBox, EditBox, Label, showPopup, type PopupOptions } from '@hcengineering/ui'
@@ -32,7 +32,7 @@
   import { joinMeetingBySession, leaveMeeting, seriesIdOf } from '../meetings'
   import { currentMeetingMinutes } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
-  import { DEFAULT_MEETING_REMINDER } from '../utils'
+  import { DEFAULT_MEETING_REMINDER } from '../meetingReminderLead'
 
   export let object: Event
   export let readonly: boolean = false
@@ -59,8 +59,10 @@
     if (res.length > 0) live = res[0]
   })
 
-  // Absent means the default lead, 0 means the meeting keeps quiet.
-  $: reminderBefore = (live as MeetingEventLink & Event).reminderBefore ?? DEFAULT_MEETING_REMINDER
+  // Absent means the default lead, 0 means the meeting keeps quiet. The mixin is nested under its
+  // id on the event row; reading it flat made the toggle always true.
+  $: reminderBefore =
+    client.getHierarchy().asIf(live, love.mixin.MeetingEventLink)?.reminderBefore ?? DEFAULT_MEETING_REMINDER
   $: reminderOn = reminderBefore > 0
 
   async function toggleReminder (on: boolean): Promise<void> {
@@ -79,7 +81,7 @@
   const settingsQuery = createQuery()
 
   $: {
-    const id = (live as MeetingEventLink).permanentMeeting
+    const id = client.getHierarchy().asIf(live, love.mixin.MeetingEventLink)?.permanentMeeting
     if (id !== undefined) {
       settingsQuery.query(love.class.PermanentMeeting, { _id: id }, (res) => {
         settings = res[0]
@@ -100,9 +102,8 @@
     else void joinMeetingBySession(seriesIdOf(live), 'event')
   }
 
-  // The card is a session of this meeting while the service has one: by series for a plain meeting,
-  // by the permanent meeting behind the series for a scheduled one. A calendar query hands over a
-  // bare event with no mixin, so the back-reference is read the same way the tile reads its link.
+  // The card is a session of this meeting while the service has one: by series for a plain
+  // meeting, by the permanent meeting behind it; a bare event is read through its mixin.
   let permanentMeeting: Ref<PermanentMeeting> | undefined = undefined
 
   $: void resolvePermanentMeeting(live)
@@ -127,8 +128,8 @@
 <div class="flex flex-col">
   <div class="flex flex-row">
     <div class="flex flex-grow space-between gap-2 mb-4">
-      <!-- The title is an EditBox like the room and session cards use: it is the same row of a card
-           header, and a plain div of another font size left the buttons sitting off the baseline. -->
+      <!-- The title is an EditBox like the room and session cards use: a plain div of another
+           font size left the buttons sitting off the baseline. -->
       <div class="title flex-grow">
         <EditBox disabled={true} placeholder={love.string.Meeting} bind:value={live.title} focusIndex={1} />
       </div>
@@ -156,8 +157,7 @@
       <span class="text-sm content-color"><Label label={love.string.RemindBefore} /></span>
     </div>
   {/if}
-  <!-- The answer of the person looking at the card, or the counts of everyone else's: the card is
-       the only place a meeting from the planner is opened, and RSVP used to live in the calendar
-       popup only. -->
+  <!-- The answer of the person looking at the card, or the counts of everyone else's: the card
+       is the only place a planner meeting opens, RSVP used to live in the calendar popup. -->
   <EventRsvp object={live} />
 </div>

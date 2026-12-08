@@ -12,30 +12,34 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { pbkdf2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
+import { promisify } from 'node:util'
 
-// 100k iterations, not the 1000 in server/account/src/utils.ts - that hash protects an account
-// locked after 5 failed logins, this one is visible to every space member and offline brute force is cheap.
+// 100k iterations, not the 1000 in server/account/src/utils.ts: that hash guards an account
+// locked after 5 failed logins, this one is visible to every member and brute-forced offline.
 const ITERATIONS = 100_000
 const KEY_LENGTH = 32
 const SALT_LENGTH = 32
+
+// Async on purpose: a login must not stall the event loop for 100k iterations.
+const derive = promisify(pbkdf2)
 
 export interface StoredGuestPassword {
   hash: string
   salt: string
 }
 
-export function hashGuestPassword (password: string): StoredGuestPassword {
+export async function hashGuestPassword (password: string): Promise<StoredGuestPassword> {
   const salt = randomBytes(SALT_LENGTH)
-  const hash = pbkdf2Sync(password, salt, ITERATIONS, KEY_LENGTH, 'sha256')
+  const hash = await derive(password, salt, ITERATIONS, KEY_LENGTH, 'sha256')
   return { hash: hash.toString('base64'), salt: salt.toString('base64') }
 }
 
-export function verifyGuestPassword (password: string, stored?: StoredGuestPassword): boolean {
+export async function verifyGuestPassword (password: string, stored?: StoredGuestPassword): Promise<boolean> {
   if (stored === undefined || stored.hash === '' || stored.salt === '') return false
   const expected = Buffer.from(stored.hash, 'base64')
   const salt = Buffer.from(stored.salt, 'base64')
-  const actual = pbkdf2Sync(password, salt, ITERATIONS, KEY_LENGTH, 'sha256')
+  const actual = await derive(password, salt, ITERATIONS, KEY_LENGTH, 'sha256')
   // Lengths must match before timingSafeEqual - it throws otherwise.
   if (actual.length !== expected.length) return false
   return timingSafeEqual(actual, expected)

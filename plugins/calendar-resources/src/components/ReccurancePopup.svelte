@@ -35,11 +35,12 @@
 
   const dispatch = createEventDispatcher()
 
-  let selected = rules[0]?.endDate !== undefined ? 'on' : 'never'
+  let selected = rules[0]?.endDate !== undefined ? 'on' : rules[0]?.count !== undefined ? 'after' : 'never'
+  const initialSelected = selected
 
-  // A rule saved with a fixed number of occurrences keeps it: the end condition is not edited here
-  // any more, so opening the popup and saving must not turn a finite series into an endless one.
+  // A rule saved with a fixed number of occurrences keeps it until the end condition is changed.
   const savedCount = rules[0]?.count
+  let count = savedCount ?? 1
 
   const ddItems = [
     {
@@ -60,29 +61,25 @@
     }
   ] as DropdownIntlItem[]
 
-  // The inputs are parameters, not free variables: a reactive statement only re-runs on the values
-  // it can see, and `$: preview = buildRule()` read none of them - the preview, the summary and the
-  // saved rule kept the values the popup was opened with, so changing the period did nothing.
-  //
-  // The rule is "every N days/weeks/months/years" and nothing else. RFC 5545 also lets a rule name
-  // weekdays, month days and positions ("the second Tuesday"), and the popup asked for all of them
-  // at once - five pickers for a repeat that is nearly always "every week on the same day". Those
-  // keys are therefore not written: the generator falls back to the weekday and the day of month the
-  // series starts on, which is exactly what an interval alone means.
+  // Inputs are parameters so `$:` re-runs on them. Existing selectors stay on the rule.
   function buildRule (settings: {
     periodType: Freq
     interval: number
     selected: string
     until: number
-    count: number | undefined
+    count: number
   }): RecurringRule {
-    const res: RecurringRule = {
-      freq: settings.periodType,
-      interval: settings.interval
-    }
-    if (settings.selected === 'on') {
+    const res: RecurringRule = { ...(rules[0] ?? { freq: settings.periodType }) }
+    if (settings.periodType !== (rules[0]?.freq ?? 'WEEKLY')) res.freq = settings.periodType
+    if (settings.interval !== (rules[0]?.interval ?? 1)) res.interval = settings.interval
+    if (settings.selected !== initialSelected) {
+      delete res.endDate
+      delete res.count
+      if (settings.selected === 'on') res.endDate = settings.until
+      if (settings.selected === 'after') res.count = settings.count
+    } else if (settings.selected === 'on' && settings.until !== rules[0]?.endDate) {
       res.endDate = settings.until
-    } else if (settings.count !== undefined) {
+    } else if (settings.selected === 'after' && settings.count !== rules[0]?.count) {
       res.count = settings.count
     }
     return res
@@ -101,13 +98,13 @@
     interval,
     selected,
     until,
-    count: savedCount
+    count
   })
   $: invalid = isInvalid(preview)
 
   function save (): void {
     if (invalid) return
-    rules = [preview]
+    rules = [preview, ...rules.slice(1)]
     dispatch('close', rules)
   }
 </script>
@@ -144,6 +141,24 @@
           }}
         />
         <DateEditor bind:date={until} withoutTime kind="secondary" disabled={selected !== 'on'} />
+      </div>
+      <div class="flex-row-center flex-gap-2">
+        <RadioButton
+          labelIntl={calendar.string.After}
+          value="after"
+          group={selected}
+          action={() => {
+            selected = 'after'
+          }}
+        />
+        <NumberInput
+          bind:value={count}
+          maxWidth="3rem"
+          maxDigitsAfterPoint={0}
+          minValue={1}
+          disabled={selected !== 'after'}
+        />
+        <Label label={calendar.string.Times} params={{ count }} />
       </div>
     </div>
   </div>

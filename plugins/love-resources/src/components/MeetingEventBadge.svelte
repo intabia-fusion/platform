@@ -27,8 +27,8 @@
   import loveCore, { type MeetingEventLink } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
   import { Icon, tooltip, type IconSize } from '@hcengineering/ui'
-  // IconButton is exported by the UI kit only: the barrel in @hcengineering/ui points at a stale path
-  // and hands webpack undefined, which fails at render time with "is not a constructor".
+  // IconButton is exported by the UI kit only: the @hcengineering/ui barrel points at a stale
+  // path and hands webpack undefined, which fails at render with "is not a constructor".
   import { IconButton } from '@hcengineering/ui/kit'
   import love from '../plugin'
   import { joinMeetingBySession, seriesIdOf } from '../meetings'
@@ -42,9 +42,8 @@
   let joining = false
 
   $: iconSize = (narrow || oneRow ? 'x-small' : 'smaller') as IconSize
-  // The calendar's queries hand over bare events, so the link is resolved through the mixin document
-  // rather than off the object: reading it off the object alone hid the join button on every tile
-  // the calendar drew itself, and showed it only where the view happened to query the mixin.
+  // The calendar's queries hand over bare events, so the link is resolved through the mixin
+  // document: reading it off the object hid the join button on every tile the calendar drew.
   let link: MeetingEventLink | undefined
   $: void resolveLink(event)
 
@@ -118,8 +117,8 @@
     flex-shrink: 0;
   }
 
-  // A muted mark, not a button: it only says "this one repeats" and must not compete with the join
-  // action sitting next to it. Accent keeps it recognisable at 12px, where a grey glyph reads as noise.
+  // A muted mark, not a button: it only says "this one repeats". Accent keeps it readable at
+  // 12px, where a grey glyph reads as noise.
   .permanent-mark {
     display: flex;
     align-items: center;

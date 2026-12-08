@@ -35,9 +35,8 @@ export async function deleteEventsByTitle (title: string, user?: string): Promis
 }
 
 /**
- * Drops the events left by earlier runs of a calendar spec, in both accounts it uses. The widget
- * shows one day, so ~20 leftover hours leave `clickFreeCellInWidget` with no free cell at all.
- * Prefixes must belong to the calling spec: the calendar specs run in parallel on separate workers.
+ * Drops events left by earlier runs of a calendar spec: the widget shows a single day, so ~20
+ * leftover hours fill it. Prefixes must belong to the calling spec, they run in parallel.
  */
 export async function dropStaleCalendarEvents (titlePrefixes: string[]): Promise<void> {
   for (const user of [PlatformUser, PlatformUserSecond]) {

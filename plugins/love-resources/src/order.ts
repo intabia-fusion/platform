@@ -30,8 +30,8 @@ export function compareRanks (a: Rank | undefined, b: Rank | undefined): number 
 }
 
 /**
- * Rank of `moved` once the list is in the order of `ids`: a LexoRank between its new neighbours, so
- * the rows that stayed keep their values. Undefined when `moved` is not part of the list.
+ * Rank of `moved` once the list is in the order of `ids`: a LexoRank between the neighbours,
+ * so the rows that stayed keep their values. Undefined when `moved` is not part of the list.
  */
 export function rankAfterMove<T extends Doc & { rank?: Rank }> (
   docs: T[],

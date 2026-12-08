@@ -56,12 +56,15 @@ export class DocCreateExtensionManager {
     docId: Ref<Doc>,
     space: Space,
     data: DocData<Doc>,
-    phase: DocCreatePhase
+    phase: DocCreatePhase,
+    completed?: Set<Ref<DocCreateExtension>>
   ): Promise<void> {
     for (const e of this._extensions) {
+      if (completed?.has(e._id) === true) continue
       const state = get(this.getState(e._id))
       const applyOp = await getResource(e.apply)
       await applyOp?.(ops, docId, space, data, state, phase)
+      completed?.add(e._id)
     }
   }
 

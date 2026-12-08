@@ -13,10 +13,14 @@
 // limitations under the License.
 //
 
-import contact, { type SocialIdentity, type Employee } from '@hcengineering/contact'
+import contact, {
+  type SocialIdentity,
+  type SocialIdentityRef,
+  type Person,
+  type Employee
+} from '@hcengineering/contact'
 import {
   type AttachedDoc,
-  type DocumentQuery,
   generateId,
   type MarkupBlobRef,
   TxOperations,
@@ -29,6 +33,7 @@ import {
 } from '@hcengineering/core'
 import drive from '@hcengineering/drive'
 import activity, { type DocUpdateMessage } from '@hcengineering/activity'
+import type { Event, RecurringRule } from '@hcengineering/calendar'
 import {
   MeetingStatus,
   type RoomLanguage,
@@ -41,7 +46,6 @@ import {
   type Floor,
   type Room,
   type MeetingEventLink,
-  type MeetingGroup,
   type MeetingMinutes,
   type PermanentMeeting,
   type RecordingState
@@ -55,17 +59,15 @@ import {
   type MigrationClient,
   type MigrationUpgradeClient
 } from '@hcengineering/model'
-import calendar, { AccessLevel, DOMAIN_EVENT, type Event } from '@hcengineering/model-calendar'
+import calendar, { AccessLevel, DOMAIN_EVENT } from '@hcengineering/model-calendar'
 import core, { DOMAIN_SPACE } from '@hcengineering/model-core'
-import presentation from '@hcengineering/model-presentation'
-import view from '@hcengineering/model-view'
 import { DOMAIN_LOVE, DOMAIN_LOVE_PENDING, DOMAIN_MEETING_MINUTES } from '.'
 import love from './plugin'
 
 const DOMAIN_ACTIVITY = 'activity' as Domain
 const DOMAIN_ATTACHMENT = 'attachment' as Domain
+const DOMAIN_CHANNEL = 'channel' as Domain
 const DOMAIN_CONTACT = 'contact' as Domain
-const DOMAIN_PREFERENCE = 'preference' as Domain
 
 // Old MeetingMinutes interface before migration to Space (extends AttachedDoc which extends Doc)
 interface OldMeetingMinutes extends AttachedDoc {
@@ -158,9 +160,8 @@ async function createReception (client: MigrationUpgradeClient): Promise<void> {
   )
 }
 
-// One service floor and one room per workspace, idempotent by fixed _id like MainFloor.
-// The room is needed even though the floor renders as a calendar: a session without `roomId`
-// never gets a ParticipantInfo.
+// One floor and one room per workspace, idempotent by fixed _id like MainFloor: the floor
+// renders as a calendar, yet a session without `roomId` never gets a ParticipantInfo.
 async function createScheduledFloor (client: MigrationUpgradeClient): Promise<void> {
   const tx = new TxOperations(client, core.account.System)
 
@@ -199,7 +200,13 @@ const OLD_STATUS_SCHEDULED = 7 as MeetingStatus
 
 // The mixin is stored flat under its own id, so a whole-object write is the only way to touch
 // several of its fields at once.
-const MEETING_MIXIN = love.mixin.MeetingEventLink as unknown as string
+const MEETING_MIXIN = love.mixin.MeetingEventLink as string
+
+interface OldMeetingEvent extends Event {
+  'love:mixin:MeetingEventLink'?: OldMeetingLink & Partial<MeetingEventLink>
+  recurringEventId?: string
+  rules?: RecurringRule[]
+}
 
 interface OldMeetingLink {
   room?: Ref<Room>
@@ -208,9 +215,9 @@ interface OldMeetingLink {
 
 // Master events carry the mixin, participant copies only mirror it - and both share `eventId`,
 // so the master is the one to write to.
-async function masterEventsByMeeting (client: MigrationClient): Promise<Map<Ref<MeetingMinutes>, Event>> {
-  const res = new Map<Ref<MeetingMinutes>, Event>()
-  const iterator = await client.traverse<Event>(DOMAIN_EVENT, {
+async function masterEventsByMeeting (client: MigrationClient): Promise<Map<Ref<MeetingMinutes>, OldMeetingEvent>> {
+  const res = new Map<Ref<MeetingMinutes>, OldMeetingEvent>()
+  const iterator = await client.traverse<OldMeetingEvent>(DOMAIN_EVENT, {
     [MEETING_MIXIN]: { $exists: true },
     access: AccessLevel.Owner,
     // A materialized override carries `access: Owner` and the series' `eventId`, so it answers
@@ -222,7 +229,7 @@ async function masterEventsByMeeting (client: MigrationClient): Promise<Map<Ref<
       const docs = await iterator.next(500)
       if (docs === null || docs.length === 0) break
       for (const doc of docs) {
-        const link = (doc as any)[MEETING_MIXIN] as OldMeetingLink | undefined
+        const link = doc['love:mixin:MeetingEventLink']
         if (link?.meetingId === undefined) continue
         res.set(link.meetingId, doc)
       }
@@ -233,10 +240,8 @@ async function masterEventsByMeeting (client: MigrationClient): Promise<Map<Ref<
   return res
 }
 
-// F1 §12.1-3: the meeting's identity moves from the session document onto the event mixin.
-// A `Scheduled` session never took place - its settings are the series defaults and it goes away;
-// a live one only learns which series it belongs to. `Finished` sessions stay as they are: the
-// history from before the migration is not stitched to a series, a deliberate loss.
+// A `Scheduled` session may still be a meeting that took place (old code re-armed the status),
+// so it is kept as `Finished`; every session the master names is pinned for an old guest link.
 export async function meetingSettingsToMixin (client: MigrationClient): Promise<void> {
   const byMeeting = await masterEventsByMeeting(client)
   if (byMeeting.size === 0) return
@@ -246,17 +251,23 @@ export async function meetingSettingsToMixin (client: MigrationClient): Promise<
 
   const sessions = await client.find<MeetingMinutes>(DOMAIN_SPACE, {
     _class: love.class.MeetingMinutes,
-    status: { $in: [OLD_STATUS_SCHEDULED, MeetingStatus.Active, MeetingStatus.Pending] }
+    _id: { $in: [...byMeeting.keys()] }
   })
 
-  const dropped: Array<Ref<MeetingMinutes>> = []
   for (const session of sessions) {
     const event = byMeeting.get(session._id)
     if (event === undefined) continue
 
+    // The series is what an old guest link resolves against, so every session of one gets it - a
+    // status-7 one included, which is kept below as a meeting that took place.
+    const pin = {
+      eventId: event.eventId,
+      // Set by meeting-minutes-to-space-v2; a session without one belongs to the series start.
+      occurrence: session.occurrence ?? event.date
+    }
     if (session.status === OLD_STATUS_SCHEDULED) {
       const type = session.roomId !== undefined ? roomType.get(session.roomId) : undefined
-      const link = (event as any)[MEETING_MIXIN] as OldMeetingLink
+      const link = event['love:mixin:MeetingEventLink']
       const mixin: Partial<MeetingEventLink> & OldMeetingLink = {
         ...link,
         // Reception is not a media mode; anything but Audio behaves as Video.
@@ -271,26 +282,16 @@ export async function meetingSettingsToMixin (client: MigrationClient): Promise<
       // Master only - copies keep the stale mixin until it is stripped below, and the calendar
       // trigger re-mirrors the new one from the master afterwards.
       await client.update(DOMAIN_EVENT, { _id: event._id }, { [MEETING_MIXIN]: mixin })
-      dropped.push(session._id)
+      // `meetingEnd` and everything attached to the session stay: it was a real meeting.
+      await client.update(DOMAIN_SPACE, { _id: session._id }, { ...pin, status: MeetingStatus.Finished })
     } else {
-      await client.update(
-        DOMAIN_SPACE,
-        { _id: session._id },
-        // Set by meeting-minutes-to-space-v2; a session without one belongs to the series start.
-        { eventId: event.eventId, occurrence: session.occurrence ?? event.date }
-      )
+      await client.update(DOMAIN_SPACE, { _id: session._id }, pin)
     }
-  }
-
-  if (dropped.length > 0) {
-    // No session ever ran, so nothing hangs off these spaces worth keeping.
-    await client.deleteMany(DOMAIN_SPACE, { _id: { $in: dropped } })
   }
 
   client.logger.log('meeting settings moved onto the event mixin', {
     events: byMeeting.size,
-    sessions: sessions.length,
-    dropped: dropped.length
+    sessions: sessions.length
   })
 }
 
@@ -309,253 +310,178 @@ export async function stripMixinFromNonMasters (client: MigrationClient): Promis
   )
 }
 
-// The event card badge is a model document, and a workspace never picks new model documents up on
-// its own - the model it was created with is the model it keeps. Without this step the card stays
-// unmarked on every workspace created before the badge existed.
-async function addMeetingEventCardBadge (client: MigrationUpgradeClient): Promise<void> {
-  const existing = await client.findAll(presentation.class.ComponentPointExtension, {
-    extension: calendar.extensions.EventCardExtensions
-  })
-  // A fresh workspace already has it from the model, and the step runs once per workspace anyway.
-  if (existing.length > 0) return
+const DAY_MS = 24 * 60 * 60 * 1000
 
-  const tx = new TxOperations(client, core.account.System)
-  await tx.createDoc(presentation.class.ComponentPointExtension, core.space.Model, {
-    extension: calendar.extensions.EventCardExtensions,
-    component: love.component.MeetingEventBadge
-  })
-}
-
-/**
- * A permanent meeting is an always-open room, but its link was left at the default `start: 'members'`:
- * a guest could join only after a participant had already started the session. New meetings are
- * created with `start: 'link'`; this step gives the existing ones the same policy.
- */
-async function openPermanentMeetingsOnLink (client: MigrationUpgradeClient): Promise<void> {
-  const tx = new TxOperations(client, core.account.System)
-  const meetings = await client.findAll(love.class.PermanentMeeting, {})
-  for (const meeting of meetings) {
-    const access = meeting.meetingAccess
-    if (access?.start === 'link') continue
-    await tx.update(meeting, { meetingAccess: { ...defaultMeetingAccess, ...access, start: 'link' } })
-  }
-}
-
-// The delete action of a permanent meeting is a model document too: a workspace created before it
-// existed never receives it, and the tab's selection toolbar stays without a delete entry.
-async function backfillMeetingEvent (client: MigrationUpgradeClient): Promise<void> {
-  const tx = new TxOperations(client, core.account.System)
-  const meetings = await client.findAll(love.class.PermanentMeeting, {})
-  for (const meeting of meetings) {
-    if (meeting.event !== undefined) continue
-    const events = await client.findAll(calendar.class.Event, {
-      [`${love.mixin.MeetingEventLink as string}.permanentMeeting`]: meeting._id
-    } as any)
-    if (events.length === 0) continue
-    await tx.update(meeting, { event: events[0]._id })
-  }
-}
-
-async function addPermanentMeetingDeleteAction (client: MigrationUpgradeClient): Promise<void> {
-  const tx = new TxOperations(client, core.account.System)
-  const existing = await client.findAll(view.class.Action, {
-    target: love.class.PermanentMeeting,
-    action: view.actionImpl.Delete
-  })
-  if (existing.length === 0) {
-    await tx.createDoc(view.class.Action, core.space.Model, {
-      action: view.actionImpl.Delete,
-      label: view.string.Delete,
-      icon: view.icon.Delete,
-      category: love.category.Office,
-      override: [view.action.Delete],
-      input: 'any',
-      target: love.class.PermanentMeeting,
-      context: { mode: ['context', 'browser'], group: 'remove' },
-      visibilityTester: love.function.CanDeletePermanentMeeting
-    })
-  } else {
-    // A workspace that got the action before the creator check existed still carries CanDeleteSpace,
-    // and the delete entry would stay visible to everyone.
-    for (const action of existing) {
-      if (action.visibilityTester !== love.function.CanDeletePermanentMeeting) {
-        await tx.update(action, { visibilityTester: love.function.CanDeletePermanentMeeting })
-      }
-    }
-  }
-
-  // The settings action is new: same reason, a workspace never picks a model document up on its own.
-  const settings = await client.findAll(view.class.Action, {
-    target: love.class.PermanentMeeting,
-    action: love.actionImpl.EditPermanentMeetingSettings
-  })
-  if (settings.length === 0) {
-    await tx.createDoc(view.class.Action, core.space.Model, {
-      action: love.actionImpl.EditPermanentMeetingSettings,
-      label: love.string.MeetingSettings,
-      icon: view.icon.Edit,
-      category: love.category.Office,
-      target: love.class.PermanentMeeting,
-      input: 'focus',
-      visibilityTester: love.function.CanEditPermanentMeeting,
-      context: { mode: ['context', 'browser'] }
-    })
-  }
-
-  // The series of a meeting is edited through the same window, so the list of meetings needs its
-  // own entry: the calendar's `Edit` opens a recurrence scope dialog a meeting has no answer for.
-  const seriesSettings = await client.findAll(view.class.Action, {
-    target: love.mixin.MeetingEventLink,
-    action: love.actionImpl.EditMeetingSettings
-  })
-  if (seriesSettings.length === 0) {
-    await tx.createDoc(view.class.Action, core.space.Model, {
-      action: love.actionImpl.EditMeetingSettings,
-      label: love.string.MeetingSettings,
-      icon: view.icon.Edit,
-      category: love.category.Office,
-      target: love.mixin.MeetingEventLink,
-      input: 'focus',
-      visibilityTester: love.function.CanEditMeetingSettings,
-      context: { mode: ['context', 'browser'] }
-    })
+// Same numbers as `ruleToPeriod` in love-resources: a model cannot import from a plugin.
+function ruleToPeriod (rule: RecurringRule | undefined): number | undefined {
+  if (rule === undefined) return undefined
+  const interval = Math.max(1, rule.interval ?? 1)
+  switch (rule.freq) {
+    case 'DAILY':
+      return interval * DAY_MS
+    case 'WEEKLY':
+      return interval * 7 * DAY_MS
+    case 'MONTHLY':
+      return interval * 30 * DAY_MS
+    case 'YEARLY':
+      return interval * 12 * 30 * DAY_MS
+    default:
+      return undefined
   }
 }
 
 /**
- * The delete of a meeting card is a model document as well, and it has to override the calendar's own
- * one: the calendar asks for a scope (this event, this and the following, all of them) and a meeting
- * has only one answer. A workspace created before this action existed keeps asking.
+ * A one-off meeting was a bare calendar event with the meeting mixin and the lists read
+ * `PermanentMeeting` only, so each gets a meeting document linked to it.
  */
-async function addMeetingSeriesDeleteAction (client: MigrationUpgradeClient): Promise<void> {
-  const existing = await client.findAll(view.class.Action, {
-    target: love.mixin.MeetingEventLink,
-    action: love.actionImpl.DeleteMeetingSeries
-  })
-  if (existing.length > 0) return
-  const tx = new TxOperations(client, core.account.System)
-  await tx.createDoc(view.class.Action, core.space.Model, {
-    action: love.actionImpl.DeleteMeetingSeries,
-    label: view.string.Delete,
-    icon: view.icon.Delete,
-    category: love.category.Office,
-    override: [view.action.Delete, calendar.action.DeleteRecEvent],
-    input: 'any',
-    target: love.mixin.MeetingEventLink,
-    context: { mode: ['context', 'browser'], group: 'remove' }
-  })
-}
-
-/**
- * Drops saved view preferences of the meetings views: an old preference keeps the columns the model no
- * longer has. Raw delete: a client query does not find these documents here.
- */
-async function resetPermanentMeetingsViewPreferences (client: MigrationClient): Promise<void> {
-  await client.deleteMany(DOMAIN_PREFERENCE, {
-    _class: view.class.ViewletPreference,
-    attachedTo: { $in: [love.viewlet.ListPermanentMeetings, love.viewlet.TablePermanentMeetings] }
-  } as any)
-}
-
-/**
- * Deletes series whose permanent meeting is gone. The leftover is invisible to a client query, so the
- * event domain is read raw and copies are found by `eventId`.
- */
-async function removeOrphanMeetingSeries (client: MigrationClient): Promise<void> {
-  const meetings = new Set<Ref<Space>>(
-    (await client.find<Space>(DOMAIN_SPACE, { _class: love.class.PermanentMeeting })).map((it) => it._id)
-  )
-  const events = await client.find<Event>(DOMAIN_EVENT, {})
-  for (const event of events) {
-    const link = (event as unknown as Record<string, MeetingEventLink | undefined>)[love.mixin.MeetingEventLink]
-    const meeting = link?.permanentMeeting
-    if (meeting === undefined || meetings.has(meeting as unknown as Ref<Space>)) continue
-    if (event.eventId === undefined) {
-      await client.delete(DOMAIN_EVENT, event._id)
-    } else {
-      await client.deleteMany(DOMAIN_EVENT, { eventId: event.eventId } as unknown as DocumentQuery<Event>)
-    }
-  }
-}
-
-/**
- * A meeting used to be two documents or none: a permanent meeting was a `PermanentMeeting`, while a
- * one-off meeting was a bare calendar event with the meeting mixin. The meetings lists read
- * `PermanentMeeting` only, so such an event was invisible there. This gives every meeting-event its
- * own meeting document and links the two: the event keeps running the calendar and the planner.
- */
-async function eventMeetingsToPermanent (client: MigrationClient): Promise<void> {
-  const events = await client.find<Event>(DOMAIN_EVENT, {})
+export async function eventMeetingsToPermanent (client: MigrationClient): Promise<void> {
+  const events = await client.find<OldMeetingEvent>(DOMAIN_EVENT, {})
   for (const event of events) {
     // An occurrence is a copy the calendar mirrors onto the master; only the master is a meeting.
-    const occurrence = (event as unknown as { recurringEventId?: Ref<Event> }).recurringEventId
+    const occurrence = event.recurringEventId
     if (occurrence !== undefined) continue
-    const link = (event as unknown as Record<string, MeetingEventLink | undefined>)[love.mixin.MeetingEventLink]
-    if (link === undefined || link.permanentMeeting !== undefined) continue
+    const link = client.hierarchy.asIf(event, love.mixin.MeetingEventLink)
+    if (link === undefined) continue
 
-    const persons =
-      (event.participants?.length ?? 0) > 0
-        ? await client.find<Employee>(DOMAIN_CONTACT, {
-          _class: contact.mixin.Employee,
-          _id: { $in: event.participants as unknown as Array<Ref<Employee>> }
+    let meetingId = link.permanentMeeting
+    if (meetingId === undefined) {
+      // A run interrupted between the create and the mixin write leaves a meeting nobody points at:
+      // it is reused, or the rerun would add a second one.
+      const existing = await client.find<PermanentMeeting>(DOMAIN_SPACE, {
+        _class: love.class.PermanentMeeting,
+        event: event._id
+      })
+      meetingId = existing[0]?._id
+
+      if (meetingId === undefined) {
+        const persons =
+          (event.participants?.length ?? 0) > 0
+            ? await client.find<Person>(DOMAIN_CONTACT, {
+              _id: { $in: event.participants as Array<Ref<Person>> }
+            })
+            : []
+        const identities = await client.find<SocialIdentity>(DOMAIN_CHANNEL, {
+          _class: contact.class.SocialIdentity,
+          _id: { $in: [event.createdBy as SocialIdentityRef] }
         })
-        : []
-    const members = [event.createdBy, ...persons.map((it) => it.personUuid)].filter(
-      (it, idx, all) => all.indexOf(it) === idx
+        const creator =
+          identities.length > 0
+            ? ((
+                await client.find<Person>(DOMAIN_CONTACT, {
+                  _id: { $in: identities.map((it) => it.attachedTo) }
+                })
+              )[0]?.personUuid as AccountUuid | undefined)
+            : undefined
+        const members = [creator, ...persons.map((it) => it.personUuid as AccountUuid | undefined)]
+          .filter((it): it is AccountUuid => it !== undefined)
+          .filter((it, idx, all) => all.indexOf(it) === idx)
+        meetingId = generateId()
+        const period = ruleToPeriod(event.rules?.[0])
+
+        await client.create<PermanentMeeting>(DOMAIN_SPACE, {
+          _id: meetingId,
+          _class: love.class.PermanentMeeting,
+          space: core.space.Space,
+          name: event.title,
+          description: '',
+          descriptionRef: null,
+          private: true,
+          archived: false,
+          members,
+          owners: creator !== undefined ? [creator] : [],
+          type: RoomType.Video,
+          language: (link.language ?? 'en') as RoomLanguage,
+          startWithRecording: link.startWithRecording ?? false,
+          startWithTranscription: link.startWithTranscription ?? false,
+          // The event is in the calendar by definition: it is the calendar that holds it.
+          calendar: true,
+          // The calendar event is the series: the meeting keeps its id, and the planner edits through it.
+          event: event._id,
+          ...(link.room !== undefined ? { room: link.room } : {}),
+          ...(period !== undefined ? { repeatEvery: period } : {}),
+          startDate: event.date,
+          duration: event.dueDate !== undefined ? Math.max(0, event.dueDate - event.date) : undefined,
+          timeZone: event.timeZone,
+          reminderBefore: link.reminderBefore,
+          meetingAccess: { ...defaultMeetingAccess, start: 'link' },
+          createdOn: event.createdOn,
+          createdBy: event.createdBy,
+          modifiedOn: event.modifiedOn,
+          modifiedBy: event.modifiedBy,
+          ...(link.group !== undefined ? { group: link.group } : {}),
+          ...(link.planner === true ? { planner: true } : {})
+        })
+      }
+
+      // The mixin is replaced as a whole: a partial update would drop the fields it already carries.
+      await client.update(
+        DOMAIN_EVENT,
+        { _id: event._id },
+        {
+          [love.mixin.MeetingEventLink]: { ...event['love:mixin:MeetingEventLink'], permanentMeeting: meetingId }
+        }
+      )
+    }
+    // The sessions of the series move with it: a guest link names a session, and the meeting is
+    // where that session's policy is read from now.
+    await client.update(
+      DOMAIN_SPACE,
+      { _class: love.class.MeetingMinutes, eventId: event.eventId },
+      { meeting: meetingId }
     )
-    const meetingId: Ref<PermanentMeeting> = generateId()
-
-    await client.create<PermanentMeeting>(DOMAIN_SPACE, {
-      _id: meetingId,
-      _class: love.class.PermanentMeeting,
-      space: core.space.Space,
-      name: event.title,
-      description: '',
-      descriptionRef: null,
-      private: true,
-      archived: false,
-      members,
-      owners: [event.createdBy],
-      type: RoomType.Video,
-      language: (link.language ?? 'en') as RoomLanguage,
-      startWithRecording: link.startWithRecording ?? false,
-      startWithTranscription: link.startWithTranscription ?? false,
-      // The event is in the calendar by definition: it is the calendar that holds it.
-      calendar: true,
-      startDate: event.date,
-      duration: event.dueDate !== undefined ? Math.max(0, event.dueDate - event.date) : undefined,
-      timeZone: event.timeZone,
-      reminderBefore: link.reminderBefore,
-      meetingAccess: { ...defaultMeetingAccess, start: 'link' },
-      createdOn: event.createdOn,
-      createdBy: event.createdBy,
-      modifiedOn: event.modifiedOn,
-      modifiedBy: event.modifiedBy,
-      ...(link.group !== undefined ? { group: link.group } : {})
-    } as unknown as PermanentMeeting)
-
-    // The mixin is replaced as a whole: a partial update would drop the fields it already carries.
-    await client.update(DOMAIN_EVENT, { _id: event._id }, {
-      [love.mixin.MeetingEventLink]: { ...link, permanentMeeting: meetingId }
-    } as any)
   }
 }
 
-/**
- * Copies the group of a permanent meeting onto its series. The meetings list groups events by the
- * group, and a viewlet can only group by an attribute of its own class, so the event keeps a copy.
- */
-async function copyMeetingGroupToSeries (client: MigrationClient): Promise<void> {
-  const meetings = await client.find<PermanentMeeting>(DOMAIN_SPACE, { _class: love.class.PermanentMeeting })
-  const groups = new Map<Ref<PermanentMeeting>, Ref<MeetingGroup> | undefined>(meetings.map((it) => [it._id, it.group]))
-  const events = await client.find<Event>(DOMAIN_EVENT, {})
-  for (const event of events) {
-    const link = (event as unknown as Record<string, MeetingEventLink | undefined>)[love.mixin.MeetingEventLink]
-    const meeting = link?.permanentMeeting
-    if (meeting === undefined) continue
-    const group = groups.get(meeting)
-    if (group === undefined || link?.group === group) continue
-    await client.update(DOMAIN_EVENT, { _id: event._id }, { [love.mixin.MeetingEventLink]: { group } } as any)
+export async function backfillMeetingLinks (client: MigrationClient): Promise<void> {
+  const masters = await client.find<Event>(DOMAIN_EVENT, {
+    access: AccessLevel.Owner,
+    _class: { $ne: calendar.class.ReccuringInstance },
+    [MEETING_MIXIN]: { $exists: true }
+  })
+  for (const master of masters) {
+    const link = client.hierarchy.asIf(master, love.mixin.MeetingEventLink)
+    if (link?.permanentMeeting === undefined) continue
+    const {
+      type,
+      room,
+      linkId,
+      linkVersion,
+      meetingAccess,
+      private: isPrivate,
+      language,
+      startWithRecording,
+      startWithTranscription,
+      reminderBefore,
+      group,
+      permanentMeeting,
+      planner
+    } = link
+    await client.update<Event>(
+      DOMAIN_EVENT,
+      {
+        eventId: master.eventId,
+        access: { $ne: AccessLevel.Owner },
+        _class: { $ne: calendar.class.ReccuringInstance },
+        recurringEventId: { $exists: false }
+      },
+      {
+        [MEETING_MIXIN]: {
+          type,
+          room,
+          linkId,
+          linkVersion,
+          meetingAccess,
+          private: isPrivate,
+          language,
+          startWithRecording,
+          startWithTranscription,
+          reminderBefore,
+          group,
+          permanentMeeting,
+          planner
+        }
+      }
+    )
   }
 }
 
@@ -942,27 +868,16 @@ export const loveOperation: MigrateOperation = {
         func: stripMixinFromNonMasters
       },
       {
-        // Raw-domain cleanup: the leftover events are not reachable through a client query.
-        state: 'remove-orphan-meeting-series',
-        mode: 'upgrade',
-        func: removeOrphanMeetingSeries
-      },
-      {
-        state: 'reset-permanent-meetings-view-preferences',
-        mode: 'upgrade',
-        func: resetPermanentMeetingsViewPreferences
-      },
-      {
-        state: 'copy-meeting-group-to-series',
-        mode: 'upgrade',
-        func: copyMeetingGroupToSeries
-      },
-      {
         // Before this, a one-off meeting existed only as a calendar event and was invisible in the
         // meetings lists: every meeting-event gets its own meeting document here.
         state: 'event-meeting-to-permanent',
         mode: 'upgrade',
         func: eventMeetingsToPermanent
+      },
+      {
+        state: 'backfill-meeting-links-on-calendar-copies',
+        mode: 'upgrade',
+        func: backfillMeetingLinks
       }
     ])
   },
@@ -1016,33 +931,6 @@ export const loveOperation: MigrateOperation = {
             drive.class.Drive
           )
         }
-      },
-      {
-        state: 'meeting-event-card-badge',
-        func: addMeetingEventCardBadge
-      },
-      {
-        // Renamed from 'permanent-meeting-delete-action': the step now also rewrites the delete
-        // visibility to the creator check, and a state that already ran would be skipped.
-        state: 'permanent-meeting-actions-v3',
-        func: addPermanentMeetingDeleteAction
-      },
-      {
-        // Existing meetings keep the policy they were created with - the default `members`.
-        state: 'permanent-meeting-link-open',
-        func: openPermanentMeetingsOnLink
-      },
-      {
-        // The event reference moved from the link mixin onto the meeting itself: the settings window
-        // finds the series by it, and the row reads it to mark the meeting as scheduled.
-        state: 'backfill-meeting-event',
-        func: backfillMeetingEvent
-      },
-      {
-        // Deleting a meeting card must not ask which occurrences to drop: the calendar's scope dialog
-        // has no single answer for a meeting, which is deleted as a whole or not at all.
-        state: 'meeting-series-delete-action',
-        func: addMeetingSeriesDeleteAction
       }
     ])
   }

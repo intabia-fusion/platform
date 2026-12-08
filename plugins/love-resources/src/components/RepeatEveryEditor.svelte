@@ -19,16 +19,15 @@
 -->
 <script lang="ts">
   import calendar from '@hcengineering/calendar'
-  import type { Doc } from '@hcengineering/core'
+  import type { PermanentMeeting } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
   import { DropdownLabelsIntl, NumberInput, type DropdownIntlItem } from '@hcengineering/ui'
 
   export let value: number | undefined = undefined
-  // The model registers this component as the attribute editor of `repeatEvery`, and an attribute
-  // editor is handed the document and no callback: it writes itself. A caller in a custom header
-  // passes `onChange` instead, and then the caller owns the write.
+  // The model registers this as the attribute editor of `repeatEvery`, and an attribute editor
+  // writes itself: a caller in a custom header passes `onChange` and owns the write instead.
   export let onChange: ((value: number) => void) | undefined = undefined
-  export let object: Doc | undefined = undefined
+  export let object: PermanentMeeting | undefined = undefined
   export let readonly: boolean = false
 
   const DAY = 24 * 60 * 60 * 1000
@@ -46,11 +45,10 @@
 
   let interval: number = 1
   let unitId: string = 'week'
-  // The value this editor last asked for. Until the document reports it back, incoming values are
-  // stale (the parent re-renders with the old prop before the new one arrives) and must not reset
-  // the unit the user just picked - that loop made "Day" bounce back to "Week".
+  // The value this editor last asked for. Incoming values stay stale until the document
+  // reports it back, and resetting the unit on them made "Day" bounce back to "Week".
   let pending: number | undefined = undefined
-  // The value currently shown, so a genuinely new document value still reaches the inputs.
+  // The value currently shown, so a new document value still reaches the inputs.
   let shown: number | undefined = undefined
 
   function split (msec: number): { unit: string, msec: number, count: number } {
@@ -87,7 +85,7 @@
       return
     }
     if (object !== undefined) {
-      void getClient().diffUpdate(object, { repeatEvery: msec } as any)
+      void getClient().diffUpdate(object, { repeatEvery: msec })
     }
   }
 </script>

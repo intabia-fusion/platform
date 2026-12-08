@@ -14,9 +14,8 @@
 //
 
 /**
- * A meeting occurrence as a person reads it: short month, day, hour and minute, in the browser's
- * locale and timezone. Kept import-free on purpose - the theme and ui barrels bring Svelte with
- * them, and this helper is used from message building that unit tests exercise.
+ * A meeting occurrence as a person reads it: short month, day, hour and minute, in the
+ * browser's locale and timezone. Kept import-free: the ui barrels bring Svelte into tests.
  */
 export function formatOccurrence (ts: number): string {
   try {

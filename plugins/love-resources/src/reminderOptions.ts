@@ -20,8 +20,8 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 /**
- * The lead times a reminder is picked from. A reminder is chosen, not invented, so the list is short
- * and every value reads in one word: "15 minutes", "1 hour", "1 day".
+ * The lead times a reminder is picked from. A reminder is chosen, not invented, so the list is
+ * short and every value reads in one word: "15 minutes", "1 hour", "1 day".
  */
 export const REMINDER_PRESETS: number[] = [5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, DAY]
 

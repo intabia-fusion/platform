@@ -59,9 +59,8 @@
 {#if canViewMinutes}
   <Section {label} icon={love.icon.Cam}>
     <svelte:fragment slot="header">
-      <!-- One settings entry: `ViewletsSettingButton` already renders both the grouping selector and
-           the "customize view" button, so a second `ViewletSettingButton` next to it drew the same
-           pair twice. `viewOptions` is read back from it for the filter bar and the table. -->
+      <!-- One settings entry: `ViewletsSettingButton` already renders the grouping selector
+           and the "customize view" button. `viewOptions` is read back from it. -->
       <ViewletsSettingButton
         viewletQuery={{ _id: love.viewlet.TableMeetingMinutesEmbedded }}
         kind="tertiary"

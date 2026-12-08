@@ -15,7 +15,7 @@
 
 import calendar, { type Event, type ReccuringInstance } from '@hcengineering/calendar'
 import { type Class, type Client, type Doc, type DocumentQuery, type Ref } from '@hcengineering/core'
-import { showPopup, type AnyComponent } from '@hcengineering/ui'
+import { showPopup, type AnyComponent, type AnySvelteComponent } from '@hcengineering/ui'
 import view, { type ObjectEditor } from '@hcengineering/view'
 import { openDoc } from '@hcengineering/view-resources'
 
@@ -23,33 +23,28 @@ import { openDoc } from '@hcengineering/view-resources'
 export interface EventCard {
   object: Doc
   /** Absent when a plugin resolver named the document: the owner of the document knows its panel. */
-  editor?: AnyComponent
+  editor?: AnyComponent | AnySvelteComponent
 }
 
 /**
- * A plugin's answer with a window of its own: a meeting card is the meeting's window, not the panel
- * of a document, so the plugin names both the event it describes and the component that draws it.
+ * A plugin's answer with a window of its own: a meeting card is the meeting's window, not the
+ * panel of a document, so the plugin names both the event and the component that draws it.
  */
 export interface EventCardWithEditor {
   object: Doc
-  editor: AnyComponent
+  editor: AnyComponent | AnySvelteComponent
 }
 
 /**
- * A plugin's answer to "which document should this event open as".
- *
- * Some events are only a projection of a document that lives elsewhere - a meeting series, for one,
- * belongs to a meeting that is a document of its own. The calendar cannot know that mapping, so a
- * plugin that defines such a document registers it here. Resolvers run before the mixin lookup
- * and the first answer wins; `undefined` leaves the event to the calendar.
+ * A plugin's answer to "which document should this event open as": some events only project a
+ * document that lives elsewhere. Resolvers run before the mixin lookup, first answer wins.
  */
 export type EventCardResolver = (client: Client, event: Doc) => Promise<Doc | EventCardWithEditor | undefined>
 
 const resolvers: EventCardResolver[] = []
 
 /**
- * Opens the card of an event, the way every place of the calendar does it: the window a plugin
- * names for the event, the panel of the document a plugin maps it to, or the calendar's own
+ * Opens the card: the window a plugin names, the panel of a mapped document, or the calendar's
  * quick-edit popup when nothing else claims it.
  */
 export async function openEventCard (client: Client, event: Doc, calendarEditor: AnyComponent): Promise<void> {
@@ -70,17 +65,8 @@ export function registerEventCardResolver (resolver: EventCardResolver): void {
 }
 
 /**
- * The card a calendar event should be opened with, or `undefined` to leave the event to the
- * calendar's quick-edit popup.
- *
- * A meeting is opened as its own document: the popup edits the occurrence, while the title, rules
- * and participants live on the series. Three things stand in the way of a plain lookup, and all are
- * handled here. The calendar's query returns bare events and `Hierarchy.mixinOrClass` - what the
- * panel and `openDoc` use to pick a card - reads a mixin proxy, so the mixin is found explicitly
- * instead: on the object when the view queried the mixin itself, otherwise by a document lookup,
- * because a mixin is a document carrying the id of the document it extends. An occurrence carries no
- * mixin at all, only its master does, so the master id is looked up as well. And what gets opened is
- * the document the card belongs to, never the occurrence: the series is the identity of the meeting.
+ * The card an event opens with, or `undefined` for the quick edit. A meeting opens as its
+ * own document, found through the mixin of its master, never as the occurrence.
  */
 export async function eventCard (
   client: Client,
@@ -107,7 +93,7 @@ export async function eventCard (
 
   // An occurrence is a `ReccuringInstance`: the mixin hangs off the master, and the master is the
   // document the card has to show.
-  const seriesId = (event as ReccuringInstance).recurringEventId as unknown as Ref<Doc> | undefined
+  const seriesId = (event as ReccuringInstance).recurringEventId as Ref<Doc> | undefined
   const ids = seriesId === undefined ? [event._id] : [event._id, seriesId]
 
   let ownerId: Ref<Doc> | undefined
@@ -116,7 +102,7 @@ export async function eventCard (
   if (ownerId === undefined) {
     for (const mixin of candidates) {
       const query: DocumentQuery<Doc> = { _id: { $in: ids } }
-      const found = await client.findOne(mixin as unknown as Ref<Class<Doc>>, query)
+      const found = await client.findOne(mixin, query)
       if (found !== undefined) {
         owner = mixin
         ownerId = found._id
@@ -128,8 +114,8 @@ export async function eventCard (
   const editor = editorOf(owner)
   if (ownerId === event._id) return { object: event, editor }
 
-  // The mixin only knows which document it extends; the document itself is read from the event class.
-  const masterQuery: DocumentQuery<Event> = { _id: ownerId as unknown as Ref<Event> }
-  const master = await client.findOne(calendar.class.Event as unknown as Ref<Class<Event>>, masterQuery)
+  // The mixin names only the document it extends; the document is read from the event class.
+  const masterQuery: DocumentQuery<Event> = { _id: ownerId as Ref<Event> }
+  const master = await client.findOne(calendar.class.Event, masterQuery)
   return { object: master ?? event, editor }
 }

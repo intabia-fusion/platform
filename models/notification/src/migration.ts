@@ -14,10 +14,13 @@
 // limitations under the License.
 //
 
+import { createHash } from 'crypto'
 import chunter, { type Chat } from '@hcengineering/chunter'
 import contact, { type PersonSpace } from '@hcengineering/contact'
 import core, {
   DOMAIN_TX,
+  DOMAIN_MIGRATION,
+  type MigrationState,
   type PersonId,
   type Class,
   type Doc,
@@ -29,7 +32,6 @@ import core, {
   type Collaborator,
   generateId,
   DOMAIN_TRANSIENT,
-  type Mixin,
   type Domain
 } from '@hcengineering/core'
 import { withRetry } from '@hcengineering/retry'
@@ -74,20 +76,8 @@ import { fillContextPreviews, findPreviews } from './migrations/contextPreviews'
 import { dropContextDisplayCopies } from './migrations/contextDisplay'
 import { fillPreviewSnapshots } from './migrations/previewSnapshots'
 
-interface OldCollaborators extends Doc {
-  collaborators: AccountUuid[]
-}
-
-/** Legacy mixin, removed from the model once collaborators became documents of their own. */
-const OLD_COLLABORATORS_MIXIN = 'notification:mixin:Collaborators' as Ref<Mixin<Doc>>
-
-/**
- * The mixin is no longer declared anywhere, so on a workspace that never had it the adapter cannot
- * resolve it: `hierarchy.as` throws `class not found` and the whole upgrade dies on a step that has
- * nothing to migrate. Workspaces created after the removal skip these steps instead.
- */
-function hasLegacyCollaborators (client: MigrationClient): boolean {
-  return client.hierarchy.hasClass(OLD_COLLABORATORS_MIXIN)
+interface LegacyCollaboratorDoc extends Doc {
+  'notification:mixin:Collaborators'?: { collaborators?: AccountUuid[] }
 }
 
 const DOMAIN_CONTACT = 'contact' as Domain
@@ -281,18 +271,24 @@ export async function migrateDuplicateContexts (client: MigrationClient): Promis
   }
 }
 
-async function migrateCollaborators (client: MigrationClient): Promise<void> {
-  if (!hasLegacyCollaborators(client)) {
-    client.logger.log('skip collaborators migration: no legacy mixin in the model', {})
-    return
-  }
-  const hierarchy = client.hierarchy
+export async function migrateCollaborators (client: MigrationClient): Promise<void> {
+  const accountsMigrated =
+    client.migrateState.get(notificationId)?.has('accounts-to-social-ids-v2') === true ||
+    (
+      await client.find<MigrationState>(DOMAIN_MIGRATION, {
+        plugin: notificationId,
+        state: 'accounts-to-social-ids-v2'
+      })
+    ).length > 0
+  if (!accountsMigrated) throw new Error('Accounts migration must complete before migrating collaborators')
   client.logger.log('processing extract collaborators ', {})
   for (const domain of client.hierarchy.domains()) {
     if ([DOMAIN_TX, DOMAIN_TRANSIENT].includes(domain)) continue
     client.logger.log('processing domain ', { domain })
     let processed = 0
-    const iterator = await client.traverse(domain, { 'notification:mixin:Collaborators': { $exists: true } })
+    const iterator = await client.traverse<LegacyCollaboratorDoc>(domain, {
+      'notification:mixin:Collaborators': { $exists: true }
+    })
 
     try {
       while (true) {
@@ -306,17 +302,15 @@ async function migrateCollaborators (client: MigrationClient): Promise<void> {
         const collabs: Collaborator[] = []
 
         for (const doc of docs) {
-          const mixin = hierarchy.as(
-            doc,
-            'notification:mixin:Collaborators' as Ref<Mixin<Doc>>
-          ) as any as OldCollaborators
-          const oldCollaborators = mixin.collaborators
+          const oldCollaborators = doc['notification:mixin:Collaborators']?.collaborators
 
           if (oldCollaborators === undefined || oldCollaborators.length === 0) continue
 
-          for (const collab of oldCollaborators) {
+          for (const collab of new Set(oldCollaborators)) {
             collabs.push({
-              _id: generateId(),
+              _id: createHash('sha256')
+                .update(JSON.stringify([domain, doc._id, collab]))
+                .digest('hex') as Ref<Collaborator>,
               _class: core.class.Collaborator,
               space: doc.space,
               collaborator: collab,
@@ -339,8 +333,8 @@ async function migrateCollaborators (client: MigrationClient): Promise<void> {
         }
 
         if (operations.length > 0) {
-          await client.bulk(domain, operations)
           await client.create(DOMAIN_COLLABORATOR, collabs)
+          await client.bulk(domain, operations)
         }
 
         processed += docs.length
@@ -381,12 +375,7 @@ async function migrateCommonNotificationFields (client: MigrationClient): Promis
  * @param client
  * @returns
  */
-async function migrateAccounts (client: MigrationClient): Promise<void> {
-  if (!hasLegacyCollaborators(client)) {
-    client.logger.log('skip accounts migration: no legacy mixin in the model', {})
-    return
-  }
-  const hierarchy = client.hierarchy
+export async function migrateAccounts (client: MigrationClient): Promise<void> {
   const socialKeyByAccount = await getSocialKeyByOldAccount(client)
   const socialIdBySocialKey = new Map<string, PersonId | null>()
   const socialIdByOldAccount = new Map<string, PersonId | null>()
@@ -397,7 +386,9 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
     if (['tx'].includes(domain)) continue
     client.logger.log('processing domain ', { domain })
     let processed = 0
-    const iterator = await client.traverse(domain, {})
+    const iterator = await client.traverse<LegacyCollaboratorDoc>(domain, {
+      'notification:mixin:Collaborators': { $exists: true }
+    })
 
     try {
       while (true) {
@@ -411,11 +402,7 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
         const collabs: Collaborator[] = []
 
         for (const doc of docs) {
-          const mixin = hierarchy.as(
-            doc,
-            'notification:mixin:Collaborators' as Ref<Mixin<Doc>>
-          ) as any as OldCollaborators
-          const oldCollaborators = mixin.collaborators
+          const oldCollaborators = doc['notification:mixin:Collaborators']?.collaborators
 
           if (oldCollaborators === undefined || oldCollaborators.length === 0) continue
 
@@ -428,7 +415,9 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
 
           for (const collab of newCollaborators) {
             collabs.push({
-              _id: generateId(),
+              _id: createHash('sha256')
+                .update(JSON.stringify([domain, doc._id, collab]))
+                .digest('hex') as Ref<Collaborator>,
               _class: core.class.Collaborator,
               space: doc.space,
               collaborator: collab,
@@ -451,8 +440,8 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
         }
 
         if (operations.length > 0) {
-          await client.bulk(domain, operations)
           await client.create(DOMAIN_COLLABORATOR, collabs)
+          await client.bulk(domain, operations)
         }
 
         processed += docs.length

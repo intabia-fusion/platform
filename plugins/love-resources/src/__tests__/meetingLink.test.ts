@@ -31,7 +31,9 @@ function fakeClient (rows: Array<Record<string, unknown>>): Fake {
   let queries = 0
   const hierarchy = {
     hasMixin: (doc: Doc, mixin: string) => (doc as unknown as Record<string, unknown>)[mixin] !== undefined,
-    as: (doc: Doc, mixin: string) => ({ ...doc, $__mixin: mixin })
+    as: (doc: Doc, mixin: string) => ({ ...doc, ...Reflect.get(doc, mixin) }),
+    asIf: (doc: Doc | undefined, mixin: string) =>
+      doc === undefined || Reflect.get(doc, mixin) === undefined ? undefined : { ...doc, ...Reflect.get(doc, mixin) }
   }
   const matches = (row: Record<string, unknown>, query: Record<string, unknown>): boolean =>
     Object.entries(query).every(([k, v]) => row[k] === v)
@@ -102,15 +104,14 @@ describe('findMeetingLink', () => {
   })
 
   it('does not mistake the event itself for a link when the last lookup returns a plain event', async () => {
-    // The last resort asks the event class, because the mixin is stored on the event row: an event
-    // without the mixin comes back as itself, and answering with it made every event a meeting -
-    // the calendar opened the meeting window on it, and minting the guest link stamped the mixin on
-    // so the event turned up in the meetings section.
+    // The last resort asks the event class: an event without the mixin comes back as itself,
+    // and answering it made every event a meeting, stamping the mixin on.
     const plainEvent = event()
     const client = {
       getHierarchy: () => ({
         hasMixin: () => false,
-        as: (doc: Doc) => doc
+        as: (doc: Doc) => doc,
+        asIf: () => undefined
       }),
       findOne: async (cls: string) => (cls === 'calendar:class:Event' ? plainEvent : undefined)
     } as unknown as Client

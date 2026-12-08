@@ -48,6 +48,7 @@ function makeWorkspaceClient (
     findOne: jest.fn(async (cls: string) => {
       if (cls === calendar.class.Event) return event
       if (cls === love.class.PermanentMeeting) return opts.permanent
+      if (cls === love.mixin.MeetingEventLink) return opts.mixin
       return undefined
     }),
     findAll: jest.fn(async () => [])
@@ -56,6 +57,7 @@ function makeWorkspaceClient (
   const wc = Object.create(WorkspaceClient.prototype)
   wc.ctx = ctx
   wc.client = client
+  wc.txOps = { getHierarchy: () => ({ asIf: () => opts.mixin }) }
   return wc as WorkspaceClient
 }
 
@@ -82,4 +84,9 @@ describe('WorkspaceClient.findMeetingTarget → a permanent meeting addressed by
 
     expect(target?.kind).toBe('meeting')
   })
+})
+
+it('rejects an ordinary calendar event without a meeting link', async () => {
+  const wc = makeWorkspaceClient(createMockContext(), { event: {} })
+  expect(await wc.findMeetingTarget('E1', 'event')).toBeUndefined()
 })

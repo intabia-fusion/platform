@@ -14,8 +14,8 @@
 //
 
 import { type WorkspaceLoginInfo } from '@hcengineering/account-client'
-import { type WorkspaceIds } from '@hcengineering/core'
-import { RecordingState, TranscriptionState } from '@hcengineering/love'
+import core, { type WorkspaceIds } from '@hcengineering/core'
+import love, { MeetingStatus, RecordingState, TranscriptionState } from '@hcengineering/love'
 import { EgressStatus } from 'livekit-server-sdk'
 import { EventEmitter } from 'events'
 import { QueueWorkspaceEvent, LimitCategory, LimitStatus } from '@hcengineering/server-core'
@@ -611,11 +611,13 @@ describe('persisted meeting limits', () => {
 
 describe('transcription route', () => {
   const routes: Record<string, (req: any, res: any) => Promise<void>> = {}
-  const routeRoomClient = { listRooms: jest.fn() }
+  const routeRoomClient = { listRooms: jest.fn(), deleteRoom: jest.fn() }
   const routeLimits = { refresh: jest.fn(), isTranscriptionExhausted: jest.fn(), close: jest.fn() }
   const routeRecording = { startAudioRecording: jest.fn(), stopAudioRecording: jest.fn() }
   const routeWorkspace = { findMeetingById: jest.fn(), updateMeetingTranscriptionState: jest.fn() }
   const routeSend = jest.fn()
+  const consumers: Record<string, (ctx: any, msg: any) => Promise<void>> = {}
+  let txConsumer: (ctx: any, msgs: any[]) => Promise<void>
   const events = ['SIGINT', 'SIGTERM', 'uncaughtException', 'unhandledRejection'] as const
   const listeners = new Map<(typeof events)[number], ReturnType<typeof process.rawListeners>>()
   const processEvents: EventEmitter = process
@@ -640,8 +642,14 @@ describe('transcription route', () => {
     )
     const queue = {
       getProducer: jest.fn(() => ({ send: routeSend, close: jest.fn() })),
-      createConsumer: jest.fn(() => ({ close: jest.fn() })),
-      createBatchConsumer: jest.fn(() => ({ close: jest.fn() })),
+      createConsumer: jest.fn((_ctx, _topic, group, handler) => {
+        consumers[group] = handler
+        return { close: jest.fn() }
+      }),
+      createBatchConsumer: jest.fn((_ctx, _topic, _group, handler) => {
+        txConsumer = handler
+        return { close: jest.fn() }
+      }),
       shutdown: jest.fn()
     }
     const context = createMockContext()
@@ -671,7 +679,9 @@ describe('transcription route', () => {
     jest.doMock('../limits', () => ({ LimitsState: jest.fn(() => routeLimits) }))
     jest.doMock('../recordings', () => ({ RecordingProcessor: jest.fn(() => routeRecording) }))
     jest.doMock('../workspaceClient', () => ({ WorkspaceClient: { create: async () => routeWorkspace } }))
-    jest.doMock('../polling', () => ({ LiveKitPollingService: jest.fn(() => ({ start: jest.fn() })) }))
+    jest.doMock('../polling', () => ({
+      LiveKitPollingService: jest.fn(() => ({ start: jest.fn(), addWorkspaceToCheck: jest.fn() }))
+    }))
     jest.doMock('../webhook', () => ({ WebhookProcessor: jest.fn() }))
     jest.doMock('../guests', () => ({ GuestManager: jest.fn() }))
     jest.doMock('../utils', () => ({
@@ -721,6 +731,32 @@ describe('transcription route', () => {
     routeLimits.isTranscriptionExhausted.mockReturnValue(false)
     routeWorkspace.updateMeetingTranscriptionState.mockResolvedValue(undefined)
     routeSend.mockResolvedValue(undefined)
+  })
+
+  it('queues a trusted finish without waiting for LiveKit and retries a failed closure', async () => {
+    const ctx = createMockContext()
+    const tx = {
+      _class: core.class.TxUpdateDoc,
+      objectClass: love.class.MeetingMinutes,
+      objectId: TEST_IDS.meeting,
+      modifiedBy: core.account.System,
+      operations: { status: MeetingStatus.Finished }
+    }
+    const msg = { workspace: TEST_IDS.workspace, value: tx }
+    routeRoomClient.deleteRoom.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(undefined)
+
+    await expect(txConsumer(ctx, [msg])).resolves.toBeUndefined()
+    expect(routeRoomClient.deleteRoom).not.toHaveBeenCalled()
+    expect(routeSend).toHaveBeenCalledWith(ctx, TEST_IDS.workspace, [
+      { type: 'close-room', meetingId: TEST_IDS.meeting }
+    ])
+
+    const close = { workspace: TEST_IDS.workspace, value: { type: 'close-room', meetingId: TEST_IDS.meeting } }
+    await expect(consumers['love-webhook-producer'](ctx, close)).resolves.toBeUndefined()
+    expect(routeRoomClient.deleteRoom).not.toHaveBeenCalled()
+    await expect(consumers['love-close-room'](ctx, close)).rejects.toThrow('timeout')
+    await expect(consumers['love-close-room'](ctx, close)).resolves.toBeUndefined()
+    expect(routeRoomClient.deleteRoom).toHaveBeenCalledTimes(2)
   })
 
   async function transcription (enabled: boolean): Promise<any> {

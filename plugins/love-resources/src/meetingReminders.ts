@@ -12,26 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import calendar, { getAllEvents, type Event } from '@hcengineering/calendar'
-import type { Client, Timestamp } from '@hcengineering/core'
+import type { Event } from '@hcengineering/calendar'
+import type { Client } from '@hcengineering/core'
 import { translate } from '@hcengineering/platform'
 import { onClient } from '@hcengineering/presentation'
 import love from './plugin'
 import { joinMeetingBySession, seriesIdOf } from './meetings'
-import { DEFAULT_MEETING_REMINDER } from './utils'
+import { dueReminders, reminderEvents, TICK_MS } from './meetingReminderLead'
 
 // The reminder is due when the lead time of a meeting occurrence runs out. Nothing on the server
 // delivers it: there is no scheduler for calendar events, so the client that is open does.
-const TICK_MS = 30 * 1000
-// Occurrences are expanded for this window only - a reminder never fires earlier than its lead.
-const LOOKAHEAD = 60 * 60 * 1000
-
-const MIXIN_KEY = love.mixin.MeetingEventLink as string
 const FIRED_KEY = 'love-meeting-reminders'
-
-function firedKey (eventId: string, date: Timestamp): string {
-  return `${eventId}:${date}`
-}
 
 function readFired (): Set<string> {
   try {
@@ -54,7 +45,7 @@ async function show (event: Event, minutesLeft: number): Promise<void> {
     title: event.title,
     minutes: Math.max(1, Math.round(minutesLeft))
   })
-  const notification = new Notification(event.title, { body, tag: `love-meeting-${event.eventId}` })
+  const notification = new Notification(event.title, { body })
   notification.onclick = () => {
     window.focus()
     void joinMeetingBySession(seriesIdOf(event), 'event')
@@ -62,44 +53,21 @@ async function show (event: Event, minutesLeft: number): Promise<void> {
   }
 }
 
-function leadOf (event: Event): number {
-  const mixin = event as Event & { reminderBefore?: number }
-  return mixin.reminderBefore ?? DEFAULT_MEETING_REMINDER
-}
-
 async function tick (client: Client): Promise<void> {
   const now = Date.now()
-  // No `$or` here: the storage adapter for the workspace database does not translate it and the
-  // query fails with `operator does not exist: text = text[]`. Masters of meetings are already a
-  // small set, so a single `date` bound is enough - `getAllEvents` below drops whatever is outside
-  // the window.
-  const masters = await client.findAll(calendar.class.Event, {
-    [MIXIN_KEY]: { $exists: true },
-    date: { $lte: now + LOOKAHEAD }
-  } as any)
-  if (masters.length === 0) return
+  const events = await reminderEvents(client, now)
+  if (events.length === 0) return
 
   const fired = readFired()
-  const occurrences = getAllEvents(masters, now - TICK_MS, now + LOOKAHEAD)
 
-  for (const occurrence of occurrences) {
-    const lead = leadOf(occurrence)
-    // 0 means the meeting is silent, an absent lead falls back to the default of the mixin.
-    if (lead <= 0) continue
-    const dueAt = occurrence.date - lead
-    if (dueAt > now || occurrence.date <= now) continue
-
-    const key = firedKey(occurrence.eventId, occurrence.date)
-    if (fired.has(key)) continue
-    fired.add(key)
+  for (const occurrence of dueReminders(events, now, fired, client.getHierarchy())) {
     rememberFired(fired)
-
     await show(occurrence, (occurrence.date - now) / 60000)
   }
 }
 
-// One timer for the whole tab: `onClient` runs again after a re-login in the same tab, and a second
-// interval would send every reminder twice. The client reference is kept fresh instead.
+// One timer for the whole tab: `onClient` runs again after a re-login in the same tab, and a
+// second interval would send every reminder twice. The client reference is kept fresh instead.
 let timer: ReturnType<typeof setInterval> | undefined
 let activeClient: Client | undefined
 

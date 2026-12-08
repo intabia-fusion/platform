@@ -35,17 +35,16 @@
   $: selectedRoom = $rooms.find((r) => r._id === $state.room)
   $: isPrivateRoom = selectedRoom?.startPrivate ?? false
   $: repeats = rules.length > 0
-  // A permanent meeting is an entity of its own: it lives in the workspace's meeting room and owns no
-  // office room, so a room picked before the repeat was set must not travel with it.
+  // A permanent meeting lives in the workspace meeting room and owns no office room, so a room
+  // picked before the repeat was set must not travel with it.
   $: if (repeats && $state.room !== undefined) $state.room = undefined
 
   function changeIsMeeting (val: boolean): void {
     $state.isMeeting = val
   }
 
-  // `withRoom`: a one-off meeting is usually held in a place, so the own office is picked for it.
-  // A repeating one has nowhere to pick from, and defaulting a room there would create the very
-  // setting this form is meant to leave empty.
+  // `withRoom`: a one-off meeting is usually held in a place, so the own office is picked.
+  // A repeating one has nowhere to pick from, and a default would fill the setting left empty.
   function enableMeeting (withRoom: boolean): void {
     isMeeting = true
     changeIsMeeting(true)

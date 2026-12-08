@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import contact from '@hcengineering/contact'
 import { AccessLevel, DOMAIN_EVENT } from '@hcengineering/model-calendar'
 import { DOMAIN_SPACE } from '@hcengineering/model-core'
 import { MeetingStatus, RoomType, defaultMeetingAccess } from '@hcengineering/love'
@@ -19,7 +20,12 @@ import type { Domain } from '@hcengineering/core'
 import type { MigrationClient } from '@hcengineering/model'
 import { DOMAIN_LOVE } from '..'
 import love from '../plugin'
-import { meetingSettingsToMixin, stripMixinFromNonMasters } from '../migration'
+import {
+  backfillMeetingLinks,
+  eventMeetingsToPermanent,
+  meetingSettingsToMixin,
+  stripMixinFromNonMasters
+} from '../migration'
 
 // The status this migration converts away from: gone from the enum, still present in old data.
 const OLD_STATUS_SCHEDULED = 7 as MeetingStatus
@@ -50,8 +56,12 @@ function fakeClient (data: Record<string, Row[]>): MigrationClient & { rows: (d:
   const rows = (d: Domain): Row[] => data[d] ?? (data[d] = [])
   const client: any = {
     logger: { log: () => {}, error: () => {} },
+    hierarchy: { asIf: (doc: Row) => (doc[MIXIN] === undefined ? undefined : { ...doc, ...doc[MIXIN] }) },
     rows,
     find: async (domain: Domain, query: Row) => rows(domain).filter((it) => matches(it, query)),
+    create: async (domain: Domain, doc: Row) => {
+      rows(domain).push({ ...doc })
+    },
     traverse: async (domain: Domain, query: Row) => {
       let sent = false
       return {
@@ -126,10 +136,29 @@ describe('meetingSettingsToMixin', () => {
     })
   })
 
-  it('drops the scheduled session - it never took place', async () => {
+  it('keeps a scheduled session as a finished meeting', async () => {
+    // Old code re-armed a Scheduled status on a held session, so status 7 may be a call that took
+    // place: it is kept as history instead of being deleted.
+    const data = scheduledSetup({ meetingEnd: 2000 })
+    await meetingSettingsToMixin(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE]).toHaveLength(1)
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({ _id: 'm1', status: MeetingStatus.Finished, meetingEnd: 2000 })
+  })
+
+  it('pins a scheduled session to its series like a live one', async () => {
+    // A status-7 session may be a call that took place; without the pin an old guest link naming it
+    // lands on the finished document instead of the session of the series.
+    const data = scheduledSetup({ occurrence: 555 })
+    await meetingSettingsToMixin(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({ eventId: 'E1', occurrence: 555 })
+  })
+
+  it('pins a scheduled session without a date to the series start', async () => {
     const data = scheduledSetup()
     await meetingSettingsToMixin(fakeClient(data))
-    expect(data[DOMAIN_SPACE]).toHaveLength(0)
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({ eventId: 'E1', occurrence: 1000 })
   })
 
   it('treats a non-audio room as video', async () => {
@@ -156,10 +185,35 @@ describe('meetingSettingsToMixin', () => {
     expect(data[DOMAIN_SPACE][0].occurrence).toEqual(1000)
   })
 
-  it('leaves finished sessions alone', async () => {
-    const data = scheduledSetup({ status: MeetingStatus.Finished })
+  it('keeps what a scheduled session owns when it turns out to be a held meeting', async () => {
+    const data = scheduledSetup({ meetingEnd: 2000 })
+    const meeting = 'm1'
+    data.attachment = [{ _id: 'att1', attachedTo: meeting }]
+    data.activity = [{ _id: 'msg1', attachedTo: meeting }]
     await meetingSettingsToMixin(fakeClient(data))
+
     expect(data[DOMAIN_SPACE]).toHaveLength(1)
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({ _id: meeting, status: MeetingStatus.Finished })
+    expect(data.attachment).toEqual([{ _id: 'att1', attachedTo: meeting }])
+    expect(data.activity).toEqual([{ _id: 'msg1', attachedTo: meeting }])
+  })
+
+  it('pins a finished session too', async () => {
+    // A guest link minted before the session ended still names it: without the pin the series it
+    // belongs to is lost, and the link can only answer "not found".
+    const data = scheduledSetup({ status: MeetingStatus.Finished, occurrence: 555 })
+    await meetingSettingsToMixin(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({ eventId: 'E1', occurrence: 555 })
+    // A finished session says nothing about the settings of the series.
+    expect(data[DOMAIN_EVENT][0][MIXIN].linkVersion).toBeUndefined()
+  })
+
+  it('does not pin a session the master does not name', async () => {
+    const data = scheduledSetup()
+    data[DOMAIN_SPACE][0]._id = 'other'
+    await meetingSettingsToMixin(fakeClient(data))
+
     expect(data[DOMAIN_SPACE][0].eventId).toBeUndefined()
   })
 
@@ -212,5 +266,150 @@ describe('stripMixinFromNonMasters', () => {
     expect(data[DOMAIN_EVENT][1][MIXIN]).toBeUndefined()
     // An owner-access override would otherwise keep a permanent link of its own.
     expect(data[DOMAIN_EVENT][2][MIXIN]).toBeUndefined()
+  })
+})
+
+describe('eventMeetingsToPermanent', () => {
+  // `createdBy` is a social id; a meeting is a space, and a space is owned by accounts.
+  function setup (): Record<string, Row[]> {
+    return {
+      [DOMAIN_EVENT]: [
+        event('ev1', 'E1', {
+          title: 'Weekly sync',
+          dueDate: 2000,
+          // The creator is a participant too: the meeting must not list them twice.
+          participants: ['person:member', 'person:creator'],
+          createdBy: 'social:creator',
+          [MIXIN]: { type: RoomType.Video, language: 'en' }
+        })
+      ],
+      // A real store keeps the employee mixin on the Person row: `_class` is Person, not the
+      // mixin's own id; a social identity lives in its own domain with the social id as `_id`.
+      channel: [{ _id: 'social:creator', _class: contact.class.SocialIdentity, attachedTo: 'person:creator' }],
+      contact: [
+        { _id: 'person:creator', _class: contact.class.Person, personUuid: 'account:creator' },
+        { _id: 'person:member', _class: contact.class.Person, personUuid: 'account:member' }
+      ]
+    }
+  }
+
+  it('writes accounts, not social ids, into the meeting', async () => {
+    const data = setup()
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE]).toHaveLength(1)
+    expect(data[DOMAIN_SPACE][0].owners).toEqual(['account:creator'])
+    expect(data[DOMAIN_SPACE][0].members).toEqual(['account:creator', 'account:member'])
+  })
+
+  it('skips a creator that has no account', async () => {
+    const data = setup()
+    data.contact = data.contact.filter((it) => it._id !== 'person:creator')
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0].owners).toEqual([])
+    expect(data[DOMAIN_SPACE][0].members).toEqual(['account:member'])
+  })
+
+  it('finds the participants without their employee mixin', async () => {
+    const data = setup()
+    data[DOMAIN_EVENT][0].participants = ['person:member']
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0].members).toEqual(['account:creator', 'account:member'])
+  })
+
+  it('files the sessions of the series under the created meeting', async () => {
+    const data = setup()
+    data[DOMAIN_SPACE] = [
+      { _id: 'session-1', _class: love.class.MeetingMinutes, eventId: 'E1', status: MeetingStatus.Finished }
+    ]
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    const meeting = data[DOMAIN_SPACE].find((it) => it._class === love.class.PermanentMeeting)
+    expect(meeting).toBeDefined()
+    expect(data[DOMAIN_SPACE].find((it) => it._id === 'session-1')).toMatchObject({ meeting: meeting?._id })
+  })
+
+  it('keeps the period and the room of a repeating series', async () => {
+    const data = setup()
+    data[DOMAIN_EVENT][0].rules = [{ freq: 'WEEKLY', interval: 1 }]
+    data[DOMAIN_EVENT][0][MIXIN].room = 'room-1'
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({
+      event: 'ev1',
+      room: 'room-1',
+      repeatEvery: 7 * 24 * 60 * 60 * 1000
+    })
+  })
+
+  it('creates one meeting when the step runs twice, linking the sessions both times', async () => {
+    const data = setup()
+    data[DOMAIN_SPACE] = [{ _id: 'session-1', _class: love.class.MeetingMinutes, eventId: 'E1' }]
+    await eventMeetingsToPermanent(fakeClient(data))
+    // The fixture drops the link to model a run that ended before the sessions were linked.
+    data[DOMAIN_SPACE][0].meeting = undefined
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE].filter((it) => it._class === love.class.PermanentMeeting)).toHaveLength(1)
+    expect(data[DOMAIN_SPACE].find((it) => it._id === 'session-1')).toMatchObject({
+      meeting: data[DOMAIN_SPACE].find((it) => it._class === love.class.PermanentMeeting)?._id
+    })
+  })
+
+  it('links the sessions when the mixin already names a meeting', async () => {
+    const data = setup()
+    data[DOMAIN_EVENT][0][MIXIN] = { type: RoomType.Video, language: 'en', permanentMeeting: 'existing' }
+    data[DOMAIN_SPACE] = [{ _id: 'session-1', _class: love.class.MeetingMinutes, eventId: 'E1' }]
+
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE].find((it) => it._id === 'session-1')).toMatchObject({ meeting: 'existing' })
+    expect(data[DOMAIN_SPACE].filter((it) => it._class === love.class.PermanentMeeting)).toHaveLength(0)
+  })
+
+  it('keeps the Planner flag of a series in the personal calendar', async () => {
+    const data = setup()
+    data[DOMAIN_EVENT][0][MIXIN].planner = true
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0]).toMatchObject({ planner: true })
+  })
+
+  it('leaves the Planner flag off a meeting that has none', async () => {
+    const data = setup()
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE][0].planner).toBeUndefined()
+  })
+
+  it('reuses a meeting a previous run created before it could point the series at it', async () => {
+    const data = setup()
+    data[DOMAIN_SPACE] = [{ _id: 'orphan', _class: love.class.PermanentMeeting, event: 'ev1' }]
+
+    await eventMeetingsToPermanent(fakeClient(data))
+
+    expect(data[DOMAIN_SPACE].filter((it) => it._class === love.class.PermanentMeeting)).toHaveLength(1)
+    expect(data[DOMAIN_EVENT][0][MIXIN]).toMatchObject({ permanentMeeting: 'orphan' })
+  })
+})
+
+describe('meeting link backfill', () => {
+  it('mirrors the master link to reader copies without touching instances or other events', async () => {
+    const link = { permanentMeeting: 'meeting-1', planner: true }
+    const data = {
+      [DOMAIN_EVENT]: [
+        event('master', 'E1', { [MIXIN]: link }),
+        event('reader', 'E1', { access: AccessLevel.Reader }),
+        event('instance', 'I1', { recurringEventId: 'E1', _class: 'calendar:class:ReccuringInstance' }),
+        event('other', 'E2', { access: AccessLevel.Reader })
+      ]
+    }
+    await backfillMeetingLinks(fakeClient(data))
+    await backfillMeetingLinks(fakeClient(data))
+    expect(data[DOMAIN_EVENT][1][MIXIN]).toEqual(link)
+    expect(data[DOMAIN_EVENT][2][MIXIN]).toBeUndefined()
+    expect(data[DOMAIN_EVENT][3][MIXIN]).toBeUndefined()
   })
 })

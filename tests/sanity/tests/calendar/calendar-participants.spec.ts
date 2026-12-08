@@ -90,9 +90,8 @@ test.describe('Calendar participants isolation', () => {
       })
 
       await test.step('A participant booked at that hour is marked busy', async () => {
-        // The mark reflects a clash with the event being created, so the colleague has to be busy
-        // at exactly that hour, and my own grid cell for it has to stay free to click - clicking my
-        // own event would open it for editing instead.
+        // The mark reflects a clash with the event being created, so the colleague is busy at
+        // exactly that hour, and my own cell must stay free: clicking it opens the event.
         await calendarPage.clickFreeCellInBothWidgets(calendarPage2, busyTitle, 8)
         await calendarPage.addEventParticipant(SECOND_USER_LAST_NAME)
         await expect(calendarPage.participantBusyMark(SECOND_USER_LAST_NAME)).toBeVisible({ timeout: 15000 })

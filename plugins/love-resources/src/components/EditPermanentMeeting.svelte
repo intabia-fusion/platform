@@ -63,19 +63,18 @@
   // other, otherwise the planner and the meeting list keep showing the old name.
   async function changeName (): Promise<void> {
     const name = newName.trim()
-    if (name === '' || name === live.name) return
+    if (readonly || !canRename || name === '' || name === live.name) return
     await client.diffUpdate(live, { name })
     const series = await client.findAll(calendar.class.Event, {
       [`${love.mixin.MeetingEventLink}.permanentMeeting`]: object._id
-    } as any)
+    })
     for (const event of series) {
       if (event.title !== name) await client.update(event as Event, { title: name })
     }
   }
 
-  // Both read in the header, and the attributes panel below would repeat them: the period has its own
-  // editor in the settings window, the name is edited here. The link policy moved into the settings
-  // window as a section of its own, so its popup button is gone from the panel: one place per setting.
+  // Both are read in the header, so the attributes panel would repeat them: one place per
+  // setting, the period and the link policy in the settings window, the name here.
   onMount(() => {
     dispatch('open', { ignoreKeys: ['name', 'repeatEvery', 'meetingAccess'] })
   })
@@ -99,9 +98,8 @@
     void joinMeeting(liveSession)
   }
 
-  // The header follows the call, the way a room card does on develop: while this meeting is the one
-  // being attended the button leaves it instead of offering to join again - otherwise entering from
-  // here left a "Join meeting" button in front of a person who is already inside.
+  // The header follows the call: while this meeting is the one being attended, the button
+  // leaves it instead of offering to join again.
   $: inThisMeeting =
     $lkSessionConnected && ($currentMeetingMinutes?.meeting === object._id || $currentMeetingMinutes === undefined)
 
@@ -119,6 +117,7 @@
   // A meeting without a calendar series has no event to open: its window lives here, otherwise the
   // only way into the settings would be the calendar, where such a meeting never appears.
   $: canEdit = canEditMeeting(live, getCurrentAccount())
+  $: canRename = live.owners?.includes(getCurrentAccount().uuid) === true
 
   function openSettings (): void {
     showPopup(PermanentMeetingForm, { object: live }, 'content')
@@ -128,7 +127,7 @@
 <div class="flex-row-center flex-between flex-gap-2 mb-4">
   <div class="title flex-grow flex-col gap-1">
     <EditBox
-      disabled={readonly}
+      disabled={readonly || !canRename}
       placeholder={love.string.PermanentMeeting}
       bind:value={newName}
       on:change={changeName}

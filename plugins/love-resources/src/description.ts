@@ -13,9 +13,8 @@
 // limitations under the License.
 //
 
-// The description of a calendar event is markup, not a line of text: a form field needs the text
-// inside it and the calendar needs markup back. Kept free of UI imports so the writers of a meeting
-// can use it from a plain unit test.
+// The description of a calendar event is markup, not text: a form field needs the text
+// inside it and the calendar needs markup back. Kept free of UI imports for the unit tests.
 
 import { jsonToMarkup, markupToText, nodeDoc, nodeParagraph, nodeText } from '@hcengineering/text-core'
 
@@ -32,12 +31,8 @@ function asMarkup (value: string): string | undefined {
 }
 
 /**
- * The text inside a markup description. Old records keep plain text in the same field, so anything
- * that fails to parse as markup is returned as it is.
- *
- * A build that put the markup itself into the text field left a description with markup inside its
- * text: such a value is unwrapped until it stops being a markup document, otherwise the form shows
- * the raw JSON and every save wraps it one level deeper.
+ * The text inside a markup description. Anything that fails to parse is returned as it is; a
+ * value with markup inside it is unwrapped until it is not one: a save would wrap it deeper.
  */
 export function descriptionText (markup: string | undefined): string {
   if (markup === undefined || markup === '') return ''

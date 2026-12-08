@@ -376,6 +376,13 @@ export function createModel (builder: Builder): void {
   })
 
   builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
+    domain: DOMAIN_EVENT,
+    // Declared here because `recurringEventId` is not a model attribute: the field is written by the
+    // calendar and read raw by the love service and the trigger.
+    indexes: [{ keys: { recurringEventId: 1 } }]
+  })
+
+  builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
     domain: DOMAIN_CALENDAR,
     disabled: [
       { attachedToClass: 1 },

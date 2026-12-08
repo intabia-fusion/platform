@@ -15,7 +15,7 @@
 import calendar, { AccessLevel, generateEventId, type Event } from '@hcengineering/calendar'
 import contact from '@hcengineering/contact'
 import { generateId, type Ref, type Space } from '@hcengineering/core'
-import love, { defaultMeetingAccess, type MeetingMinutes, RoomType } from '@hcengineering/love'
+import love, { type MeetingMinutes, RoomType } from '@hcengineering/love'
 import { expect, test } from '@playwright/test'
 import { PlatformSetting } from '../utils'
 import {
@@ -82,8 +82,6 @@ async function createSeries (opts: { startsIn: number, weekly: boolean }): Promi
 
   await client.createMixin(_id as any, calendar.class.Event, space, love.mixin.MeetingEventLink, {
     type: RoomType.Video,
-    linkVersion: 1,
-    meetingAccess: defaultMeetingAccess,
     private: false,
     language: 'en',
     startWithRecording: false,

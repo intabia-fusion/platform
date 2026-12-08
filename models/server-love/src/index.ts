@@ -23,7 +23,6 @@ import serverLove from '@hcengineering/server-love'
 import serverActivity from '@hcengineering/server-activity'
 
 export { serverLoveId } from '@hcengineering/server-love'
-export { serverLoveOperation } from './migration'
 
 export function createModel (builder: Builder): void {
   builder.mixin(love.class.MeetingMinutes, core.class.Class, serverActivity.mixin.UrlPresenter, {

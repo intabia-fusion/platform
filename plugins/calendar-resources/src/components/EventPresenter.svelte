@@ -24,9 +24,8 @@
   export let hideDetails: boolean = false
   export let inline: boolean = false
 
-  // The tooltip opens the card the same way the tile does: a meeting is a document of its own and
-  // opens in the meeting's window, while a plain event keeps the calendar's quick edit. Opening the
-  // editor of the mixin here sent a meeting into the quick edit of its occurrence.
+  // Opens the same card the tile does: a meeting in the meeting's window, a plain event in the
+  // quick edit. The mixin editor here sent a meeting into the quick edit of its occurrence.
   function click (): void {
     if (hideDetails) return
     void openEventCard(getClient(), value, calendar.component.EditEvent)

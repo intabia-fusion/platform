@@ -41,7 +41,7 @@
   export let createComponent: AnyComponent | undefined = calendar.component.CreateEvent
   // A host view may bring the dialog its class creates with: the calendar of the meetings section
   // opens the meeting form there instead of the plain event one.
-  export let createItemDialog: AnyComponent | undefined = undefined
+  export let createItemDialog: AnyComponent | AnySvelteComponent | undefined = undefined
   export let dragItem: Doc | undefined = undefined
   export let dragEventClass: Ref<Class<Event>> = calendar.class.Event
   export let allowedModes: CalendarMode[] = [

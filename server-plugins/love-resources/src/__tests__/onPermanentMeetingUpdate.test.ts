@@ -28,7 +28,7 @@ import core, {
   type TxUpdateDoc
 } from '@hcengineering/core'
 import type { TriggerControl } from '@hcengineering/server-core'
-import calendar, { type Event } from '@hcengineering/calendar'
+import calendar, { AccessLevel, type Event } from '@hcengineering/calendar'
 import contact, { type Person } from '@hcengineering/contact'
 import love, { MeetingStatus, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
 import { OnPermanentMeetingUpdate } from '../index'
@@ -181,7 +181,7 @@ function getPushed (
   const updates = txes.filter(
     (tx) => tx._class === core.class.TxUpdateDoc && (tx as TxUpdateDoc<PermanentMeeting>).objectClass === objectClass
   ) as Array<TxUpdateDoc<PermanentMeeting>>
-  // `$push` is either a bare ref or an `$each` position: this trigger only ever writes the position.
+  // `$push` is either a bare ref or an `$each` position: this trigger writes the position.
   for (const update of updates) {
     const ops = update.operations as {
       $push?: { members?: { $each: AccountUuid[] }, owners?: { $each: AccountUuid[] } }
@@ -364,6 +364,44 @@ describe('OnPermanentMeetingUpdate', () => {
     })
   })
 
+  it.each([
+    [{ group: 'group:1' }, { group: 'group:1' }],
+    [{ $unset: { group: 1 } }, { $unset: { group: 1 } }]
+  ])('updates the group on the event mixin for %o', async (change, attributes) => {
+    const event: Event = {
+      _id: 'event:1' as Ref<Event>,
+      _class: calendar.class.ReccuringEvent,
+      space: spaceId,
+      modifiedOn: 0,
+      modifiedBy: core.account.System,
+      attachedTo: calendar.ids.NoAttached,
+      attachedToClass: calendar.class.Event,
+      collection: 'events',
+      eventId: 'event:1',
+      title: '',
+      description: '',
+      calendar: 'calendar:1' as Ref<import('@hcengineering/calendar').Calendar>,
+      allDay: false,
+      date: 0,
+      dueDate: 0,
+      participants: [],
+      access: AccessLevel.Owner,
+      user: core.account.System,
+      blockTime: false
+    }
+    const control = createMockControl(createPermanentMeeting(), [], undefined, [event])
+    const result = await OnPermanentMeetingUpdate([createUpdateTx(change)], control)
+
+    expect(result).toContainEqual(
+      expect.objectContaining({
+        _class: core.class.TxMixin,
+        objectId: event._id,
+        mixin: love.mixin.MeetingEventLink,
+        attributes
+      })
+    )
+  })
+
   // Who sees a meeting in the calendar is decided by the participants of its series, not by the
   // space: without this a member who walked out kept the whole series in their planner.
   describe('series participants', () => {
@@ -396,4 +434,26 @@ describe('OnPermanentMeetingUpdate', () => {
       expect(getSeriesParticipants(result)).toBeUndefined()
     })
   })
+})
+
+it('updates live session members when a meeting member is added', async () => {
+  const session = { ...createSession('session:1'), members: [ownerA, 'live:guest' as AccountUuid] }
+  const control = createMockControl(createPermanentMeeting(), [session])
+  const result = await OnPermanentMeetingUpdate([createUpdateTx({ $push: { members: ownerB } })], control)
+  const update = result.find(
+    (tx) => (tx as TxUpdateDoc<MeetingMinutes>).objectId === session._id
+  ) as TxUpdateDoc<MeetingMinutes>
+  expect(update.operations.$push?.members).toEqual({ $each: [memberC, ownerB], $position: 0 })
+})
+
+it('revokes a removed parent member while retaining a separately invited live member', async () => {
+  const guest = 'live:guest' as AccountUuid
+  const session = { ...createSession('session:1'), members: [ownerA, memberC, guest] }
+  const control = createMockControl(createPermanentMeeting({ members: [ownerA] }), [session])
+  const result = await OnPermanentMeetingUpdate([createUpdateTx({ $pull: { members: { $in: [memberC] } } })], control)
+  const update = result.find(
+    (tx) => (tx as TxUpdateDoc<MeetingMinutes>).objectId === session._id
+  ) as TxUpdateDoc<MeetingMinutes>
+  expect(update.operations.$pull?.members).toEqual({ $in: [memberC] })
+  expect(update.operations.$push).toBeUndefined()
 })

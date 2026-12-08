@@ -36,9 +36,8 @@
 
   const me = getCurrentAccount()
 
-  // An owner outside `members` cannot open the meeting's session, so the panel does not offer to
-  // remove them: the server restores an owner anyway (OnPermanentMeetingUpdate), this keeps the
-  // UI from showing an action that silently does nothing.
+  // An owner outside `members` cannot open the session, so the panel does not offer to
+  // remove them: the server restores an owner anyway and the action would do nothing.
   $: owners = object?.owners ?? []
   // A table cell renders this editor from `value` alone, with no document to protect.
   $: mayEdit = object === undefined || me.role === AccountRole.Owner || owners.includes(me.uuid)

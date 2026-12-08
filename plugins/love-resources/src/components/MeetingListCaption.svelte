@@ -45,7 +45,7 @@
   let caption: HTMLDivElement | undefined = undefined
   let observer: ResizeObserver | undefined = undefined
 
-  // A section rolls its own columns: the caption takes the offset of whichever section was scrolled.
+  // A section rolls its own columns: the caption takes the offset of the section scrolled.
   function onScroll (event: Event): void {
     const target = event.target as HTMLElement | null
     if (!target?.classList.contains('scroll')) return
@@ -63,8 +63,8 @@
   }
 
   /**
-   * A row is the source of truth for the columns: its template is what the widths of the view resolve
-   * to, and the container of a row may be inset from the list, so the offset is taken as well.
+   * A row is the source of truth for the columns: its template resolves the view's widths, and
+   * the container of a row may be inset from the list, so the offset is taken as well.
    */
   function syncWithRows (): boolean {
     const container = caption?.closest<HTMLElement>('.list-container') ?? null
@@ -86,8 +86,8 @@
     return true
   }
 
-  // The rows come with the documents of the view, and a reloaded preference rebuilds them: until one of
-  // them is a grid, there is nothing to copy, so the sync retries instead of giving up after one tick.
+  // The rows come with the documents of the view, and a reloaded preference rebuilds them:
+  // until one is a grid there is nothing to copy, so the sync retries rather than give up.
   function scheduleSync (): void {
     let attempts = 0
     const tick = (): void => {
@@ -168,9 +168,8 @@
 {/if}
 
 <style lang="scss">
-  // The captions of the columns of the list, laid out over the grid of the rows themselves: the theme
-  // writes a table header this way (`antiTable th`), and the offset comes from a row, not from a guess.
-  // The clip keeps the part that is rolled out of sight from widening the panel.
+  // The captions of the columns, laid out over the grid of the rows the way the theme writes
+  // `antiTable th`; the offset comes from a row. The clip stops the roll widening the panel.
   .list-caption__clip {
     flex-shrink: 0;
     width: 100%;

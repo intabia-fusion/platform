@@ -38,6 +38,7 @@ export function registerMeetingsTests (): void {
 
     test('office-floor-view-rooms-visible', async () => {
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
       // Should have at least one room
       const rooms = officePage.page.locator('div.floorGrid-room')
@@ -46,6 +47,7 @@ export function registerMeetingsTests (): void {
 
     test('click-office-opens-panel', async ({ page }) => {
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       // Click first room (office)
@@ -60,6 +62,7 @@ export function registerMeetingsTests (): void {
 
     test('click-regular-room-opens-edit-panel', async ({ page }) => {
       await officePage.navigateToOffice()
+      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       // A regular room opens the EditRoom aside, not a popup: the popup is only rendered
