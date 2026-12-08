@@ -142,7 +142,7 @@ export async function sendPushToSubscription (
       const delivery =
         ringing !== undefined
           ? await sendRustoreCall(target.token, data, ringing)
-          : await sendRustore(target.token, data)
+          : await sendRustore(target.token, data, subscription.rustoreDataOnly === true)
       return delivery === Delivery.Gone ? subscription._id : null
     }
     const host = pushHost(subscription.endpoint)

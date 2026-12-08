@@ -27,6 +27,7 @@ import {
   sendFcm,
   sendFcmCall,
   sendFcmCallCancel,
+  sendRustore,
   sendRustoreCall,
   sendRustoreCallCancel
 } from './mobile'
@@ -85,6 +86,16 @@ const call = (expiresAt: number): PushCallData => ({
   callerName: 'Ann',
   callerPerson: 'person-ann' as Ref<Doc>,
   expiresAt
+})
+
+describe('RuStore alert routing', () => {
+  it('chooses the format per device for one account', async () => {
+    const updated = { ...subscription('sub-updated', 'rustore://updated'), rustoreDataOnly: true }
+    await sendPushToSubscription(ctx, [rustore, updated], data)
+
+    expect(sendRustore).toHaveBeenCalledWith('token-r', data, false)
+    expect(sendRustore).toHaveBeenCalledWith('updated', data, true)
+  })
 })
 
 describe('call push routing', () => {

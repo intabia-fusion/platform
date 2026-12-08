@@ -276,6 +276,8 @@ Inbox не запрашивает объекты и ничего не храни
 
 #### Контракт push для мобильных клиентов
 
+Подписка Android с `rustoreDataOnly: true` получает заголовок и текст в `data`. RuStore передаёт такой пуш обработчику Platform без автоматического показа. Подписки без этого признака получают прежний формат.
+
 Источник правды - README pod-notification (services/notification/pod-notification/README.md), реализация на телефоне - platform-go `apps/mobile/ios/Sources/Push.swift`, `apps/mobile/android/.../Push.kt`, `docs/ios.md`, `docs/android.md`. RuStore получает те же сообщения, что FCM (колонка FCM), только без `android.priority`.
 
 Alert:

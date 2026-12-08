@@ -456,11 +456,12 @@ async function fcmRequest (message: Record<string, unknown>): Promise<Delivery> 
 // RuStore's send API mirrors FCM's shape (same message/notification/data/android
 // envelope, data values strings only) but authorizes with a static service token
 // instead of a minted one.
-export function rustoreAlertMessage (token: string, data: PushData): Record<string, unknown> {
-  return {
+export function rustoreAlertMessage (token: string, data: PushData, dataOnly = false): Record<string, unknown> {
+  const ttl = `${config.TTL}s`
+  const payload = {
     token,
-    notification: { title: data.title, body: data.body },
     data: fcmData({
+      ...(dataOnly ? { title: data.title, body: data.body } : {}),
       url: data.url,
       domain: data.domain,
       tag: data.tag,
@@ -468,8 +469,13 @@ export function rustoreAlertMessage (token: string, data: PushData): Record<stri
       objectClass: data.objectClass,
       createdOn: data.createdOn,
       workspace: data.workspace
-    }),
-    android: { ttl: `${config.TTL}s`, notification: { tag: androidTag(data) } }
+    })
+  }
+  if (dataOnly) return { ...payload, android: { ttl } }
+  return {
+    ...payload,
+    notification: { title: data.title, body: data.body },
+    android: { ttl, notification: { tag: androidTag(data) } }
   }
 }
 
@@ -503,8 +509,8 @@ export function rustoreDismissAllMessage (token: string, data: PushDismissAllDat
   }
 }
 
-export async function sendRustore (token: string, data: PushData): Promise<Delivery> {
-  return await rustoreRequest(rustoreAlertMessage(token, data))
+export async function sendRustore (token: string, data: PushData, dataOnly = false): Promise<Delivery> {
+  return await rustoreRequest(rustoreAlertMessage(token, data, dataOnly))
 }
 
 export async function sendRustoreDismiss (token: string, data: PushDismissData | PushDismissAllData): Promise<Delivery> {

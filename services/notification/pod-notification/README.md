@@ -80,6 +80,11 @@ Android draws the banner itself while the process is asleep. RuStore's send API 
 message shape (`notification`, string-only `data`, `android.ttl`, `android.notification.tag`),
 so both transports get the same keys; only the authorization differs.
 
+RuStore subscriptions with `rustoreDataOnly: true` receive alert titles and bodies in
+`data.title` and `data.body`. The sender omits both notification blocks so the SDK delivers
+the alert to the app without posting a system notification. Older subscriptions receive
+the original alert format, including alerts queued before a subscription was upgraded.
+
 ### APNs and FCM credentials
 
 The APNs key is created in the Apple developer console (Keys, "Apple Push Notifications

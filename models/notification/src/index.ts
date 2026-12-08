@@ -135,6 +135,7 @@ export class TPushSubscription extends TDoc implements PushSubscription {
   endpoint!: string
   keys!: PushSubscriptionKeys
   name?: string
+  rustoreDataOnly?: boolean
 }
 
 @Model(notification.class.PushSubscriptionSetting, preference.class.Preference)
