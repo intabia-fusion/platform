@@ -143,7 +143,7 @@
 | ViewletPanelHeader.svelte | Заголовок панели: селектор вьюлета и настройки | viewletQuery, viewlet, viewOptions | both |
 | ViewletSelector.svelte | Выпадающий селектор вьюлета | viewlet, viewlets, viewletQuery | import |
 | ViewletSetting.svelte | Настройка списка колонок: видимость и порядок | viewlet, defaultConfig | internal |
-| ViewletSettingButton.svelte | Кнопка настроек вьюлета | viewlet, viewOptions, viewOptionsConfig | both |
+| ViewletSettingButton.svelte | Кнопка настроек вьюлета; `hideCustomize` скрывает настройку колонок | viewlet, viewOptions, viewOptionsConfig, hideCustomize | both |
 | ViewletsSettingButton.svelte | Кнопка настроек с выбором вида и опциями | viewletQuery, viewlet, viewlets | import |
 | ViewletClassSettings.svelte | Настройка вьюлета в разрезе классов/атрибутов | viewlet, items | import |
 | ViewOptions.svelte | Панель опций группировки/сортировки вьюлета | viewlet, config, viewOptions | import |

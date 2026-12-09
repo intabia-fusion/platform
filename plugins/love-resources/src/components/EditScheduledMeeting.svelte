@@ -33,6 +33,7 @@
   import { currentMeetingMinutes } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
   import { DEFAULT_MEETING_REMINDER } from '../meetingReminderLead'
+  import { navigateToOfficeDoc } from '../utils'
 
   export let object: Event
   export let readonly: boolean = false
@@ -89,9 +90,19 @@
     }
   }
 
-  function openEditor (): void {
-    if (settings !== undefined) showPopup(love.component.PermanentMeetingForm, { object: settings }, 'content')
-    else showPopup(calendar.component.EditEvent, { object: live }, 'content')
+  let openingEditor = false
+  async function openEditor (): Promise<void> {
+    if (openingEditor) return
+    if (settings === undefined) {
+      showPopup(calendar.component.EditEvent, { object: live }, 'content')
+      return
+    }
+    openingEditor = true
+    try {
+      await navigateToOfficeDoc(settings)
+    } finally {
+      openingEditor = false
+    }
   }
 
   // A permanent meeting is joined by itself: its series carries no participants.
@@ -134,7 +145,13 @@
         <EditBox disabled={true} placeholder={love.string.Meeting} bind:value={live.title} focusIndex={1} />
       </div>
       {#if !readonly}
-        <Button label={presentation.string.Edit} size="large" kind="secondary" on:click={openEditor} />
+        <Button
+          label={presentation.string.Edit}
+          size="large"
+          kind="secondary"
+          loading={openingEditor}
+          on:click={openEditor}
+        />
       {/if}
       <!-- While this meeting is the one being attended the action leaves it instead of offering to
            join it again: the same rule the room and session cards follow. -->

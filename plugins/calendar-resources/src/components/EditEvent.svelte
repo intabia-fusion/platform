@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -25,7 +26,6 @@
     Icon,
     createFocusManager,
     getUserTimezone,
-    showPopup,
     Scroller
   } from '@hcengineering/ui'
   import { deepEqual } from 'fast-equals'
@@ -38,19 +38,14 @@
   import EventRsvp from './EventRsvp.svelte'
   import ParticipantsBusy from './ParticipantsBusy.svelte'
   import EventReminders from './EventReminders.svelte'
-  import EventTimeEditor from './EventTimeEditor.svelte'
-  import EventTimeExtraButton from './EventTimeExtraButton.svelte'
+  import EventScheduleFields from './EventScheduleFields.svelte'
   import LocationEditor from './LocationEditor.svelte'
-  import ReccurancePopup from './ReccurancePopup.svelte'
   import VisibilityEditor from './VisibilityEditor.svelte'
 
   export let object: Event
   $: readOnly = isReadOnly(object)
 
   let title = object.title
-
-  const defaultDuration = 60 * 60 * 1000
-  const allDayDuration = 24 * 60 * 60 * 1000 - 1
 
   let busyPersons = new Set<Ref<Person>>()
   // Slots of a recurring series belong to its master event, an instance has an id of its own.
@@ -147,27 +142,6 @@
     }
   }
 
-  async function allDayChangeHandler () {
-    if (allDay) {
-      startDate = new Date(startDate).setHours(0, 0, 0, 0)
-      if (dueDate - startDate < allDayDuration) dueDate = allDayDuration + startDate
-      else dueDate = new Date(dueDate).setHours(23, 59, 59, 999)
-    } else {
-      dueDate = startDate + defaultDuration
-    }
-  }
-
-  function setRecurrance () {
-    if (readOnly) {
-      return
-    }
-    showPopup(ReccurancePopup, { rules, startDate }, undefined, (res) => {
-      if (res) {
-        rules = res
-      }
-    })
-  }
-
   const manager = createFocusManager()
 </script>
 
@@ -200,15 +174,15 @@
   </div>
   <Scroller thinScrollBars>
     <div class="block first">
-      <EventTimeEditor {allDay} bind:startDate {timeZone} bind:dueDate disabled={readOnly} focusIndex={10004} />
-      <EventTimeExtraButton
+      <EventScheduleFields
         bind:allDay
+        bind:startDate
+        bind:dueDate
         bind:timeZone
         bind:rules
-        on:repeat={setRecurrance}
         {readOnly}
-        on:allday={allDayChangeHandler}
         noRepeat={object._class !== calendar.class.ReccuringInstance}
+        focusIndex={10004}
       />
     </div>
     <div class="block rightCropPadding">

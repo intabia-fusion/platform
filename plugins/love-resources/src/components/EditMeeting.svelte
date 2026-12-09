@@ -15,7 +15,7 @@
 <!--
   The window a meeting is opened with: the meeting's own card, not the calendar's event editor. A
   meeting is a document of its own - the series in the calendar only projects it - so its window
-  carries the meeting's fields (group, kind, room, calendar) and leaves out what belongs to a plain
+  carries the meeting's fields (kind, room, calendar) and leaves out what belongs to a plain
   calendar event (place as free text, visibility).
 -->
 <script lang="ts">
@@ -31,7 +31,6 @@
     defaultMeetingAccess,
     type MeetingAccess,
     type MeetingEventLink,
-    type MeetingGroup,
     type MeetingLinkKind,
     type PermanentMeeting,
     type Room
@@ -60,6 +59,7 @@
     MenuButton,
     NumberInput,
     Section,
+    SelectButton,
     SettingRow,
     TextArea,
     TextInput,
@@ -81,7 +81,6 @@
   import { descriptionMarkup, descriptionText } from '../description'
   import { getEventMeetingLink, notifyCopied, withPassword } from '../utils'
   import { isPermanentMeetingCreator } from '../permissions'
-  import { myGroups } from '../groups'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
   import { openDoc } from '@hcengineering/view-resources'
 
@@ -119,7 +118,6 @@
     link = await findMeetingLink(client, series)
     const id = link?.permanentMeeting
     permanent = id === undefined ? undefined : await client.findOne(love.class.PermanentMeeting, { _id: id })
-    group ??= link?.group
     // A one-off meeting keeps its room on the meeting itself; a series keeps it in the mixin.
     room ??= permanent?.room ?? link?.room
     inCalendar ??= permanent?.calendar !== false
@@ -273,7 +271,6 @@
   }
 
   let room: Ref<Room> | undefined
-  let group: Ref<MeetingGroup> | undefined
   let inCalendar: boolean | undefined
   let repeatCount = 1
   let repeatUnit: 'day' | 'week' | 'month' = 'week'
@@ -378,12 +375,6 @@
     }
   }
 
-  let groups: MeetingGroup[] = []
-  const groupQuery = createQuery()
-  groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = myGroups(res)
-  })
-
   // A meeting is configured by its creator, by the rule the card resolver uses as well. A series
   // without a meeting document has no owners to read and keeps the calendar rights.
   $: canEdit =
@@ -414,8 +405,6 @@
     { id: 'week' as const, label: love.string.RepeatWeeks },
     { id: 'month' as const, label: love.string.RepeatMonths }
   ] as Array<DropdownItem<'day' | 'week' | 'month'>>
-
-  $: groupItems = groups.map((it) => ({ id: it._id as string, label: getEmbeddedLabel(it.name) }))
 
   // Read here rather than from the office store: the store is filled when the office page loads,
   // and a meeting opened from the calendar has no office behind it - the room list came out empty.
@@ -565,7 +554,6 @@
       // The meeting keeps one lead time; the calendar keeps the whole list.
       reminderBefore: reminders.length > 0 ? Math.min(...reminders) : 0,
       reminders,
-      group,
       calendar: inCalendar ?? permanent.calendar !== false,
       startAccess: access.start
     }
@@ -614,14 +602,12 @@
 
       const mixin: DocumentUpdate<MeetingEventLink> = {}
       if (link?.room !== room) mixin.room = room
-      if (link?.group !== group) mixin.group = group
       if (Object.keys(mixin).length > 0) {
         await client.updateMixin(live._id, live._class, live.space, love.mixin.MeetingEventLink, mixin)
       }
 
       if (permanent !== undefined) {
         const meetingUpdate: DocumentUpdate<PermanentMeeting> = {}
-        if (permanent.group !== group) meetingUpdate.group = group
         // The room of a one-off meeting lives on the meeting: its series is the session that runs there.
         if (!isRecurring && room !== undefined && permanent.room !== room) meetingUpdate.room = room
         if (inCalendar !== undefined && (permanent.calendar !== false) !== inCalendar) {
@@ -700,23 +686,6 @@
           />
         </div>
       </SettingRow>
-      {#if groupItems.length > 0}
-        <SettingRow label={love.string.MeetingGroup}>
-          <div class="meeting__field">
-            <Dropdown
-              items={groupItems}
-              selected={group}
-              placeholder={love.string.MeetingGroup}
-              size="medium"
-              kind="secondary"
-              fullWidth
-              withSearch={groupItems.length > 8}
-              disabled={!canEdit}
-              on:selected={(event) => (group = event.detail)}
-            />
-          </div>
-        </SettingRow>
-      {/if}
       <SettingRow label={love.string.MeetingType}>
         <span class="meeting__value">
           <Label label={isRecurring ? love.string.RecurringMeeting : love.string.OneOffMeeting} />
@@ -758,9 +727,15 @@
       </SettingRow>
       <SettingRow label={love.string.TimeZone}>
         <div class="meeting__field meeting__field--zone">
-          <Button kind="secondary" size="medium" hasMenu disabled={!canEdit} on:click={pickTimeZone}>
-            {zoneName}
-          </Button>
+          <SelectButton
+            kind="secondary"
+            size="medium"
+            chevron
+            fullWidth
+            label={getEmbeddedLabel(zoneName)}
+            disabled={!canEdit}
+            on:click={pickTimeZone}
+          />
         </div>
       </SettingRow>
       {#if isRecurring}
@@ -1143,11 +1118,6 @@
       &--wide {
         width: 100%;
       }
-      &--zone :global(.button) {
-        width: 100%;
-        justify-content: space-between;
-        font-weight: 400;
-      }
       // A control that keeps its own width: a button with a name in it.
       &--auto {
         width: max-content;
@@ -1206,11 +1176,6 @@
       gap: var(--spacing-1_5);
       width: 100%;
       min-width: 0;
-
-      :global(.date-select) {
-        flex: 1 1 0;
-        min-width: 0;
-      }
     }
     &__dash {
       color: var(--global-secondary-TextColor);

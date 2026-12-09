@@ -36,6 +36,9 @@
     {#if title}<span>{title}</span>{/if}
     {#if badge}<span class="switcher-badge"><Label label={badge} params={badgeParams} /></span>{/if}
   </div>
+  {#if (title === undefined || title === '') && label === undefined && tooltip?.label !== undefined}
+    <span class="switcher-name"><Label label={tooltip.label} params={tooltip.props} /></span>
+  {/if}
 </label>
 
 <style lang="scss">
@@ -77,7 +80,8 @@
       padding: var(--spacing-0_25) var(--spacing-0_5);
     }
   }
-  .switcher {
+  .switcher,
+  .switcher-name {
     overflow: hidden;
     position: absolute;
     margin: -1px;
@@ -86,7 +90,8 @@
     height: 1px;
     border: 0;
     clip: rect(0 0 0 0);
-
+  }
+  .switcher {
     &:checked + .switcher-element.nuance {
       background-color: var(--global-accent-BackgroundColor);
 

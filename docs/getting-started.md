@@ -74,6 +74,7 @@ Partial stands are available when you only need part of the system:
 
 ```bash
 pnpm docker:up:server   # transactor + account only
+pnpm -w docker-server   # rebuild and recreate transactor + account
 pnpm docker:up:love     # meetings, AI bot, billing, payment, nginx
 pnpm docker:up:backup   # main stand + backup service
 ```

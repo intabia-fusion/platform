@@ -35,6 +35,8 @@
   export let size: ButtonBaseSize = 'small'
   export let iconSize: IconSize = 'small'
   export let withBackground: boolean = true
+  export let personalCall: boolean = false
+  export let compact: boolean = false
 
   const dispatch = createEventDispatcher()
   const hierarchy = getClient().getHierarchy()
@@ -80,16 +82,22 @@
 {#if !hidden}
   <div class:button-container={withBackground} data-id="invite-button">
     <Button
-      label={type === 'type-button-icon' ? undefined : love.string.Invite}
+      label={personalCall
+        ? compact
+          ? undefined
+          : love.string.CallPerson
+        : type === 'type-button-icon'
+          ? undefined
+          : love.string.Invite}
       icon={love.icon.Invite}
       {size}
       {iconSize}
-      {kind}
+      kind={personalCall ? 'positive' : kind}
       {disabled}
       tooltip={disabled
         ? { label: contactRes.string.Inactive }
         : type === 'type-button-icon'
-          ? { label: love.string.Invite }
+          ? { label: personalCall ? love.string.CallPerson : love.string.Invite }
           : undefined}
       on:click={invite}
     />

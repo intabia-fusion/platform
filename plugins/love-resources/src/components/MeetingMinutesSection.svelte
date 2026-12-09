@@ -17,7 +17,7 @@
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
   import type { MeetingMinutes } from '@hcengineering/love'
   import type { IntlString } from '@hcengineering/platform'
-  import { Label, Section, Scroller } from '@hcengineering/ui'
+  import { Label, location, panelstore, Section, Scroller } from '@hcengineering/ui'
   import { FilterBar, getDefaults, getResultOptions, Table, ViewletsSettingButton } from '@hcengineering/view-resources'
   import type { Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
 
@@ -54,6 +54,15 @@
   $: resultQuery = { ...baseQuery }
 
   $: effectiveViewOptions = viewOptions ?? getDefaults(viewlet?.viewOptions)
+  $: tableConfig = (preference?.config ?? viewlet?.config ?? []).map((column) => {
+    if ($location.path[3] === 'meetings' && $location.path[4] === objectId) return column
+    if ($panelstore.panel?._class !== love.class.PermanentMeeting || $panelstore.panel._id !== objectId) return column
+    if (column === '') return { key: '', props: { openInPopup: true } }
+    if (typeof column !== 'string' && column.key === '') {
+      return { ...column, props: { ...column.props, openInPopup: true } }
+    }
+    return column
+  })
 </script>
 
 {#if canViewMinutes}
@@ -83,7 +92,7 @@
         <Scroller horizontal>
           <Table
             _class={love.class.MeetingMinutes}
-            config={preference?.config ?? viewlet.config}
+            config={tableConfig}
             query={resultQuery}
             options={resultOptions}
             loadingProps={{ length: meetings }}

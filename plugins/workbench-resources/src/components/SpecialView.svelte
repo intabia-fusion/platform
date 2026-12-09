@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -34,12 +35,9 @@
   import {
     FilterBar,
     FilterButton,
-    getDefaults,
     getResultOptions,
     getResultQuery,
     getViewletSpecialActions,
-    getViewOptions,
-    viewOptionStore,
     ViewletSelector,
     ViewletSettingButton
   } from '@hcengineering/view-resources'
@@ -67,13 +65,14 @@
   export let queryBuilder: Resource<() => Promise<DocumentQuery<Doc>>> | undefined = undefined
   export let defaultViewletDescriptor: Ref<ViewletDescriptor> | undefined = undefined
   export let defaultViewOptions: ViewOptions | undefined = undefined
+  export let viewOptions: ViewOptions | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
   // A switch of the section's own, drawn where the viewlet icons would be: the section then renders
   // its views itself, so it needs no viewlet selector of ours.
   export let beforeTitle: AnyComponent | AnySvelteComponent | undefined = undefined
   export let beforeTitleProps: Record<string, any> = {}
   /** A view the user cannot arrange hides the gear: its settings mean nothing there. */
-  export let hideViewSettings: boolean = false
+  export let hideCustomizeView: boolean = false
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -83,7 +82,6 @@
   let filterVisible: boolean = false
   let preference: ViewletPreference | undefined
   let viewlets: Array<WithLookup<Viewlet>> = []
-  let viewOptions: ViewOptions | undefined
 
   let isQueryLoaded = queryBuilder === undefined
 
@@ -96,12 +94,6 @@
 
   let options = viewlet?.options
   let _options = viewlet?.options ?? {}
-
-  // A view that hides the gear still needs `viewOptions`: the gear's handler is the only other
-  // place that sets it, so without this the view's content renders nothing.
-  $: if (hideViewSettings) {
-    viewOptions = getViewOptions(viewlet, $viewOptionStore, getDefaults(viewlet?.viewOptions))
-  }
 
   $: if (!deepEqual(viewlet?.options ?? {}, _options)) {
     _options = viewlet?.options ?? {}
@@ -178,9 +170,13 @@
         ...(descriptors !== undefined ? { descriptor: { $in: descriptors } } : {})
       }}
     />
-    {#if !hideViewSettings}
-      <ViewletSettingButton bind:viewOptions bind:viewlet {defaultViewOptions} {defaultConfig} />
-    {/if}
+    <ViewletSettingButton
+      bind:viewOptions
+      bind:viewlet
+      {defaultViewOptions}
+      {defaultConfig}
+      hideCustomize={hideCustomizeView}
+    />
   </svelte:fragment>
 
   <Breadcrumb {icon} {iconProps} {label} size="large" isCurrent />

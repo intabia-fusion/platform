@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -29,6 +30,7 @@
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let defaultViewOptions: ViewOptions | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
+  export let hideCustomize = false
   export let normalizeConfig: ((config: Viewlet['config'], viewlet: Viewlet) => Viewlet['config']) | undefined =
     undefined
 
@@ -58,15 +60,17 @@
   {#if viewOptions}
     <ViewOptionsButton {viewlet} {kind} {viewOptions} {viewOptionsConfig} />
   {/if}
-  <IconButton
-    icon={view.icon.Configure}
-    {disabled}
-    {kind}
-    size="small"
-    {pressed}
-    tooltip={{ label: view.string.CustomizeView, direction: 'bottom' }}
-    data-id="btn-viewSetting"
-    bind:element={btn}
-    on:click={clickHandler}
-  />
+  {#if !hideCustomize}
+    <IconButton
+      icon={view.icon.Configure}
+      {disabled}
+      {kind}
+      size="small"
+      {pressed}
+      tooltip={{ label: view.string.CustomizeView, direction: 'bottom' }}
+      data-id="btn-viewSetting"
+      bind:element={btn}
+      on:click={clickHandler}
+    />
+  {/if}
 {/if}

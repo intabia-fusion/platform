@@ -37,7 +37,6 @@
     Label,
     createFocusManager,
     getUserTimezone,
-    showPopup,
     Scroller
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
@@ -47,11 +46,9 @@
   import CalendarSelector from './CalendarSelector.svelte'
   import EventParticipants from './EventParticipants.svelte'
   import EventReminders from './EventReminders.svelte'
-  import EventTimeEditor from './EventTimeEditor.svelte'
-  import EventTimeExtraButton from './EventTimeExtraButton.svelte'
+  import EventScheduleFields from './EventScheduleFields.svelte'
   import LocationEditor from './LocationEditor.svelte'
   import ParticipantsBusy from './ParticipantsBusy.svelte'
-  import ReccurancePopup from './ReccurancePopup.svelte'
   import VisibilityEditor from './VisibilityEditor.svelte'
 
   let busyPersons = new Set<Ref<Person>>()
@@ -69,7 +66,6 @@
 
   const now = new Date()
   const defaultDuration = 60 * 60 * 1000
-  const allDayDuration = 24 * 60 * 60 * 1000 - 1
 
   const docCreateManager = DocCreateExtensionManager.create(calendar.class.Event)
 
@@ -204,23 +200,6 @@
     }
   }
 
-  async function allDayChangeHandler () {
-    if (allDay) {
-      startDate = new Date(startDate).setHours(0, 0, 0, 0)
-      if (dueDate - startDate < allDayDuration) dueDate = allDayDuration + startDate
-      else dueDate = new Date(dueDate).setHours(23, 59, 59, 999)
-    } else {
-      dueDate = startDate + defaultDuration
-    }
-  }
-
-  function setRecurrance () {
-    showPopup(ReccurancePopup, { rules, startDate, removable: true }, undefined, (res) => {
-      // Only an array is an answer: Cancel reports `null`, an empty array means "no repeat".
-      if (Array.isArray(res)) rules = res
-    })
-  }
-
   const manager = createFocusManager()
 </script>
 
@@ -253,13 +232,14 @@
     </div>
     <Scroller thinScrollBars>
       <div class="block first flex-no-shrink">
-        <EventTimeEditor {allDay} bind:startDate bind:dueDate {timeZone} focusIndex={10004} />
-        <EventTimeExtraButton
+        <EventScheduleFields
           bind:allDay
+          bind:startDate
+          bind:dueDate
           bind:timeZone
           bind:rules
-          on:repeat={setRecurrance}
-          on:allday={allDayChangeHandler}
+          removable
+          focusIndex={10004}
         />
       </div>
       <div class="block rightCropPadding">

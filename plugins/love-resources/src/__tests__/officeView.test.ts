@@ -13,27 +13,38 @@
 // limitations under the License.
 //
 
-import { officeViewOf } from '../officeView'
+import { officeDocumentLocation, officeViewOf } from '../officeView'
 
 describe('officeViewOf', () => {
-  it('opens the meetings tab', () => {
+  it('opens meetings for the root and old meeting links', () => {
+    for (const segment of [undefined, 'meetings', 'groups', 'permanent']) {
+      expect(officeViewOf(segment)).toBe('meetings')
+    }
+  })
+
+  it('opens a person or a floor', () => {
+    expect(officeViewOf('people')).toBe('person')
+    expect(officeViewOf('abc123')).toBe('floor')
+  })
+
+  it('opens a room or a meeting only when an id is present', () => {
+    expect(officeViewOf('rooms', 'room-id')).toBe('room')
+    expect(officeViewOf('meetings', 'meeting-id')).toBe('meeting')
     expect(officeViewOf('meetings')).toBe('meetings')
   })
+})
 
-  it('opens the groups tab', () => {
-    expect(officeViewOf('groups')).toBe('groups')
+it('creates a short document location without changing the source', () => {
+  const source = { path: ['workbench', 'workspace', 'love', 'floor'], query: { filter: 'value' }, fragment: 'panel' }
+  expect(officeDocumentLocation(source, 'rooms', 'room-id')).toEqual({
+    path: ['workbench', 'workspace', 'love', 'rooms', 'room-id']
   })
-
-  // The tab used to be called "permanent meetings"; old links and bookmarks must still open it.
-  it('maps the old permanent segment to the groups tab', () => {
-    expect(officeViewOf('permanent')).toBe('groups')
+  expect(officeDocumentLocation(source, 'people', 'office-id')).toEqual({
+    path: ['workbench', 'workspace', 'love', 'people', 'office-id']
   })
-
-  it('shows the floors when the office was just opened', () => {
-    expect(officeViewOf(undefined)).toBe('floors')
-  })
-
-  it('treats any other segment as a floor id', () => {
-    expect(officeViewOf('abc123')).toBe('floor')
+  expect(source).toEqual({
+    path: ['workbench', 'workspace', 'love', 'floor'],
+    query: { filter: 'value' },
+    fragment: 'panel'
   })
 })

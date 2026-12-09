@@ -14,10 +14,11 @@
 //
 
 import { expect, test } from '@playwright/test'
-import love from '@hcengineering/love'
+import love, { type Office } from '@hcengineering/love'
+import { type Ref } from '@hcengineering/core'
 import { PlatformSetting } from '../utils'
 import { OfficePage } from '../model/love/office-page'
-import { getMeetingsUser } from './meeting-helpers'
+import { assignTestOffice, getMeetingsUser } from './meeting-helpers'
 
 const meetingsWs = 'meetings-ws'
 
@@ -42,14 +43,31 @@ export function registerMigrationTests (): void {
       await expect(officePage.roomCellByDataId('Meeting Room 1')).toBeVisible()
     })
 
-    test('meeting minutes panel renders for restored office', async ({ page }) => {
+    test('past meetings render for restored office', async ({ page }) => {
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
-      const rooms = page.locator('div.floorGrid-room')
-      await rooms.first().click()
-      await expect(page.locator('span.antiSection-header__title', { hasText: 'Meeting minutes' })).toBeVisible({
-        timeout: 10000
-      })
+      // The office was restored from the backup; the test assigns its owner.
+      const restoredIds = [
+        '69d3648fc0f8f63d32dbdedc',
+        '69d3648fc0f8f63d32dbdedd',
+        '69d3648fc0f8f63d32dbdede',
+        '69d3648fc0f8f63d32dbdedf',
+        '69d3648fc0f8f63d32dbdee0',
+        '69d3648fc0f8f63d32dbdee1',
+        '69d3648fc0f8f63d32dbdee2',
+        '69d3648fc0f8f63d32dbdee3',
+        '69d3648fc0f8f63d32dbdee4',
+        '69d3648fc0f8f63d32dbdee5'
+      ] as Array<Ref<Office>>
+      const office = await assignTestOffice(restoredIds)
+      try {
+        await officePage.roomHeader(office.name).click()
+        await expect(page).toHaveURL(new RegExp(`/love/people/${office.id}(?:[?#]|$)`))
+        await page.getByRole('button', { name: 'Past meetings' }).click()
+        await expect(page.locator('.person-office .history')).toBeVisible()
+      } finally {
+        await office.restore()
+      }
     })
 
     test('legacy meeting-minutes domain does not break workspace load', async ({ page }) => {

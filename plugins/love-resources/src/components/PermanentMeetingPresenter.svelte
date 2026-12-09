@@ -68,7 +68,7 @@
           {#if value.repeatEvery !== undefined}
             <span
               class="icon permanent-mark"
-              use:tooltip={{ label: love.string.PermanentMeeting }}
+              use:tooltip={{ label: love.string.Meeting }}
               data-id="permanent-meeting-mark"
             >
               <Icon icon={calendar.icon.Repeat} size="smaller" />
@@ -96,11 +96,7 @@
       {/if}
       <span class="overflow-label">{value.name}</span>
       {#if value.repeatEvery !== undefined}
-        <span
-          class="icon permanent-mark"
-          use:tooltip={{ label: love.string.PermanentMeeting }}
-          data-id="permanent-meeting-mark"
-        >
+        <span class="icon permanent-mark" use:tooltip={{ label: love.string.Meeting }} data-id="permanent-meeting-mark">
           <Icon icon={calendar.icon.Repeat} size="smaller" />
         </span>
       {/if}

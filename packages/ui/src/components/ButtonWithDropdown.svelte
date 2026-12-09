@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,6 +18,7 @@
   import type { AnySvelteComponent, ButtonKind, SelectPopupValueType, LabelAndProps, ButtonSize } from '../index'
   import { Button, Icon, Label, SelectPopup, eventToHTMLElement, showPopup } from '../index'
   import { createEventDispatcher } from 'svelte'
+  import ui from '../plugin'
 
   export let dropdownItems: SelectPopupValueType[]
   export let label: IntlString | undefined = undefined
@@ -81,8 +83,10 @@
       {size}
       disabled={disabled || loading}
       {noFocus}
+      showTooltip={{ label: ui.string.MoreOptions }}
     >
       <div slot="icon">
+        <span class="dropdown-name"><Label label={ui.string.MoreOptions} /></span>
         {#if dropdownIcon}
           <Icon icon={dropdownIcon} size="small" />
         {/if}
@@ -92,6 +96,16 @@
 </div>
 
 <style lang="scss">
+  .dropdown-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    border: 0;
+  }
   .vertical-divider {
     position: absolute;
     background-color: var(--theme-content-color);

@@ -22,7 +22,7 @@
   import type { Person } from '@hcengineering/contact'
   import contact, { getName } from '@hcengineering/contact'
   import { DateRangeMode, getCurrentAccount, type Ref } from '@hcengineering/core'
-  import type { MeetingEventLink, MeetingGroup, MeetingMinutes, PermanentMeeting, Room } from '@hcengineering/love'
+  import type { MeetingEventLink, MeetingMinutes, PermanentMeeting, Room } from '@hcengineering/love'
   import { getEmbeddedLabel, translate } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import ui, { Label, getTimeZoneName, getUserTimezone, type PopupOptions } from '@hcengineering/ui'
@@ -45,7 +45,6 @@
   import love from '../plugin'
   import { descriptionText } from '../description'
   import { findMeetingLink } from '../meetingLink'
-  import { myGroups } from '../groups'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
   import { openDoc } from '@hcengineering/view-resources'
 
@@ -73,7 +72,6 @@
   let dueDate: number = object.dueDate
   let allDay: boolean = object.allDay
   let timeZone: string = object.timeZone ?? getUserTimezone()
-  let group: Ref<MeetingGroup> | undefined
   let room: Ref<Room> | undefined
 
   $: void resolveMeeting(object)
@@ -92,7 +90,6 @@
       link?.permanentMeeting === undefined
         ? undefined
         : await client.findOne(love.class.PermanentMeeting, { _id: link.permanentMeeting })
-    group = link?.group
     room = permanent?.room ?? link?.room
   }
 
@@ -111,12 +108,6 @@
 
   // Recurring is read from the period on the meeting: an occurrence alone cannot tell.
   $: isRecurring = (permanent?.repeatEvery ?? 0) > 0
-
-  let groups: MeetingGroup[] = []
-  const groupQuery = createQuery()
-  groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = myGroups(res)
-  })
 
   let rooms: Room[] = []
   const roomQuery = createQuery()
@@ -202,8 +193,6 @@
     }
     dispatch('close')
   }
-
-  $: groupName = groups.find((it) => it._id === group)?.name
 
   // The organisers of the meeting, read the same way the members editor reads them.
   let organisers: Array<{ id: Ref<Person>, label: string }> = []
@@ -363,6 +352,7 @@
     <p class="member__summary">{summary}</p>
 
     {#if live}
+      <!-- The meeting is open right now: one line with the only action that matters while it runs. -->
       <Callout
         tone="info"
         title={love.string.MeetingLive}
@@ -404,11 +394,6 @@
       {#if description !== ''}
         <SettingRow label={love.string.MeetingDescription} stacked>
           <span class="member__text">{description}</span>
-        </SettingRow>
-      {/if}
-      {#if groupName !== undefined}
-        <SettingRow label={love.string.MeetingGroup}>
-          <span class="member__value"><Label label={getEmbeddedLabel(groupName)} /></span>
         </SettingRow>
       {/if}
     </Section>
@@ -595,13 +580,6 @@
         text-decoration: underline;
       }
     }
-    &__chip {
-      margin: 0;
-      padding: 0;
-      border: none;
-      background: none;
-      cursor: pointer;
-    }
     &__dash {
       color: var(--global-secondary-TextColor);
     }
@@ -612,28 +590,6 @@
     &__field {
       width: auto;
       min-width: 0;
-    }
-    // The meeting is open right now: one line with the only action that matters while it runs.
-    &__live {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--spacing-2);
-      padding: var(--spacing-2) var(--spacing-2_5);
-      border-radius: var(--medium-BorderRadius);
-      background-color: var(--theme-state-positive-background-color);
-    }
-    &__live-text {
-      font-size: 0.875rem;
-      color: var(--theme-state-positive-color);
-    }
-    &__saved {
-      font-size: 0.75rem;
-      color: var(--button-disabled-LabelColor);
-
-      &--on {
-        color: var(--theme-state-positive-color);
-      }
     }
     // One row, as in the mock: the caption sits beside the segments, not above them. The dialog
     // footer brings its own padding and divider, so this rule adds neither.

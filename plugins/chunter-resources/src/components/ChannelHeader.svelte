@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -22,7 +23,7 @@
   import contact from '@hcengineering/contact'
   import view from '@hcengineering/view'
   import { languageStore } from '@hcengineering/ui'
-  import { IconButton } from '@hcengineering/ui/kit'
+  import { Button } from '@hcengineering/ui/kit'
 
   import Header from './Header.svelte'
   import chunter from '../plugin'
@@ -50,7 +51,7 @@
 
   let title: string | undefined = undefined
   let description: string | undefined = undefined
-  let realWidth: number
+  let realWidth: number = 0
 
   $: void updateDescription(_id, _class, object)
 
@@ -170,12 +171,24 @@
     {#if directPerson !== undefined}
       <ComponentExtensions
         extension={chunter.extensions.DirectHeaderExtension}
-        props={{ employee: directPerson, type: 'type-button-icon', size: 'small', withBackground: false }}
+        props={{
+          employee: directPerson,
+          type: 'type-button-icon',
+          size: 'small',
+          withBackground: false,
+          personalCall: true,
+          compact: realWidth < 850
+        }}
       />
-      <IconButton
+    {/if}
+    <slot name="direct-actions" compact={realWidth < 850} />
+    {#if directPerson !== undefined}
+      <Button
         icon={contact.icon.User}
         size="small"
         iconSize="small"
+        kind="ghost"
+        label={realWidth >= 850 ? contact.string.ViewProfile : undefined}
         tooltip={{ label: contact.string.ViewProfile }}
         data-id="btnDirectViewProfile"
         on:click={() => directPerson && openDoc(hierarchy, directPerson)}

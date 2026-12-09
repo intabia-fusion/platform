@@ -1,5 +1,4 @@
 <!--
-//
 // Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
@@ -13,79 +12,100 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
-<!--
-  The meetings section: the calendar of the series and the table of the permanent meetings, the two
-  views the owner kept here. The list of meetings lives in the groups tab, where the rows are split by
-  the meeting group and by whether the meeting is in the calendar.
--->
 <script lang="ts">
-  import { type DocumentQuery, getCurrentAccount, type Ref } from '@hcengineering/core'
+  import calendar, { type Event } from '@hcengineering/calendar'
+  import { type DocumentQuery, getCurrentAccount, type Ref, type WithLookup } from '@hcengineering/core'
   import love, { type PermanentMeeting } from '@hcengineering/love'
-  import type { Asset, IntlString } from '@hcengineering/platform'
-  import ui from '@hcengineering/ui'
-  import view, { type ViewletDescriptor } from '@hcengineering/view'
+  import { createQuery, getClient } from '@hcengineering/presentation'
+  import view, { type Viewlet, type ViewletDescriptor, type ViewOptions } from '@hcengineering/view'
+  import { getDefaults } from '@hcengineering/view-resources'
   import { SpecialView } from '@hcengineering/workbench-resources'
-
   import lovePlugin from '../plugin'
   import CreatePermanentMeetingPopup from './CreatePermanentMeetingPopup.svelte'
-  import MeetingViewSwitch from './MeetingViewSwitch.svelte'
+  import MeetingViewSelector from './MeetingViewSelector.svelte'
 
-  type MeetingView = 'calendar' | 'table'
-
-  // Only the model declares the calendar descriptor, the client plugin has no id for it, so
-  // the descriptor list pins this tab to the calendar: a viewlet picked before wins.
-  const CALENDAR_VIEWLET = 'calendar:viewlet:Calendar' as Ref<ViewletDescriptor>
-
-  let selected: MeetingView = 'calendar'
-
-  $: views = [
-    { id: 'calendar', label: lovePlugin.string.CalendarMeetingView as IntlString, icon: ui.icon.Calendar as Asset },
-    { id: 'table', label: view.string.Table as IntlString, icon: ui.icon.Table as Asset }
-  ]
-
-  function selectView (id: string): void {
-    selected = id as MeetingView
+  const calendarViewlet = 'calendar:viewlet:Calendar' as Ref<ViewletDescriptor>
+  const me = getCurrentAccount().uuid
+  const tableViewlet = getClient().getModel().findObject(love.viewlet.TablePermanentMeetings)
+  const calendarDefaults = getDefaults(tableViewlet?.viewOptions)
+  let viewOptions: ViewOptions | undefined
+  $: showArchived = viewOptions?.hideArchived === false
+  let archivedEvents: Event[] = []
+  let archivedEventsLoaded = false
+  const archivedMeetingsQuery = createQuery()
+  const archivedEventsQuery = createQuery()
+  let selected = love.viewlet.TablePermanentMeetings
+  $: if (selected === love.viewlet.CalendarScheduledMeetings) {
+    archivedMeetingsQuery.query(
+      love.class.PermanentMeeting,
+      { archived: true },
+      (meetings) => {
+        const ids = meetings.map((meeting) => meeting._id)
+        if (ids.length === 0) {
+          archivedEventsQuery.unsubscribe()
+          archivedEvents = []
+          archivedEventsLoaded = true
+          return
+        }
+        archivedEventsQuery.query(
+          calendar.class.Event,
+          {
+            [`${love.mixin.MeetingEventLink}.permanentMeeting`]: { $in: ids }
+          },
+          (events) => {
+            archivedEvents = events
+            archivedEventsLoaded = true
+          },
+          { showArchived: true, projection: { _id: 1 } }
+        )
+      },
+      { showArchived: true, projection: { _id: 1 } }
+    )
+  } else {
+    archivedMeetingsQuery.unsubscribe()
+    archivedEventsQuery.unsubscribe()
+    archivedEventsLoaded = false
   }
 
-  const viewSwitch = MeetingViewSwitch
-  // The calendar grid asks the viewlet for a create dialog; the property is a resource id, not a
-  // component, so the component is handed over as one.
-  const createDialog = CreatePermanentMeetingPopup
+  $: myMeetings = {
+    members: { $in: [me] },
+    ...(showArchived ? {} : { archived: false })
+  } satisfies DocumentQuery<PermanentMeeting>
+  $: calendarQuery = {
+    recurringEventId: { $exists: false },
+    ...(showArchived ? {} : { _id: { $nin: archivedEvents.map((event) => event._id) } })
+  }
 
-  // The list is the meetings this person belongs to: deleting the card of somebody else's
-  // meeting takes them out of `members`, so a workspace-wide query kept it for whoever left.
-  const me = getCurrentAccount().uuid
-  const myMeetings: DocumentQuery<PermanentMeeting> = { members: { $in: [me] } }
+  function selectView (viewlet: WithLookup<Viewlet>): void {
+    selected = viewlet._id
+  }
 </script>
 
-{#if selected === 'calendar'}
-  <!-- A materialised occurrence keeps the mixin the calendar mirrors onto every copy, so without a
-       filter every edited or cancelled occurrence would sit here as a second meeting. -->
+{#if selected === love.viewlet.CalendarScheduledMeetings && archivedEventsLoaded}
   <SpecialView
     _class={love.mixin.MeetingEventLink}
-    baseQuery={{ recurringEventId: { $exists: false } }}
+    baseQuery={calendarQuery}
     label={lovePlugin.string.Meetings}
     icon={love.icon.Cam}
-    descriptors={[CALENDAR_VIEWLET]}
-    defaultViewletDescriptor={CALENDAR_VIEWLET}
-    createComponent={createDialog}
-    createButton={lovePlugin.component.PermanentMeetingsHeaderActions}
-    createComponentProps={{ initialKind: 'one-off' }}
-    hideViewSettings
-    beforeTitle={viewSwitch}
-    beforeTitleProps={{ items: views, selected, onSelect: selectView }}
+    descriptors={[calendarViewlet]}
+    defaultViewletDescriptor={calendarViewlet}
+    defaultViewOptions={calendarDefaults}
+    createComponent={CreatePermanentMeetingPopup}
+    hideCustomizeView
+    bind:viewOptions
+    beforeTitle={MeetingViewSelector}
+    beforeTitleProps={{ onSelect: selectView }}
   />
-{:else}
-  <!-- The table of the permanent meetings, with the columns it always had. -->
+{:else if selected !== love.viewlet.CalendarScheduledMeetings}
   <SpecialView
     _class={love.class.PermanentMeeting}
     baseQuery={myMeetings}
-    label={lovePlugin.string.PermanentMeetings}
-    icon={love.icon.MeetingMinutes}
+    label={lovePlugin.string.Meetings}
+    icon={love.icon.Cam}
     descriptors={[view.viewlet.Table]}
     defaultViewletDescriptor={view.viewlet.Table}
-    createButton={lovePlugin.component.PermanentMeetingsHeaderActions}
-    beforeTitle={viewSwitch}
-    beforeTitleProps={{ items: views, selected, onSelect: selectView }}
+    bind:viewOptions
+    beforeTitle={MeetingViewSelector}
+    beforeTitleProps={{ onSelect: selectView }}
   />
 {/if}

@@ -50,12 +50,17 @@ describe('reorderFloors', () => {
     expect(reorderFloors([floor(a), floor(b), floor(c)], c, a)).toEqual([c, a, b])
   })
 
+  it('moves a floor down', () => {
+    expect(reorderFloors([floor(a), floor(b), floor(c)], a, c)).toEqual([b, c, a])
+  })
+
   it('keeps the order when a floor is dropped onto itself', () => {
     expect(reorderFloors([floor(a), floor(b)], b, b)).toEqual([a, b])
   })
 
   it('ignores ids the list does not contain', () => {
     expect(reorderFloors([floor(a), floor(b)], 'floor:unknown' as Ref<Floor>, a)).toEqual([a, b])
+    expect(reorderFloors([floor(a), floor(b)], a, 'floor:unknown' as Ref<Floor>)).toEqual([a, b])
   })
 })
 

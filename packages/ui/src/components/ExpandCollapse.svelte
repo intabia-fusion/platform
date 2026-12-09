@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,13 +17,14 @@
   import { afterUpdate, createEventDispatcher } from 'svelte'
 
   export let isExpanded = false
+  export let wideContent = false
 
   const dispatch = createEventDispatcher()
   afterUpdate(() => dispatch('changeContent'))
 </script>
 
 <div class="expandcollapse-container" hidden={!isExpanded}>
-  <div class="expandcollapse-content">
+  <div class="expandcollapse-content" class:wide={wideContent}>
     <slot />
   </div>
 </div>
@@ -43,6 +45,13 @@
       flex-shrink: 0;
       min-width: 0;
       min-height: 0;
+    }
+
+    // A list with fixed columns is as wide as its columns: laying a row out by its content makes the
+    // section roll the rows sideways instead of squeezing every column into the panel.
+    .expandcollapse-content.wide {
+      width: max-content;
+      min-width: 100%;
     }
   }
 </style>

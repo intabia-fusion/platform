@@ -24,6 +24,7 @@ import {
   backfillMeetingLinks,
   eventMeetingsToPermanent,
   meetingSettingsToMixin,
+  migratePermanentMeetingDescriptions,
   stripMixinFromNonMasters
 } from '../migration'
 
@@ -39,13 +40,14 @@ function matches (doc: Row, query: Row): boolean {
     const cond: unknown = query[key]
     const value: unknown = doc[key]
     if (typeof cond === 'object' && cond !== null && !Array.isArray(cond)) {
-      const op = cond as { $exists?: boolean, $in?: unknown[], $ne?: unknown }
+      const op = cond as { $exists?: boolean, $in?: unknown[], $nin?: unknown[], $ne?: unknown }
       if (op.$exists !== undefined && (value !== undefined) !== op.$exists) return false
       if (op.$in !== undefined && !op.$in.includes(value)) return false
+      if (op.$nin !== undefined && (op.$nin.includes(value) || (value == null && op.$nin.includes(null)))) return false
       if (op.$ne !== undefined && value === op.$ne) return false
       continue
     }
-    if (value !== cond) return false
+    if (value !== cond && !(value == null && cond === null)) return false
   }
   return true
 }
@@ -411,5 +413,64 @@ describe('meeting link backfill', () => {
     expect(data[DOMAIN_EVENT][1][MIXIN]).toEqual(link)
     expect(data[DOMAIN_EVENT][2][MIXIN]).toBeUndefined()
     expect(data[DOMAIN_EVENT][3][MIXIN]).toBeUndefined()
+  })
+})
+
+describe('permanent meeting description snapshots', () => {
+  it('migrates only unchanged plain descriptions and leaves existing collaboration intact', async () => {
+    const data: Record<string, Row[]> = {
+      [DOMAIN_SPACE]: [
+        { _id: 'legacy-null', _class: love.class.PermanentMeeting, description: 'First agenda', descriptionRef: null },
+        { _id: 'legacy-missing', _class: love.class.PermanentMeeting, description: 'Second agenda' },
+        {
+          _id: 'legacy-ydoc',
+          _class: love.class.PermanentMeeting,
+          description: 'Existing document',
+          descriptionRef: null
+        },
+        {
+          _id: 'legacy-ref',
+          _class: love.class.PermanentMeeting,
+          description: 'Existing snapshot',
+          descriptionRef: 'existing-ref'
+        },
+        { _id: 'legacy-empty', _class: love.class.PermanentMeeting, description: ' ', descriptionRef: null },
+        {
+          _id: 'legacy-race',
+          _class: love.class.PermanentMeeting,
+          description: 'Concurrent edit',
+          descriptionRef: null
+        }
+      ]
+    }
+    const snapshots = new Map<string, string>()
+    const client = fakeClient(data)
+    Object.assign(client, {
+      ctx: {},
+      wsIds: {},
+      storageAdapter: {
+        stat: async (_ctx: unknown, _ws: unknown, id: string) =>
+          id === 'legacy-ydoc%descriptionRef' || snapshots.has(id) ? {} : undefined,
+        put: async (_ctx: unknown, _ws: unknown, id: string, value: Buffer) => {
+          const markup = value.toString()
+          snapshots.set(id, markup)
+          if (markup.includes('Concurrent edit')) data[DOMAIN_SPACE][5].descriptionRef = 'concurrent-ref'
+        }
+      }
+    })
+
+    await migratePermanentMeetingDescriptions(client)
+    await migratePermanentMeetingDescriptions(client)
+
+    const [first, second, ydoc, existing, empty, race] = data[DOMAIN_SPACE]
+    expect(first.description).toBe('First agenda')
+    expect(second.description).toBe('Second agenda')
+    expect(JSON.parse(snapshots.get(first.descriptionRef) ?? '').content[0].content[0].text).toBe('First agenda')
+    expect(JSON.parse(snapshots.get(second.descriptionRef) ?? '').content[0].content[0].text).toBe('Second agenda')
+    expect(ydoc.descriptionRef).toBeNull()
+    expect(existing.descriptionRef).toBe('existing-ref')
+    expect(empty.descriptionRef).toBeNull()
+    expect(race.descriptionRef).toBe('concurrent-ref')
+    expect(snapshots.size).toBe(3)
   })
 })

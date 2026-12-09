@@ -322,6 +322,9 @@
   border-radius: var(--small-focus-BorderRadius);
 
   &:not(.rowContent) { flex-direction: column; }
+  .popup > & {
+    background-color: var(--theme-panel-color);
+  }
   .panel-instance & {
     background-color: var(--theme-panel-color);
     border: 1px solid var(--theme-divider-color);

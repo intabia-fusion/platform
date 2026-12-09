@@ -23,8 +23,10 @@
     type MeetingLinkKind,
     type PermanentMeeting
   } from '@hcengineering/love'
-  import { Button, DropdownLabelsIntl, EditBox, Label, type DropdownIntlItem } from '@hcengineering/ui'
-  import { createEventDispatcher, onMount } from 'svelte'
+  import { getEmbeddedLabel } from '@hcengineering/platform'
+  import ui, { Label, type DropdownIntlItem } from '@hcengineering/ui'
+  import { Button, Dropdown, IconButton, TextInput } from '@hcengineering/ui/kit'
+  import { createEventDispatcher, onMount, tick } from 'svelte'
   import plugin from '../plugin'
   import {
     getEventMeetingLink,
@@ -88,12 +90,11 @@
   // A password saved in an earlier session is a hash on the server: the popup has no plaintext
   // for the link, so the copy asks for it once instead of hiding the action.
   let askingPasswordToCopy = false
-  let copyPassword = ''
   // The hash is write-only: the server stores it and never sends it back, so "is there a password"
   // is kept as a flag instead of a fake hash in `access`.
   let passwordSet = false
-  let editingPassword = false
   let passwordInput = ''
+  let passwordField: TextInput | undefined
 
   // Loaded once per opened popup, not derived: a reactive `$:` block would depend on `access`
   // too and write it back, re-running `findOne` forever and locking the tab up.
@@ -132,24 +133,19 @@
     access = { ...access, ...update }
   }
 
-  function startEditPassword (): void {
-    passwordInput = ''
-    editingPassword = true
-  }
-
   // One write at a time: the password and the revoke are server calls, and a second click while the
   // first one is in flight would send the same request twice.
   let busy = false
 
   async function savePassword (): Promise<void> {
     if (busy) return
-    if (pointer === undefined || passwordInput === '') return
+    if (pointer === undefined || passwordInput.trim() === '') return
     busy = true
     try {
       await loveClient.setGuestPassword(pointer, passwordInput, linkKind)
       plainPassword = passwordInput
       passwordSet = true
-      editingPassword = false
+      passwordInput = ''
       askingPasswordToCopy = false
     } finally {
       busy = false
@@ -164,6 +160,7 @@
       await loveClient.setGuestPassword(pointer, null, linkKind)
       plainPassword = undefined
       passwordSet = false
+      passwordInput = ''
       askingPasswordToCopy = false
     } finally {
       busy = false
@@ -184,13 +181,19 @@
     if (plain === undefined || plain === '') {
       // Nothing to put into the link yet: ask for the password with the same field the form uses.
       askingPasswordToCopy = true
-      copyPassword = ''
+      passwordInput = ''
+      await tick()
+      passwordField?.focus()
       return
     }
+    const copyPrompt = askingPasswordToCopy
     const link = await getEventMeetingLink(pointer, linkKind)
     if (link === '') return
     await copyTextToClipboard(withPassword(link, plain))
-    askingPasswordToCopy = false
+    if (copyPrompt && askingPasswordToCopy && passwordInput === password) {
+      askingPasswordToCopy = false
+      passwordInput = ''
+    }
     await notifyCopied(plugin.string.LinkCopied)
   }
 
@@ -214,129 +217,179 @@
   }
 </script>
 
-<div class="antiPopup p-4 flex-col flex-gap-3">
-  <div class="fs-title"><Label label={plugin.string.MeetingLinkSettings} /></div>
+<div class="antiPopup link-popup p-4 flex-col flex-gap-3">
+  <div class="text-sm content-color"><Label label={plugin.string.MeetingLinkSettings} /></div>
 
-  <div class="grid">
-    <Label label={plugin.string.WhoCanStart} />
-    <DropdownLabelsIntl
-      items={startItems}
-      selected={access.start}
-      kind="regular"
-      size="medium"
-      on:selected={(e) => {
-        void save({ start: e.detail })
-      }}
-    />
-
-    {#if offersSeriesSettings}
-      <Label label={plugin.string.AfterTheSeries} />
-      <DropdownLabelsIntl
-        items={pastItems}
-        selected={access.past}
-        kind="regular"
-        size="medium"
+  <div class="fields">
+    <div class="field">
+      <span id="meeting-link-start"><Label label={plugin.string.WhoCanStart} /></span>
+      <Dropdown
+        items={startItems}
+        selected={access.start}
+        size="small"
+        fullWidth
+        aria-labelledby="meeting-link-start"
         on:selected={(e) => {
-          void save({ past: e.detail })
+          void save({ start: e.detail })
         }}
       />
-
-      <Label label={plugin.string.LinkLifetime} />
-      <DropdownLabelsIntl
-        items={ttlItems}
-        selected={access.afterTtl === null ? 'forever' : `${access.afterTtl}`}
-        kind="regular"
-        size="medium"
-        on:selected={(e) => {
-          void save({ afterTtl: e.detail === 'forever' ? null : Number(e.detail) })
-        }}
-      />
-    {/if}
-  </div>
-
-  <div class="flex-col flex-gap-2">
-    <div class="flex-row-center flex-gap-2">
-      <Label label={plugin.string.GuestPassword} />
-      <Label label={passwordSet ? plugin.string.PasswordSet : plugin.string.PasswordNotSet} />
     </div>
-    {#if editingPassword}
-      <div class="flex-row-center flex-gap-2">
-        <EditBox
-          bind:value={passwordInput}
-          format="password"
-          placeholder={plugin.string.EnterPassword}
-          kind="default"
-          autoFocus
-        />
-        <Button
-          label={plugin.string.SetPassword}
-          disabled={passwordInput === '' || busy}
-          loading={busy}
-          on:click={savePassword}
+    {#if offersSeriesSettings}
+      <div class="field">
+        <span id="meeting-link-past"><Label label={plugin.string.AfterTheSeries} /></span>
+        <Dropdown
+          items={pastItems}
+          selected={access.past}
+          size="small"
+          fullWidth
+          aria-labelledby="meeting-link-past"
+          on:selected={(e) => {
+            void save({ past: e.detail })
+          }}
         />
       </div>
-    {:else}
-      <div class="flex-row-center flex-wrap flex-gap-2">
-        <Button label={plugin.string.SetPassword} on:click={startEditPassword} />
-        {#if passwordSet}
-          <Button
-            kind="dangerous"
-            label={plugin.string.RemovePassword}
-            disabled={busy}
-            loading={busy}
-            on:click={removePassword}
-          />
-        {/if}
-        <!-- A password is copied in either form: with the password inside the link and the bare link. -->
-        {#if passwordSet}
-          <Button
-            label={plugin.string.CopyLinkWithPassword}
-            on:click={() => {
-              void copyLinkWithPassword()
-            }}
-          />
-        {/if}
-      </div>
-    {/if}
-
-    {#if askingPasswordToCopy}
-      <div class="flex-row-center flex-wrap flex-gap-2">
-        <EditBox
-          bind:value={copyPassword}
-          format="password"
-          placeholder={plugin.string.EnterPassword}
-          kind="default"
-          autoFocus
-        />
-        <Button
-          label={plugin.string.CopyLinkWithPassword}
-          disabled={copyPassword === ''}
-          on:click={() => {
-            void copyLinkWithPassword(copyPassword)
+      <div class="field">
+        <span id="meeting-link-lifetime"><Label label={plugin.string.LinkLifetime} /></span>
+        <Dropdown
+          items={ttlItems}
+          selected={access.afterTtl === null ? 'forever' : `${access.afterTtl}`}
+          size="small"
+          fullWidth
+          aria-labelledby="meeting-link-lifetime"
+          on:selected={(e) => {
+            void save({ afterTtl: e.detail === 'forever' ? null : Number(e.detail) })
           }}
         />
       </div>
     {/if}
   </div>
 
-  <Button label={plugin.string.CopyGuestLink} on:click={copyLink} />
+  <div class="password-row">
+    <TextInput
+      bind:this={passwordField}
+      bind:value={passwordInput}
+      label={askingPasswordToCopy ? plugin.string.CopyLinkWithPassword : plugin.string.GuestPassword}
+      placeholder={askingPasswordToCopy || !passwordSet ? plugin.string.EnterPassword : getEmbeddedLabel('********')}
+      type="password"
+      size="small"
+      fullWidth
+      disabled={busy}
+      on:keydown={(event) => {
+        if (event.key !== 'Enter' || passwordInput.trim() === '' || busy) return
+        event.preventDefault()
+        if (askingPasswordToCopy) void copyLinkWithPassword(passwordInput)
+        else void savePassword()
+      }}
+    >
+      <svelte:fragment slot="after">
+        {#if askingPasswordToCopy}
+          <IconButton
+            icon={ui.icon.CopyPlus}
+            size="extra-small"
+            kind="ghost"
+            tooltip={{ label: plugin.string.CopyLinkWithPassword }}
+            disabled={passwordInput.trim() === '' || busy}
+            on:click={() => {
+              void copyLinkWithPassword(passwordInput)
+            }}
+          />
+        {:else if passwordInput !== ''}
+          <Button
+            size="extra-small"
+            label={plugin.string.SetPassword}
+            disabled={busy || passwordInput.trim() === ''}
+            loading={busy}
+            on:click={savePassword}
+          />
+        {:else if passwordSet}
+          <IconButton
+            icon={ui.icon.Cross}
+            size="extra-small"
+            kind="negative-ghost"
+            tooltip={{ label: plugin.string.RemovePassword }}
+            disabled={busy}
+            loading={busy}
+            on:click={removePassword}
+          />
+          <IconButton
+            icon={ui.icon.CopyPlus}
+            size="extra-small"
+            kind="ghost"
+            tooltip={{ label: plugin.string.CopyLinkWithPassword }}
+            disabled={busy || passwordInput !== ''}
+            on:click={() => {
+              void copyLinkWithPassword()
+            }}
+          />
+        {/if}
+      </svelte:fragment>
+    </TextInput>
+    {#if askingPasswordToCopy}
+      <div class="password-actions">
+        <Button
+          size="small"
+          kind="ghost"
+          label={ui.string.Cancel}
+          on:click={() => {
+            askingPasswordToCopy = false
+            passwordInput = ''
+          }}
+        />
+      </div>
+    {/if}
+  </div>
 
-  <Button
-    kind="dangerous"
-    label={plugin.string.RevokeLink}
-    showTooltip={{ label: plugin.string.RevokeLinkTooltip }}
-    disabled={busy}
-    loading={busy}
-    on:click={revoke}
-  />
+  <div class="footer flex-gap-2">
+    <IconButton size="small" icon={ui.icon.Copy} tooltip={{ label: plugin.string.CopyGuestLink }} on:click={copyLink} />
+
+    <Button
+      kind="negative-ghost"
+      size="small"
+      label={plugin.string.RevokeLink}
+      tooltip={{ label: plugin.string.RevokeLinkTooltip }}
+      disabled={busy}
+      loading={busy}
+      on:click={revoke}
+    />
+  </div>
 </div>
 
 <style lang="scss">
-  .grid {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    row-gap: 0.75rem;
-    column-gap: 1rem;
+  .link-popup {
+    width: 20rem;
+    max-width: calc(100vw - 2rem);
+  }
+
+  .fields,
+  .field,
+  .password-row {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: var(--spacing-1);
+  }
+
+  .fields {
+    gap: var(--spacing-3);
+  }
+
+  .field {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--theme-content-color);
+  }
+
+  .password-actions,
+  .footer {
+    display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .footer {
+    justify-content: space-between;
+    border-top: 1px solid var(--theme-divider-color);
+    padding-top: var(--spacing-2);
   }
 </style>

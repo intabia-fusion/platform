@@ -404,6 +404,8 @@ describe('guest link pointer payload', () => {
         kind: 'meeting',
         pointer: 'PM1',
         title: 'Design corner',
+        permanent: true,
+        meeting: { startDate: Date.now() - 500 * day, duration: 3600000 },
         link: { linkVersion: 1, meetingAccess: defaultMeetingAccess },
         lastMeetingEnd: Date.now() - 400 * day
       },
@@ -423,7 +425,8 @@ describe('guest link pointer payload', () => {
         kind: 'meeting',
         pointer: 'PM1',
         title: 'One-off',
-        meeting: { startDate: Date.now() - 3 * day, duration: 3600000 },
+        permanent: false,
+        meeting: { startDate: Date.now() + 3 * day, duration: 3600000 },
         link: { linkVersion: 1, meetingAccess: { ...defaultMeetingAccess, afterTtl: day } },
         lastMeetingEnd: Date.now() - 2 * day
       },

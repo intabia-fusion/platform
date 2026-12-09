@@ -88,9 +88,6 @@ const love = plugin(loveId, {
     MeetingEnd: '' as IntlString,
     Duration: '' as IntlString,
     Time: '' as IntlString,
-    RenameGroup: '' as IntlString,
-    DeleteGroup: '' as IntlString,
-    DeleteGroupMessage: '' as IntlString,
     // Shown when a join is refused because the occurrence window is closed (403 from the service).
     MeetingNotOpenYet: '' as IntlString,
     MeetingIsOver: '' as IntlString,
@@ -171,8 +168,10 @@ const love = plugin(loveId, {
     PermanentMeetings: '' as IntlString,
     Audio: '' as IntlString,
     NewMeeting: '' as IntlString,
+    OfficePeople: '' as IntlString,
+    CallPerson: '' as IntlString,
+    PastMeetings: '' as IntlString,
     Meetings: '' as IntlString,
-    MeetingGroups: '' as IntlString,
     CalendarMeetingView: '' as IntlString,
     PastSessions: '' as IntlString,
     GuestPassword: '' as IntlString,
@@ -266,6 +265,7 @@ const love = plugin(loveId, {
     MeetingMinutesTranscriptionPresenter: '' as AnyComponent,
     MeetingAccessAttributeEditor: '' as AnyComponent,
     EditPermanentMeeting: '' as AnyComponent,
+    PermanentMeetingScheduleEditor: '' as AnyComponent,
     PermanentMeetingPresenter: '' as AnyComponent,
     EditScheduledMeeting: '' as AnyComponent,
     MeetingSessionsFooter: '' as AnyComponent,
@@ -273,6 +273,7 @@ const love = plugin(loveId, {
     CreatePermanentMeetingPopup: '' as AnyComponent,
     PermanentMeetingForm: '' as AnyComponent,
     MeetingPrivateEditor: '' as AnyComponent,
+    RoomBooleanEditor: '' as AnyComponent,
     PermanentMeetingMembersEditor: '' as AnyComponent
   },
   viewlet: {
@@ -290,8 +291,7 @@ const love = plugin(loveId, {
     ListRooms: '' as Ref<Viewlet>,
     ListRoomsDescriptor: '' as Ref<ViewletDescriptor>,
     CalendarScheduledMeetings: '' as Ref<Viewlet>,
-    TablePermanentMeetings: '' as Ref<Viewlet>,
-    ListPermanentMeetings: '' as Ref<Viewlet>
+    TablePermanentMeetings: '' as Ref<Viewlet>
   }
 })
 

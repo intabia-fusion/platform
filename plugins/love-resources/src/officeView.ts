@@ -13,13 +13,22 @@
 // limitations under the License.
 //
 
-// Which part of the office the URL points at: /love/<segment>. Kept apart from the stores, so
-// the rule stays testable without the plugin graph those stores pull in.
-export type OfficeView = 'meetings' | 'groups' | 'floors' | 'floor'
+// The URL identifies either the meetings view, a person, or a floor grid.
+import { loveId } from '@hcengineering/love'
+import type { Location } from '@hcengineering/ui'
 
-// 'permanent' is the old name of the groups tab: links made before the rename still open it.
-export function officeViewOf (segment: string | undefined): OfficeView {
-  if (segment === 'meetings' || segment === 'groups') return segment
-  if (segment === 'permanent') return 'groups'
-  return segment === undefined ? 'floors' : 'floor'
+export type OfficeView = 'meetings' | 'person' | 'floor' | 'room' | 'meeting'
+
+export function officeViewOf (segment: string | undefined, id?: string): OfficeView {
+  if (segment === 'rooms' && id !== undefined) return 'room'
+  if (segment === 'meetings' && id !== undefined) return 'meeting'
+  if (segment === undefined || segment === 'meetings' || segment === 'groups' || segment === 'permanent') {
+    return 'meetings'
+  }
+  if (segment === 'people') return 'person'
+  return 'floor'
+}
+
+export function officeDocumentLocation (loc: Location, kind: 'rooms' | 'meetings' | 'people', id: string): Location {
+  return { path: [loc.path[0], loc.path[1], loveId, kind, id] }
 }

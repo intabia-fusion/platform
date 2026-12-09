@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import type { AccountUuid, PersonId } from '@hcengineering/core'
+import { AccountRole, hasAccountRole, type Account, type AccountUuid, type PersonId } from '@hcengineering/core'
 import type { PermanentMeeting } from '@hcengineering/love'
 
 /**
@@ -42,4 +42,10 @@ export function canLeaveMeeting (meeting: PermanentMeeting, me: MeetingViewer): 
 export function canEditMeeting (meeting: PermanentMeeting, me: MeetingViewer): boolean {
   if (meeting.members === undefined) return false
   return meeting.members.includes(me.uuid)
+}
+
+export function canOpenRoomSettings (account: Account, aiEndpoint: string): boolean {
+  return (
+    hasAccountRole(account, AccountRole.Maintainer) || (hasAccountRole(account, AccountRole.User) && aiEndpoint !== '')
+  )
 }

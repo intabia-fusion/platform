@@ -124,17 +124,10 @@ RSVP календаря - в [calendar-rsvp.md](calendar-rsvp.md).
 
 ### 2.6 PermanentMeeting
 
-`PermanentMeeting extends Space` (`plugins/love/src/types.ts`) - **единственный документ любой встречи**, постоянной и разовой: `type`, `language`, `startWithRecording`, `startWithTranscription`, `linkId`, `linkVersion`, `meetingAccess`, `repeatEvery`, `reminderBefore`, `group`, `order`, `startDate`, `duration`, `room`. Открыт всегда, ждать вхождения не нужно. Сессии (`MeetingMinutes`) ссылаются на него через `meeting`, как на серию через `eventId`.
+`PermanentMeeting extends Space` (`plugins/love/src/types.ts`) хранит участников, права доступа и постоянную ссылку встречи. Сессии `MeetingMinutes` связаны с ним полем `meeting`.
 
-Списки раздела «Встречи» и вкладки «Группы» читают только этот класс, поэтому любая встреча обязана быть документом: разовая встреча больше не создаётся как голое событие календаря (`createOneOffMeeting` пишет `PermanentMeeting` с `calendar: false`, `startDate`, `duration` и `room`). `Event` создаётся только тогда, когда встреча заводится из планировщика: тогда документ получает серию, а миксин - обратную ссылку `permanentMeeting`. Миграция `event-meeting-to-permanent` (`models/love/src/migration.ts`) заводит документы для старых событий-встреч.
+Расписание необязательно и хранится в связанном `Event`; поле `event` содержит ссылку на него, а миксин `MeetingEventLink` - обратную ссылку. Старые поля `startDate`, `duration`, `room`, `group` и модель `MeetingGroup` остаются для чтения существующих документов.
 
-`startDate` / `duration` (мс) - начало и длина встречи без серии: у разовой встречи больше нет события, из которого читалось бы время, а `startDate` постоянной без серии читает колонка «Следующая встреча». `room` - комната, в которой идёт разовая встреча (у постоянной пусто: её сессии идут в служебной комнате workspace).
-
-`repeatEvery` (мс) - как часто команда собирается собираться; задаётся в окне создания/настроек (§7a.7) и больше нигде. Сессии по нему **не открываются**: вход в комнату - единственный источник сессии.
-
-`reminderBefore` (мс) - за сколько напоминать о вхождении; `0` - молчать, отсутствие - дефолт 15 минут (§7a.5). Значение дублируется на миксине серии: напоминание читает `MeetingEventLink`.
-
-`group?: Ref<MeetingGroup>` и `order?: number` - положение в списке раздела «Группы». `MeetingGroup` (`name`, `order`) - обычный документ `core.class.Doc` в домене `DOMAIN_LOVE`, не `Space`: группа - это порядок строк, а не контейнер прав.
 
 Серия встречи живёт отдельно и ищется по обратной ссылке `MeetingEventLink.permanentMeeting`; `MeetingSchedule.meetingId` объявлен, но не пишется.
 
@@ -395,17 +388,10 @@ UI: `OutgoingInvitePopup`, `IncomingInvitePopup`, `InviteButton` (лейблы `
 
 Запланированные и постоянные митинги не занимают обычную комнату. Их сессии идут в служебной комнате на служебном этаже с фиксированными id (`love.ids.ScheduledFloor`, `love.ids.ScheduledRoom`, `isServiceFloor` в `plugins/love/src/utils.ts`). Как этаж он в UI не показывается: стор `officeFloors` (`plugins/love-resources/src/stores.ts`) его исключает, а `currentFloor` подменяет его первым офисным этажом.
 
-Навигатор офиса (`OfficeNavigator.svelte` в `Main.svelte`) держит выбор в URL - `/love/<сегмент>`: `meetings`, `groups` или id этажа (стор `officeSegment`, из него `officeView`; `Hall.svelte` рендерит центр). Старый сегмент `permanent` ведёт в `groups`, поэтому прежние ссылки и закладки открывают вкладку групп. Переход сбрасывает `fragment`, поэтому открытая по центру панель закрывается. Разделы - штатный `SpecialView`:
+Навигатор офиса открывает раздел «Встречи» и карточки людей. Старые адреса `groups` и `permanent` ведут во «Встречи». Карточка человека содержит вызов, чат и прошлые встречи.
 
-- «Этажи» - этаж с людьми, чтобы позвонить; таблица и список этажа - встречи, прошедшие в его комнатах. Кнопка «+» (Maintainer) - `EditFloorPopup.svelte`.
-- «Встречи» - переключатель в `MeetingsView.svelte` открывает календарь событий с миксином `love.mixin.MeetingEventLink` (`love.viewlet.CalendarScheduledMeetings`) или таблицу встреч `love.class.PermanentMeeting` (`love.viewlet.TablePermanentMeetings`). Панель события открывается через `Hierarchy.mixinOrClass`, `ObjectEditor` на миксине даёт шапку `EditScheduledMeeting.svelte` (название, «Редактировать», вход). Запрос календаря фильтрует `recurringEventId: { $exists: false }` - мастера серий и одиночные события, без копий вхождений.
-- «Группы» (`love.string.MeetingGroups`, сегмент `groups`) - личные секции встреч класса `PermanentMeeting` с колонками `love.viewlet.ListPermanentMeetings`, порядок и перетаскивание - §7a.7. Кнопка объединения открывает `MeetingGroupPopup`. Шапка панели - `EditPermanentMeeting.svelte` (название, галка «Постоянная встреча» → то же окно настроек, вход).
+Раздел «Встречи» использует штатный переключатель списка, таблицы и календаря. Список и таблица показывают встречи участника. Календарь читает `MeetingEventLink` и исключает копии вхождений.
 
-Настройки встречи - в панели свойств: у миксина `MeetingEventLink` и у `PermanentMeeting` свойства `meetingAccess` (редактор `MeetingAccessEditor.svelte` открывает `MeetingLinkPopup.svelte`: кто начинает, срок жизни, пароль, копирование гостевой ссылки, отзыв), запись, транскрипция; у миксина ещё приватность и язык. Прошедшие сессии - `ObjectEditorFooter` (`MeetingSessionsFooter.svelte` -> `MeetingMinutesSection.svelte`, таблица `TableMeetingMinutesEmbedded`, запрос по `meeting` или `eventId`), ниже описания и вложений.
-
-Постоянный митинг создаётся кнопкой «Новая встреча» во вкладке «Группы» - одним окном на создание и настройку, §7a.7:
-
-![Создание постоянного митинга](images/love-permanent-create.png)
 
 ### 7a.3 Ссылка на митинг
 
@@ -475,17 +461,14 @@ pbkdf2-sha256, 100 000 итераций, случайная соль на пар
 Планировщик (`plugins/time-resources`, «Планировщик»/«Планировщик команды») открывает
 тот же попап, что и календарь: `PlanningCalendar.svelte:312` → `calendar.component.CreateEvent`.
 Любовское тело `MeetingData.svelte` (`DocCreateExtension` на `calendar.class.Event`)
-добавляет в него «Создать встречу» и выбор комнаты, участники - штатные `EventParticipants` календаря.
+добавляет в него «Создать встречу», участники - штатные `EventParticipants` календаря.
 
 `createMeeting` (`plugins/love-resources/src/utils.ts`, фаза `post`) делает две вещи:
 
 1. вешает миксин `MeetingEventLink` на созданное событие/мастер;
-2. пишет в событие `location` - ссылку на комнату.
+2. создаёт документ встречи и записывает в событие ссылку на встречу.
 
-Серии и `PermanentMeeting` эта форма больше не создаёт: помимо встречи из планировщика
-есть второе, отдельное окно - «Новая встреча» в разделе «Группы» (§7a.7),
-которое и создаёт пару «серия + постоянная». Так у каждого пути создания один результат
-и одна точка правки.
+Обычная форма события остаётся точкой создания встречи из планировщика. Встречи раздела создаются через `CreatePermanentMeetingPopup` и `PermanentMeetingForm`.
 
 Карточки в планировщике рисует `DayCalendar.svelte` → `EventElement.svelte`, а он рендерит
 `EventCardExtensions` → `MeetingEventBadge.svelte` (кнопка входа прямо с карточки). Поэтому
@@ -497,25 +480,11 @@ pbkdf2-sha256, 100 000 итераций, случайная соль на пар
 `originalStartTime` нельзя: его несёт и мастер серии (`makeRecurring`), и тогда из списка
 исчезают все серии.
 
-### 7a.7 Окно постоянной встречи, группы и права
+### 7a.7 Окно встречи и права
 
-Одно окно на создание и настройку - `PermanentMeetingForm.svelte` (id
-`love.component.PermanentMeetingForm`): название, дата/время (`EventTimeEditor`), период
-повторения (`RepeatEveryEditor`), участники (`AccountArrayEditor`), «напомнить за N минут»,
-пароль для гостей, комната. Открывается тремя путями: кнопкой «Новая встреча» (новая встреча),
-действием «Настройки» в строке списка и галкой «Постоянная встреча» в шапке карточки.
+`PermanentMeetingForm.svelte` используется для создания и редактирования встречи. Форма содержит разделы «Основное», «Расписание», «Участники» и «Доступ». Расписание может отсутствовать; повтор задаётся внутри него. Календарная сетка передаёт дату и признак события на весь день через `CreatePermanentMeetingPopup.svelte`.
 
-Сохранение идёт через `plugins/love-resources/src/permanentMeetingSchedule.ts`:
-
-| Функция | Что пишет |
-|---|---|
-| `createPermanentMeetingWithSchedule` | серию (`ReccuringEvent` с правилом из `periodRules`, или `Event` без периода), миксин на мастер, `PermanentMeeting`, обратную ссылку `permanentMeeting`, пароль гостей |
-| `createOneOffMeeting` | только `PermanentMeeting` (`calendar: false`, `startDate`, `duration`, `room`): серия не создаётся, встреча остаётся в списках раздела; серия появляется лишь если окно открыто из планировщика (`input.calendar`) |
-| `updatePermanentMeetingWithSchedule` | саму встречу (название, участники, `reminderBefore`, `repeatEvery`), мастер серии (название, дата, `rules`) и миксин, пароль гостей |
-
-Серия ищется по миксину: `{ '<mixin>.permanentMeeting': <id встречи> }`. Обратной связи
-«встреча → серия» в документе нет намеренно: серий может быть больше одной (старые данные),
-и поиск по ссылке находит все.
+`createPermanentMeetingWithSchedule` сохраняет документ встречи и, при наличии расписания, событие. `updatePermanentMeetingWithSchedule` сохраняет идентификатор встречи и её историю. При снятии расписания он отсоединяет обе ссылки перед удалением события. При смене типа повтора событие пересоздаётся. Старую связь без поля `event` функция ищет по обратной ссылке миксина.
 
 Права (`plugins/love-resources/src/permissions.ts`, чистые функции + серверный триггер):
 
@@ -528,15 +497,6 @@ pbkdf2-sha256, 100 000 итераций, случайная соль на пар
 Создателя нельзя убрать ни из `owners`, ни из `members`: `OnPermanentMeetingUpdate`
 (`server-plugins/love-resources`) возвращает его обратно, иначе встречу некому было бы удалить.
 Триггер правит и `owners`, и `members` - первая версия смотрела только на `members`.
-
-Вкладка «Группы» показывает встречи класса `PermanentMeeting` в личных секциях с колонками
-`love.viewlet.ListPermanentMeetings`. Секции упорядочены по `rank` группы, встречи внутри - по
-названию; встречи без группы идут последней секцией. Нативное HTML5-перетаскивание строки в
-секцию переносит встречу в эту группу через `assignMeetingToGroup` (`groups.ts`). Группа создаётся
-через `MeetingGroupPopup.svelte`: название и отметки встреч передаются в `createMeetingGroup`.
-
-В строке списка по умолчанию: название, следующее вхождение (`nextOccurrence` в `period.ts`: старт мастера +
-период), участники, последняя сессия.
 
 Правка серии из вкладки «Встречи» - действие `EditMeetingSettings` на миксине: открывает то же
 окно настроек, если у серии есть `permanentMeeting`, и скрыто для обычного события

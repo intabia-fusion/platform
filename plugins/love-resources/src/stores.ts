@@ -126,9 +126,11 @@ export const activeFloor = derived([rooms, myInfo, myOffice], ([rooms, myInfo, m
   return res ?? love.ids.MainFloor
 })
 // The office navigator keeps its choice in the URL, /love/<segment>; the rule lives in
-// `officeView.ts`. No segment means the office was just opened, so the floors are shown.
+// `officeView.ts`. No segment opens meetings.
 export const officeSegment = derived(location, (loc) => (loc.path[2] === loveId ? loc.path[3] : undefined))
-export const officeView = derived(officeSegment, (segment) => officeViewOf(segment))
+export const officeView = derived(location, (loc) =>
+  officeViewOf(loc.path[2] === loveId ? loc.path[3] : undefined, loc.path[2] === loveId ? loc.path[4] : undefined)
+)
 // The service floor only hosts the sessions of scheduled meetings; people never sit on it. A
 // floor created before `rank` existed carries none and sorts after the ranked ones, by name.
 export const officeFloors = derived(floors, (floors) =>

@@ -49,7 +49,7 @@ import presentation, {
   getClient,
   type ObjectSearchResult
 } from '@hcengineering/presentation'
-import { closePanel, getCurrentLocation, navigate, panelstore, showPopup } from '@hcengineering/ui'
+import { closePanel, getCurrentLocation, getCurrentResolvedLocation, navigate, panelstore } from '@hcengineering/ui'
 import { getCurrentLanguage } from '@hcengineering/theme'
 import view from '@hcengineering/view'
 import { getObjectLinkFragment } from '@hcengineering/view-resources'
@@ -71,8 +71,8 @@ import { attachMeetingLink, createPermanentMeeting } from './permanentMeetingSch
 import { DEFAULT_MEETING_REMINDER } from './meetingReminderLead'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import MeetingMinutesSearchItem from './components/MeetingMinutesSearchItem.svelte'
-import RoomSettingsPopup from './components/RoomSettingsPopup.svelte'
 import love from './plugin'
+import { officeDocumentLocation } from './officeView'
 import { $myPreferences, currentMeetingMinutes } from './stores'
 import { getLiveKitClient } from './liveKitClient'
 import { getLoveClient } from './loveClient'
@@ -200,6 +200,16 @@ export async function getRoomLabel (room: Room): Promise<IntlString> {
 }
 
 export async function navigateToOfficeDoc (object: Doc): Promise<void> {
+  if (object._class === love.class.Room || object._class === love.class.PermanentMeeting) {
+    navigate(
+      officeDocumentLocation(
+        getCurrentResolvedLocation(),
+        object._class === love.class.Room ? 'rooms' : 'meetings',
+        object._id
+      )
+    )
+    return
+  }
   const hierarchy = getClient().getHierarchy()
   const panelComponent = hierarchy.classHierarchyMixin(object._class, view.mixin.ObjectPanel)
   const comp = panelComponent?.component ?? view.component.EditDoc
@@ -209,8 +219,7 @@ export async function navigateToOfficeDoc (object: Doc): Promise<void> {
   // The navigator keeps its selection in `path[3]`: cutting the path to three segments dropped
   // the user to the default section when a call opened a document (FUSIO-1307 follow-up).
   if (current.path[2] === loveId && current.path[3] !== undefined) {
-    loc.path[3] = current.path[3]
-    loc.path.length = 4
+    loc.path = [...current.path]
   } else {
     loc.path.length = 3
   }
@@ -276,7 +285,6 @@ export async function createMeeting (
     // opened by the love service when an occurrence comes (the only writer allowed to, F1 §5).
     if (!client.getHierarchy().hasMixin(master, love.mixin.MeetingEventLink)) {
       await attachMeetingLink(client, master, {
-        room: isPermanent ? undefined : (store.room as Ref<Room> | undefined),
         language: getCurrentLanguage(),
         // The meeting form may carry its own lead time; the calendar checkbox does not, and keeps the
         // default quarter of an hour.
@@ -316,8 +324,7 @@ export async function createMeeting (
           event: master._id,
           timeZone: master.timeZone,
           // The series already lives on the planner grid: remember it, so a re-add puts it back there.
-          planner: true,
-          ...(isPermanent ? {} : { room: store.room as Ref<Room> | undefined })
+          planner: true
         },
         permanentMeetingId
       ))
@@ -412,7 +419,7 @@ export async function stopTranscription (mm: MeetingMinutes): Promise<void> {
 export async function showRoomSettings (room?: Room): Promise<void> {
   if (room === undefined) return
 
-  showPopup(RoomSettingsPopup, { room }, 'top')
+  await navigateToOfficeDoc(room)
 }
 
 export async function copyGuestLink (mm: MeetingMinutes): Promise<void> {

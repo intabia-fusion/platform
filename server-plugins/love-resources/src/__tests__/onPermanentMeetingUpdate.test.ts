@@ -28,7 +28,7 @@ import core, {
   type TxUpdateDoc
 } from '@hcengineering/core'
 import type { TriggerControl } from '@hcengineering/server-core'
-import calendar, { AccessLevel, type Event } from '@hcengineering/calendar'
+import calendar, { type Event } from '@hcengineering/calendar'
 import contact, { type Person } from '@hcengineering/contact'
 import love, { MeetingStatus, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
 import { OnPermanentMeetingUpdate } from '../index'
@@ -364,43 +364,13 @@ describe('OnPermanentMeetingUpdate', () => {
     })
   })
 
-  it.each([
-    [{ group: 'group:1' }, { group: 'group:1' }],
-    [{ $unset: { group: 1 } }, { $unset: { group: 1 } }]
-  ])('updates the group on the event mixin for %o', async (change, attributes) => {
-    const event: Event = {
-      _id: 'event:1' as Ref<Event>,
-      _class: calendar.class.ReccuringEvent,
-      space: spaceId,
-      modifiedOn: 0,
-      modifiedBy: core.account.System,
-      attachedTo: calendar.ids.NoAttached,
-      attachedToClass: calendar.class.Event,
-      collection: 'events',
-      eventId: 'event:1',
-      title: '',
-      description: '',
-      calendar: 'calendar:1' as Ref<import('@hcengineering/calendar').Calendar>,
-      allDay: false,
-      date: 0,
-      dueDate: 0,
-      participants: [],
-      access: AccessLevel.Owner,
-      user: core.account.System,
-      blockTime: false
+  it.each([{ group: 'group:1' }, { $unset: { group: 1 } }])(
+    'does not mirror legacy group changes to the event for %o',
+    async (change) => {
+      const control = createMockControl(createPermanentMeeting())
+      expect(await OnPermanentMeetingUpdate([createUpdateTx(change)], control)).toEqual([])
     }
-    const control = createMockControl(createPermanentMeeting(), [], undefined, [event])
-    const result = await OnPermanentMeetingUpdate([createUpdateTx(change)], control)
-
-    expect(result).toContainEqual(
-      expect.objectContaining({
-        _class: core.class.TxMixin,
-        objectId: event._id,
-        mixin: love.mixin.MeetingEventLink,
-        attributes
-      })
-    )
-  })
+  )
 
   // Who sees a meeting in the calendar is decided by the participants of its series, not by the
   // space: without this a member who walked out kept the whole series in their planner.

@@ -13,9 +13,15 @@
 // limitations under the License.
 //
 
-import type { AccountUuid, PersonId, Ref } from '@hcengineering/core'
+import { AccountRole, type Account, type AccountUuid, type PersonId, type Ref } from '@hcengineering/core'
 import type { PermanentMeeting } from '@hcengineering/love'
-import { canEditMeeting, canLeaveMeeting, isPermanentMeetingCreator, type MeetingViewer } from '../permissions'
+import {
+  canEditMeeting,
+  canLeaveMeeting,
+  canOpenRoomSettings,
+  isPermanentMeetingCreator,
+  type MeetingViewer
+} from '../permissions'
 
 const creatorAccount = 'account:creator' as AccountUuid
 const memberAccount = 'account:member' as AccountUuid
@@ -81,5 +87,22 @@ describe('meeting permissions', () => {
     it('is closed to everybody else', () => {
       expect(canEditMeeting(meeting(), strangerViewer)).toBe(false)
     })
+  })
+})
+
+describe('room settings permissions', () => {
+  const account: Account = {
+    uuid: creatorAccount,
+    primarySocialId: creatorSocial,
+    role: AccountRole.User,
+    socialIds: [],
+    fullSocialIds: []
+  }
+
+  it('allows users with AI and maintainers without AI, but not guests', () => {
+    expect(canOpenRoomSettings(account, 'https://ai.example')).toBe(true)
+    expect(canOpenRoomSettings(account, '')).toBe(false)
+    expect(canOpenRoomSettings({ ...account, role: AccountRole.Maintainer }, '')).toBe(true)
+    expect(canOpenRoomSettings({ ...account, role: AccountRole.ReadOnlyGuest }, 'https://ai.example')).toBe(false)
   })
 })

@@ -78,7 +78,9 @@
 - **Демо-данные.** CLI `generate-planner-data` (dev/tool) заполняет воркспейс проектами/issues/ToDo/ слотами/событиями по тем же правилам размещения слотов. - `dev/tool/src/plannerData.ts`, `docs/memory/planner-demo-data-tool.md`.
 
 ### Календарь
-- **Recurrence RFC5545.** `generateRecurringValues` (DAILY/WEEKLY/MONTHLY/YEARLY) + `getAllEvents` собирают базовые/развёрнутые/переопределённые события в окно. - `plugins/calendar/src/utils.ts`.
+- **Recurrence RFC5545.** `generateRecurringValues` (DAILY/WEEKLY/MONTHLY/YEARLY) + `getAllEvents` собирают базовые/развёрнутые/переопределённые события в окно. `ReccurancePopup` позволяет выбирать дни недели, дни или порядковые дни месяца и месяцы года. - `plugins/calendar/src/utils.ts`.
+- **Поля времени события.** `EventScheduleFields` используется созданием и редактированием события и формой встречи; дата, часовой пояс и повтор выбираются общими элементами. - `plugins/calendar-resources/src/components/EventScheduleFields.svelte`.
+
 - **Правка вхождения серии.** `updateReccuringInstance` (`plugins/calendar-resources/src/utils.ts`) применяет изменение сразу к мастеру серии: вопроса «только это событие / все» больше нет, `UpdateRecInstancePopup` на сохранении не показывается, сдвиг дат считается относительно мастера. - `plugins/calendar-resources/src/utils.ts`, `plugins/calendar-resources/src/components/EditEvent.svelte`.
 - **Удаление вхождения серии.** `calendar.action.DeleteRecEvent` (здесь выбор области остался). - `models/calendar/src/index.ts`.
 - **Бронируемое расписание.** `TSchedule` + публичная ссылка `PublicScheduleURL`, `ScheduleEditor.svelte`/ `ScheduleNavSection.svelte`. - `models/calendar/src/index.ts`, `plugins/calendar/src/index.ts`.
@@ -116,7 +118,7 @@
 | Годовая сетка занятости | - | - | plan | - | |
 | PersonDayWidget | - | - | plan | - | |
 | Демо-данные | - | - | internal | - | |
-| Recurrence RFC5545 | team-resources/create-event | - | stale | 0.8.60 | не раскрыты варианты повторения (DAILY/WEEKLY/MONTHLY/YEARLY), только общая строка «Повтор события»; правка вхождения теперь молча применяется ко всей серии — шага «только это событие / все события» в документации быть не должно |
+| Recurrence RFC5545 | team-resources/create-event | - | stale | 0.8.60 | не раскрыты варианты повторения (DAILY/WEEKLY/MONTHLY/YEARLY), только общая строка «Повтор события», без селекторов дней и месяцев; правка вхождения теперь молча применяется ко всей серии — шага «только это событие / все события» в документации быть не должно |
 | Удаление вхождения серии | - | - | plan | - | |
 | Бронируемое расписание | - | - | plan | - | |
 | Google Calendar | integrations/google-calendar | integrations/google-calendar | off | - | выключено в продукте |

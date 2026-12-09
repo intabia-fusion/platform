@@ -15,6 +15,7 @@
 import { Builder } from '@hcengineering/model'
 import core, { type Ref, type TxCreateDoc } from '@hcengineering/core'
 import view, { type Viewlet } from '@hcengineering/view'
+import modelView from '@hcengineering/model-view'
 import { createModel as createCalendarModel } from '@hcengineering/model-calendar'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 
@@ -48,10 +49,9 @@ describe('permanent meetings view settings', () => {
   const orderingKeys = (id: Ref<Viewlet>): string[] =>
     (viewlet(id).attributes.viewOptions?.orderBy ?? []).map((it) => it[0])
 
-  it('groups the table by group, members and visibility', () => {
-    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual(
-      expect.arrayContaining(['group', 'members', 'private'])
-    )
+  it('groups the table by members and visibility', () => {
+    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).not.toContain('group')
+    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual(expect.arrayContaining(['members', 'private']))
   })
 
   it('sorts the table by name, creation and change date', () => {
@@ -60,7 +60,16 @@ describe('permanent meetings view settings', () => {
     )
   })
 
-  it('does not expose grouping or sorting settings for the groups list', () => {
-    expect(viewlet(love.viewlet.ListPermanentMeetings).attributes.viewOptions).toBeUndefined()
+  it('offers the same archive setting for table and calendar', () => {
+    for (const id of [love.viewlet.TablePermanentMeetings, love.viewlet.CalendarScheduledMeetings]) {
+      expect(viewlet(id).attributes.viewOptions?.other).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ key: 'hideArchived', defaultValue: true, action: modelView.function.HideArchived })
+        ])
+      )
+    }
+    expect(viewlet(love.viewlet.CalendarScheduledMeetings).attributes.viewOptions?.storageKey).toBe(
+      love.viewlet.TablePermanentMeetings
+    )
   })
 })

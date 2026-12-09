@@ -18,33 +18,34 @@
   floor opens its grid in the centre; picking a room opens the room itself, where the call starts.
 -->
 <script lang="ts">
-  import type { Person } from '@hcengineering/contact'
-  import { Avatar, getPersonsByPersonRefs } from '@hcengineering/contact-resources'
   import { AccountRole, getCurrentAccount, hasAccountRole, type Ref } from '@hcengineering/core'
-  import type { Floor, Office, Room } from '@hcengineering/love'
-  import { isOffice } from '@hcengineering/love'
+  import love, { isOffice, isServiceRoom, type Floor, type Room } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
   import ui, {
     eventToHTMLElement,
     getCurrentLocation,
-    Icon,
+    getCurrentResolvedLocation,
     Menu,
     navigate,
     NavGroup,
     NavItem,
+    panelstore,
+    location,
     showPopup,
     type Action
   } from '@hcengineering/ui'
   import { IconButton } from '@hcengineering/ui/kit'
   import view from '@hcengineering/view'
-  import { openDoc } from '@hcengineering/view-resources'
+  import { officeDocumentLocation } from '../officeView'
   import plugin from '../plugin'
   import { reorderFloors } from '../floors'
   import { persistMovedRank } from '../order'
   import { currentFloor, infos, officeFloors, officeView, rooms, selectedFloor, selectedRoomPlace } from '../stores'
-  import { getRoomName, showRoomSettings } from '../utils'
+  import { getRoomName } from '../utils'
   import AddRoomPopup from './AddRoomPopup.svelte'
   import EditFloorPopup from './EditFloorPopup.svelte'
+
+  export let search: string = ''
 
   // Only the people who arrange the office see the plus and the room menu at all.
   const canManageRooms =
@@ -53,13 +54,9 @@
 
   let drag: Ref<Floor> | undefined
   let names = new Map<Ref<Room>, string>()
-  // The owner's avatar is what makes a row look like a chat: the person the seat belongs to.
-  let persons = new Map<Ref<Person>, Person>()
 
   $: void loadNames($rooms)
-  $: void loadPersons($rooms)
 
-  // Office rooms are named after their owner, so the name is a lookup, not a field.
   async function loadNames (rooms: Room[]): Promise<void> {
     const missing = rooms.filter((it) => !names.has(it._id))
     if (missing.length === 0) return
@@ -70,26 +67,14 @@
     names = next
   }
 
-  async function loadPersons (rooms: Room[]): Promise<void> {
-    const refs = rooms
-      .filter((it): it is Office => isOffice(it) && it.person !== null)
-      .map((it) => it.person as Ref<Person>)
-      .filter((it) => !persons.has(it))
-    if (refs.length === 0) return
-    const found = await getPersonsByPersonRefs(refs)
-    const next = new Map(persons)
-    for (const [ref, person] of found) {
-      next.set(ref, person)
-    }
-    persons = next
-  }
-
-  function ownerOf (room: Room): Person | undefined {
-    return isOffice(room) && room.person !== null ? persons.get(room.person) : undefined
-  }
-
-  function roomsOf (floor: Ref<Floor>): Room[] {
-    return $rooms.filter((it) => it.floor === floor)
+  function roomsOf (floor: Ref<Floor>, search: string, rooms: Room[], names: Map<Ref<Room>, string>): Room[] {
+    return rooms.filter(
+      (it) =>
+        it.floor === floor &&
+        !isOffice(it) &&
+        !isServiceRoom(it) &&
+        (names.get(it._id) ?? it.name).toLowerCase().includes(search)
+    )
   }
 
   function personsOf (room: Ref<Room>): string {
@@ -118,9 +103,7 @@
   // The same as clicking the room on the grid: the room opens, with its join button.
   function openRoom (room: Room): void {
     selectedRoomPlace.set({ _id: room._id, x: 0, y: 0 })
-    openDoc(getClient().getHierarchy(), room).catch((err) => {
-      console.error('[FloorsNav.openRoom] Failed to open room', err)
-    })
+    navigate(officeDocumentLocation(getCurrentResolvedLocation(), 'rooms', room._id))
   }
 
   function dropOnFloor (target: Ref<Floor>): void {
@@ -139,7 +122,7 @@
     showPopup(AddRoomPopup, { floor }, eventToHTMLElement(event))
   }
 
-  // The same menu a chat row has: open the room, or change it, without leaving the list.
+  // The same menu a chat row has: open the room without leaving the list.
   function showRoomMenu (event: MouseEvent, room: Room): void {
     event.stopPropagation()
     const actions: Action[] = [
@@ -151,119 +134,110 @@
         }
       }
     ]
-    if (canManageRooms) {
-      actions.push({
-        label: ui.string.Settings,
-        icon: ui.icon.Gear,
-        action: async () => {
-          await showRoomSettings(room)
-        }
-      })
-    }
     showPopup(Menu, { actions }, eventToHTMLElement(event))
   }
 </script>
 
 {#each $officeFloors as floor (floor._id)}
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div
-    class="floor"
-    on:dragover|preventDefault
-    on:drop|preventDefault={() => {
-      dropOnFloor(floor._id)
-    }}
-  >
-    <NavGroup
-      _id={floor._id}
-      title={floor.name}
-      categoryName={`love-floor-${floor._id}`}
-      collapsedPrefix="love-floor"
-      isFold
-      type="selectable-header"
-      selected={$officeView === 'floor' && floor._id === $currentFloor}
-      draggable
-      on:click={() => {
-        openFloor(floor._id)
-      }}
-      on:dragstart={() => (drag = floor._id)}
-    >
-      <!-- The header is a button of its own: without this the click would also pick the floor. -->
-      <svelte:fragment slot="extra">
-        {#if canManageRooms}
-          <!-- svelte-ignore a11y-click-events-have-key-events -->
-          <div class="flex" on:click|stopPropagation>
-            <IconButton
-              icon={view.icon.Edit}
-              kind="ghost"
-              size="min"
-              tooltip={{ label: plugin.string.RenameAFloor }}
-              on:click={(e) => {
-                showPopup(EditFloorPopup, { id: floor._id }, eventToHTMLElement(e))
+  {@const floorRooms = roomsOf(floor._id, search, $rooms, names)}
+  {#if search === '' || floorRooms.length > 0}
+    {#key search !== ''}
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div
+        class="floor"
+        on:dragover|preventDefault
+        on:drop|preventDefault={() => {
+          dropOnFloor(floor._id)
+        }}
+      >
+        <NavGroup
+          _id={search === '' ? floor._id : undefined}
+          title={floor.name}
+          categoryName={`love-floor-${floor._id}`}
+          collapsedPrefix="love-floor"
+          isFold
+          type="selectable-header"
+          selected={$officeView === 'floor' &&
+            floor._id === $currentFloor &&
+            $panelstore.panel?._class !== love.class.PermanentMeeting &&
+            $panelstore.panel?._class !== love.class.Room}
+          draggable
+          on:click={() => {
+            openFloor(floor._id)
+          }}
+          on:dragstart={() => (drag = floor._id)}
+        >
+          <!-- The header is a button of its own: without this the click would also pick the floor. -->
+          <svelte:fragment slot="extra">
+            {#if canManageRooms}
+              <!-- svelte-ignore a11y-click-events-have-key-events -->
+              <div class="flex" on:click|stopPropagation>
+                <IconButton
+                  icon={view.icon.Edit}
+                  kind="ghost"
+                  size="min"
+                  tooltip={{ label: plugin.string.RenameAFloor }}
+                  on:click={(e) => {
+                    showPopup(EditFloorPopup, { id: floor._id }, eventToHTMLElement(e))
+                  }}
+                />
+              </div>
+              <!-- svelte-ignore a11y-click-events-have-key-events -->
+              <div class="flex" on:click|stopPropagation>
+                <IconButton
+                  icon={ui.icon.Plus}
+                  kind="ghost"
+                  size="min"
+                  tooltip={{ label: plugin.string.AddRoom }}
+                  on:click={(e) => {
+                    addRoom(e, floor._id)
+                  }}
+                />
+              </div>
+            {/if}
+          </svelte:fragment>
+          {#each floorRooms as room (room._id)}
+            {@const roomName = names.get(room._id) ?? room.name}
+            {@const live = countOf(room._id) !== null}
+            <NavItem
+              _id={room._id}
+              icon={plugin.icon.Love}
+              type="type-object"
+              selected={($officeView === 'room' && $location.path[4] === room._id) ||
+                ($panelstore.panel?._class === love.class.Room && $panelstore.panel._id === room._id)}
+              label={roomName === '' ? plugin.string.Room : undefined}
+              title={roomName === '' ? undefined : roomName}
+              subTitle={personsOf(room._id)}
+              count={countOf(room._id)}
+              on:click={() => {
+                openRoom(room)
               }}
-            />
-          </div>
-          <!-- svelte-ignore a11y-click-events-have-key-events -->
-          <div class="flex" on:click|stopPropagation>
-            <IconButton
-              icon={ui.icon.Plus}
-              kind="ghost"
-              size="min"
-              tooltip={{ label: plugin.string.AddRoom }}
-              on:click={(e) => {
-                addRoom(e, floor._id)
-              }}
-            />
-          </div>
-        {/if}
-      </svelte:fragment>
-      <div class="rooms">
-        {#each roomsOf(floor._id) as room (room._id)}
-          <!-- An unassigned office seat has no name of its own; the row still has to be readable. -->
-          {@const roomName = names.get(room._id) ?? room.name}
-          {@const owner = ownerOf(room)}
-          {@const live = countOf(room._id) !== null}
-          <NavItem
-            _id={room._id}
-            icon={plugin.icon.Love}
-            label={roomName === '' ? plugin.string.Room : undefined}
-            title={roomName === '' ? undefined : roomName}
-            subTitle={personsOf(room._id)}
-            count={countOf(room._id)}
-            on:click={() => {
-              openRoom(room)
-            }}
-          >
-            <svelte:fragment slot="icon">
-              {#if owner !== undefined}
-                <Avatar person={owner} size="x-small" />
-              {:else}
-                <Icon icon={plugin.icon.Love} size="x-small" />
-              {/if}
-            </svelte:fragment>
-            <svelte:fragment slot="extra">
-              {#if live}<span class="live" />{/if}
-            </svelte:fragment>
-            <svelte:fragment slot="actions">
-              {#if canManageRooms}
-                <!-- svelte-ignore a11y-click-events-have-key-events -->
-                <div class="flex" on:click|stopPropagation>
-                  <IconButton
-                    icon={ui.icon.DotsVertical}
-                    kind="ghost"
-                    size="min"
-                    tooltip={{ label: view.string.MoreActions }}
-                    on:click={(e) => {
-                      showRoomMenu(e, room)
-                    }}
-                  />
-                </div>
-              {/if}
-            </svelte:fragment>
-          </NavItem>
-        {/each}
+            >
+              <svelte:fragment slot="extra">
+                {#if live}<span class="live" />{/if}
+              </svelte:fragment>
+              <svelte:fragment slot="actions">
+                {#if canManageRooms}
+                  <!-- svelte-ignore a11y-click-events-have-key-events -->
+                  <div class="flex" on:click|stopPropagation>
+                    <IconButton
+                      icon={ui.icon.DotsVertical}
+                      kind="ghost"
+                      size="min"
+                      tooltip={{ label: view.string.MoreActions }}
+                      on:click={(e) => {
+                        showRoomMenu(e, room)
+                      }}
+                    />
+                  </div>
+                {/if}
+              </svelte:fragment>
+            </NavItem>
+          {/each}
+        </NavGroup>
       </div>
-    </NavGroup>
-  </div>
+    {/key}
+  {/if}
 {/each}
 
 <style lang="scss">
@@ -271,15 +245,6 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-
-  /* Rooms sit one step under the floor title: 1.75rem is the header's left padding (0.5rem)
-     plus the room row's inner padding, measured against the rendered navigator. */
-  .rooms {
-    display: flex;
-    flex-direction: column;
-    gap: 0.125rem;
-    padding-left: 1.75rem;
   }
 
   /* A call is in progress in this room - the same signal the grid gives by showing people. */

@@ -72,6 +72,16 @@ describe('SwitcherBase', () => {
     expect(withLabel.label.querySelector('.switcher-element')?.classList.contains('woTitle')).toBe(false)
   })
 
+  it('names an icon-only radio with the translated tooltip', () => {
+    const { input } = mount({ icon: ICON, tooltip: { label: 'ui:string:Ok' as IntlString } })
+    expect(input.labels?.[0].textContent).toContain('ui:string:Ok')
+  })
+
+  it('does not add the tooltip to an existing visible name', () => {
+    const { input } = mount({ title: 'Visible', tooltip: { label: 'ui:string:Ok' as IntlString } })
+    expect(input.labels?.[0].textContent?.trim()).toBe('Visible')
+  })
+
   it('carries the kind class, nuance by default', () => {
     expect(mount().label.querySelector('.switcher-element')?.classList.contains('nuance')).toBe(true)
     expect(mount({ kind: 'subtle' }).label.querySelector('.switcher-element')?.classList.contains('subtle')).toBe(true)

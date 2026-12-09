@@ -18,43 +18,34 @@
   room, so nothing here picks one - see `createPermanentMeetingWithSchedule`.
 -->
 <script lang="ts">
-  import { EventTimeEditor } from '@hcengineering/calendar-resources'
-  import calendar, { type ReccuringEvent } from '@hcengineering/calendar'
-  import { AccountArrayEditor } from '@hcengineering/contact-resources'
-  import { getCurrentEmployeeSpace } from '@hcengineering/contact'
-  import type { AccountUuid } from '@hcengineering/core'
-  import core, { getCurrentAccount } from '@hcengineering/core'
-  import type { MeetingGroup, PermanentMeeting, Room } from '@hcengineering/love'
-  import { defaultMeetingAccess, type MeetingAccess } from '@hcengineering/love'
+  import calendar, { type ReccuringEvent, type RecurringRule } from '@hcengineering/calendar'
+  import contact, { getCurrentEmployeeSpace } from '@hcengineering/contact'
+  import type { AccountUuid, Space } from '@hcengineering/core'
+  import { generateId, getCurrentAccount, makeCollabId } from '@hcengineering/core'
+  import type { PermanentMeeting } from '@hcengineering/love'
+  import { defaultMeetingAccess } from '@hcengineering/love'
   import type { Ref } from '@hcengineering/core'
-  import { Card, copyTextToClipboard, createQuery, getClient } from '@hcengineering/presentation'
+  import { copyTextToClipboard, createMarkup, getClient } from '@hcengineering/presentation'
   import presentation from '@hcengineering/presentation'
   import { getCurrentLanguage } from '@hcengineering/theme'
-  import { getEmbeddedLabel, setPlatformStatus, Severity, Status } from '@hcengineering/platform'
-  import ui, {
-    convertTimeZone,
-    EditBox,
-    eventToHTMLElement,
-    getTimeZoneName,
-    getUserTimezone,
-    Label,
-    NumberInput,
-    showPopup,
-    TimeZonesPopup,
-    Toggle
-  } from '@hcengineering/ui'
-  import { Button, Dropdown, TextArea } from '@hcengineering/ui/kit'
-  import { createEventDispatcher } from 'svelte'
+  import { setPlatformStatus, Severity, Status } from '@hcengineering/platform'
+  import ui, { DebouncedCaller, EditBox, getUserTimezone, Label, Spinner } from '@hcengineering/ui'
+  import { Button, Dropdown, TextArea, WizardDialog } from '@hcengineering/ui/kit'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import love from '../plugin'
-  import { descriptionText } from '../description'
-  import { myGroups } from '../groups'
-  import RepeatEveryEditor from './RepeatEveryEditor.svelte'
-  import RoomSelector from './RoomSelector.svelte'
+  import { descriptionMarkup, descriptionText } from '../description'
+  import { ruleToPeriod } from '../period'
+  import { isPermanentMeetingCreator } from '../permissions'
+  import MeetingParticipants from './MeetingParticipants.svelte'
+  import PermanentMeetingScheduleFields from './PermanentMeetingScheduleFields.svelte'
   import { getLoveClient } from '../loveClient'
   import { getEventMeetingLink, notifyCopied, revokePermanentMeetingLink, withPassword } from '../utils'
   import {
     createPermanentMeetingWithSchedule,
+    meetingsCalendarId,
     findPrimaryCalendarId,
+    isScheduleComplete,
+    scheduleEnd,
     retryMeetingSave,
     savedGuestPassword,
     updatePermanentMeetingWithSchedule,
@@ -64,81 +55,79 @@
   } from '../permanentMeetingSchedule'
 
   export let object: PermanentMeeting | undefined = undefined
+  export let scheduleOnly = false
 
-  // Offered only where a meeting can be created without a calendar series, and only while creating:
-  // an existing meeting keeps the mode it was created with.
-  export let allowNoCalendar: boolean = false
+  export let date: Date | number | undefined = undefined
+  export let withTime: boolean | undefined = undefined
+  export let space: Ref<Space> | undefined = undefined
 
-  // A meeting created from a group header is born in that group; editing never moves it.
-  export let group: Ref<MeetingGroup> | undefined = undefined
-  // An existing meeting shows the group it is in, unless the header already passed one.
-  if (group === undefined && object?.group !== undefined) group = object.group
+  const sections = [
+    { id: 'general', label: love.string.MeetingGeneralSection, icon: ui.icon.Gear },
+    { id: 'schedule', label: love.string.MeetingScheduleSection, icon: ui.icon.Calendar },
+    { id: 'participants', label: love.string.MeetingParticipantsSection, icon: contact.icon.Contacts },
+    { id: 'access', label: love.string.MeetingAccessSection, icon: ui.icon.Lock }
+  ] as const
+  let section: (typeof sections)[number]['id'] = scheduleOnly ? 'schedule' : 'general'
 
   const dispatch = createEventDispatcher()
   const client = getClient()
 
   const MINUTE = 60 * 1000
-  const HOUR = 60 * MINUTE
-  const WEEK = 7 * 24 * HOUR
 
   // Editing must start from what the document says: defaulting to "half an hour from now"
   // moved a meeting to the present on the first save and took the reader's zone.
   let name: string = object?.name ?? ''
   let description: string = descriptionText(object?.description)
   const initialDescription = description
-  let startDate: number = object?.startDate ?? Date.now() + 30 * MINUTE
-  let dueDate: number = startDate + (object?.duration ?? HOUR)
+  let startDate: number | undefined =
+    (object?.event !== undefined ? object.startDate : undefined) ?? (date instanceof Date ? date.getTime() : date)
+  let dueDate = scheduleEnd(startDate, object?.event !== undefined ? object.duration : undefined)
   // A save passes the schedule and the description only when the user changed them: a rename must
   // not rewrite the series' date or its description markup.
-  const initialStartDate = startDate
-  const initialDueDate = dueDate
-  const allDay = false
+  let initialStartDate = startDate
+  let initialDueDate = dueDate
+  let allDay = withTime === false
+  let initialAllDay = allDay
   let timeZone: string = object?.timeZone ?? getUserTimezone()
-  // A one-off meeting has no period at all. Defaulting to a week for every edited meeting turned a
-  // one-off into a standing one on the first save: that is where "it becomes permanent" came from.
-  let period: number | undefined = object === undefined ? WEEK : object.repeatEvery
-  // The kind follows the series, not the stored period: a meeting created without a series keeps
-  // `repeatEvery` as a leftover of an older build, and reading it made a one-off look repeating.
-  let recurring: boolean = object === undefined
+  let period: number | undefined = object?.repeatEvery
+  let rules: RecurringRule[] = []
+  let rulesTouched = false
 
-  function setRecurring (value: boolean): void {
-    kindTouched = true
-    recurring = value
-    if (value) {
-      if (period === undefined) period = WEEK
-    } else {
-      period = undefined
-    }
-  }
-  // The kind is read from the series after the form is drawn, so a click made in the meantime
-  // must win: without the flag the answer flipped the switch back under the finger.
-  let kindTouched = false
-
-  // A row of a switch is clickable as a whole: only the tiny switch reacted, and a click on
-  // the caption beside it looked like a dead control.
-  function toggleKind (event: Event): void {
-    if ((event.target as HTMLElement | null)?.closest('.toggle') != null) return
-    setRecurring(!recurring)
-  }
-
-  function toggleCalendar (event: Event): void {
-    if ((event.target as HTMLElement | null)?.closest('.toggle') != null) return
-    inCalendar = !inCalendar
-  }
-  let inCalendar: boolean = object === undefined ? true : object.event !== undefined || object.calendar !== false
-  // The kind comes from the series: a repeating event carries rules, a single one does not.
-  // A filter over the mixin's nested field came back empty and mislabelled both kinds.
-  let seriesChecked = object?.event === undefined
+  let hadEvent = object?.event !== undefined
+  let inCalendar = object === undefined ? date !== undefined : hadEvent
+  let seriesChecked = object === undefined
+  let initialSchedule: ReturnType<typeof scheduleState> | undefined
+  const scheduleDebounce = new DebouncedCaller(1000)
+  let closeRequested = false
+  onDestroy(() => {
+    clearTimeout(scheduleDebounce.timeout)
+  })
   async function initSeriesKind (): Promise<void> {
-    if (seriesChecked) return
-    seriesChecked = true
-    const event = await client.findOne(calendar.class.Event, { _id: object?.event })
-    if (event === undefined) return
-    const withRules = (event as ReccuringEvent).rules !== undefined
-    if (!kindTouched) {
-      recurring = withRules
-      period = withRules ? (period ?? object?.repeatEvery ?? WEEK) : undefined
+    if (object === undefined) return
+    const event =
+      object.event !== undefined
+        ? await client.findOne(calendar.class.Event, { _id: object.event })
+        : await client.findOne(love.mixin.MeetingEventLink, {
+          permanentMeeting: object._id,
+          recurringEventId: { $exists: false }
+        })
+    if (event !== undefined) {
+      hadEvent = true
+      inCalendar = true
+      startDate = event.date
+      dueDate = event.dueDate
+      initialStartDate = startDate
+      initialDueDate = dueDate
+      allDay = event.allDay
+      initialAllDay = allDay
+      timeZone = event.timeZone ?? timeZone
+      if (!rulesTouched) {
+        rules = (event as ReccuringEvent).rules ?? []
+        period = rules.length > 0 ? (object.repeatEvery ?? ruleToPeriod(rules[0])) : undefined
+      }
     }
+    initialSchedule = scheduleState()
+    seriesChecked = true
   }
   void initSeriesKind()
   // The policy of the guest link lives on the meeting: who may start it, and whether a password is
@@ -153,14 +142,6 @@
 
   function setStart (id: string): void {
     startAccess = id === 'members' ? 'members' : 'link'
-  }
-
-  async function copyLink (): Promise<void> {
-    if (object === undefined) return
-    const link = await getEventMeetingLink(object._id, 'meeting')
-    if (link === '') return
-    await copyTextToClipboard(link)
-    await notifyCopied(love.string.LinkCopied)
   }
 
   async function copyLinkWithPassword (): Promise<void> {
@@ -184,7 +165,7 @@
   }
 
   let members: AccountUuid[] = object?.members ?? []
-  let reminderMinutes: number = Math.round((object?.reminderBefore ?? 15 * MINUTE) / MINUTE)
+  let reminderMinutes: number | undefined = Math.round((object?.reminderBefore ?? 15 * MINUTE) / MINUTE)
   let password: string = ''
   // The plaintext never comes back from the service: only the hash on the document says whether a
   // password is set. Without that a form would always show an empty field and look broken.
@@ -220,50 +201,138 @@
     }
   }
 
-  $: zoneName = getTimeZoneName(timeZone)
-
-  // The groups a meeting can be moved into, read the way the meeting window reads them.
-  const groupQuery = createQuery()
-  let groups: MeetingGroup[] = []
-  groupQuery.query(love.class.MeetingGroup, {}, (res) => {
-    groups = myGroups(res)
-  })
-  $: groupItems = groups.map((it) => ({ id: it._id as string, label: getEmbeddedLabel(it.name) }))
-
-  function pickTimeZone (event: MouseEvent): void {
-    const zones = Intl.supportedValuesOf?.('timeZone') ?? []
-    showPopup(
-      TimeZonesPopup,
-      { timeZones: zones.map(convertTimeZone), withAdd: false, selected: timeZone, count: 1, reset: null },
-      eventToHTMLElement(event),
-      (result) => {
-        if (result !== undefined) timeZone = result
-      }
-    )
-  }
-
-  let room: Ref<Room> | undefined = object?.room
-
   function membersChanged (value: AccountUuid[]): void {
     // An owner stays a member: the server pushes them back anyway, and a list that shows them gone
     // would be a lie until the next refresh. The creator is an owner on every meeting we write.
     members = withOwners(value, object?.owners ?? [])
   }
 
-  function changePeriod (value: number): void {
-    period = value
+  function scheduleState (): {
+    inCalendar: boolean
+    startDate: number | undefined
+    dueDate: number | undefined
+    allDay: boolean
+    timeZone: string
+    rules: RecurringRule[]
+    period: number | undefined
+    reminderMinutes: number
+  } {
+    return {
+      inCalendar,
+      startDate,
+      dueDate,
+      allDay,
+      timeZone,
+      rules: structuredClone(rules),
+      period,
+      reminderMinutes: reminderMinutes ?? initialSchedule?.reminderMinutes ?? 15
+    }
   }
 
-  async function save (): Promise<void> {
-    if (saving) return
+  function scheduleChanged (state: ReturnType<typeof scheduleState>): boolean {
+    const initial = initialSchedule
+    if (initial === undefined) return false
+    return (
+      state.inCalendar !== initial.inCalendar ||
+      (state.inCalendar &&
+        (state.startDate !== initial.startDate ||
+          state.dueDate !== initial.dueDate ||
+          state.allDay !== initial.allDay ||
+          state.timeZone !== initial.timeZone ||
+          state.reminderMinutes !== initial.reminderMinutes ||
+          JSON.stringify(state.rules) !== JSON.stringify(initial.rules)))
+    )
+  }
+
+  function queueSchedule (state: ReturnType<typeof scheduleState>): void {
+    if (!isScheduleComplete(state.inCalendar, state.startDate, state.dueDate)) {
+      clearTimeout(scheduleDebounce.timeout)
+      scheduleDebounce.timeout = undefined
+      return
+    }
+    if (!scheduleChanged(state)) return
+    scheduleDebounce.call(() => {
+      void saveSchedule()
+    })
+  }
+
+  $: if (scheduleOnly && seriesChecked) {
+    queueSchedule({
+      inCalendar,
+      startDate,
+      dueDate,
+      allDay,
+      timeZone,
+      rules: structuredClone(rules),
+      period,
+      reminderMinutes: reminderMinutes ?? initialSchedule?.reminderMinutes ?? 15
+    })
+  }
+
+  export function canClose (): boolean {
+    if (!scheduleOnly || !seriesChecked) return true
+    if (!saving && !isScheduleComplete(inCalendar, startDate, dueDate)) return true
+    if (!saving && !scheduleChanged(scheduleState())) return true
+    closeRequested = true
+    clearTimeout(scheduleDebounce.timeout)
+    scheduleDebounce.timeout = undefined
+    if (!saving) void saveSchedule()
+    return false
+  }
+
+  async function saveSchedule (): Promise<void> {
+    if (saving || object === undefined) return
+    const state = scheduleState()
+    if (!isScheduleComplete(state.inCalendar, state.startDate, state.dueDate)) {
+      if (closeRequested) dispatch('close')
+      return
+    }
+    if (!scheduleChanged(state)) {
+      if (closeRequested) dispatch('close')
+      return
+    }
+    const saved = await save(state)
+    if (saved) {
+      initialSchedule = state
+      hadEvent = state.inCalendar
+    } else {
+      closeRequested = false
+    }
+    if (!saved) return
+    if (closeRequested) {
+      if (scheduleChanged(scheduleState())) void saveSchedule()
+      else dispatch('close')
+    } else {
+      queueSchedule(scheduleState())
+    }
+  }
+
+  async function save (snapshot?: ReturnType<typeof scheduleState>): Promise<boolean> {
+    if (saving) return false
     saving = true
+    const draft = snapshot ?? scheduleState()
+    const { inCalendar, startDate, dueDate, allDay, timeZone, rules, period, reminderMinutes } = draft
+    if (!isScheduleComplete(inCalendar, startDate, dueDate)) {
+      saving = false
+      return false
+    }
+    const changedRules =
+      snapshot !== undefined ? JSON.stringify(rules) !== JSON.stringify(initialSchedule?.rules) : rulesTouched
     try {
-      const calendarId = await findPrimaryCalendarId(client)
-      if (calendarId === undefined) return
       const acc = getCurrentAccount()
+      const current =
+        scheduleOnly && object !== undefined
+          ? await client.findOne(love.class.PermanentMeeting, { _id: object._id })
+          : object
+      if (scheduleOnly && (current === undefined || !isPermanentMeetingCreator(current, acc))) {
+        throw new Error('Meeting is unavailable or cannot be edited')
+      }
+      const calendarId =
+        current?.planner === true && inCalendar ? await findPrimaryCalendarId(client) : meetingsCalendarId(acc.uuid)
+      if (calendarId === undefined) throw new Error('Meeting calendar is unavailable')
       const ctx: ScheduleContext = {
         calendarId,
-        space: getCurrentEmployeeSpace(),
+        space: space ?? getCurrentEmployeeSpace(),
         timeZone,
         me: acc.uuid,
         primarySocialId: acc.primarySocialId,
@@ -277,27 +346,35 @@
       }
       // A meeting with no start date at all (the booking path creates one) takes the schedule from
       // the form on its first save, or `rebuiltInput` has nothing to build the series with.
-      const scheduled = object?.startDate === undefined || startDate !== initialStartDate || dueDate !== initialDueDate
+      const scheduled =
+        !hadEvent ||
+        current?.startDate === undefined ||
+        startDate !== (snapshot !== undefined ? initialSchedule?.startDate : initialStartDate) ||
+        dueDate !== (snapshot !== undefined ? initialSchedule?.dueDate : initialDueDate) ||
+        allDay !== (snapshot !== undefined ? initialSchedule?.allDay : initialAllDay)
       const input: PermanentMeetingInput = {
-        name: name.trim(),
+        name: scheduleOnly ? (current?.name ?? name.trim()) : name.trim(),
         // The schedule and the description travel only when the user changed them: a rename must not
         // rewrite the date of the series or its markup.
-        ...(scheduled ? { startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) } : {}),
-        period,
-        members,
-        ...(object === undefined || description.trim() !== initialDescription
+        ...(inCalendar && scheduled && startDate !== undefined && dueDate !== undefined
+          ? { startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) }
+          : {}),
+        period: inCalendar ? period : undefined,
+        ...(inCalendar && changedRules ? { rules } : {}),
+        allDay,
+        members: scheduleOnly ? (current?.members ?? []) : members,
+        ...(object === undefined || (!scheduleOnly && description.trim() !== initialDescription)
           ? { description: description.trim() }
           : {}),
         timeZone,
         // A repeating meeting never holds a room: it is an always-open space, and a room would
         // reserve one for every occurrence. A one-off meeting runs in the room it was given.
-        ...(room !== undefined && !recurring ? { room } : {}),
-        ...(group !== undefined ? { group } : {}),
         // 0 turns the reminder off, absent falls back to the default, so the value is explicit.
         reminderBefore: Math.max(0, Math.round(reminderMinutes)) * MINUTE,
         guestPassword: savedGuestPassword(password),
         calendar: inCalendar,
-        ...(object === undefined || startAccess !== (object.meetingAccess?.start ?? defaultMeetingAccess.start)
+        ...(!scheduleOnly &&
+        (object === undefined || startAccess !== (object.meetingAccess?.start ?? defaultMeetingAccess.start))
           ? { startAccess }
           : {})
       }
@@ -308,284 +385,293 @@
           await setPlatformStatus(
             new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
           )
-          return
+          return false
         }
-        dispatch('created', { meeting: retryId, eventId: '' })
+        dispatch('created', { meeting: retryId, eventId: '', password: input.guestPassword })
         dispatch('close')
-        return
+        return true
       }
-      if (object !== undefined) {
-        await updatePermanentMeetingWithSchedule(client, object, input, ctx)
-        dispatch('close')
-        return
+      if (current !== undefined) {
+        await updatePermanentMeetingWithSchedule(client, current, input, ctx)
+        if (snapshot === undefined) dispatch('close')
+        return true
       }
-      const created = await createPermanentMeetingWithSchedule(
-        client,
-        { ...input, startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) },
-        ctx
-      )
+      const meetingId = generateId<PermanentMeeting>()
+      const descriptionRef =
+        description.trim() === ''
+          ? null
+          : await createMarkup(
+            makeCollabId(love.class.PermanentMeeting, meetingId, 'descriptionRef'),
+            descriptionMarkup(description)
+          )
+      const created = await createPermanentMeetingWithSchedule(client, { ...input, descriptionRef }, ctx, meetingId)
       if (created.passwordFailed === true || created.setupFailed === true) {
         // The meeting exists: remembering its id makes the next Save an update of it, not a second one.
         retryId = created.meeting
         await setPlatformStatus(
           new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
         )
-        return
+        return false
       }
-      dispatch('created', created)
+      dispatch('created', { ...created, password: input.guestPassword })
       dispatch('close')
+      return true
     } catch (err: any) {
       // A failed create or password must keep the window open with everything typed in it.
       console.error('Failed to save the meeting', { error: err?.message ?? err })
       await setPlatformStatus(
         new Status(Severity.ERROR, love.string.MeetingCreateFailed, {}, undefined, { timeout: 4000 })
       )
+      return false
     } finally {
       saving = false
     }
   }
 </script>
 
-<Card
-  label={object === undefined ? love.string.NewMeeting : love.string.MeetingSettings}
-  okAction={save}
-  okLabel={object === undefined ? presentation.string.Create : presentation.string.Save}
-  canSave={name.trim() !== '' && !saving}
-  on:close={() => dispatch('close')}
->
-  <div class="antiGrid meeting-form">
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.PermanentMeeting} /></div>
-      <EditBox bind:value={name} placeholder={love.string.MeetingName} kind="large-style" autoFocus focusIndex={1} />
-    </div>
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.MeetingDescription} /></div>
-      <TextArea bind:value={description} placeholder={love.string.MeetingDescription} rows={2} maxRows={5} />
-    </div>
-    {#if groupItems.length > 0}
-      <div class="antiGrid-row">
-        <div class="antiGrid-row__header"><Label label={love.string.MeetingGroup} /></div>
-        <Dropdown
-          items={groupItems}
-          selected={group}
-          placeholder={love.string.MeetingGroup}
-          size="medium"
-          kind="secondary"
-          fullWidth
-          withSearch={groupItems.length > 8}
-          on:selected={(event) => (group = event.detail)}
-        />
-      </div>
+{#if scheduleOnly}
+  <div class="antiPopup schedule-popup p-3 flex-col flex-gap-2" class:schedule-popup--inactive={!inCalendar}>
+    {#if !seriesChecked}
+      <Spinner size="small" />
+    {:else}
+      <PermanentMeetingScheduleFields
+        compact
+        bind:inCalendar
+        bind:startDate
+        bind:dueDate
+        bind:allDay
+        bind:timeZone
+        bind:rules
+        bind:reminderMinutes
+        on:ruleschange={(event) => {
+          rulesTouched = true
+          period = event.detail.length > 0 ? ruleToPeriod(event.detail[0]) : undefined
+        }}
+      />
     {/if}
-    <div class="section-divider" />
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.Meetings} /></div>
-      <EventTimeEditor bind:startDate bind:dueDate {allDay} {timeZone} focusIndex={2} />
-    </div>
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.TimeZone} /></div>
-      <Button kind="secondary" size="medium" hasMenu on:click={pickTimeZone}>{zoneName}</Button>
-    </div>
-    <div class="antiGrid-row pointer" on:click={toggleKind}>
-      <div class="antiGrid-row__header"><Label label={love.string.MeetingType} /></div>
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-      <div class="flex-row-center gap-2">
-        <Toggle
-          on={recurring}
-          on:change={() => {
-            setRecurring(!recurring)
-          }}
-        />
-        <span class="text-sm content-color">
-          <Label label={recurring ? love.string.RecurringMeeting : love.string.OneOffMeeting} />
-        </span>
-      </div>
-    </div>
-    {#if recurring}
-      <div class="antiGrid-row">
-        <div class="antiGrid-row__header"><Label label={love.string.RepeatEvery} /></div>
-        <div class="flex-row-center gap-2">
-          <RepeatEveryEditor value={period} onChange={changePeriod} />
-        </div>
-      </div>
-    {/if}
-    {#if !recurring}
-      <div class="antiGrid-row">
-        <div class="antiGrid-row__header"><Label label={love.string.MeetingRoom} /></div>
-        <RoomSelector
-          value={room}
-          focusIndex={3}
-          on:change={(event) => {
-            room = event.detail
-          }}
-        />
-      </div>
-    {/if}
-    <div class="antiGrid-row pointer" on:click={toggleCalendar}>
-      <div class="antiGrid-row__header"><Label label={love.string.ShowInCalendar} /></div>
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-      <div class="flex-row-center gap-2">
-        <Toggle
-          on={inCalendar}
-          on:change={() => {
-            inCalendar = !inCalendar
-          }}
-        />
-        {#if !inCalendar}
-          <span class="text-sm content-color"><Label label={love.string.ShowInCalendarHint} /></span>
-        {/if}
-      </div>
-    </div>
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.RemindBeforeMinutes} /></div>
-      <div class="flex-row-center gap-2">
-        <NumberInput
-          bind:value={reminderMinutes}
-          minValue={0}
-          maxValue={1440}
-          maxDigitsAfterPoint={0}
-          maxWidth="4rem"
-        />
-        <span class="text-sm content-color"><Label label={love.string.RemindBefore} /></span>
-      </div>
-    </div>
-    <div class="section-divider" />
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.GuestPassword} /></div>
-      {#if object !== undefined && passwordSet && !editingPassword}
-        <div class="flex-row-center gap-2">
-          <span class="text-sm content-color"><Label label={love.string.PasswordSet} /></span>
-          <Button
-            kind="ghost"
-            size="medium"
-            label={love.string.ChangePassword}
-            on:click={() => {
-              password = ''
-              editingPassword = true
-            }}
-          />
-          <Button
-            kind="negative-ghost"
-            size="medium"
-            label={love.string.ClearPassword}
-            disabled={passwordBusy}
-            loading={passwordBusy}
-            on:click={() => {
-              void clearPassword()
-            }}
-          />
-        </div>
-      {:else}
-        <div class="flex-row-center gap-2">
-          <div class="password-box">
-            <EditBox bind:value={password} format="password" placeholder={love.string.EnterPassword} />
+  </div>
+{:else}
+  <WizardDialog
+    label={love.string.NewMeeting}
+    submitLabel={object === undefined ? presentation.string.Create : presentation.string.Save}
+    steps={sections}
+    bind:selected={section}
+    canProceed={name.trim() !== '' && seriesChecked}
+    canSubmit={name.trim() !== '' && seriesChecked && isScheduleComplete(inCalendar, startDate, dueDate)}
+    earlySubmit
+    loading={saving}
+    on:submit={() => {
+      void save()
+    }}
+    on:close={() => dispatch('close')}
+  >
+    <div class="meeting-container">
+      <div class="meeting-layout">
+        <div class="meeting-content">
+          <div class="form-section" hidden={section !== 'general'}>
+            <section class="antiGrid meeting-form">
+              <h3><Label label={love.string.MeetingGeneralSection} /></h3>
+              <div class="antiGrid-row">
+                <div class="antiGrid-row__header"><Label label={love.string.MeetingName} /></div>
+                <EditBox
+                  bind:value={name}
+                  placeholder={love.string.MeetingName}
+                  kind="large-style"
+                  maxWidth="min(100%, 28rem)"
+                  autoFocus
+                  focusIndex={1}
+                />
+              </div>
+              <div class="antiGrid-row">
+                <div class="antiGrid-row__header"><Label label={love.string.MeetingDescription} /></div>
+                <div class="description-field">
+                  <TextArea
+                    bind:value={description}
+                    placeholder={love.string.MeetingDescription}
+                    rows={2}
+                    maxRows={5}
+                  />
+                </div>
+              </div>
+            </section>
           </div>
-          {#if object !== undefined}
-            <Button
-              kind="secondary"
-              size="medium"
-              label={love.string.SetPassword}
-              disabled={password.trim() === ''}
-              on:click={() => {
-                void applyPassword()
+          <div class="form-section" hidden={section !== 'schedule'}>
+            <PermanentMeetingScheduleFields
+              bind:inCalendar
+              bind:startDate
+              bind:dueDate
+              bind:allDay
+              bind:timeZone
+              bind:rules
+              bind:reminderMinutes
+              on:ruleschange={(event) => {
+                rulesTouched = true
+                period = event.detail.length > 0 ? ruleToPeriod(event.detail[0]) : undefined
               }}
             />
-            {#if editingPassword}
-              <Button
-                kind="ghost"
-                size="medium"
-                label={ui.string.Cancel}
-                on:click={() => {
-                  editingPassword = false
-                  password = ''
-                }}
+          </div>
+          <div class="form-section" hidden={section !== 'participants'}>
+            <section class="antiGrid meeting-form">
+              <h3><Label label={love.string.MeetingParticipantsSection} /></h3>
+              <MeetingParticipants
+                {members}
+                owners={object?.owners ?? [getCurrentAccount().uuid]}
+                onChange={membersChanged}
               />
-            {/if}
-          {/if}
+            </section>
+          </div>
+          <div class="form-section" hidden={section !== 'access'}>
+            <section class="antiGrid meeting-form">
+              <h3><Label label={love.string.MeetingAccessSection} /></h3>
+              <div class="antiGrid-row">
+                <div class="antiGrid-row__header"><Label label={love.string.GuestPassword} /></div>
+                {#if object !== undefined && passwordSet && !editingPassword}
+                  <div class="flex-row-center gap-2">
+                    <span class="text-sm content-color"><Label label={love.string.PasswordSet} /></span>
+                    <Button
+                      kind="ghost"
+                      size="medium"
+                      label={love.string.ChangePassword}
+                      on:click={() => {
+                        password = ''
+                        editingPassword = true
+                      }}
+                    />
+                    <Button
+                      kind="negative-ghost"
+                      size="medium"
+                      label={love.string.ClearPassword}
+                      disabled={passwordBusy}
+                      loading={passwordBusy}
+                      on:click={() => {
+                        void clearPassword()
+                      }}
+                    />
+                  </div>
+                {:else}
+                  <div class="flex-row-center gap-2">
+                    <div class="password-box">
+                      <EditBox bind:value={password} format="password" placeholder={love.string.EnterPassword} />
+                    </div>
+                    {#if object !== undefined}
+                      <Button
+                        kind="secondary"
+                        size="medium"
+                        label={love.string.SetPassword}
+                        disabled={password.trim() === ''}
+                        on:click={() => {
+                          void applyPassword()
+                        }}
+                      />
+                      {#if editingPassword}
+                        <Button
+                          kind="ghost"
+                          size="medium"
+                          label={ui.string.Cancel}
+                          on:click={() => {
+                            editingPassword = false
+                            password = ''
+                          }}
+                        />
+                      {/if}
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+              <div class="antiGrid-row">
+                <div class="antiGrid-row__header"><Label label={love.string.WhoCanStart} /></div>
+                <div class="flex-row-center gap-2">
+                  <!-- The values are saved with the window, the same way the name and the period are. -->
+                  <Dropdown
+                    items={startItems}
+                    selected={startAccess}
+                    placeholder={love.string.WhoCanStart}
+                    size="medium"
+                    kind="secondary"
+                    on:selected={(event) => {
+                      setStart(event.detail)
+                    }}
+                  />
+                </div>
+              </div>
+              {#if object !== undefined}
+                <div class="antiGrid-row">
+                  <div class="antiGrid-row__header"><Label label={love.string.GuestLink} /></div>
+                  <div class="flex-row-center flex-wrap gap-2">
+                    <!-- The password is included only when it is known in this form. -->
+                    {#if plainPassword !== undefined}
+                      <Button
+                        kind="secondary"
+                        size="medium"
+                        label={love.string.CopyLinkWithPassword}
+                        on:click={() => {
+                          void copyLinkWithPassword()
+                        }}
+                      />
+                    {/if}
+                    <Button
+                      kind="negative-ghost"
+                      size="medium"
+                      label={love.string.RevokeLink}
+                      disabled={object === undefined || linkBusy}
+                      loading={linkBusy}
+                      tooltip={{ label: love.string.RevokeLinkTooltip }}
+                      on:click={() => {
+                        void revokeLink()
+                      }}
+                    />
+                  </div>
+                </div>
+              {/if}
+            </section>
+          </div>
         </div>
-      {/if}
-    </div>
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.WhoCanStart} /></div>
-      <div class="flex-row-center gap-2">
-        <!-- The values are saved with the window, the same way the name and the period are. -->
-        <Dropdown
-          items={startItems}
-          selected={startAccess}
-          placeholder={love.string.WhoCanStart}
-          size="medium"
-          kind="secondary"
-          on:selected={(event) => {
-            setStart(event.detail)
-          }}
-        />
       </div>
     </div>
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={love.string.GuestLink} /></div>
-      <div class="flex-row-center flex-wrap gap-2">
-        <Button
-          kind="secondary"
-          size="medium"
-          label={love.string.CopyGuestLink}
-          disabled={object === undefined}
-          on:click={() => {
-            void copyLink()
-          }}
-        />
-        <!-- A password is copied in either form: with the password inside the link and the bare link. -->
-        {#if plainPassword !== undefined}
-          <Button
-            kind="secondary"
-            size="medium"
-            label={love.string.CopyLinkWithPassword}
-            on:click={() => {
-              void copyLinkWithPassword()
-            }}
-          />
-        {/if}
-        <Button
-          kind="negative-ghost"
-          size="medium"
-          label={love.string.RevokeLink}
-          disabled={object === undefined || linkBusy}
-          loading={linkBusy}
-          tooltip={{ label: love.string.RevokeLinkTooltip }}
-          on:click={() => {
-            void revokeLink()
-          }}
-        />
-      </div>
-    </div>
-    <div class="section-divider" />
-    <div class="antiGrid-row">
-      <div class="antiGrid-row__header"><Label label={core.string.Members} /></div>
-      <AccountArrayEditor
-        value={members}
-        label={core.string.Members}
-        onChange={membersChanged}
-        kind="regular"
-        size="large"
-      />
-    </div>
-  </div>
-</Card>
+  </WizardDialog>
+{/if}
 
 <style lang="scss">
+  .schedule-popup {
+    width: 24rem;
+    max-width: calc(100vw - 2rem);
+    container-type: inline-size;
+  }
+  .schedule-popup--inactive {
+    width: 14rem;
+  }
+  .meeting-container {
+    container-type: inline-size;
+    min-width: 0;
+  }
+  .meeting-layout {
+    display: flex;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+  .meeting-content {
+    flex: 1;
+    min-width: 0;
+  }
+  .form-section[hidden] {
+    display: none;
+  }
+  .meeting-form[hidden] {
+    display: none;
+  }
+
   // The shared grid puts 8px under every row and gives the caption 15rem: in a form this long the
   // first stacks into uneven gaps and the second pushes every control to the right of one column.
-  .meeting-form :global(.antiGrid-row) {
+  .meeting-form .antiGrid-row {
     margin-bottom: 0;
     min-height: 2.25rem;
   }
-  .meeting-form :global(.antiGrid-row__header) {
+  .meeting-form .antiGrid-row__header {
     width: 12rem;
     flex-shrink: 0;
   }
   // A control takes the width it needs instead of stretching across the whole second column.
-  .meeting-form :global(.antiGrid-row > :not(.antiGrid-row__header)) {
+  .meeting-form .antiGrid-row > :not(.antiGrid-row__header) {
     max-width: 28rem;
   }
   .meeting-form {
@@ -594,17 +680,26 @@
     gap: 0.5rem;
   }
 
-  // A quiet line between the groups of the window: name, schedule, access, members.
-  .section-divider {
-    height: 1px;
-    margin: 0.5rem 0;
-    background-color: var(--theme-divider-color);
-    flex-shrink: 0;
-  }
-
   // The password keeps its field next to its button, not across the row.
   .password-box {
     flex: 0 1 16rem;
     min-width: 10rem;
+  }
+  .description-field {
+    margin: 0;
+    width: 100%;
+  }
+  @container (max-width: 600px) {
+    .meeting-layout {
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .meeting-form .antiGrid-row {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .meeting-form .antiGrid-row__header {
+      width: auto;
+    }
   }
 </style>

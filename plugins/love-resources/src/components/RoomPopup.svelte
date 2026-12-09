@@ -85,8 +85,7 @@
       // Keep the navigator segment: the room popup floats over the office, so the selection the
       // user made in `path[3]` must survive going back to the meeting document.
       if (current.path[2] === loveId && current.path[3] !== undefined) {
-        loc.path[3] = current.path[3]
-        loc.path.length = 4
+        loc.path = [...current.path]
       } else {
         loc.path.length = 3
       }

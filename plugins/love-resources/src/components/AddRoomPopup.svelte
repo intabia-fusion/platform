@@ -122,6 +122,7 @@
     <div class="office-step" data-id="office-owner-step">
       <span class="step-label"><Label label={contact.string.Person} /></span>
       <div class="w-full">
+        <!-- A long name is cut with an ellipsis inside the field instead of running over its border. -->
         <!-- A field of the dialog, not a small ghost button: full width, regular border, name on the
              left. Without these the picker collapsed to a 87px chip reading "Person". -->
         <AssigneeBox
@@ -213,17 +214,6 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 0.25rem;
-  }
-
-  /* A long name is cut with an ellipsis inside the field instead of running over its border. */
-  .office-step :global(.flex-presenter) {
-    min-width: 0;
-  }
-
-  .office-step :global(.flex-presenter .overflow-label) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .step-label {

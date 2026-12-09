@@ -12,18 +12,27 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Class, Doc, DocumentQuery, FindOptions, Ref } from '@hcengineering/core'
-  import type { MeetingMinutes, Room } from '@hcengineering/love'
+  import {
+    SortingOrder,
+    type Class,
+    type Doc,
+    type DocumentQuery,
+    type FindOptions,
+    type Ref
+  } from '@hcengineering/core'
+  import { MeetingStatus, type MeetingMinutes, type Room } from '@hcengineering/love'
   import { createQuery } from '@hcengineering/presentation'
-  import { Label, Section, Scroller } from '@hcengineering/ui'
+  import { Label, location, Section, Scroller, TimeSince } from '@hcengineering/ui'
   import { FilterBar, getDefaults, getResultOptions, Table, ViewletsSettingButton } from '@hcengineering/view-resources'
   import type { Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
 
   import love from '../plugin'
+  import MeetingMinutesPresenter from './MeetingMinutesPresenter.svelte'
 
   export let object: Room
   export let _class: Ref<Class<Doc>>
   export let readonly: boolean = false
+  export let finishedOnly: boolean = false
 
   let viewlet: Viewlet | undefined
   let preference: ViewletPreference | undefined
@@ -32,14 +41,16 @@
 
   const meetingsQuery = createQuery()
   let meetingsCount: number = 0
+  let meetings: MeetingMinutes[] = []
 
   $: meetingsQuery.query(
     love.class.MeetingMinutes,
-    { roomId: object._id },
+    { roomId: object._id, ...(finishedOnly ? { status: MeetingStatus.Finished } : {}) },
     (result) => {
       meetingsCount = result.total
+      meetings = result
     },
-    { limit: 1, total: true }
+    { ...(finishedOnly ? { sort: { createdOn: SortingOrder.Descending } } : { limit: 1 }), total: true }
   )
 
   let resultOptions: FindOptions<MeetingMinutes> | undefined
@@ -49,60 +60,87 @@
   })
 
   let baseQuery: DocumentQuery<MeetingMinutes>
-  $: baseQuery = { roomId: object._id }
+  $: baseQuery = { roomId: object._id, ...(finishedOnly ? { status: MeetingStatus.Finished } : {}) }
   let resultQuery: DocumentQuery<MeetingMinutes>
   $: resultQuery = { ...baseQuery }
 
   $: effectiveViewOptions = viewOptions ?? getDefaults(viewlet?.viewOptions)
+  $: tableConfig = (preference?.config ?? viewlet?.config ?? []).map((column) => {
+    if ($location.path[3] === 'rooms' && $location.path[4] === object._id) return column
+    if (column === '') return { key: '', props: { openInPopup: true } }
+    if (typeof column !== 'string' && column.key === '') {
+      return { ...column, props: { ...column.props, openInPopup: true } }
+    }
+    return column
+  })
 </script>
 
-<div class="step-tb-6">
-  <Section label={love.string.MeetingMinutes} icon={love.icon.MeetingMinutes}>
-    <svelte:fragment slot="header">
-      <!-- One settings entry: `ViewletsSettingButton` already renders the grouping selector
+{#if finishedOnly}
+  {#each meetings as meeting (meeting._id)}
+    <div class="meeting-row">
+      <MeetingMinutesPresenter value={meeting} />
+      {#if meeting.createdOn}<TimeSince value={meeting.createdOn} />{/if}
+    </div>
+  {:else}
+    <div class="antiSection-empty"><Label label={love.string.NoMeetingMinutes} /></div>
+  {/each}
+{:else}
+  <div class="step-tb-6">
+    <Section label={love.string.MeetingMinutes} icon={love.icon.MeetingMinutes}>
+      <svelte:fragment slot="header">
+        <!-- One settings entry: `ViewletsSettingButton` already renders the grouping selector
            and the "customize view" button, so a second one drew the pair twice. -->
-      <ViewletsSettingButton
-        viewletQuery={{ _id: love.viewlet.TableMeetingMinutesEmbedded }}
-        kind="tertiary"
-        bind:viewlet
-        bind:loading
-        bind:preference
-        bind:viewOptions
-      />
-    </svelte:fragment>
-
-    <svelte:fragment slot="content">
-      {#if viewlet}
-        <FilterBar
-          _class={love.class.MeetingMinutes}
-          space={undefined}
-          query={baseQuery}
-          viewOptions={effectiveViewOptions}
-          on:change={(e) => (resultQuery = e.detail)}
+        <ViewletsSettingButton
+          viewletQuery={{ _id: love.viewlet.TableMeetingMinutesEmbedded }}
+          kind="tertiary"
+          bind:viewlet
+          bind:loading
+          bind:preference
+          bind:viewOptions
         />
-        <Scroller horizontal>
-          <Table
+      </svelte:fragment>
+
+      <svelte:fragment slot="content">
+        {#if viewlet}
+          <FilterBar
             _class={love.class.MeetingMinutes}
-            config={preference?.config ?? viewlet.config}
-            query={resultQuery}
-            options={resultOptions}
-            loadingProps={{ length: meetingsCount }}
-            preferredSorting="createdOn"
-            {readonly}
+            space={undefined}
+            query={baseQuery}
+            viewOptions={effectiveViewOptions}
+            on:change={(e) => (resultQuery = e.detail)}
           />
-        </Scroller>
-      {:else}
-        <div class="antiSection-empty solid flex-col mt-3">
-          <span class="content-dark-color">
-            <Label label={love.string.NoMeetingMinutes} />
-          </span>
-        </div>
-      {/if}
-    </svelte:fragment>
-  </Section>
-</div>
+          <Scroller horizontal>
+            <Table
+              _class={love.class.MeetingMinutes}
+              config={tableConfig}
+              query={resultQuery}
+              options={resultOptions}
+              loadingProps={{ length: meetingsCount }}
+              preferredSorting="createdOn"
+              {readonly}
+            />
+          </Scroller>
+        {:else}
+          <div class="antiSection-empty solid flex-col mt-3">
+            <span class="content-dark-color">
+              <Label label={love.string.NoMeetingMinutes} />
+            </span>
+          </div>
+        {/if}
+      </svelte:fragment>
+    </Section>
+  </div>
+{/if}
 
 <style lang="scss">
+  .meeting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+  }
+
   .step-tb-6 {
     margin-top: 1.5rem;
     margin-bottom: 1.5rem;

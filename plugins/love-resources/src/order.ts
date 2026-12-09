@@ -13,9 +13,8 @@
 // limitations under the License.
 //
 //
-// LexoRank helpers for the lists the user orders by hand: the floors in the office navigator and
-// the permanent meetings inside their groups. A rank places a row between two others, so a drop
-// rewrites one document instead of renumbering everything below it.
+// LexoRank helpers for floors ordered in the office navigator. A rank places a row between two
+// others, so a drop rewrites one document instead of renumbering everything below it.
 //
 
 import type { Doc, Rank, Ref, TxOperations } from '@hcengineering/core'

@@ -16,25 +16,28 @@
   Panel header of a permanent meeting: the name, followed live, and the way into the meeting. The
   document, attachments and chat below it are rendered by the generic panel, the same way a session
   gets them. The settings of the meeting - name, members, period, guest password - have one place,
-  the gear of the meeting row in the office navigator, so this header carries no settings of its own.
+  the properties panel beside this card.
 -->
 <script lang="ts">
   import calendar, { type Event } from '@hcengineering/calendar'
   import { LIVE_MEETING_STATUSES, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
   import { getCurrentAccount } from '@hcengineering/core'
-  import { createQuery, getClient } from '@hcengineering/presentation'
+  import presentation, { copyTextToClipboard, createQuery, getClient } from '@hcengineering/presentation'
   import ui, { EditBox, Label, showPopup } from '@hcengineering/ui'
-  import { Button } from '@hcengineering/ui/kit'
+  import { Button, SplitButton } from '@hcengineering/ui/kit'
   import { createEventDispatcher, onMount } from 'svelte'
   import love from '../plugin'
-  import { canEditMeeting } from '../permissions'
+  import { isPermanentMeetingCreator } from '../permissions'
   import { joinMeeting, joinMeetingBySession, leaveMeeting } from '../meetings'
-  import PermanentMeetingForm from './PermanentMeetingForm.svelte'
   import { currentMeetingMinutes } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
-  import { videoVisible } from '../utils'
+  import { getEventMeetingLink, notifyCopied, videoVisible } from '../utils'
+  import view from '@hcengineering/view'
   import { openWidgetTab } from '@hcengineering/workbench-resources'
   import { ObjectPresenter } from '@hcengineering/view-resources'
+  import PermanentMeetingNextPresenter from './PermanentMeetingNextPresenter.svelte'
+  import MeetingLinkPopup from './MeetingLinkPopup.svelte'
+  import PermanentMeetingForm from './PermanentMeetingForm.svelte'
 
   export let object: PermanentMeeting
   export let readonly: boolean = false
@@ -53,7 +56,6 @@
 
   let currentName = object.name
   let newName = object.name
-
   $: if (live.name !== currentName) {
     newName = live.name
     currentName = live.name
@@ -65,18 +67,32 @@
     const name = newName.trim()
     if (readonly || !canRename || name === '' || name === live.name) return
     await client.diffUpdate(live, { name })
-    const series = await client.findAll(calendar.class.Event, {
-      [`${love.mixin.MeetingEventLink}.permanentMeeting`]: object._id
-    })
+    const known = live.event !== undefined ? await client.findOne(calendar.class.Event, { _id: live.event }) : undefined
+    const series =
+      known !== undefined
+        ? [known]
+        : await client.findAll(calendar.class.Event, {
+          [`${love.mixin.MeetingEventLink}.permanentMeeting`]: object._id
+        })
     for (const event of series) {
       if (event.title !== name) await client.update(event as Event, { title: name })
     }
   }
 
-  // Both are read in the header, so the attributes panel would repeat them: one place per
-  // setting, the period and the link policy in the settings window, the name here.
+  // These fields have dedicated editors in the header and properties panel.
   onMount(() => {
-    dispatch('open', { ignoreKeys: ['name', 'repeatEvery', 'meetingAccess'] })
+    dispatch('open', {
+      ignoreKeys: [
+        'name',
+        'description',
+        'event',
+        'startDate',
+        'duration',
+        'repeatEvery',
+        'reminderBefore',
+        'meetingAccess'
+      ]
+    })
   })
 
   // A session someone already started is a meeting in progress: a member joins it as a participant
@@ -91,6 +107,37 @@
       liveSession = res[0]
     }
   )
+
+  // The creator edits settings; other owners can still rename the meeting.
+  $: canEdit = isPermanentMeetingCreator(live, getCurrentAccount())
+  $: canRename = live.owners?.includes(getCurrentAccount().uuid) === true
+
+  let linkElement: HTMLButtonElement | undefined
+  let scheduleElement: HTMLButtonElement | undefined
+  let linkMenuPressed = false
+  let scheduleMenuPressed = false
+  let copyingLink = false
+
+  function openSchedule (): void {
+    if (!canEdit || readonly || scheduleMenuPressed || scheduleElement === undefined) return
+    scheduleMenuPressed = true
+    showPopup(PermanentMeetingForm, { object: live, scheduleOnly: true }, scheduleElement, () => {
+      scheduleMenuPressed = false
+    })
+  }
+
+  async function copyLink (): Promise<void> {
+    if (copyingLink) return
+    copyingLink = true
+    try {
+      const link = await getEventMeetingLink(live._id, 'meeting')
+      if (link === '') return
+      await copyTextToClipboard(link)
+      await notifyCopied(love.string.LinkCopied)
+    } finally {
+      copyingLink = false
+    }
+  }
 
   // Joining a running session directly: the room is already open, there is nothing to start.
   function joinLive (): void {
@@ -113,25 +160,17 @@
       leaving = false
     }
   }
-
-  // A meeting without a calendar series has no event to open: its window lives here, otherwise the
-  // only way into the settings would be the calendar, where such a meeting never appears.
-  $: canEdit = canEditMeeting(live, getCurrentAccount())
-  $: canRename = live.owners?.includes(getCurrentAccount().uuid) === true
-
-  function openSettings (): void {
-    showPopup(PermanentMeetingForm, { object: live }, 'content')
-  }
 </script>
 
-<div class="flex-row-center flex-between flex-gap-2 mb-4">
+<div class="flex-row-center flex-wrap flex-gap-2 mb-4">
   <div class="title flex-grow flex-col gap-1">
     <EditBox
-      disabled={readonly || !canRename}
-      placeholder={love.string.PermanentMeeting}
-      bind:value={newName}
-      on:change={changeName}
       focusIndex={1}
+      bind:value={newName}
+      disabled={readonly || !canRename}
+      placeholder={love.string.Meeting}
+      kind="large-style"
+      on:blur={changeName}
     />
     <!-- The room is part of the meeting and a user looks for it here, next to the name: the crumbs of
          the panel show the navigation path, not the links of the document. -->
@@ -142,56 +181,104 @@
       </div>
     {/if}
   </div>
-  {#if inThisMeeting}
-    {#if !$videoVisible}
+  <div class="meeting-actions flex-row-center flex-wrap flex-gap-2">
+    {#if !canEdit || readonly || inThisMeeting}
+      <span class="flex-no-shrink"><PermanentMeetingNextPresenter value={live} header /></span>
+    {/if}
+    {#if inThisMeeting}
+      {#if !$videoVisible}
+        <Button
+          label={love.string.ShowVideo}
+          size="large"
+          kind="secondary"
+          on:click={() => {
+            openWidgetTab(love.ids.MeetingWidget, 'video')
+          }}
+        />
+      {/if}
       <Button
-        label={love.string.ShowVideo}
+        label={love.string.LeaveRoom}
         size="large"
-        kind="secondary"
+        kind="negative"
+        on:click={handleLeaveRoom}
+        loading={leaving}
+        data-id="permanent-meeting-leave"
+      />
+    {:else}
+      {#if liveSession !== undefined}
+        <Button label={love.string.JoinAsParticipant} size="large" kind="secondary" on:click={joinLive} />
+      {/if}
+      {#if canEdit && !readonly}
+        <div class="meeting-action flex">
+          <SplitButton
+            bind:element={scheduleElement}
+            icon={ui.icon.Calendar}
+            size="large"
+            kind="secondary"
+            menuPressed={scheduleMenuPressed}
+            menuTooltip={{ label: love.string.MeetingScheduleSection }}
+            on:click={openSchedule}
+            on:menu={openSchedule}
+          >
+            <PermanentMeetingNextPresenter value={live} header scheduleFallback />
+          </SplitButton>
+        </div>
+      {/if}
+      <div class="meeting-action flex">
+        <SplitButton
+          bind:element={linkElement}
+          icon={view.icon.CopyLink}
+          label={presentation.string.CopyLink}
+          size="large"
+          kind="secondary"
+          hasMenu={canEdit && !readonly}
+          menuPressed={linkMenuPressed}
+          menuTooltip={{ label: love.string.MeetingLinkSettings }}
+          loading={copyingLink}
+          on:click={copyLink}
+          on:menu={() => {
+            if (linkMenuPressed || linkElement === undefined) return
+            linkMenuPressed = true
+            showPopup(MeetingLinkPopup, { meeting: live }, linkElement, () => {
+              linkMenuPressed = false
+            })
+          }}
+        />
+      </div>
+      <Button
+        label={love.string.JoinMeeting}
+        size="large"
+        kind="primary"
         on:click={() => {
-          openWidgetTab(love.ids.MeetingWidget, 'video')
+          void joinMeetingBySession(live._id, 'meeting')
         }}
+        data-id="permanent-meeting-join"
       />
     {/if}
-    <Button
-      label={love.string.LeaveRoom}
-      size="large"
-      kind="negative"
-      on:click={handleLeaveRoom}
-      loading={leaving}
-      data-id="permanent-meeting-leave"
-    />
-  {:else}
-    {#if liveSession !== undefined}
-      <Button label={love.string.JoinAsParticipant} size="large" kind="secondary" on:click={joinLive} />
-    {/if}
-    {#if canEdit}
-      <Button
-        icon={ui.icon.Gear}
-        size="large"
-        kind="secondary"
-        tooltip={{ label: ui.string.Settings }}
-        on:click={openSettings}
-        data-id="permanent-meeting-settings"
-      />
-    {/if}
-    <Button
-      label={love.string.JoinMeeting}
-      size="large"
-      kind="primary"
-      on:click={() => {
-        void joinMeetingBySession(live._id, 'meeting')
-      }}
-      data-id="permanent-meeting-join"
-    />
-  {/if}
+  </div>
 </div>
 
 <style lang="scss">
+  .meeting-actions {
+    max-width: 100%;
+  }
+
+  .meeting-action {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+
   .title {
+    min-width: min(16rem, 100%);
     font-weight: 500;
     font-size: 1.25rem;
     color: var(--theme-caption-color);
+  }
+
+  @media (max-width: 600px) {
+    .title {
+      flex-basis: 100%;
+    }
   }
 
   // The room is a note beside the name, not a second title.

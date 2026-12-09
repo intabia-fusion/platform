@@ -22,6 +22,9 @@ import contact, {
 import {
   type AttachedDoc,
   generateId,
+  makeCollabId,
+  makeCollabYdocId,
+  type Blob,
   type MarkupBlobRef,
   TxOperations,
   type Ref,
@@ -63,6 +66,7 @@ import calendar, { AccessLevel, DOMAIN_EVENT } from '@hcengineering/model-calend
 import core, { DOMAIN_SPACE } from '@hcengineering/model-core'
 import { DOMAIN_LOVE, DOMAIN_LOVE_PENDING, DOMAIN_MEETING_MINUTES } from '.'
 import love from './plugin'
+import { descriptionMarkup } from '@hcengineering/love-resources/src/description'
 
 const DOMAIN_ACTIVITY = 'activity' as Domain
 const DOMAIN_ATTACHMENT = 'attachment' as Domain
@@ -485,6 +489,49 @@ export async function backfillMeetingLinks (client: MigrationClient): Promise<vo
   }
 }
 
+// A fresh snapshot cannot overwrite an existing collaborative document or its previous snapshot.
+export async function migratePermanentMeetingDescriptions (client: MigrationClient): Promise<void> {
+  const iterator = await client.traverse<PermanentMeeting>(
+    DOMAIN_SPACE,
+    { _class: love.class.PermanentMeeting, descriptionRef: null, description: { $nin: [''] } },
+    { projection: { _id: 1, description: 1, descriptionRef: 1 } }
+  )
+  try {
+    while (true) {
+      const meetings = await iterator.next(1000)
+      if (meetings === null || meetings.length === 0) break
+      for (const meeting of meetings) {
+        if (
+          meeting.descriptionRef != null ||
+          typeof meeting.description !== 'string' ||
+          meeting.description.trim() === ''
+        ) {
+          continue
+        }
+        const collab = makeCollabId(love.class.PermanentMeeting, meeting._id, 'descriptionRef')
+        if ((await client.storageAdapter.stat(client.ctx, client.wsIds, makeCollabYdocId(collab))) !== undefined) {
+          continue
+        }
+        const blobId = generateId<Blob>()
+        const markup = Buffer.from(descriptionMarkup(meeting.description))
+        await client.storageAdapter.put(client.ctx, client.wsIds, blobId, markup, 'application/json', markup.length)
+        await client.update<PermanentMeeting>(
+          DOMAIN_SPACE,
+          {
+            _id: meeting._id,
+            _class: love.class.PermanentMeeting,
+            description: meeting.description,
+            descriptionRef: meeting.descriptionRef === null ? null : { $exists: false }
+          },
+          { descriptionRef: blobId }
+        )
+      }
+    }
+  } finally {
+    await iterator.close()
+  }
+}
+
 export const loveOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
     await tryMigrate(mode, client, loveId, [
@@ -878,6 +925,11 @@ export const loveOperation: MigrateOperation = {
         state: 'backfill-meeting-links-on-calendar-copies',
         mode: 'upgrade',
         func: backfillMeetingLinks
+      },
+      {
+        state: 'permanent-meeting-description-snapshots',
+        mode: 'upgrade',
+        func: migratePermanentMeetingDescriptions
       }
     ])
   },

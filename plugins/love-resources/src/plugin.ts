@@ -18,7 +18,7 @@ import { type Client, type Doc, type Ref } from '@hcengineering/core'
 import love, { loveId } from '@hcengineering/love'
 import { mergeIds, type IntlString, type Resource } from '@hcengineering/platform'
 import { type DocCreateFunction } from '@hcengineering/presentation/src/types'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
+import { type AnyComponent, type Location } from '@hcengineering/ui/src/types'
 import { type ViewActionAvailabilityFunction } from '@hcengineering/view'
 
 export default mergeIds(loveId, love, {
@@ -54,11 +54,11 @@ export default mergeIds(loveId, love, {
     ReminderBeforePresenter: '' as AnyComponent,
     ReminderBeforeEditor: '' as AnyComponent,
     PermanentMeetingNextPresenter: '' as AnyComponent,
-    PermanentMeetingLastSessionPresenter: '' as AnyComponent,
-    PermanentMeetingGroupPresenter: '' as AnyComponent,
-    PermanentMeetingsHeaderActions: '' as AnyComponent
+    PermanentMeetingLastSessionPresenter: '' as AnyComponent
   },
   function: {
+    OfficeDocumentLinkMatch: '' as Resource<(doc: Doc) => boolean>,
+    OfficeDocumentLinkEncode: '' as Resource<(doc: Doc) => Location>,
     CreateMeeting: '' as Resource<DocCreateFunction>,
     CreateMeetingSchedule: '' as Resource<DocCreateFunction>,
     CanShowRoomSettings: '' as Resource<ViewActionAvailabilityFunction>,
@@ -69,7 +69,6 @@ export default mergeIds(loveId, love, {
     CanDeletePermanentMeeting: '' as Resource<ViewActionAvailabilityFunction>,
     CanEditPermanentMeeting: '' as Resource<ViewActionAvailabilityFunction>,
     CanEditMeetingSettings: '' as Resource<ViewActionAvailabilityFunction>,
-    CanMergeIntoGroup: '' as Resource<ViewActionAvailabilityFunction>,
     MeetingMinutesTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     RoomTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     UserMeetingInviteTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>
@@ -175,6 +174,7 @@ export default mergeIds(loveId, love, {
     AllDayHint: '' as IntlString,
     ShowInCalendar: '' as IntlString,
     ShowInCalendarHint: '' as IntlString,
+    QuickOneHourAt: '' as IntlString,
     RecurringMeeting: '' as IntlString,
     OneOffMeeting: '' as IntlString,
     MeetingName: '' as IntlString,
@@ -191,15 +191,14 @@ export default mergeIds(loveId, love, {
     EveryMonth: '' as IntlString,
     RemindBefore: '' as IntlString,
     MeetingReminderBody: '' as IntlString,
+    MeetingGeneralSection: '' as IntlString,
+    MeetingScheduleSection: '' as IntlString,
+    MeetingParticipantsSection: '' as IntlString,
+    MeetingAccessSection: '' as IntlString,
     MeetingGroup: '' as IntlString,
-    MeetingGroupHint: '' as IntlString,
-    MeetingGroupSelected: '' as IntlString,
-    MeetingGroupNoMeetings: '' as IntlString,
+    MeetingOwner: '' as IntlString,
     OfficeNoOwnerHint: '' as IntlString,
     MeetingOrder: '' as IntlString,
-    MergeIntoGroup: '' as IntlString,
-    GroupName: '' as IntlString,
-    MeetingsWithoutGroup: '' as IntlString,
     CopyMeetingLink: '' as IntlString,
     MeetingCreateFailed: '' as IntlString,
     MeetingSettings: '' as IntlString,
@@ -207,7 +206,6 @@ export default mergeIds(loveId, love, {
     RemindBeforeMinutes: '' as IntlString,
     RepeatUntil: '' as IntlString,
     LinkReady: '' as IntlString,
-    CreateMeetingGroup: '' as IntlString,
     LinkCopied: '' as IntlString,
     RoomBusy: '' as IntlString,
     RoomBusyText: '' as IntlString,

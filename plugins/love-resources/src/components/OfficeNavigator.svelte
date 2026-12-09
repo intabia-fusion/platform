@@ -18,22 +18,29 @@
 -->
 <script lang="ts">
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
-  import ui, {
+  import {
     deviceOptionsStore as deviceInfo,
-    eventToHTMLElement,
     getCurrentLocation,
+    HeaderButton,
     navigate,
-    NavGroup,
-    NavItem,
+    panelstore,
     Scroller,
+    SearchInput,
     showPopup
   } from '@hcengineering/ui'
-  import { IconButton } from '@hcengineering/ui/kit'
+  import { getClient } from '@hcengineering/presentation'
+  import love from '@hcengineering/love'
   import { NavFooter, NavHeader, TreeSeparator } from '@hcengineering/workbench-resources'
   import plugin from '../plugin'
   import { officeView } from '../stores'
   import EditFloorPopup from './EditFloorPopup.svelte'
   import FloorsNav from './FloorsNav.svelte'
+  import PeopleNav from './PeopleNav.svelte'
+  import UpcomingMeetingsNav from './UpcomingMeetingsNav.svelte'
+  import CreatePermanentMeetingPopup from './CreatePermanentMeetingPopup.svelte'
+
+  let search: string | undefined = ''
+  $: normalizedSearch = (search ?? '').trim().toLowerCase()
 
   const canAddFloor =
     hasAccountRole(getCurrentAccount(), AccountRole.Owner) ||
@@ -54,49 +61,58 @@
   class:fly={$deviceInfo.navigator.float}
 >
   <div class="antiPanel-wrap__content hulyNavPanel-container">
-    <NavHeader label={plugin.string.Office} />
-    <NavItem
-      _id="meetings"
-      label={plugin.string.Meetings}
-      icon={plugin.icon.Cam}
-      selected={$officeView === 'meetings'}
-      on:click={() => {
-        open('meetings')
-      }}
+    <NavHeader label={plugin.string.Office}>
+      <div class="search">
+        <SearchInput bind:value={search} collapsed kind="ghost" width="100%" />
+      </div>
+    </NavHeader>
+    <HeaderButton
+      client={getClient()}
+      mainActionId={plugin.string.CreateMeeting}
+      visibleActions={canAddFloor
+        ? [plugin.string.CreateMeeting, plugin.string.AddAFloor]
+        : [plugin.string.CreateMeeting]}
+      actions={[
+        {
+          id: plugin.string.CreateMeeting,
+          label: plugin.string.CreateMeeting,
+          callback: () => showPopup(CreatePermanentMeetingPopup, {}, 'center')
+        },
+        {
+          id: plugin.string.AddAFloor,
+          label: plugin.string.AddAFloor,
+          callback: () => showPopup(EditFloorPopup, {}, 'center')
+        }
+      ]}
     />
-    <NavItem
-      _id="groups"
-      label={plugin.string.MeetingGroups}
-      icon={ui.icon.People}
-      selected={$officeView === 'groups'}
-      on:click={() => {
-        open('groups')
-      }}
-    />
-    <TreeSeparator line />
     <Scroller shrink>
-      <!-- Each floor folds open into its rooms; the grid itself stays a detail view of one floor. -->
-      <NavGroup label={plugin.string.Floors} categoryName="love-floors" isFold noDivider>
-        <!-- `extra` is rendered all the time, unlike `actions`, which only shows up on hover: adding
-             a floor is the one action of this section, so it should not have to be discovered. -->
-        <svelte:fragment slot="extra">
-          {#if canAddFloor}
-            <!-- The header is a button of its own: the wrapper swallows its click, otherwise adding
-                 a floor would also pick the section (the list has no floor to pick anyway). -->
-            <div class="flex" on:click|stopPropagation>
-              <IconButton
-                icon={ui.icon.Plus}
-                kind="tertiary"
-                size="min"
-                tooltip={{ label: plugin.string.AddAFloor }}
-                on:click={(e) => showPopup(EditFloorPopup, {}, eventToHTMLElement(e))}
-              />
-            </div>
-          {/if}
-        </svelte:fragment>
-        <FloorsNav />
-      </NavGroup>
+      <div class="flex-col flex-no-shrink">
+        <UpcomingMeetingsNav
+          selected={($officeView === 'meetings' || $officeView === 'meeting') &&
+            $panelstore.panel?._class !== love.class.Room}
+          on:click={() => {
+            open('meetings')
+          }}
+        />
+      </div>
+      <TreeSeparator line />
+      <div class="flex-col flex-no-shrink">
+        <FloorsNav search={normalizedSearch} />
+      </div>
+      <div class="min-h-3 flex-no-shrink" />
+      <div class="flex-col flex-no-shrink">
+        <PeopleNav search={normalizedSearch} />
+      </div>
     </Scroller>
     <NavFooter split />
   </div>
 </div>
+
+<style lang="scss">
+  .search {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+</style>

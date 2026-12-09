@@ -17,6 +17,8 @@ import core, {
   AccountRole,
   clone,
   type Doc,
+  type Domain,
+  type Hierarchy,
   type MeasureContext,
   type Ref,
   type SessionData,
@@ -54,6 +56,34 @@ function touchesField (ops: object, key: string): boolean {
   })
 }
 
+const policyFields = ['meetingAccess', 'linkVersion', 'linkId']
+
+function collectCheckedSpaces (
+  txes: Tx[],
+  checkName: boolean,
+  ids: Set<Ref<Space>>,
+  hierarchy: Hierarchy,
+  spaceDomain: Domain | undefined
+): void {
+  for (const tx of txes) {
+    if (tx._class === core.class.TxApplyIf) {
+      collectCheckedSpaces((tx as TxApplyIf).txes, checkName, ids, hierarchy, spaceDomain)
+      continue
+    }
+    if (tx._class !== core.class.TxUpdateDoc) continue
+    const update = tx as TxUpdateDoc<Doc>
+    if (hierarchy.findDomain(update.objectClass) !== spaceDomain) continue
+    if (
+      touchesField(update.operations, 'status') ||
+      touchesField(update.operations, '_class') ||
+      (checkName && touchesField(update.operations, 'name')) ||
+      policyFields.some((key) => touchesField(update.operations, key))
+    ) {
+      ids.add(update.objectId as Ref<Space>)
+    }
+  }
+}
+
 export class LoveMiddleware extends BaseMiddleware {
   static async create (_ctx: MeasureContext, context: PipelineContext, next?: Middleware): Promise<Middleware> {
     return new LoveMiddleware(context, next)
@@ -62,7 +92,11 @@ export class LoveMiddleware extends BaseMiddleware {
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
     if (ctx.contextData.account.uuid !== systemAccountUuid && ctx.contextData.isTriggerCtx !== true) {
       const staged = new Map<Ref<Space>, Space | null>()
-      for (const tx of txes) await this.checkTx(ctx, tx, staged)
+      const checked = new Set<Ref<Space>>()
+      const hierarchy = this.context.hierarchy
+      const spaceDomain = hierarchy.findDomain(core.class.Space)
+      collectCheckedSpaces(txes, ctx.contextData.account.role !== AccountRole.Owner, checked, hierarchy, spaceDomain)
+      for (const tx of txes) await this.checkTx(ctx, tx, staged, checked, spaceDomain)
     }
     return await this.provideTx(ctx, txes)
   }
@@ -70,18 +104,19 @@ export class LoveMiddleware extends BaseMiddleware {
   private async checkTx (
     ctx: MeasureContext<SessionData>,
     tx: Tx,
-    staged: Map<Ref<Space>, Space | null>
+    staged: Map<Ref<Space>, Space | null>,
+    checked: Set<Ref<Space>>,
+    spaceDomain: Domain | undefined
   ): Promise<void> {
     if (tx._class === core.class.TxApplyIf) {
       const conditional = new Map(staged)
-      for (const inner of (tx as TxApplyIf).txes) await this.checkTx(ctx, inner, conditional)
+      for (const inner of (tx as TxApplyIf).txes) await this.checkTx(ctx, inner, conditional, checked, spaceDomain)
       return
     }
     if (!TxProcessor.isExtendsCUD(tx._class)) return
     const cud = tx as TxCUD<Doc>
     const update = cud._class === core.class.TxUpdateDoc ? (cud as TxUpdateDoc<Doc>).operations : undefined
     const mixin = cud._class === core.class.TxMixin ? (cud as TxMixin<Doc, Doc>) : undefined
-    const policyFields = ['meetingAccess', 'linkVersion', 'linkId']
     if (
       (mixin?.mixin === love.mixin.MeetingEventLink &&
         policyFields.some((key) => touchesField(mixin.attributes, key))) ||
@@ -95,9 +130,14 @@ export class LoveMiddleware extends BaseMiddleware {
         cud
       )
     }
-    const hierarchy = this.context.hierarchy
-    if (hierarchy.findDomain(cud.objectClass) !== hierarchy.findDomain(core.class.Space)) return
     const id = cud.objectId as Ref<Space>
+    if (!checked.has(id) || mixin !== undefined) return
+    const hierarchy = this.context.hierarchy
+    if (hierarchy.findDomain(cud.objectClass) !== spaceDomain) return
+    if (tx._class === core.class.TxRemoveDoc) {
+      staged.set(id, null)
+      return
+    }
     let space = staged.get(id)
     if (space === undefined) {
       const systemCtx = ctx.newChild('love-lookup', {}) as MeasureContext<SessionData>
@@ -118,10 +158,6 @@ export class LoveMiddleware extends BaseMiddleware {
     }
     if (tx._class === core.class.TxCreateDoc && hierarchy.isDerived(cud.objectClass, core.class.Space)) {
       staged.set(id, space ?? TxProcessor.createDoc2Doc(tx as TxCreateDoc<Space>))
-      return
-    }
-    if (tx._class === core.class.TxRemoveDoc) {
-      staged.set(id, null)
       return
     }
     if (update === undefined) return

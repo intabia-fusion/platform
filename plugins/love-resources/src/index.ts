@@ -14,11 +14,12 @@ import { registerEventCardResolver, type EventCardWithEditor } from '@hcengineer
 import { type MeetingEventLink, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
 import love from '@hcengineering/love'
 import { getClient } from '@hcengineering/presentation'
+import { getCurrentResolvedLocation, showPopup } from '@hcengineering/ui'
 import view from '@hcengineering/view'
-import { showPopup } from '@hcengineering/ui'
 import { getCurrentEmployee } from '@hcengineering/contact'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import { findMeetingLink } from './meetingLink'
+import { officeDocumentLocation } from './officeView'
 
 import ControlExt from './components/meeting/ControlExt.svelte'
 import InvitesExt from './components/meeting/invites/InvitesExt.svelte'
@@ -35,6 +36,7 @@ import MeetingMinutesPresenter from './components/MeetingMinutesPresenter.svelte
 import MeetingMinutesSection from './components/MeetingMinutesSection.svelte'
 import EditMeetingMinutes from './components/EditMeetingMinutes.svelte'
 import EditPermanentMeeting from './components/EditPermanentMeeting.svelte'
+import PermanentMeetingScheduleEditor from './components/PermanentMeetingScheduleEditor.svelte'
 import EditScheduledMeeting from './components/EditScheduledMeeting.svelte'
 import EditMeeting from './components/EditMeeting.svelte'
 import MeetingMemberWindow from './components/MeetingMemberWindow.svelte'
@@ -45,9 +47,6 @@ import PermanentMeetingForm from './components/PermanentMeetingForm.svelte'
 import PermanentMeetingPresenter from './components/PermanentMeetingPresenter.svelte'
 import PermanentMeetingNextPresenter from './components/PermanentMeetingNextPresenter.svelte'
 import PermanentMeetingLastSessionPresenter from './components/PermanentMeetingLastSessionPresenter.svelte'
-import PermanentMeetingGroupPresenter from './components/PermanentMeetingGroupPresenter.svelte'
-import PermanentMeetingsHeaderActions from './components/PermanentMeetingsHeaderActions.svelte'
-import MeetingGroupPopup from './components/MeetingGroupPopup.svelte'
 import EditRoom from './components/EditRoom.svelte'
 import FloorAttributePresenter from './components/FloorAttributePresenter.svelte'
 import FloorView from './components/FloorView.svelte'
@@ -82,6 +81,7 @@ import RoomListItem from './components/RoomListItem.svelte'
 import MeetingAccessAttributeEditor from './components/MeetingAccessAttributeEditor.svelte'
 import PermanentMeetingMembersEditor from './components/PermanentMeetingMembersEditor.svelte'
 import MeetingPrivateEditor from './components/MeetingPrivateEditor.svelte'
+import RoomBooleanEditor from './components/RoomBooleanEditor.svelte'
 import RepeatEveryEditor from './components/RepeatEveryEditor.svelte'
 import ReminderBeforePresenter from './components/ReminderBeforePresenter.svelte'
 import ReminderBeforeEditor from './components/ReminderBeforeEditor.svelte'
@@ -95,6 +95,7 @@ import {
   createMeeting,
   createMeetingSchedule,
   showRoomSettings,
+  navigateToOfficeDoc,
   startTranscription,
   stopTranscription,
   getMeetingMinutesTitle,
@@ -163,8 +164,10 @@ async function canEditPermanentMeeting (object?: Doc): Promise<boolean> {
   return meeting !== undefined && isPermanentMeetingCreator(meeting, getCurrentAccount())
 }
 
-function editPermanentMeetingSettings (object: Doc): void {
-  showPopup(PermanentMeetingForm, { object: object as PermanentMeeting }, 'content')
+async function editPermanentMeetingSettings (object: Doc): Promise<void> {
+  if (await canEditPermanentMeeting(object)) {
+    showPopup(PermanentMeetingForm, { object, scheduleOnly: true }, 'content')
+  }
 }
 
 /**
@@ -210,23 +213,7 @@ async function editMeetingSettings (object: Doc): Promise<void> {
   if (link.permanentMeeting === undefined) return
   const meeting = await getClient().findOne(love.class.PermanentMeeting, { _id: link.permanentMeeting })
   if (meeting === undefined) return
-  showPopup(PermanentMeetingForm, { object: meeting }, 'content')
-}
-
-/**
- * A view action: the checked meetings come in as the preselection, and the dialog can create a
- * group from scratch, so it stays available with nothing checked.
- */
-async function canMergeIntoGroup (): Promise<boolean> {
-  return true
-}
-
-async function mergeIntoGroup (docs: Doc | Doc[] | undefined): Promise<void> {
-  const list = docs === undefined ? [] : Array.isArray(docs) ? docs : [docs]
-  const ids = list
-    .filter((it) => it._class === love.class.PermanentMeeting)
-    .map((it) => it._id as Ref<PermanentMeeting>)
-  showPopup(MeetingGroupPopup, { preselected: ids }, 'center')
+  await navigateToOfficeDoc(meeting)
 }
 
 /**
@@ -256,8 +243,9 @@ async function resolveMeetingCard (client: Client, event: Doc): Promise<Doc | Ev
   if (link === undefined && meeting === undefined) return undefined
   const configure =
     meeting !== undefined ? mayConfigure(meeting) : await mayConfigureMeeting(client, link as MeetingEventLink)
+  if (configure && meeting !== undefined) return meeting
   return {
-    object: series as Doc,
+    object: series,
     editor: configure ? EditMeeting : MeetingMemberWindow
   }
 }
@@ -302,6 +290,7 @@ export default async (): Promise<Resources> => ({
     MeetingMinutesSection,
     EditMeetingMinutes,
     EditPermanentMeeting,
+    PermanentMeetingScheduleEditor,
     EditScheduledMeeting,
     EditMeeting,
     MeetingSessionsFooter,
@@ -311,8 +300,6 @@ export default async (): Promise<Resources> => ({
     PermanentMeetingPresenter,
     PermanentMeetingNextPresenter,
     PermanentMeetingLastSessionPresenter,
-    PermanentMeetingGroupPresenter,
-    PermanentMeetingsHeaderActions,
     EditRoom,
     FloorAttributePresenter,
     FloorView,
@@ -347,11 +334,19 @@ export default async (): Promise<Resources> => ({
     MeetingAccessAttributeEditor,
     PermanentMeetingMembersEditor,
     MeetingPrivateEditor,
+    RoomBooleanEditor,
     RepeatEveryEditor,
     ReminderBeforePresenter,
     ReminderBeforeEditor
   },
   function: {
+    OfficeDocumentLinkMatch: (doc: Doc) => doc._class === love.class.Room || doc._class === love.class.PermanentMeeting,
+    OfficeDocumentLinkEncode: (doc: Doc) =>
+      officeDocumentLocation(
+        getCurrentResolvedLocation(),
+        doc._class === love.class.Room ? 'rooms' : 'meetings',
+        doc._id
+      ),
     CreateMeeting: createMeeting,
     CreateMeetingSchedule: createMeetingSchedule,
     CanShowRoomSettings: canShowRoomSettings,
@@ -361,7 +356,6 @@ export default async (): Promise<Resources> => ({
     CanLeavePermanentMeeting: canLeavePermanentMeeting,
     CanDeletePermanentMeeting: canDeletePermanentMeeting,
     CanEditPermanentMeeting: canEditPermanentMeeting,
-    CanMergeIntoGroup: canMergeIntoGroup,
     CanEditMeetingSettings: canEditMeetingSettings,
     MeetingMinutesTitleProvider: getMeetingMinutesTitle,
     RoomTitleProvider: getRoomTitle,
@@ -378,8 +372,7 @@ export default async (): Promise<Resources> => ({
     LeavePermanentMeeting: leavePermanentMeeting,
     EditPermanentMeetingSettings: editPermanentMeetingSettings,
     EditMeetingSettings: editMeetingSettings,
-    DeleteMeetingSeries: deleteMeetingSeries,
-    MergeIntoGroup: mergeIntoGroup
+    DeleteMeetingSeries: deleteMeetingSeries
   },
   completion: {
     MeetingMinutesQuery: queryMeetingMinutes

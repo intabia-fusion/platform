@@ -14,11 +14,22 @@
 //
 
 import calendar, { type Calendar, type Event, type ReccuringEvent } from '@hcengineering/calendar'
-import core, { type AccountUuid, type PersonId, type Ref, type Space, type TxOperations } from '@hcengineering/core'
+import core, {
+  type AccountUuid,
+  type MarkupBlobRef,
+  type PersonId,
+  type Ref,
+  type Space,
+  type TxOperations
+} from '@hcengineering/core'
 import love, { defaultMeetingAccess, RoomType, type PermanentMeeting, type Room } from '@hcengineering/love'
 import {
   createPermanentMeetingWithSchedule,
   createPermanentMeeting,
+  defaultMeetingStart,
+  isScheduleComplete,
+  scheduleEnd,
+  upcomingMeetingSlots,
   retryMeetingSave,
   savedGuestPassword,
   updatePermanentMeetingWithSchedule,
@@ -35,6 +46,49 @@ const other = 'account:other' as AccountUuid
 const calendarId = 'calendar:1' as Ref<Calendar>
 const space = 'space:1' as Ref<Space>
 const meetingId = 'permanent:new' as Ref<PermanentMeeting>
+
+it('requires a complete positive interval only when the schedule is enabled', () => {
+  expect(isScheduleComplete(false)).toBe(true)
+  expect(isScheduleComplete(true)).toBe(false)
+  expect(isScheduleComplete(true, startDate)).toBe(false)
+  expect(isScheduleComplete(true, startDate, startDate)).toBe(false)
+  expect(isScheduleComplete(true, startDate, startDate + HOUR)).toBe(true)
+})
+
+it('defaults the end to one hour after the selected start', () => {
+  expect(scheduleEnd(undefined)).toBeUndefined()
+  expect(scheduleEnd(startDate)).toBe(startDate + HOUR)
+  expect(scheduleEnd(startDate, 2 * HOUR)).toBe(startDate + 2 * HOUR)
+})
+
+it('rounds the suggested start up after fifteen minutes', () => {
+  const today = new Date(2026, 9, 18).getTime()
+  expect(defaultMeetingStart(today, new Date(2026, 9, 18, 11, 17).getTime())).toBe(
+    new Date(2026, 9, 18, 11, 45).getTime()
+  )
+  expect(defaultMeetingStart(today, new Date(2026, 9, 18, 11, 15).getTime())).toBe(
+    new Date(2026, 9, 18, 11, 30).getTime()
+  )
+  expect(defaultMeetingStart(today, new Date(2026, 9, 18, 23, 50).getTime())).toBe(
+    new Date(2026, 9, 19, 0, 15).getTime()
+  )
+  expect(defaultMeetingStart(new Date(2026, 9, 22).getTime(), new Date(2026, 9, 18, 23, 50).getTime())).toBe(
+    new Date(2026, 9, 22, 0, 15).getTime()
+  )
+})
+
+it('offers the next hour and two later slots across hour and day boundaries', () => {
+  expect(upcomingMeetingSlots(new Date(2026, 9, 18, 11, 26).getTime())).toEqual([
+    new Date(2026, 9, 18, 12).getTime(),
+    new Date(2026, 9, 18, 13).getTime(),
+    new Date(2026, 9, 18, 14).getTime()
+  ])
+  expect(upcomingMeetingSlots(new Date(2026, 9, 18, 23).getTime())).toEqual([
+    new Date(2026, 9, 19, 0).getTime(),
+    new Date(2026, 9, 19, 1).getTime(),
+    new Date(2026, 9, 19, 2).getTime()
+  ])
+})
 
 interface Recorded {
   method: string
@@ -146,6 +200,14 @@ function find (calls: Recorded[], method: string): Recorded[] {
 }
 
 describe('createPermanentMeetingWithSchedule', () => {
+  it('rejects an incomplete calendar schedule before writing', async () => {
+    const { client, calls } = createFakeClient()
+    await expect(
+      createPermanentMeetingWithSchedule(client, input({ startDate: undefined }), createContext())
+    ).rejects.toThrow('A meeting in the calendar requires a valid schedule')
+    expect(calls).toHaveLength(0)
+  })
+
   it('uses the supplied meeting id for a retryable create', async () => {
     const { client, calls } = createFakeClient()
     await createPermanentMeeting(
@@ -204,6 +266,28 @@ describe('createPermanentMeetingWithSchedule', () => {
     expect(find(calls, 'updateMixin')).toHaveLength(0)
 
     expect(result.meeting).toBe(meetingId)
+  })
+
+  it('creates the selected recurrence without dropping weekdays or its end', async () => {
+    const { client, calls } = createFakeClient()
+    const rules = [{ freq: 'WEEKLY' as const, byDay: ['MO', 'WE'], count: 8, endDate: startDate + 8 * WEEK }]
+    await createPermanentMeetingWithSchedule(client, input({ rules }), createContext())
+    expect(find(calls, 'addCollection')[0].args[5].rules).toEqual(rules)
+  })
+
+  it('keeps the collaborative description snapshot and the supplied meeting id', async () => {
+    const { client, calls } = createFakeClient()
+    const descriptionRef = 'blob:description' as MarkupBlobRef
+    await createPermanentMeetingWithSchedule(
+      client,
+      { ...input({ description: 'Agenda' }), descriptionRef },
+      createContext(),
+      meetingId
+    )
+    const meeting = find(calls, 'createDoc')[0]
+    expect(meeting.args[2]).toMatchObject({ description: 'Agenda', descriptionRef })
+    expect(meeting.args[3]).toBe(meetingId)
+    expect(find(calls, 'addCollection')[0].args[5].description).toBe(descriptionMarkup('Agenda'))
   })
 
   it('creates a one-off event when no period is given', async () => {
@@ -285,7 +369,7 @@ describe('createPermanentMeetingWithSchedule', () => {
 
     const result = await createPermanentMeetingWithSchedule(
       client,
-      input({ series: false, calendar: false }),
+      input({ series: false, calendar: false, startDate: undefined, duration: undefined }),
       createContext()
     )
 
@@ -299,9 +383,20 @@ describe('createPermanentMeetingWithSchedule', () => {
     // link both read it.
     const meeting = find(calls, 'createDoc')[0].args[2]
     expect(meeting.calendar).toBe(false)
-    expect(meeting.startDate).toBe(startDate)
+    expect(meeting.startDate).toBeUndefined()
+    expect(meeting.duration).toBeUndefined()
     expect(meeting.timeZone).toBe('Europe/Moscow')
     expect(meeting.repeatEvery).toBe(WEEK)
+  })
+
+  it('keeps the description on a meeting without a schedule', async () => {
+    const { client, calls } = createFakeClient()
+    await createPermanentMeetingWithSchedule(
+      client,
+      input({ series: false, calendar: false, description: 'Agenda' }),
+      createContext()
+    )
+    expect(find(calls, 'createDoc')[0].args[2].description).toBe('Agenda')
   })
 
   it('leaves the calendar flag absent when the meeting goes to the calendar', async () => {
@@ -515,6 +610,11 @@ describe('updatePermanentMeetingWithSchedule', () => {
     const unsetEvent = calls.findIndex(
       (it) => it.method === 'update' && it.args[0] === meeting && it.args[1].$unset?.event === 1
     )
+    const update = find(calls, 'update')[0].args[1]
+    expect(update.$unset).toMatchObject({ startDate: 1, duration: 1, repeatEvery: 1 })
+    expect(update.startDate).toBeUndefined()
+    expect(update.duration).toBeUndefined()
+    expect(update.repeatEvery).toBeUndefined()
     expect(removed).toBeGreaterThanOrEqual(0)
     expect(unlinked).toBeGreaterThanOrEqual(0)
     expect(unlinked).toBeLessThan(removed)
@@ -523,6 +623,15 @@ describe('updatePermanentMeetingWithSchedule', () => {
     expect(calls.filter((it) => it.method === 'removeDoc' && it.args[0] === love.class.PermanentMeeting)).toHaveLength(
       0
     )
+  })
+
+  it('clears a reserved event reference when the schedule is removed', async () => {
+    const meeting = { _id: meetingId, name: 'Daily standup', event: 'event:reserved' } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient()
+
+    await updatePermanentMeetingWithSchedule(client, meeting, input({ calendar: false }), createContext())
+
+    expect(calls.some((call) => call.method === 'update' && call.args[1].$unset?.event === 1)).toBe(true)
   })
 
   it('builds the series from the meeting schedule when the caller did not pass one', async () => {
@@ -648,6 +757,25 @@ describe('updatePermanentMeetingWithSchedule', () => {
 
     const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
     expect(update?.args[1].rules).toBeUndefined()
+
+    const editedRules = [
+      { freq: 'WEEKLY' as const, interval: 1, byDay: ['MO', 'WE'], count: 8, endDate: startDate + 8 * WEEK }
+    ]
+    const edited = createFakeClient({ events: [master] })
+    await updatePermanentMeetingWithSchedule(edited.client, meeting, input({ rules: editedRules }), createContext())
+    expect(edited.calls.find((it) => it.method === 'update' && it.args[0] === master)?.args[1].rules).toEqual(
+      editedRules
+    )
+
+    const removed = createFakeClient({ events: [master] })
+    await updatePermanentMeetingWithSchedule(
+      removed.client,
+      meeting,
+      input({ period: undefined, rules: [] }),
+      createContext()
+    )
+    expect(find(removed.calls, 'removeDoc').some((it) => it.args[2] === master._id)).toBe(true)
+    expect(find(removed.calls, 'addCollection')[0].args[0]).toBe(calendar.class.Event)
   })
 
   it('leaves the rule alone when it already repeats with the incoming period', async () => {

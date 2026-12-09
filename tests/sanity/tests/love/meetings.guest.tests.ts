@@ -23,19 +23,14 @@ import {
   openLove,
   startOrJoin,
   waitConnected,
-  waitForActiveMeetingsToFinish
+  waitForActiveMeetingsToFinish,
+  waitRoomMeeting
 } from './meeting-helpers'
 
-async function openMeetingMinutes (page: Page, roomName: string): Promise<void> {
-  // By href: the floor renders a same-named link to the Room itself, which lands on a
-  // page without the EditDoc header.
-  const link = page
-    .locator('a[href*="MeetingMinutes"]')
-    .filter({ hasText: new RegExp(`${roomName}.*20\\d{2}`) })
-    .first()
-  await expect(link).toBeVisible({ timeout: 15000 })
-  await link.click()
-  await expect(page.locator('div.hulyHeader-container').first()).toBeVisible({ timeout: 15000 })
+async function waitForMeetingMinutes (page: Page, roomName: string): Promise<void> {
+  const meeting = await waitRoomMeeting(roomName)
+  await expect.poll(() => page.url()).toContain(meeting._id)
+  await expect(page.locator('div.panel-instance [data-id="meeting-name-input"]')).toBeVisible()
 }
 
 /** Goes through the real UI action, which writes the link to the system clipboard.
@@ -44,7 +39,7 @@ async function copyGuestLinkViaUi (page: Page): Promise<string> {
   // The body carries its own `btnMoreActions` buttons and EditDoc renders two header
   // blocks, so scope to the header and take the first.
   const moreActions = page
-    .locator('.hulyHeader-container .hulyHeader-buttonsGroup.actions [data-id="btnMoreActions"]')
+    .locator('div.panel-instance .hulyHeader-container .hulyHeader-buttonsGroup.actions [data-id="btnMoreActions"]')
     .first()
   await expect(moreActions).toBeVisible({ timeout: 15000 })
   await moreActions.click()
@@ -119,7 +114,7 @@ export function registerGuestTests (): void {
 
         // Open the meeting minutes editor and copy the guest link via the
         // header More Actions menu — exactly the UI path a host would use.
-        await openMeetingMinutes(host, room as string)
+        await waitForMeetingMinutes(host, room as string)
         const guestUrl = await copyGuestLinkViaUi(host)
 
         // The stand runs Chromium with --use-fake-ui-for-media-stream, so the prompt
@@ -168,7 +163,7 @@ export function registerGuestTests (): void {
         await startOrJoin(host)
         await waitConnected(host)
 
-        await openMeetingMinutes(host, room as string)
+        await waitForMeetingMinutes(host, room as string)
         const guestUrl = await copyGuestLinkViaUi(host)
         await guestJoin(guest, guestUrl, 'Seen', 'Guest')
 
@@ -204,7 +199,7 @@ export function registerGuestTests (): void {
         await startOrJoin(host)
         await waitConnected(host)
 
-        await openMeetingMinutes(host, room as string)
+        await waitForMeetingMinutes(host, room as string)
         const guestUrl = await copyGuestLinkViaUi(host)
 
         await guestJoin(g1, guestUrl, 'First', 'Guest')
@@ -234,7 +229,7 @@ export function registerGuestTests (): void {
         await startOrJoin(host)
         await waitConnected(host)
 
-        await openMeetingMinutes(host, room as string)
+        await waitForMeetingMinutes(host, room as string)
         const guestUrl = await copyGuestLinkViaUi(host)
 
         // Host leaves; the LiveKit room empties and the meeting is finished by

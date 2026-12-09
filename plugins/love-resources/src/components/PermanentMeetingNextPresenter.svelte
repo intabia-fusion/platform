@@ -18,31 +18,53 @@
 <script lang="ts">
   import calendar, { type Event, type ReccuringInstance } from '@hcengineering/calendar'
   import { DateRangeMode, type DocumentQuery } from '@hcengineering/core'
-  import love, { type OccurrenceOverride, type PermanentMeeting } from '@hcengineering/love'
+  import type { OccurrenceOverride, PermanentMeeting } from '@hcengineering/love'
   import { createQuery } from '@hcengineering/presentation'
-  import { formatDateValue } from '@hcengineering/ui/kit'
+  import { Label } from '@hcengineering/ui'
+  import { formatDateValue, RelativeTime } from '@hcengineering/ui/kit'
+  import { onDestroy } from 'svelte'
 
-  import { nextOccurrence, seriesNextOccurrence } from '../period'
+  import love from '../plugin'
+  import { meetingHeaderOccurrence, seriesNextOccurrence } from '../period'
 
   export let value: PermanentMeeting
+  export let header = false
+  export let scheduleFallback = false
+
+  let now = Date.now()
+  const timer = header
+    ? setInterval(() => {
+        now = Date.now()
+      }, 60_000)
+    : undefined
+  onDestroy(() => {
+    if (timer !== undefined) clearInterval(timer)
+  })
 
   // No occurrences: a copy of the series answers with its own date.
   let series: Event[] = []
 
   const query = createQuery()
-  $: seriesQuery = {
-    [`${love.mixin.MeetingEventLink}.permanentMeeting`]: value._id,
-    recurringEventId: { $exists: false }
-  } satisfies DocumentQuery<Event> & Pick<DocumentQuery<ReccuringInstance>, 'recurringEventId'>
-  $: void query.query(calendar.class.Event, seriesQuery, (res) => {
-    series = res
-  })
+  $: seriesQuery =
+    value.event !== undefined
+      ? { _id: value.event }
+      : ({
+          [`${love.mixin.MeetingEventLink}.permanentMeeting`]: value._id,
+          recurringEventId: { $exists: false }
+        } satisfies DocumentQuery<Event> & Pick<DocumentQuery<ReccuringInstance>, 'recurringEventId'>)
+  $: {
+    series = []
+    void query.query(calendar.class.Event, seriesQuery, (res) => {
+      series = res
+    })
+  }
 
   // The calendar's exceptions to the series: a cancelled or moved occurrence lives only here.
   let overrides: OccurrenceOverride[] = []
   let overridesFor: string | undefined
   const overrideQuery = createQuery()
-  $: seriesEventId = series[0]?.eventId
+  $: selectedSeries = value.event !== undefined ? series.find((event) => event._id === value.event) : series[0]
+  $: seriesEventId = selectedSeries?.eventId
   $: if (seriesEventId !== overridesFor) {
     overridesFor = seriesEventId
     overrides = []
@@ -54,15 +76,31 @@
     }
   }
 
-  // The series answers through the calendar's own expansion; a meeting that exists only as a link
-  // keeps its schedule on the document itself.
+  // The calendar expansion accounts for changes and cancellations of individual occurrences.
   $: next =
-    series.length > 0
-      ? seriesNextOccurrence(series[0], Date.now(), overrides)
-      : value.startDate === undefined || value.repeatEvery === undefined || value.repeatEvery <= 0
-        ? undefined
-        : nextOccurrence(value.startDate, value.repeatEvery, Date.now())
+    selectedSeries === undefined
+      ? undefined
+      : header
+        ? meetingHeaderOccurrence(selectedSeries, now, overrides)
+        : seriesNextOccurrence(selectedSeries, Date.now(), overrides)
   $: label = next === undefined ? '' : formatDateValue(next, DateRangeMode.DATETIME)
+  $: countdown =
+    header && next !== undefined && next > now && new Date(next).toDateString() === new Date(now).toDateString()
 </script>
 
-<span class="text-sm content-dark-color">{label}</span>
+<span class="text-sm content-dark-color">
+  {#if label === '' && scheduleFallback}
+    <Label label={love.string.MeetingScheduleSection} />
+  {:else}
+    {label}
+  {/if}
+  {#if countdown}
+    <RelativeTime
+      value={next}
+      format="countdown"
+      on:timeout={() => {
+        now = Date.now()
+      }}
+    />
+  {/if}
+</span>

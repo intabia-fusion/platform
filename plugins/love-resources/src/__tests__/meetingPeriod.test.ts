@@ -15,7 +15,14 @@
 import type { RecurringRule } from '@hcengineering/calendar'
 import type { Timestamp } from '@hcengineering/core'
 import type { OccurrenceOverride } from '@hcengineering/love'
-import { nextOccurrence, periodRules, retimedRules, ruleToPeriod, seriesNextOccurrence } from '../period'
+import {
+  meetingHeaderOccurrence,
+  nextOccurrence,
+  periodRules,
+  retimedRules,
+  ruleToPeriod,
+  seriesNextOccurrence
+} from '../period'
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
@@ -162,6 +169,15 @@ describe('seriesNextOccurrence', () => {
       ...opts
     }
   }
+
+  it('keeps the actual date of a one-off after it starts', () => {
+    expect(meetingHeaderOccurrence(series({ rules: [] }), monday + HOUR_MS)).toBe(monday)
+  })
+
+  it('uses the next non-cancelled occurrence for the header', () => {
+    const cancelled: OccurrenceOverride[] = [{ originalStartTime: wednesday, date: wednesday, isCancelled: true }]
+    expect(meetingHeaderOccurrence(series(), monday + HOUR_MS, cancelled)).toBe(monday + WEEK)
+  })
 
   it('answers with the next weekday of the rule', () => {
     expect(seriesNextOccurrence(series(), monday - DAY)).toBe(monday)

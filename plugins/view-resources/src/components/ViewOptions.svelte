@@ -99,7 +99,7 @@
   })
 
   const changeToggle = (model: ViewOptionModel) => {
-    viewOptions[model.key] = !viewOptions[model.key]
+    viewOptions[model.key] = !(viewOptions[model.key] ?? model.defaultValue)
     dispatch('update', { key: model.key, value: viewOptions[model.key] })
   }
 

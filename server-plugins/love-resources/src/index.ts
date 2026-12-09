@@ -35,9 +35,7 @@ import core, {
   TxProcessor,
   TxRemoveDoc,
   TxUpdateDoc,
-  type Timestamp,
-  type MixinUpdate,
-  type UnsetOptions
+  type Timestamp
 } from '@hcengineering/core'
 import love, {
   isOffice,
@@ -46,8 +44,6 @@ import love, {
   LIVE_MEETING_STATUSES,
   MeetingStatus,
   type Office,
-  type MeetingGroup,
-  type MeetingEventLink,
   type PermanentMeeting,
   ParticipantInfo,
   Room,
@@ -1353,8 +1349,6 @@ export async function OnPermanentMeetingUpdate (txes: Tx[], control: TriggerCont
     const ops = cudTx.operations as {
       members?: AccountUuid[]
       owners?: AccountUuid[]
-      group?: Ref<MeetingGroup> | null
-      $unset?: { group?: number }
       $push?: {
         members?: AccountUuid | AccountUuid[] | { $each: AccountUuid[] }
         owners?: AccountUuid | AccountUuid[] | { $each: AccountUuid[] }
@@ -1362,30 +1356,6 @@ export async function OnPermanentMeetingUpdate (txes: Tx[], control: TriggerCont
       $pull?: {
         members?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] }
         owners?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] }
-      }
-    }
-
-    // The meetings list groups events by the group of their meeting: the event carries a copy, so it
-    // has to follow every change of the meeting's group.
-    if (ops.group !== undefined || ops.$unset?.group !== undefined) {
-      const meeting = (
-        await control.findAll(control.ctx, love.class.PermanentMeeting, { _id: cudTx.objectId }, { limit: 1 })
-      )[0]
-      if (meeting !== undefined) {
-        const group = ops.$unset?.group !== undefined ? undefined : (ops.group ?? meeting.group)
-        const attributes: MixinUpdate<Event, MeetingEventLink> & UnsetOptions =
-          group === undefined ? { $unset: { group: 1 } } : { group }
-        for (const event of await seriesEventsOf(control, cudTx.objectId)) {
-          result.push(
-            control.txFactory.createTxMixin(
-              event._id,
-              event._class,
-              event.space,
-              love.mixin.MeetingEventLink,
-              attributes
-            )
-          )
-        }
       }
     }
 

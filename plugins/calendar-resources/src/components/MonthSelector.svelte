@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -29,7 +30,7 @@
 
 <div class="month" style:grid-template-rows={`repeat(${3}, ${'1.5rem'})`}>
   {#each [...Array(12).keys()] as month}
-    {@const value = month + 1}
+    {@const value = month}
     <div
       class="cell"
       class:selected={selected.includes(value)}
@@ -46,7 +47,7 @@
         kind="ghost"
       >
         <svelte:fragment slot="content">
-          {new Date(new Date().setMonth(month)).toLocaleString('default', { month: 'short' })}
+          {new Date(2024, month, 1).toLocaleString('default', { month: 'short' })}
         </svelte:fragment>
       </Button>
     </div>

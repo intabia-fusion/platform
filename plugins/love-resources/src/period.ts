@@ -137,3 +137,13 @@ export function seriesNextOccurrence (
     horizon *= 2
   }
 }
+
+export function meetingHeaderOccurrence (
+  master: Event,
+  now: Timestamp,
+  overrides: OccurrenceOverride[] = []
+): Timestamp | undefined {
+  const recurring = master as ReccuringEvent
+  if ((recurring.rules?.length ?? 0) === 0 && (recurring.rdate?.length ?? 0) === 0) return master.date
+  return seriesNextOccurrence(master, now, overrides)
+}

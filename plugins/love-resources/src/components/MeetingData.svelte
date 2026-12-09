@@ -13,17 +13,13 @@
 // limitations under the License.
 -->
 <!--
-  Meeting switch of the event form. A repeating event has no office room: the picker stays out.
+  Meeting switch of the event form. Meetings run in the workspace service room.
 -->
 <script lang="ts">
   import type { RecurringRule } from '@hcengineering/calendar'
-  import type { Ref } from '@hcengineering/core'
-  import type { Room } from '@hcengineering/love'
-  import { Button, CheckBox, Label } from '@hcengineering/ui'
+  import { Button, CheckBox } from '@hcengineering/ui'
   import type { Writable } from 'svelte/store'
   import love from '../plugin'
-  import RoomSelector from './RoomSelector.svelte'
-  import { myOffice, rooms } from '../stores'
 
   export let state: Writable<Record<string, any>>
   // The repeat rule the calendar form holds. It decides only whether a room can be picked: a series
@@ -32,29 +28,9 @@
 
   let isMeeting = $state.isMeeting === true
 
-  $: selectedRoom = $rooms.find((r) => r._id === $state.room)
-  $: isPrivateRoom = selectedRoom?.startPrivate ?? false
-  $: repeats = rules.length > 0
-  // A permanent meeting lives in the workspace meeting room and owns no office room, so a room
-  // picked before the repeat was set must not travel with it.
-  $: if (repeats && $state.room !== undefined) $state.room = undefined
-
   function changeIsMeeting (val: boolean): void {
     $state.isMeeting = val
-  }
-
-  // `withRoom`: a one-off meeting is usually held in a place, so the own office is picked.
-  // A repeating one has nowhere to pick from, and a default would fill the setting left empty.
-  function enableMeeting (withRoom: boolean): void {
-    isMeeting = true
-    changeIsMeeting(true)
-    if (withRoom && $state.room === undefined) {
-      $state.room = $myOffice?._id
-    }
-  }
-
-  function changeRoom (val: Ref<Room>): void {
-    $state.room = val
+    if (val) $state.room = undefined
   }
 </script>
 
@@ -78,20 +54,8 @@
         changeIsMeeting(false)
         return
       }
-      enableMeeting(!repeats)
+      isMeeting = true
+      changeIsMeeting(true)
     }}
   />
 </div>
-{#if isMeeting && !repeats}
-  <RoomSelector
-    value={$state.room}
-    on:change={(ev) => {
-      changeRoom(ev.detail)
-    }}
-  />
-  {#if isPrivateRoom}
-    <div class="text-sm mt-1 ml-4 text-content-color">
-      <Label label={love.string.Private} />
-    </div>
-  {/if}
-{/if}

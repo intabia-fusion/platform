@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -443,7 +444,6 @@
   in:fade|local={{ duration: 50 }}
   bind:this={div}
   class="category-container"
-  class:list-wide={wideRows}
   class:listGrid-container={level === 0}
   class:collapsed
   class:category-one={oneCat}
@@ -494,7 +494,7 @@
     />
   {/if}
   <Scroller horizontal shrink noFade={false} showOverflowArrows>
-    <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined}>
+    <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined} wideContent={wideRows}>
       {#if !lastLevel}
         <slot
           name="category"
@@ -600,12 +600,3 @@
     </ExpandCollapse>
   </Scroller>
 </div>
-
-<style lang="scss">
-  // A list with fixed columns is as wide as its columns: laying a row out by its content makes the
-  // section roll the rows sideways instead of squeezing every column into the panel.
-  .category-container.list-wide :global(.expandcollapse-content) {
-    width: max-content;
-    min-width: 100%;
-  }
-</style>

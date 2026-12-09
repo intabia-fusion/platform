@@ -19,12 +19,14 @@
 
 import type { Ref } from '@hcengineering/core'
 import type { Floor } from '@hcengineering/love'
-import { moveItem } from './groups'
 
 /** New order of floor ids after `moved` lands on `target`; unchanged if either is unknown. */
 export function reorderFloors (floors: Floor[], moved: Ref<Floor>, target: Ref<Floor>): Array<Ref<Floor>> {
   const ids = floors.map((it) => it._id)
   const from = ids.indexOf(moved)
   const to = ids.indexOf(target)
-  return from === -1 || to === -1 ? ids : moveItem(ids, from, to)
+  if (from === -1 || to === -1 || from === to) return ids
+  const [floor] = ids.splice(from, 1)
+  ids.splice(to, 0, floor)
+  return ids
 }

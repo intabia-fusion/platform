@@ -329,21 +329,7 @@ export class GuestManager {
       target = await wsClient.findMeetingTarget(eventId, kind)
       if (target === undefined) return { status: 404, error: 'Meeting not found' }
 
-      const rejection = checkMeetingLink(target.link ?? {}, pointer ?? {}, {
-        ...target,
-        permanent:
-          target.kind === 'meeting' &&
-          (target.meeting.repeatEvery !== undefined || target.meeting.startDate === undefined),
-        nextOccurrence:
-          target.kind === 'meeting' &&
-          target.meeting.repeatEvery === undefined &&
-          target.meeting.startDate !== undefined &&
-          Date.now() < target.meeting.startDate + (target.meeting.duration ?? 0)
-            ? target.meeting.startDate
-            : target.kind === 'event'
-              ? target.nextOccurrence
-              : undefined
-      })
+      const rejection = checkMeetingLink(target.link ?? {}, pointer ?? {}, target)
       if (rejection !== undefined) {
         return {
           status: 403,

@@ -16,6 +16,7 @@
 import { test, expect } from '@playwright/test'
 import { PlatformSetting, PlatformURI } from '../utils'
 import { OfficePage } from '../model/love/office-page'
+import { assignTestOffice } from './meeting-helpers'
 
 const meetingsWs = 'meetings-ws'
 
@@ -48,14 +49,16 @@ export function registerMeetingsTests (): void {
       await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
-      // Click first room (office)
-      const rooms = officePage.page.locator('div.floorGrid-room')
-      await rooms.first().click()
-
-      // Office panel should open with Meeting minutes section header
-      await expect(page.locator('span.antiSection-header__title', { hasText: 'Meeting minutes' })).toBeVisible({
-        timeout: 10000
-      })
+      const office = await assignTestOffice()
+      try {
+        await officePage.roomHeader(office.name).click()
+        await expect(page).toHaveURL(new RegExp(`/love/people/${office.id}(?:[?#]|$)`))
+        await expect(page.locator('.person-office .chat')).toBeVisible()
+        await page.getByRole('button', { name: 'Past meetings' }).click()
+        await expect(page.locator('.person-office .history')).toBeVisible()
+      } finally {
+        await office.restore()
+      }
     })
 
     test('click-regular-room-opens-edit-panel', async ({ page }) => {

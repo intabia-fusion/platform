@@ -129,13 +129,13 @@ export class TRoom extends TDoc implements Room {
   @Hidden()
   language!: RoomLanguage
 
-  @Prop(TypeBoolean(), love.string.StartWithTranscription)
+  @Prop(TypeBoolean(), love.string.StartWithTranscription, { editor: love.component.RoomBooleanEditor })
   startWithTranscription!: boolean
 
-  @Prop(TypeBoolean(), love.string.StartWithRecording)
+  @Prop(TypeBoolean(), love.string.StartWithRecording, { editor: love.component.RoomBooleanEditor })
   startWithRecording!: boolean
 
-  @Prop(TypeBoolean(), love.string.StartPrivate)
+  @Prop(TypeBoolean(), love.string.StartPrivate, { editor: love.component.RoomBooleanEditor })
   startPrivate!: boolean
 
   @Prop(Collection(attachment.class.Attachment), attachment.string.Attachments, { shortLabel: attachment.string.Files })
@@ -388,15 +388,7 @@ export class TMeetingMinutes extends TSpace implements MeetingMinutes, Todoable 
  * chat and files live here so they survive them (F4).
  */
 @Model(love.class.PermanentMeeting, core.class.Space, DOMAIN_SPACE)
-@UX(
-  love.string.PermanentMeeting,
-  love.icon.MeetingMinutes,
-  undefined,
-  'name',
-  undefined,
-  love.string.PermanentMeetings,
-  'name'
-)
+@UX(love.string.Meeting, love.icon.MeetingMinutes, undefined, 'name', undefined, love.string.Meetings, 'name')
 export class TPermanentMeeting extends TSpace implements PermanentMeeting {
   // From TSpace: name, description, private, archived, members, owners.
 
@@ -409,10 +401,10 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
 
   language!: RoomLanguage
 
-  @Prop(TypeBoolean(), love.string.StartWithRecording)
+  @Prop(TypeBoolean(), love.string.StartWithRecording, { editor: love.component.RoomBooleanEditor })
   startWithRecording?: boolean
 
-  @Prop(TypeBoolean(), love.string.StartWithTranscription)
+  @Prop(TypeBoolean(), love.string.StartWithTranscription, { editor: love.component.RoomBooleanEditor })
   startWithTranscription?: boolean
 
   // How often the meeting is held, for a permanent meeting created from the planner: the interval
@@ -447,7 +439,9 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
 
   // Kept on the meeting itself: a query by the link mixin's nested field found nothing on some
   // adapters, so the writer could neither update nor remove the series.
-  @Hidden()
+  @Prop(TypeRef(calendar.class.Event), love.string.MeetingScheduleSection, {
+    editor: love.component.PermanentMeetingScheduleEditor
+  })
   @Index(IndexKind.Indexed)
   event?: Ref<CalendarEvent>
 
@@ -759,19 +753,6 @@ export function createModel (builder: Builder): void {
   })
 
   createAction(builder, {
-    action: love.actionImpl.ShowRoomSettings,
-    label: love.string.Settings,
-    icon: view.icon.Setting,
-    category: love.category.Office,
-    input: 'focus',
-    target: love.class.Room,
-    visibilityTester: love.function.CanShowRoomSettings,
-    context: {
-      mode: 'context'
-    }
-  })
-
-  createAction(builder, {
     action: love.actionImpl.ToggleRoomPrivacy,
     label: love.string.CloseRoom,
     icon: love.icon.DND,
@@ -823,6 +804,14 @@ export function createModel (builder: Builder): void {
   builder.mixin(love.class.PermanentMeeting, core.class.Class, activity.mixin.ActivityDoc, {})
 
   builder.mixin(love.class.Room, core.class.Class, activity.mixin.ActivityDoc, {})
+  builder.mixin(love.class.Room, core.class.Class, view.mixin.CustomObjectLinkProvider, {
+    match: love.function.OfficeDocumentLinkMatch,
+    encode: love.function.OfficeDocumentLinkEncode
+  })
+  builder.mixin(love.class.PermanentMeeting, core.class.Class, view.mixin.CustomObjectLinkProvider, {
+    match: love.function.OfficeDocumentLinkMatch,
+    encode: love.function.OfficeDocumentLinkEncode
+  })
 
   // Exclude PendingRecording from Activity feed - it should only appear in the recordings collection
   builder.mixin(love.class.PendingRecording, core.class.Class, activity.mixin.IgnoreActivity, {})
@@ -959,6 +948,15 @@ export function createModel (builder: Builder): void {
     editor: love.component.MeetingSessionsFooter
   })
 
+  const hideArchivedOption: ViewOptionModel = {
+    key: 'hideArchived',
+    type: 'toggle',
+    defaultValue: true,
+    actionTarget: 'options',
+    action: view.function.HideArchived,
+    label: view.string.HideArchived
+  }
+
   // Attached to the mixin rather than to Event, so it stays out of the calendar app.
   builder.createDoc(
     view.class.Viewlet,
@@ -967,7 +965,13 @@ export function createModel (builder: Builder): void {
       attachTo: love.mixin.MeetingEventLink,
       descriptor: calendar.viewlet.Calendar,
       config: [''],
-      configOptions: { hiddenKeys: ['title', 'date'] }
+      configOptions: { hiddenKeys: ['title', 'date'] },
+      viewOptions: {
+        storageKey: love.viewlet.TablePermanentMeetings,
+        groupBy: [],
+        orderBy: [],
+        other: [hideArchivedOption]
+      }
     },
     love.viewlet.CalendarScheduledMeetings
   )
@@ -983,7 +987,8 @@ export function createModel (builder: Builder): void {
     'language',
     'messages',
     'attachments',
-    'repeatEvery'
+    'repeatEvery',
+    'group'
   ]
 
   // A sort key is offered only when the viewlet names it: one entry left the sorting dropdown
@@ -1020,51 +1025,13 @@ export function createModel (builder: Builder): void {
       viewOptions: {
         // Every key offered in the view settings comes from this list: an empty one left the grouping
         // dropdown with nothing to pick.
-        groupBy: ['group', 'members', 'private'],
+        groupBy: ['members', 'private'],
         orderBy: PERMANENT_MEETING_ORDER,
-        other: []
+        other: [hideArchivedOption]
       }
     },
     love.viewlet.TablePermanentMeetings
   )
-
-  // The groups tab uses these columns for its personal meeting sections.
-  builder.createDoc(
-    view.class.Viewlet,
-    core.space.Model,
-    {
-      attachTo: love.class.PermanentMeeting,
-      descriptor: view.viewlet.List,
-      configOptions: { hiddenKeys: MODEL_HIDDEN_KEYS, sortable: true },
-      config: [
-        '',
-        {
-          key: '',
-          presenter: love.component.PermanentMeetingNextPresenter,
-          label: love.string.NextOccurrence,
-          displayProps: { key: 'next', suffix: true }
-        },
-        { key: 'members', props: { noJoin: true } },
-        {
-          key: '',
-          presenter: love.component.PermanentMeetingLastSessionPresenter,
-          label: love.string.PastLast,
-          displayProps: { key: 'lastEnd', suffix: true }
-        }
-      ]
-    },
-    love.viewlet.ListPermanentMeetings
-  )
-
-  // Not `view.component.ObjectPresenter`: it resolves the presenter of its own class, finds
-  // itself and renders itself with the same value - endless recursion that freezes the tab.
-  builder.mixin(love.class.MeetingGroup, core.class.Class, view.mixin.ObjectPresenter, {
-    presenter: love.component.PermanentMeetingGroupPresenter
-  })
-
-  builder.mixin(love.class.MeetingGroup, core.class.Class, view.mixin.AttributePresenter, {
-    presenter: love.component.PermanentMeetingGroupPresenter
-  })
 
   builder.mixin(love.class.PermanentMeeting, core.class.Class, view.mixin.ClassFilters, {
     filters: ['members', 'createdBy', 'createdOn', 'repeatEvery', 'private'],
@@ -1082,18 +1049,6 @@ export function createModel (builder: Builder): void {
     ]
   })
 
-  // Selection action: appears in the toolbar of the view for the checked rows.
-  builder.createDoc(view.class.Action, core.space.Model, {
-    action: love.actionImpl.MergeIntoGroup,
-    label: love.string.MergeIntoGroup,
-    icon: view.icon.List,
-    category: love.category.Office,
-    target: love.class.PermanentMeeting,
-    input: 'any',
-    context: { mode: ['browser', 'panel'] },
-    visibilityTester: love.function.CanMergeIntoGroup
-  })
-
   builder.mixin(love.class.Floor, core.class.Class, view.mixin.AttributeEditor, {
     inlineEditor: love.component.FloorAttributePresenter
   })
@@ -1107,15 +1062,6 @@ export function createModel (builder: Builder): void {
     filters: ['language'],
     ignoreKeys: ['floor', 'width', 'height', 'x', 'y', 'type', 'access']
   })
-
-  const hideArchivedOption: ViewOptionModel = {
-    key: 'hideArchived',
-    type: 'toggle',
-    defaultValue: true,
-    actionTarget: 'options',
-    action: view.function.HideArchived,
-    label: view.string.HideArchived
-  }
 
   builder.createDoc(
     view.class.Viewlet,

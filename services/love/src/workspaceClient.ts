@@ -90,32 +90,29 @@ interface MeetingTargetBase {
   title: string
   link?: Pick<MeetingEventLink, 'linkVersion' | 'meetingAccess' | 'linkId'>
   lastMeetingEnd?: Timestamp
+  permanent?: boolean
+  nextOccurrence?: Timestamp
 }
 
 export type MeetingTarget =
   | (MeetingTargetBase & {
     kind: 'event'
     master: Event
-    nextOccurrence?: Timestamp
     /** Read once with the target: `resolveSession` judges the same slot with them. */
     overrides?: OccurrenceOverride[]
   })
-  | (MeetingTargetBase & { kind: 'meeting', meeting: PermanentMeeting })
+  | (MeetingTargetBase & {
+    kind: 'meeting'
+    meeting: PermanentMeeting
+    series?: Event
+    overrides?: OccurrenceOverride[]
+  })
 
 /** The policy keys a client may change; the password and the link version are love's own. */
 export type MeetingAccessPatch = Partial<Pick<MeetingAccess, 'start' | 'past' | 'afterTtl'>>
 
 // 2x poll interval: don't force-finish meetings younger than this (see checkUnfinishedMeetings)
 export const UNFINISHED_MEETING_GRACE_MS = 60_000
-
-/**
- * Start of a meeting that runs once, `undefined` when it is always open: the repeat interval,
- * not the calendar event, is the discriminator - a one-off may be shown in the calendar too.
- */
-function oneOffStart (meeting: PermanentMeeting): Timestamp | undefined {
-  if (meeting.repeatEvery !== undefined) return undefined
-  return meeting.startDate
-}
 
 export class WorkspaceClient {
   private client!: RestClient
@@ -699,7 +696,7 @@ export class WorkspaceClient {
     kind: MeetingLinkKind = 'event',
     now: number = Date.now()
   ): Promise<MeetingTarget | undefined> {
-    if (kind === 'meeting') return await this.permanentMeetingTarget(id as Ref<PermanentMeeting>)
+    if (kind === 'meeting') return await this.permanentMeetingTarget(id as Ref<PermanentMeeting>, now)
 
     const event = await this.client.findOne(calendar.class.Event, { eventId: id, access: AccessLevel.Owner })
     if (event === undefined) return undefined
@@ -712,7 +709,7 @@ export class WorkspaceClient {
     if (link === undefined) return undefined
     const permanent = link.permanentMeeting
     if (permanent !== undefined) {
-      const meeting = await this.permanentMeetingTarget(permanent)
+      const meeting = await this.permanentMeetingTarget(permanent, now, master)
       if (meeting !== undefined) return meeting
       // A back-reference to a missing meeting makes this an orphan, not a plain series:
       // falling through reads as a schedule restriction on a meeting that is gone.
@@ -739,12 +736,25 @@ export class WorkspaceClient {
   }
 
   /** The permanent meeting as a target of its own: it is open between occurrences, not by series. */
-  private async permanentMeetingTarget (ref: Ref<PermanentMeeting>): Promise<MeetingTarget | undefined> {
+  private async permanentMeetingTarget (
+    ref: Ref<PermanentMeeting>,
+    now: number,
+    knownSeries?: Event
+  ): Promise<MeetingTarget | undefined> {
     const meeting = await this.client.findOne(love.class.PermanentMeeting, { _id: ref })
     if (meeting === undefined) return undefined
+    const series = meeting.event === undefined && knownSeries !== undefined ? knownSeries : await this.seriesOf(meeting)
+    if (series === null) return undefined
+    const recurring = series !== undefined && ((series as ReccuringEvent).rules?.length ?? 0) > 0
+    const overrides = series !== undefined ? await this.occurrenceOverrides(series, now) : undefined
     return {
       kind: 'meeting',
       meeting,
+      series,
+      overrides,
+      permanent: series === undefined || recurring,
+      nextOccurrence:
+        series !== undefined && !recurring && now < (series.dueDate ?? series.date) ? series.date : undefined,
       pointer: meeting._id,
       title: meeting.name,
       link: { linkVersion: meeting.linkVersion, meetingAccess: meeting.meetingAccess, linkId: meeting.linkId },
@@ -775,13 +785,15 @@ export class WorkspaceClient {
     return queries
   }
 
-  private async seriesOf (meeting: PermanentMeeting): Promise<Event | undefined> {
-    if (meeting.event !== undefined) return await this.client.findOne(calendar.class.Event, { _id: meeting.event })
+  private async seriesOf (meeting: PermanentMeeting): Promise<Event | undefined | null> {
+    if (meeting.event !== undefined) {
+      return (await this.client.findOne(calendar.class.Event, { _id: meeting.event })) ?? null
+    }
     // A meeting made before `event` lived on the doc keeps the series only in its link mixin,
     // read the same way the calendar trigger reads it.
     const link = await this.client.findOne(love.mixin.MeetingEventLink, { permanentMeeting: meeting._id })
     if (link === undefined) return undefined
-    return await this.client.findOne(calendar.class.Event, { eventId: link.eventId, access: AccessLevel.Owner })
+    return (await this.client.findOne(calendar.class.Event, meetingMasterQuery(link))) ?? null
   }
 
   private async writeMeetingAccess (target: MeetingTarget, patch: Partial<MeetingAccess>): Promise<void> {
@@ -938,7 +950,7 @@ export class WorkspaceClient {
   ): Promise<ResolveSessionResult> {
     const target = resolved ?? (await this.findMeetingTarget(id, kind, now))
     if (target === undefined) return { error: 'not-found' }
-    const series = target.kind === 'meeting' ? await this.seriesOf(target.meeting) : undefined
+    const series = target.kind === 'meeting' ? target.series : undefined
     const queries = await this.sessionQueries(target, series)
     const overrides =
       target.kind === 'event' ? (target.overrides ?? (await this.occurrenceOverrides(target.master, now))) : []
@@ -958,13 +970,9 @@ export class WorkspaceClient {
       // A permanent meeting has no occurrence to wait for: it is open whenever someone starts it.
       let occurrence: Timestamp | undefined
       let pin: Timestamp | undefined
-      const oneOff = target.kind === 'meeting' ? oneOffStart(target.meeting) : undefined
-      const oneOffDate = oneOff !== undefined ? (series?.date ?? oneOff) : undefined
-      const movedOneOff =
-        oneOffDate !== undefined &&
-        (series === undefined || ((series as ReccuringEvent).rules?.length ?? 0) === 0) &&
-        live?.occurrence !== undefined &&
-        live.occurrence !== oneOffDate
+      const oneOffDate =
+        series !== undefined && ((series as ReccuringEvent).rules?.length ?? 0) === 0 ? series.date : undefined
+      const movedOneOff = oneOffDate !== undefined && live?.occurrence !== undefined && live.occurrence !== oneOffDate
       if (target.kind === 'event') {
         const { current, next } = resolveOccurrence(target.master, now, overrides)
         if (current === undefined) return { error: 'no-occurrence', nextOccurrence: next }
@@ -982,18 +990,8 @@ export class WorkspaceClient {
               return { error: 'no-occurrence', nextOccurrence: series.date }
             }
           }
-          const seriesOverrides = await this.occurrenceOverrides(series, now)
+          const seriesOverrides = target.overrides ?? []
           pin = occurrencePin(resolveOccurrence(series, now, seriesOverrides).current, seriesOverrides)
-        } else {
-          // A one-off meeting runs once: outside its own window there is nothing to join. A call that
-          // started inside and outlived it is returned above instead of being cut short by a rejoin.
-          const starts = oneOffStart(target.meeting)
-          if (starts !== undefined) {
-            pin = starts
-            const opens = starts - SCHEDULED_JOIN_LEAD_MS
-            const closes = starts + (target.meeting.duration ?? 0) + SCHEDULED_MEETING_WINDOW_MS
-            if (now < opens || now >= closes) return { error: 'no-occurrence', nextOccurrence: starts }
-          }
         }
       }
 
@@ -1016,7 +1014,7 @@ export class WorkspaceClient {
 
       if (!create) return { error: 'not-started', occurrence }
 
-      const created = await this.createSession(target, pin, queries, series)
+      const created = await this.createSession(target, pin, queries)
       if (created !== undefined) return { meeting: created, created: true }
     }
     return { error: 'conflict' }
@@ -1025,15 +1023,12 @@ export class WorkspaceClient {
   private async createSession (
     target: MeetingTarget,
     occurrence: Timestamp | undefined,
-    queries: Array<DocumentQuery<MeetingMinutes>>,
-    series: Event | undefined
+    queries: Array<DocumentQuery<MeetingMinutes>>
   ): Promise<MeetingMinutes | undefined> {
     const master = target.kind === 'event' ? target.master : undefined
     const parent = target.kind === 'meeting' ? target.meeting : undefined
     const hierarchy = (await this.getTxOps()).getHierarchy()
     const link = master !== undefined ? hierarchy.asIf(master, love.mixin.MeetingEventLink) : undefined
-    // A one-off meeting keeps its room on the series mixin, not on the meeting document.
-    const seriesLink = series !== undefined ? hierarchy.asIf(series, love.mixin.MeetingEventLink) : undefined
 
     let members: AccountUuid[]
     let owners: AccountUuid[]
@@ -1070,9 +1065,8 @@ export class WorkspaceClient {
         owners,
         descriptionRef: null,
         summary: null,
-        // The room the meeting was scheduled in; a meeting without one runs in the single service
-        // room of the workspace, which is where every meeting used to run.
-        roomId: seriesLink?.room ?? parent?.room ?? link?.room ?? love.ids.ScheduledRoom,
+        // Meeting sessions use the service room; legacy event-only sessions keep their configured room.
+        roomId: parent !== undefined ? love.ids.ScheduledRoom : (link?.room ?? love.ids.ScheduledRoom),
         status: MeetingStatus.Pending,
         transcriptionState: TranscriptionState.NotStarted,
         recordingState: RecordingState.NotStarted,

@@ -55,13 +55,13 @@
 </script>
 
 {#if rule !== undefined}
-  <span class="recurrence-summary" data-id="recurrence-summary">
+  <span class="recurrence-summary content-color" data-id="recurrence-summary">
     <Label label={calendar.string.Every} />
     &nbsp;{interval}&nbsp;
     <Label label={freq} params={{ count: interval }} />
     {#if days.length > 0}
       &nbsp;·
-      {#each days as day}<Label label={day} />{/each}
+      {#each days as day, index}{#if index > 0},&nbsp;{/if}<Label label={day} />{/each}
     {/if}
     {#if rule.byMonthDay !== undefined && rule.byMonthDay.length > 0}
       &nbsp;· {rule.byMonthDay.join(', ')}
@@ -85,6 +85,5 @@
     align-items: center;
     flex-wrap: wrap;
     font-size: 0.8125rem;
-    color: var(--theme-content-color);
   }
 </style>

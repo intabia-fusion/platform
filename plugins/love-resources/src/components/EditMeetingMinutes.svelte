@@ -76,6 +76,7 @@
   let mounted = false
   $: if (mounted) {
     dispatch('open', {
+      title: object.name.trim() === '' ? undefined : object.name,
       ignoreKeys: isOutsider ? ['name', ...contentKeys] : ['name'],
       activityOptions: { enabled: !isOutsider, showInput: !isOutsider }
     })

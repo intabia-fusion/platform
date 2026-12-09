@@ -25,6 +25,7 @@
   export let timeZone: string = getUserTimezone()
   export let focusIndex = -1
   export let grow: boolean = false
+  export let responsiveWrap: boolean = false
   export let fixed: string | undefined = undefined
 
   $: sameDate = areDatesEqual(utcToZonedTime(startDate, timeZone), utcToZonedTime(dueDate, timeZone))
@@ -59,7 +60,7 @@
   }
 </script>
 
-<div class="flex-row-center flex-gap-2 flex-no-shrink" class:flex-grow={grow}>
+<div class="flex-row-center flex-gap-2 flex-no-shrink" class:flex-grow={grow} class:responsive-wrap={responsiveWrap}>
   <DateEditor
     bind:date={startDate}
     direction={sameDate ? 'horizontal' : 'vertical'}
@@ -84,3 +85,11 @@
     on:update={dueChange}
   />
 </div>
+
+<style lang="scss">
+  @container (max-width: 600px) {
+    .responsive-wrap {
+      flex-wrap: wrap;
+    }
+  }
+</style>

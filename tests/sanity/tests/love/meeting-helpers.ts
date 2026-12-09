@@ -15,17 +15,19 @@
 
 import { createRestClient, getWorkspaceToken, loadServerConfig, type RestClient } from '@hcengineering/api-client'
 import { type AccountUuid, type Ref, systemAccountUuid } from '@hcengineering/core'
+import contact from '@hcengineering/contact'
 import love, {
   MeetingStatus,
   type MeetingMinutes,
   type ParticipantInfo,
   type Room,
+  type Office,
   type PermanentMeeting,
   type UserMeetingInvite
 } from '@hcengineering/love'
 import calendar, { type Event } from '@hcengineering/calendar'
 import { generateToken } from '@hcengineering/server-token'
-import { PlatformURI, PlatformUserSecond } from '../utils'
+import { PlatformURI, PlatformUser, PlatformUserSecond } from '../utils'
 import { retry, retryIntervals } from '../retry'
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { OfficePage } from '../model/love/office-page'
@@ -98,6 +100,41 @@ export async function getSystemRestClient (): Promise<RestClient> {
   const systemToken = generateToken(systemAccountUuid, token.workspaceId, undefined, 'secret')
   cachedSystemRestClient = createRestClient(token.endpoint, token.workspaceId, systemToken)
   return cachedSystemRestClient
+}
+
+export async function assignTestOffice (restoredIds?: Array<Ref<Office>>): Promise<{
+  id: string
+  name: string
+  owner: AccountUuid
+  restore: () => Promise<void>
+}> {
+  const baseUrl = (PlatformURI ?? 'http://localhost:8083').replace(/\/$/, '')
+  const config = await loadServerConfig(baseUrl)
+  const token = await getWorkspaceToken(
+    baseUrl,
+    { email: PlatformUser, password: '1234', workspace: MEETINGS_WS },
+    config
+  )
+  const client = await getSystemRestClient()
+  const employee = await client.findOne(contact.mixin.Employee, { personUuid: token.info.account, active: true })
+  if (employee === undefined) throw new Error('Test user employee not found')
+  const office = await client.findOne<Office>(love.class.Office, {
+    floor: love.ids.MainFloor,
+    person: null,
+    ...(restoredIds !== undefined ? { _id: { $in: restoredIds } } : {})
+  })
+  if (office === undefined) throw new Error('No empty office on the main floor')
+  expect(office).toMatchObject({ _class: love.class.Office, floor: love.ids.MainFloor, person: null })
+  const name = 'Sanity office ' + office._id
+  await client.updateDoc(office._class, office.space, office._id, { name, person: employee._id })
+  return {
+    id: office._id,
+    name,
+    owner: token.info.account,
+    restore: async () => {
+      await client.updateDoc(office._class, office.space, office._id, { name: office.name, person: office.person })
+    }
+  }
 }
 
 /**

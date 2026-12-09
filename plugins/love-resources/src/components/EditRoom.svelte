@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import aiBot from '@hcengineering/ai-bot'
   import { EditBox, Label } from '@hcengineering/ui'
   import { Button } from '@hcengineering/ui/kit'
   import type { Room } from '@hcengineering/love'
@@ -29,24 +30,17 @@
   import presentation from '@hcengineering/presentation'
   import type { Ref } from '@hcengineering/core'
   import { AccountRole, getCurrentAccount } from '@hcengineering/core'
-  import { getCurrentEmployee } from '@hcengineering/contact'
 
   import love from '../plugin'
   import { getRoomName } from '../utils'
-  import {
-    infos,
-    myOffice,
-    currentRoom,
-    meetings,
-    myConnectingSessionId,
-    aiBotPerson,
-    connectingToMeeting
-  } from '../stores'
+  import { canOpenRoomSettings } from '../permissions'
+  import { infos, myOffice, currentRoom, meetings, myConnectingSessionId, connectingToMeeting } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
   import { createMeeting, joinMeeting } from '../meetings'
   import { get } from 'svelte/store'
   import RoomPreview from './RoomPreview.svelte'
-  import { cancelInvites, sendKnockRequest, outgoingInvitesStore } from '../invites'
+  import { sendKnockRequest } from '../invites'
+  import RoomKnock from './RoomKnock.svelte'
 
   export let object: Room
 
@@ -62,7 +56,11 @@
   let connecting = false
 
   onMount(() => {
-    dispatch('open', { ignoreKeys: ['name'] })
+    const ignoreKeys = ['name']
+    if (!canOpenRoomSettings(getCurrentAccount(), getMetadata(aiBot.metadata.EndpointURL) ?? '')) {
+      ignoreKeys.push('startWithTranscription', 'startWithRecording', 'startPrivate')
+    }
+    dispatch('open', { ignoreKeys })
   })
 
   // Scheduled meetings live on the service floor and never occupy this room, so only a live
@@ -85,7 +83,7 @@
     const outcome = await createMeeting(object)
     // Someone is inside a meeting we cannot see - knocking is the only way in.
     if ('refused' in outcome && outcome.refused === 'room-occupied') {
-      await knock()
+      await sendKnockRequest(object._id)
     }
   }
 
@@ -153,31 +151,7 @@
 
   $: roomInfos = getInfo(object._id, $infos)
 
-  const me = getCurrentEmployee()
-  // Agents (bot, egress recorder) outlive the meeting that finished: counting them as occupants left
-  // the room locked with nobody to knock at - neither Connect nor Knock rendered.
-  $: humanInfos = roomInfos.filter((p) => p.kind !== 'agent' && p.person !== $aiBotPerson)
-  // Room is locked if participants are present but meeting is not in our accessible meetings store
-  $: isLockedByPrivateMeeting =
-    humanInfos.length > 0 &&
-    !humanInfos.some((p) => p.person === me) &&
-    !$meetings.some((m) => m.roomId === object._id && m.status !== MeetingStatus.Finished) &&
-    getCurrentAccount().role !== AccountRole.Owner
-
-  // Track whether we already sent a knock-request for this room. Knock requests belong to the room;
-  // the server fans them out to owners.
-  $: knockTarget = humanInfos[0]?.person
-  $: pendingKnock = $outgoingInvitesStore.find((it) => it.from === me && it.room === object._id)
-  $: hasOutgoingKnock = pendingKnock !== undefined
-
-  async function knock (): Promise<void> {
-    await sendKnockRequest(object._id)
-  }
-
-  async function cancelKnock (): Promise<void> {
-    if (pendingKnock === undefined) return
-    await cancelInvites(undefined, [pendingKnock])
-  }
+  let isLockedByPrivateMeeting = false
 </script>
 
 <!-- data-id: the MeetingMinutes page carries its own `meeting-connect`, so tests need to say which
@@ -193,29 +167,8 @@
         <div data-id="meeting-connect">
           <Button label={connectLabel} size="large" kind="primary" on:click={connect} loading={connecting} />
         </div>
-      {:else if isLockedByPrivateMeeting && knockTarget !== undefined && !hasOutgoingKnock}
-        <div data-id="meeting-knock">
-          <Button
-            label={love.string.KnockAction}
-            size="large"
-            kind="primary"
-            on:click={() => {
-              void knock()
-            }}
-          />
-        </div>
-      {:else if isLockedByPrivateMeeting && hasOutgoingKnock}
-        <div data-id="meeting-knock-pending">
-          <Button
-            label={love.string.CancelKnock}
-            size="large"
-            kind="secondary"
-            on:click={() => {
-              void cancelKnock()
-            }}
-          />
-        </div>
       {/if}
+      <RoomKnock {object} bind:locked={isLockedByPrivateMeeting} />
     </div>
   </div>
   {#if object != null && roomInfos.length > 0}

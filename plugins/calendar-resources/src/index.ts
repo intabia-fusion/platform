@@ -1,5 +1,6 @@
 //
 // Copyright © 2020-2025 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -36,6 +37,7 @@ import DayCalendar from './components/DayCalendar.svelte'
 import EventParticipants from './components/EventParticipants.svelte'
 import AddParticipant from './components/AddParticipant.svelte'
 import EventRsvp from './components/EventRsvp.svelte'
+import EventScheduleFields from './components/EventScheduleFields.svelte'
 import EventTimeEditor from './components/EventTimeEditor.svelte'
 import EventTimeExtraButton from './components/EventTimeExtraButton.svelte'
 import IntegrationConfigure from './components/IntegrationConfigure.svelte'
@@ -62,6 +64,7 @@ export {
   EventParticipants,
   AddParticipant,
   EventRsvp,
+  EventScheduleFields,
   EventTimeEditor,
   EventTimeExtraButton,
   EventReminders,

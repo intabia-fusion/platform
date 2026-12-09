@@ -25,7 +25,8 @@ import calendar, {
   getPrimaryCalendar,
   type Calendar,
   type Event,
-  type ReccuringEvent
+  type ReccuringEvent,
+  type RecurringRule
 } from '@hcengineering/calendar'
 import core, {
   generateId,
@@ -34,6 +35,7 @@ import core, {
   type Client,
   type DocumentUpdate,
   type MixinUpdate,
+  type MarkupBlobRef,
   type PersonId,
   type Ref,
   type Space,
@@ -43,7 +45,6 @@ import core, {
 import {
   defaultMeetingAccess,
   type MeetingEventLink,
-  type MeetingGroup,
   type PermanentMeeting,
   type Room,
   type RoomLanguage,
@@ -90,6 +91,8 @@ export interface PermanentMeetingInput {
   /** Repeat period in msec; absent creates a one-off meeting. */
   period?: number
   endDate?: number
+  /** Explicit recurrence from the editor, only when the user changed it. */
+  rules?: RecurringRule[]
   members: AccountUuid[]
   /** Lead time of the single reminder; the smallest of `reminders` when the list is set. */
   reminderBefore: number
@@ -99,8 +102,6 @@ export interface PermanentMeetingInput {
   guestPassword?: string | null
   /** Who may start the session. Written over a fresh read so the password hash survives the save. */
   startAccess?: 'link' | 'members'
-  /** Group the meeting is created in, when the dialog was opened from a group header. */
-  group?: Ref<MeetingGroup>
   /**
    * Put the meeting into the calendar and the planner as a series. Defaults to true; only the
    * "new meeting" dialog of the permanent meetings list can pass false.
@@ -113,8 +114,45 @@ export interface PermanentMeetingInput {
   series?: boolean
 }
 
-/** A meeting being created has a schedule; a save of an existing one may leave it out. */
-export type NewPermanentMeetingInput = PermanentMeetingInput & { startDate: number, duration: number }
+/** A meeting may be created without a schedule. */
+export type NewPermanentMeetingInput = PermanentMeetingInput & {
+  descriptionRef?: MarkupBlobRef | null
+}
+
+type ScheduledMeetingInput = NewPermanentMeetingInput & { startDate: number, duration: number }
+
+export function isScheduleComplete (inCalendar: boolean, startDate?: number, dueDate?: number): boolean {
+  return (
+    !inCalendar ||
+    (startDate !== undefined &&
+      dueDate !== undefined &&
+      Number.isFinite(startDate) &&
+      Number.isFinite(dueDate) &&
+      dueDate > startDate)
+  )
+}
+
+export function scheduleEnd (startDate: number | undefined, duration = 60 * 60 * 1000): number | undefined {
+  return startDate === undefined ? undefined : startDate + duration
+}
+
+export function defaultMeetingStart (day: number, now: number): number {
+  const selected = new Date(day)
+  const current = new Date(now)
+  const quarterHour = 15 * 60 * 1000
+  const rounded = new Date(Math.ceil((now + quarterHour) / quarterHour) * quarterHour)
+  const today = selected.toDateString() === current.toDateString()
+  selected.setHours(rounded.getHours(), rounded.getMinutes(), 0, 0)
+  if (today && rounded.toDateString() !== current.toDateString()) selected.setDate(selected.getDate() + 1)
+  return selected.getTime()
+}
+
+export function upcomingMeetingSlots (now: number): number[] {
+  const next = new Date(now)
+  next.setMinutes(60, 0, 0)
+  const hour = 60 * 60 * 1000
+  return [next.getTime(), next.getTime() + hour, next.getTime() + 2 * hour]
+}
 
 /**
  * The calendar that keeps the events of meetings made in the section. It is the user's own
@@ -181,6 +219,8 @@ export async function createPermanentMeeting (
   client: TxOperations,
   data: {
     name: string
+    description?: string
+    descriptionRef?: MarkupBlobRef | null
     type: RoomType.Video | RoomType.Audio
     language: string
     startWithRecording: boolean
@@ -189,7 +229,6 @@ export async function createPermanentMeeting (
     owners: AccountUuid[]
     repeatEvery?: number
     reminderBefore?: number
-    group?: Ref<MeetingGroup>
     startDate?: number
     /** Length of a one-off meeting in ms: the series is what says it for a recurring one. */
     duration?: number
@@ -221,8 +260,8 @@ export async function createPermanentMeeting (
       members: data.members,
       owners: data.owners,
       archived: false,
-      description: '',
-      descriptionRef: null,
+      description: data.description ?? '',
+      descriptionRef: data.descriptionRef ?? null,
       repeatEvery: data.repeatEvery,
       reminderBefore: data.reminderBefore,
       // The schedule kept on the meeting itself: the "next meeting" column falls back to it when
@@ -233,8 +272,6 @@ export async function createPermanentMeeting (
       timeZone: data.timeZone,
       // Only the explicit "no calendar" is stored: a missing flag means the meeting has its series.
       ...(data.calendar === false ? { calendar: false } : {}),
-      // Only when the dialog was opened from a group header: absent stays absent, not null.
-      ...(data.group !== undefined ? { group: data.group } : {}),
       // A permanent meeting is an always-open room: whoever holds the link may open a session,
       // outside any occurrence, so the default `start: 'members'` made a guest wait for one.
       meetingAccess: {
@@ -284,7 +321,7 @@ function meetingLinkFields (
 async function createMeetingEvent (
   client: TxOperations,
   meeting: Ref<PermanentMeeting>,
-  input: NewPermanentMeetingInput,
+  input: ScheduledMeetingInput,
   ctx: ScheduleContext,
   planner: boolean,
   eventRef: Ref<Event> = generateId<Event>()
@@ -293,7 +330,9 @@ async function createMeetingEvent (
   const allDay = input.allDay === true
   const eventCalendar = planner ? ctx.calendarId : await findOrCreateMeetingsCalendar(client, ctx)
 
-  const rules = input.period !== undefined ? periodRules(input.startDate, input.period) : []
+  const rules =
+    input.rules?.map((rule) => ({ ...rule })) ??
+    (input.period !== undefined ? periodRules(input.startDate, input.period) : [])
   if (rules.length > 0 && input.endDate !== undefined) rules[0] = { ...rules[0], endDate: input.endDate }
 
   const members = input.members.includes(ctx.me) ? input.members : [ctx.me, ...input.members]
@@ -407,7 +446,8 @@ export interface CreatedMeeting {
 export async function createPermanentMeetingWithSchedule (
   client: TxOperations,
   input: NewPermanentMeetingInput,
-  ctx: ScheduleContext
+  ctx: ScheduleContext,
+  meetingId?: Ref<PermanentMeeting>
 ): Promise<CreatedMeeting> {
   const type = RoomType.Video
   const language = ctx.language as RoomLanguage
@@ -421,41 +461,63 @@ export async function createPermanentMeetingWithSchedule (
   const series = input.series === true
   const inCalendar = input.calendar !== false
   const withEvent = series || inCalendar
+  if (
+    withEvent &&
+    (input.startDate === undefined ||
+      input.duration === undefined ||
+      !Number.isFinite(input.startDate) ||
+      !Number.isFinite(input.duration) ||
+      input.duration <= 0)
+  ) {
+    throw new Error('A meeting in the calendar requires a valid schedule')
+  }
   const members = input.members.includes(ctx.me) ? input.members : [ctx.me, ...input.members]
   // The ref is minted before any write: a create that dies on the event leaves a meeting that
   // already names it, so the retry fills that event in rather than building a second one.
   const eventRef = withEvent ? generateId<Event>() : undefined
 
-  const meeting = await createPermanentMeeting(client, {
-    name: input.name,
-    type,
-    language,
-    startWithRecording,
-    startWithTranscription,
-    members,
-    owners: [ctx.me],
-    repeatEvery: input.period,
-    reminderBefore: input.reminderBefore,
-    group: input.group,
-    startDate: input.startDate,
-    duration: input.duration,
-    // The room matters for a one-off meeting: its session runs there. A permanent meeting owns no
-    // room, so the field stays empty and the session uses the workspace service room.
-    room: input.room,
-    timeZone,
-    calendar: input.calendar,
-    planner: series,
-    event: eventRef,
-    // Until the requested password is confirmed, only a participant may start the session and the
-    // link itself is shut: a guest would otherwise join a call a member already opened.
-    startAccess: requestedPassword(input) ? 'members' : input.startAccess,
-    guestAccess: requestedPassword(input) ? 'closed' : undefined
-  })
+  const meeting = await createPermanentMeeting(
+    client,
+    {
+      name: input.name,
+      description: input.description,
+      descriptionRef: input.descriptionRef,
+      type,
+      language,
+      startWithRecording,
+      startWithTranscription,
+      members,
+      owners: [ctx.me],
+      repeatEvery: input.period,
+      reminderBefore: input.reminderBefore,
+      startDate: withEvent ? input.startDate : undefined,
+      duration: withEvent ? input.duration : undefined,
+      // The room matters for a one-off meeting: its session runs there. A permanent meeting owns no
+      // room, so the field stays empty and the session uses the workspace service room.
+      room: input.room,
+      timeZone,
+      calendar: input.calendar,
+      planner: series,
+      event: eventRef,
+      // Until the requested password is confirmed, only a participant may start the session and the
+      // link itself is shut: a guest would otherwise join a call a member already opened.
+      startAccess: requestedPassword(input) ? 'members' : input.startAccess,
+      guestAccess: requestedPassword(input) ? 'closed' : undefined
+    },
+    meetingId
+  )
 
   let eventId = ''
-  if (eventRef !== undefined) {
+  if (eventRef !== undefined && input.startDate !== undefined && input.duration !== undefined) {
     try {
-      const created = await createMeetingEvent(client, meeting, { ...input, members }, ctx, series, eventRef)
+      const created = await createMeetingEvent(
+        client,
+        meeting,
+        { ...input, members, startDate: input.startDate, duration: input.duration },
+        ctx,
+        series,
+        eventRef
+      )
       eventId = created.eventId
     } catch {
       // The meeting is written already: handing its ref back keeps the next Save beside it.
@@ -544,7 +606,7 @@ function rebuiltInput (
   input: PermanentMeetingInput,
   meeting: PermanentMeeting,
   members: AccountUuid[]
-): NewPermanentMeetingInput {
+): ScheduledMeetingInput {
   const startDate = input.startDate ?? meeting.startDate
   const duration = input.duration ?? meeting.duration
   if (startDate === undefined || duration === undefined) {
@@ -575,18 +637,21 @@ export async function updatePermanentMeetingWithSchedule (
     // A one-off has no period, and a repeating meeting holds no room: the two fields are exclusive,
     // so one of them is cleared by the same write that sets the other.
     $unset: {
-      ...(input.period === undefined ? { repeatEvery: 1 } : { room: 1 })
+      ...(input.calendar === false
+        ? { startDate: 1, duration: 1, repeatEvery: 1 }
+        : input.period === undefined
+          ? { repeatEvery: 1 }
+          : { room: 1 })
     },
-    ...(input.period !== undefined ? { repeatEvery: input.period } : {}),
+    ...(input.calendar !== false && input.period !== undefined ? { repeatEvery: input.period } : {}),
     // Kept in step with the series: a meeting without one reads its schedule from here. A save that
     // did not move the schedule leaves both fields alone.
-    ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
-    ...(input.duration !== undefined ? { duration: input.duration } : {}),
+    ...(input.calendar !== false && input.startDate !== undefined ? { startDate: input.startDate } : {}),
+    ...(input.calendar !== false && input.duration !== undefined ? { duration: input.duration } : {}),
     // `description` is a plain space attribute, shown as it is; the markup goes to the event,
     // the only place that renders it.
     ...(input.description !== undefined ? { description: input.description } : {}),
     ...(input.room !== undefined && input.period === undefined ? { room: input.room } : {}),
-    ...(input.group !== undefined ? { group: input.group } : {}),
     timeZone
   })
   if (removed.length > 0) await client.update(object, { $pull: { members: { $in: removed } } })
@@ -660,7 +725,7 @@ export async function updatePermanentMeetingWithSchedule (
   if (input.calendar === false) {
     // "Not in the calendar" has to mean it: both pointers are severed before the event goes,
     // or the server trigger would delete a meeting that still names the removed series.
-    if (series.length > 0) await client.update(object, { $unset: { event: 1 } })
+    if (eventRef !== undefined || series.length > 0) await client.update(object, { $unset: { event: 1 } })
     for (const event of series) await removeMeetingEvent(client, event)
   } else {
     // The switch was off and is now on: the meeting gets the event it never had, built the same way
@@ -707,7 +772,9 @@ export async function updatePermanentMeetingWithSchedule (
         update.date = date
         update.dueDate = allDay ? new Date(date).setHours(23, 59, 59, 999) : date + length
       }
-      if (input.period !== undefined) {
+      if (input.rules !== undefined) {
+        update.rules = input.rules
+      } else if (input.period !== undefined) {
         // A save that only renames passes the period the meeting already has: rebuilding
         // the rule from it collapsed Monday+Wednesday to Monday, so write only if it changed.
         const rule = (event as ReccuringEvent).rules?.[0]

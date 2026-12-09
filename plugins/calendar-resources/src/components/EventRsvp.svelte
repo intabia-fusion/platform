@@ -83,7 +83,7 @@
 
 {#if isOrganiser}
   {#if invited > 0}
-    <div class="flex-row-center flex-gap-2 rsvp-summary" class:rsvp-indent={indent}>
+    <div class="flex-row-center flex-gap-2 text-sm content-color" class:rsvp-indent={indent}>
       {#if (liveSummary?.accepted ?? 0) > 0}
         <span>{liveSummary?.accepted} <Label label={calendar.string.RsvpAccepted} /></span>
       {/if}
@@ -119,10 +119,5 @@
   // padding, so the row stays flush with every other row of the card.
   .rsvp-indent {
     padding-left: 1.25rem;
-  }
-
-  .rsvp-summary {
-    font-size: 0.75rem;
-    color: var(--theme-content-color);
   }
 </style>

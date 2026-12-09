@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,19 +16,16 @@
 <script lang="ts">
   import type { Contact, Person } from '@hcengineering/contact'
   import type { Ref } from '@hcengineering/core'
-  import type { Floor as FloorType, Office, Room } from '@hcengineering/love'
-  import love, { isOffice } from '@hcengineering/love'
-  import { SpecialView } from '@hcengineering/workbench-resources'
-  import { deviceOptionsStore as deviceInfo, Label } from '@hcengineering/ui'
-  import ui from '@hcengineering/ui'
+  import love, { type Floor as FloorType, type Office, type Room } from '@hcengineering/love'
+  import { isOffice } from '@hcengineering/love'
+  import { Component, deviceOptionsStore as deviceInfo, location } from '@hcengineering/ui'
   import view from '@hcengineering/view'
   import { onDestroy } from 'svelte'
-  import lovePlugin from '../plugin'
   import { currentFloor, ensureOfficeDetailsLoaded, officeView, rooms } from '../stores'
 
   import Floor from './Floor.svelte'
   import FloorConfigure from './FloorConfigure.svelte'
-  import MeetingGroupsView from './MeetingGroupsView.svelte'
+  import PersonOffice from './PersonOffice.svelte'
   import MeetingsView from './MeetingsView.svelte'
 
   void ensureOfficeDetailsLoaded()
@@ -50,18 +48,21 @@
 </script>
 
 <div class="antiPanel-component filledNav" bind:this={replacedPanel}>
-  {#if $officeView === 'meetings'}
-    <!-- Calendar and table; the list of meetings is the groups tab. -->
+  {#if $officeView === 'room' || $officeView === 'meeting'}
+    {#key $location.path[4]}
+      <Component
+        is={view.component.EditDoc}
+        props={{
+          _id: $location.path[4],
+          _class: $officeView === 'room' ? love.class.Room : love.class.PermanentMeeting,
+          allowClose: false
+        }}
+      />
+    {/key}
+  {:else if $officeView === 'meetings'}
     <MeetingsView />
-  {:else if $officeView === 'floors'}
-    <!-- Nothing is picked yet: the floors list is in the navigator, the grid is its detail view. -->
-    <div class="flex-col h-full justify-center items-center">
-      <span class="content-color"><Label label={lovePlugin.string.SelectFloor} /></span>
-    </div>
-  {:else if $officeView === 'groups'}
-    <!-- Three sets of rows: calendar meetings, permanent meetings with a series, and link-only
-         meetings. Each shares the viewlets of the class, so grouping and sorting hold. -->
-    <MeetingGroupsView />
+  {:else if $officeView === 'person'}
+    <PersonOffice />
   {:else if configure}
     <FloorConfigure
       rooms={getRooms($rooms, floor)}

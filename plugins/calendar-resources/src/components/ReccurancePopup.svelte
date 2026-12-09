@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,13 +14,19 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { RecurringRule } from '@hcengineering/calendar'
+  import { getWeekday, type RecurringRule } from '@hcengineering/calendar'
   import type { Timestamp } from '@hcengineering/core'
   import type { DropdownIntlItem } from '@hcengineering/ui'
-  import ui, { Button, DropdownLabelsIntl, Label, NumberInput, RadioButton } from '@hcengineering/ui'
+  import ui, { Button, CheckBox, DropdownLabelsIntl, Label, NumberInput, RadioButton } from '@hcengineering/ui'
+  import { Button as KitButton } from '@hcengineering/ui/kit'
   import { createEventDispatcher } from 'svelte'
   import calendar from '../plugin'
+  import type { SetPosRules } from '../types'
+  import { updateRecurrenceSelectors } from '../recurrenceSelectors'
+  import ByDateSelector from './ByDateSelector.svelte'
   import DateEditor from './DateEditor.svelte'
+  import MonthSelector from './MonthSelector.svelte'
+  import SetPosSelector from './SetPosSelector.svelte'
   import RecurrenceSummary from './RecurrenceSummary.svelte'
 
   export let rules: RecurringRule[]
@@ -32,6 +39,44 @@
   let periodType: Freq = (rules[0]?.freq as Freq) ?? 'WEEKLY'
   let interval: number = rules[0]?.interval ?? 1
   let until: number = rules[0]?.endDate ?? Math.max(startDate, Date.now())
+
+  let isByMonthDay = rules[0]?.bySetPos === undefined
+  let byMonthDay = [...(rules[0]?.byMonthDay ?? [new Date(startDate).getDate()])]
+  let isYearBySetPos = rules[0]?.bySetPos !== undefined
+  let byMonth = [...(rules[0]?.byMonth ?? [new Date(startDate).getMonth()])]
+  let selectedWeekdays = [
+    ...(rules[0]?.freq === 'WEEKLY'
+      ? (rules[0]?.byDay ?? [getWeekday(new Date(startDate))])
+      : [getWeekday(new Date(startDate))])
+  ]
+  const defaultDays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+  let setPos: SetPosRules = {
+    bySetPos: [...(rules[0]?.bySetPos ?? [1])],
+    byDay: [...(rules[0]?.bySetPos !== undefined ? (rules[0]?.byDay ?? defaultDays) : defaultDays)]
+  }
+  const initialSelectors = JSON.stringify({
+    isByMonthDay,
+    byMonthDay,
+    isYearBySetPos,
+    byMonth,
+    selectedWeekdays,
+    setPos
+  })
+  const weekdays = [
+    { id: 'MO', label: calendar.string.MondayShort },
+    { id: 'TU', label: calendar.string.TuesdayShort },
+    { id: 'WE', label: calendar.string.WednesdayShort },
+    { id: 'TH', label: calendar.string.ThursdayShort },
+    { id: 'FR', label: calendar.string.FridayShort },
+    { id: 'SA', label: calendar.string.SaturdayShort },
+    { id: 'SU', label: calendar.string.SundayShort }
+  ]
+
+  function weekdayClick (day: string): void {
+    selectedWeekdays = selectedWeekdays.includes(day)
+      ? selectedWeekdays.filter((it) => it !== day)
+      : [...selectedWeekdays, day]
+  }
 
   const dispatch = createEventDispatcher()
 
@@ -68,6 +113,12 @@
     selected: string
     until: number
     count: number
+    isByMonthDay: boolean
+    byMonthDay: number[]
+    isYearBySetPos: boolean
+    byMonth: number[]
+    selectedWeekdays: string[]
+    setPos: SetPosRules
   }): RecurringRule {
     const res: RecurringRule = { ...(rules[0] ?? { freq: settings.periodType }) }
     if (settings.periodType !== (rules[0]?.freq ?? 'WEEKLY')) res.freq = settings.periodType
@@ -81,6 +132,17 @@
       res.endDate = settings.until
     } else if (settings.selected === 'after' && settings.count !== rules[0]?.count) {
       res.count = settings.count
+    }
+    const selectors = {
+      isByMonthDay: settings.isByMonthDay,
+      byMonthDay: settings.byMonthDay,
+      isYearBySetPos: settings.isYearBySetPos,
+      byMonth: settings.byMonth,
+      selectedWeekdays: settings.selectedWeekdays,
+      setPos: settings.setPos
+    }
+    if (settings.periodType !== (rules[0]?.freq ?? 'WEEKLY') || JSON.stringify(selectors) !== initialSelectors) {
+      updateRecurrenceSelectors(res, selectors)
     }
     return res
   }
@@ -98,9 +160,19 @@
     interval,
     selected,
     until,
-    count
+    count,
+    isByMonthDay,
+    byMonthDay,
+    isYearBySetPos,
+    byMonth,
+    selectedWeekdays,
+    setPos
   })
-  $: invalid = isInvalid(preview)
+  $: invalid =
+    isInvalid(preview) ||
+    (periodType === 'WEEKLY' && selectedWeekdays.length === 0) ||
+    (periodType === 'MONTHLY' && isByMonthDay && byMonthDay.length === 0) ||
+    (periodType === 'YEARLY' && byMonth.length === 0)
 
   function save (): void {
     if (invalid) return
@@ -119,6 +191,51 @@
       <NumberInput bind:value={interval} maxWidth="4rem" maxDigitsAfterPoint={0} minValue={1} />
       <DropdownLabelsIntl bind:selected={periodType} items={ddItems} size="medium" params={{ count: interval }} />
     </div>
+    {#if periodType === 'WEEKLY'}
+      <div class="flex-row-center mt-3">
+        <span class="min-w-12"><Label label={calendar.string.On} /></span>
+        <div class="flex-row-center flex-wrap gap-1-5 ml-1-5">
+          {#each weekdays as day}
+            <KitButton
+              shape="round"
+              size="extra-small"
+              kind="secondary"
+              selected={selectedWeekdays.includes(day.id)}
+              label={day.label}
+              on:click={() => {
+                weekdayClick(day.id)
+              }}
+            />
+          {/each}
+        </div>
+      </div>
+    {:else if periodType === 'MONTHLY'}
+      <RadioButton
+        group={isByMonthDay}
+        value={true}
+        labelIntl={calendar.string.Each}
+        action={() => {
+          isByMonthDay = true
+        }}
+      />
+      <ByDateSelector bind:selected={byMonthDay} disabled={!isByMonthDay} />
+      <RadioButton
+        group={isByMonthDay}
+        value={false}
+        labelIntl={calendar.string.OnThe}
+        action={() => {
+          isByMonthDay = false
+        }}
+      />
+      <SetPosSelector bind:setPos disabled={isByMonthDay} />
+    {:else if periodType === 'YEARLY'}
+      <MonthSelector bind:selected={byMonth} />
+      <div class="flex-row-center flex-gap-1">
+        <CheckBox bind:checked={isYearBySetPos} />
+        <Label label={calendar.string.OnThe} />
+      </div>
+      <SetPosSelector bind:setPos disabled={!isYearBySetPos} />
+    {/if}
     <div class="flex-row-center min-h-8">
       <Label label={calendar.string.Ends} />
     </div>
@@ -186,6 +303,7 @@
     background: var(--theme-popup-color);
     box-shadow: var(--theme-popup-shadow);
     width: 25rem;
+    max-width: calc(100vw - 2rem);
     border-radius: 1rem;
 
     .header {
@@ -195,6 +313,10 @@
     }
 
     .content {
+      padding: 0 1.25rem 1.25rem;
+    }
+
+    .preview {
       padding: 0 1.25rem 1.25rem;
     }
 
