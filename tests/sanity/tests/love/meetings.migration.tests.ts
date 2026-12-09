@@ -14,8 +14,10 @@
 //
 
 import { expect, test } from '@playwright/test'
-import { PlatformSetting, PlatformURI } from '../utils'
+import love from '@hcengineering/love'
+import { PlatformSetting } from '../utils'
 import { OfficePage } from '../model/love/office-page'
+import { getMeetingsUser } from './meeting-helpers'
 
 const meetingsWs = 'meetings-ws'
 
@@ -26,21 +28,21 @@ export function registerMigrationTests (): void {
 
     test.beforeEach(async ({ page }) => {
       officePage = new OfficePage(page)
-      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
+      await officePage.openMainFloor(meetingsWs)
     })
 
     test('floor and rooms restored from backup', async ({ page }) => {
-      await officePage.navigateToOffice()
-      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
       const rooms = page.locator('div.floorGrid-room')
       await expect(rooms.first()).toBeVisible()
       expect(await rooms.count()).toBeGreaterThan(0)
+      const { client } = await getMeetingsUser()
+      const restoredRoom = await client.findOne(love.class.Room, { name: 'Meeting Room 1' })
+      expect(restoredRoom).toMatchObject({ _id: '69d3648fc0f8f63d32dbdee7', floor: love.ids.MainFloor })
+      await expect(officePage.roomCellByDataId('Meeting Room 1')).toBeVisible()
     })
 
     test('meeting minutes panel renders for restored office', async ({ page }) => {
-      await officePage.navigateToOffice()
-      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       const rooms = page.locator('div.floorGrid-room')
@@ -53,8 +55,6 @@ export function registerMigrationTests (): void {
     test('legacy meeting-minutes domain does not break workspace load', async ({ page }) => {
       // If the legacy table was missing, the page would fail to load with a 500 from restore.
       // Reaching the office floor confirms restore succeeded end-to-end.
-      await officePage.navigateToOffice()
-      await officePage.selectFloor()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
     })
   })

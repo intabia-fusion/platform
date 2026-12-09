@@ -80,23 +80,6 @@ export function moveItem<T> (ids: T[], from: number, to: number): T[] {
   return next
 }
 
-/** Puts the moved meeting into the target group right before `beforeId` (or at the end). */
-export function mergeMeetingIntoGroup (
-  meetings: Array<{ _id: Ref<PermanentMeeting>, group?: Ref<MeetingGroup> }>,
-  moved: Ref<PermanentMeeting>,
-  targetGroup: Ref<MeetingGroup> | undefined,
-  beforeId?: Ref<PermanentMeeting>
-): Array<{ _id: Ref<PermanentMeeting>, group?: Ref<MeetingGroup> }> {
-  const movedDoc = meetings.find((it) => it._id === moved)
-  if (movedDoc === undefined) return meetings
-  const rest = meetings.filter((it) => it._id !== moved)
-  const index = beforeId !== undefined ? rest.findIndex((it) => it._id === beforeId) : -1
-  const insertAt = index === -1 ? rest.length : index
-  const next = [...rest]
-  next.splice(insertAt, 0, { ...movedDoc, group: targetGroup })
-  return next
-}
-
 /**
  * Puts the meeting into `target`, or takes it out of every group when there is none. A meeting is
  * in one group at a time, so it is taken out of the others first.

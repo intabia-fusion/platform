@@ -71,18 +71,6 @@ for (const { alias, label } of [
 
     const hideMenu = appPanel.locator('[id="app-workbench:string:HideMenu"]')
     const showMenu = appPanel.locator('[id="app-workbench:string:ShowMenu"]')
-    if (alias === 'love') {
-      await expect(hideMenu).toBeHidden()
-      await expect(showMenu).toBeHidden()
-      await expect(page.locator('.antiPanel-navigator')).toHaveCount(0)
-      const currentUrl = page.url()
-      await app.click()
-      await expect(page).toHaveURL(currentUrl)
-      await expect(app).toHaveClass(/selected/)
-      await expect(hideMenu).toBeHidden()
-      await expect(showMenu).toBeHidden()
-      return
-    }
     await expect(hideMenu).toBeVisible()
     await expect(hideMenu.locator('use')).toHaveAttribute('href', /#arrow-bar-to-left$/)
     if (alias === 'tracker') {

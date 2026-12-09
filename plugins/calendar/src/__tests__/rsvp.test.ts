@@ -1,7 +1,7 @@
 import { type PersonId, type Ref } from '@hcengineering/core'
 import { type Contact } from '@hcengineering/contact'
-import { AccessLevel } from '..'
-import { collectRsvp, collectRsvpAnswers, rsvpPending } from '../utils'
+import { AccessLevel, type Event, type RsvpStatus } from '..'
+import { collectRsvp, collectRsvpAnswers, rsvpPending, tallyRsvp } from '../utils'
 
 const alice = 'alice' as PersonId
 const bob = 'bob' as PersonId
@@ -11,9 +11,25 @@ const carol = 'carol' as PersonId
 // master's list, identical everywhere, and only `user` tells two copies apart.
 const participants = ['alice-person', 'bob-person', 'carol-person'] as Array<Ref<Contact>>
 
-function copy (who: PersonId, rsvp?: string): any {
+function copy (who: PersonId, rsvp?: RsvpStatus): Pick<Event, 'access' | 'participants' | 'user' | 'rsvp'> {
   return { access: AccessLevel.Reader, participants, user: who, rsvp }
 }
+
+it('collects counts and sorted answers from the same last responses', () => {
+  const copies = [
+    copy(bob, 'tentative'),
+    copy(alice, 'declined'),
+    copy(alice, 'accepted'),
+    copy(carol),
+    { access: AccessLevel.Owner, user: carol, rsvp: 'accepted' as const }
+  ]
+  const answers = collectRsvpAnswers(copies)
+  expect(answers).toEqual([
+    { user: alice, status: 'accepted' },
+    { user: bob, status: 'tentative' }
+  ])
+  expect(tallyRsvp(answers.map((it) => it.status))).toEqual({ accepted: 1, declined: 0, tentative: 1 })
+})
 
 describe('collectRsvp', () => {
   it('counts nothing when nobody answered', () => {
@@ -31,7 +47,7 @@ describe('collectRsvp', () => {
 
   it('ignores the master row', () => {
     // The organiser's own document is not an answer, and counting it would invent one.
-    const master = { access: AccessLevel.Owner, participants, user: alice, rsvp: 'accepted' } as any
+    const master = { ...copy(alice, 'accepted'), access: AccessLevel.Owner }
     expect(collectRsvp([master])).toEqual({ accepted: 0, declined: 0, tentative: 0 })
   })
 
@@ -63,7 +79,7 @@ describe('collectRsvpAnswers', () => {
   })
 
   it('ignores the master row and copies without an answer', () => {
-    const master = { access: AccessLevel.Owner, participants, user: alice, rsvp: 'accepted' } as any
+    const master = { ...copy(alice, 'accepted'), access: AccessLevel.Owner }
     expect(collectRsvpAnswers([master, copy(bob)])).toEqual([])
   })
 

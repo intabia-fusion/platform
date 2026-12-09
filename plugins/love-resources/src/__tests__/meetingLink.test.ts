@@ -14,7 +14,7 @@
 
 import type { Class, Client, Doc, Ref } from '@hcengineering/core'
 import love from '@hcengineering/love'
-import { findMeetingLink, forgetMeetingLink, seriesKeyOf } from '../meetingLink'
+import { findMeetingLink, seriesKeyOf } from '../meetingLink'
 
 const meetingMixin = love.mixin.MeetingEventLink as unknown as Ref<Class<Doc>>
 
@@ -55,12 +55,6 @@ function fakeClient (rows: Array<Record<string, unknown>>): Fake {
 }
 
 describe('findMeetingLink', () => {
-  // The cache lives in the module, so a negative answer from one test would hide the next one's.
-  beforeEach(() => {
-    forgetMeetingLink(event())
-    forgetMeetingLink(event({ _id: 'ev-instance', recurringEventId: 'E1' }))
-  })
-
   it('reads the link off the event when the view already queried the mixin', async () => {
     const fake = fakeClient([{ _id: 'ev-1', meetingAccess: { start: 'link' } }])
     const link = await findMeetingLink(fake.client, event({ [meetingMixin as string]: { meetingAccess: {} } }))
@@ -125,22 +119,17 @@ describe('findMeetingLink', () => {
     expect((await findMeetingLink(fake.client, event()))?.permanentMeeting).toBe('pm-1')
   })
 
-  it('asks once per series, and again only after the negative answer expires', async () => {
-    const fake = fakeClient([{ _id: 'ev-1', eventId: 'E1', permanentMeeting: 'pm-1' }])
+  it('reads changes, removal and creation on repeated resolutions', async () => {
+    const rows = [{ _id: 'ev-1', eventId: 'E1', permanentMeeting: 'pm-1' }]
+    const fake = fakeClient(rows)
 
-    const first = await findMeetingLink(fake.client, event())
-    const asked = fake.queries
-    const second = await findMeetingLink(fake.client, event())
-
-    expect(first).toBeDefined()
-    expect(second).toBeDefined()
-    // One series, one resolution: tiles re-render far more often than a meeting changes.
-    expect(asked).toBeGreaterThan(0)
-    expect(fake.queries).toBe(asked)
-
-    forgetMeetingLink(event())
-    await findMeetingLink(fake.client, event())
-    expect(fake.queries).toBeGreaterThan(asked)
+    expect((await findMeetingLink(fake.client, event()))?.permanentMeeting).toBe('pm-1')
+    rows[0] = { _id: 'ev-1', eventId: 'E1', permanentMeeting: 'pm-2' }
+    expect((await findMeetingLink(fake.client, event()))?.permanentMeeting).toBe('pm-2')
+    rows.pop()
+    expect(await findMeetingLink(fake.client, event())).toBeUndefined()
+    rows.push({ _id: 'ev-1', eventId: 'E1', permanentMeeting: 'pm-3' })
+    expect((await findMeetingLink(fake.client, event()))?.permanentMeeting).toBe('pm-3')
   })
 
   it('names the series of an occurrence by its master', () => {

@@ -26,6 +26,3 @@ export const MEETING_LIST_COLUMNS = [
 
 /** Below this the row scrolls sideways instead of squeezing its columns. */
 export const MEETING_LIST_MIN_ROW_WIDTH = '52rem'
-
-/** The lead column of a row: the checkbox, before the first configured attribute. */
-export const MEETING_LIST_LEAD_COLUMN = '1.5rem'

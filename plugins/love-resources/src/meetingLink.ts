@@ -16,13 +16,6 @@ import calendar, { type Event, type ReccuringInstance } from '@hcengineering/cal
 import type { Client, Doc, Ref } from '@hcengineering/core'
 import love, { type MeetingEventLink } from '@hcengineering/love'
 
-/**
- * Cached answers per series: positive for good, negative for a few seconds, because the mixin
- * is added to an existing event and that tile has to grow its button without a reload.
- */
-const known = new Map<string, { link?: MeetingEventLink, at: number }>()
-const MISS_TTL_MS = 10_000
-
 /** The series an event belongs to: an occurrence names its master, a master is its own series. */
 export function seriesKeyOf (event: Event | Doc): string {
   const recurring = (event as ReccuringInstance).recurringEventId
@@ -53,21 +46,11 @@ export async function findMeetingLink (client: Client, event: Event | Doc): Prom
     return hierarchy.as<Event, MeetingEventLink>(event as Event, love.mixin.MeetingEventLink)
   }
   const key = seriesKeyOf(event)
-  const cached = known.get(key)
-  if (cached?.link !== undefined) return cached.link
-  if (cached !== undefined && Date.now() - cached.at < MISS_TTL_MS) return undefined
 
   // The first two ask the mixin class, so their answer is the mixin; the last asks the event
   // and only a mixin nested inside it counts - the event itself is not a meeting.
   const byId = asMixin(client, await client.findOne(love.mixin.MeetingEventLink, { _id: key as Ref<MeetingEventLink> }))
   const byEventId = byId ?? asMixin(client, await client.findOne(love.mixin.MeetingEventLink, { eventId: key }))
   // Last resort: the mixin lives on the event row itself, so its own document answers.
-  const link = byEventId ?? nestedMixin(client, await client.findOne(calendar.class.Event, { eventId: key }))
-  known.set(key, { link, at: Date.now() })
-  return link
-}
-
-/** Forgets a memoized answer - a meeting that was created or deleted since the tile was drawn. */
-export function forgetMeetingLink (event: Event | Doc): void {
-  known.delete(seriesKeyOf(event))
+  return byEventId ?? nestedMixin(client, await client.findOne(calendar.class.Event, { eventId: key }))
 }

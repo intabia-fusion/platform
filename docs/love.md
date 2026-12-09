@@ -398,8 +398,8 @@ UI: `OutgoingInvitePopup`, `IncomingInvitePopup`, `InviteButton` (лейблы `
 Навигатор офиса (`OfficeNavigator.svelte` в `Main.svelte`) держит выбор в URL - `/love/<сегмент>`: `meetings`, `groups` или id этажа (стор `officeSegment`, из него `officeView`; `Hall.svelte` рендерит центр). Старый сегмент `permanent` ведёт в `groups`, поэтому прежние ссылки и закладки открывают вкладку групп. Переход сбрасывает `fragment`, поэтому открытая по центру панель закрывается. Разделы - штатный `SpecialView`:
 
 - «Этажи» - этаж с людьми, чтобы позвонить; таблица и список этажа - встречи, прошедшие в его комнатах. Кнопка «+» (Maintainer) - `EditFloorPopup.svelte`.
-- «Встречи» - по миксину `love.mixin.MeetingEventLink`, три штатных вьюлета на выбор через переключатель представлений `SpecialView`: календарь (`love.viewlet.CalendarScheduledMeetings`), список (`love.viewlet.ListScheduledMeetings`) и таблица (`love.viewlet.TableScheduledMeetings`). Все три висят на миксине, поэтому в приложение календаря не попадают. Панель открывается через `Hierarchy.mixinOrClass`, `ObjectEditor` на миксине даёт шапку `EditScheduledMeeting.svelte` (название, «Редактировать», вход). Запрос фильтрует `recurringEventId: { $exists: false }` - мастера серий и одиночные события, без копий вхождений.
-- «Группы» (`love.string.MeetingGroups`, сегмент `groups`) - штатные вьюлеты класса `PermanentMeeting`: список `love.viewlet.ListPermanentMeetings` (группировка по `group`, `members`, `private`, `createdBy`) и таблица `love.viewlet.TablePermanentMeetings` (следующее вхождение, участники, последняя сессия), порядок и перетаскивание - §7a.7. Над списком две кнопки: «Новая встреча» (`CreatePermanentMeetingPopup` → `PermanentMeetingForm`) и «Новая группа» (`MeetingGroupPopup`). Шапка панели - `EditPermanentMeeting.svelte` (название, галка «Постоянная встреча» → то же окно настроек, вход).
+- «Встречи» - переключатель в `MeetingsView.svelte` открывает календарь событий с миксином `love.mixin.MeetingEventLink` (`love.viewlet.CalendarScheduledMeetings`) или таблицу встреч `love.class.PermanentMeeting` (`love.viewlet.TablePermanentMeetings`). Панель события открывается через `Hierarchy.mixinOrClass`, `ObjectEditor` на миксине даёт шапку `EditScheduledMeeting.svelte` (название, «Редактировать», вход). Запрос календаря фильтрует `recurringEventId: { $exists: false }` - мастера серий и одиночные события, без копий вхождений.
+- «Группы» (`love.string.MeetingGroups`, сегмент `groups`) - личные секции встреч класса `PermanentMeeting` с колонками `love.viewlet.ListPermanentMeetings`, порядок и перетаскивание - §7a.7. Кнопка объединения открывает `MeetingGroupPopup`. Шапка панели - `EditPermanentMeeting.svelte` (название, галка «Постоянная встреча» → то же окно настроек, вход).
 
 Настройки встречи - в панели свойств: у миксина `MeetingEventLink` и у `PermanentMeeting` свойства `meetingAccess` (редактор `MeetingAccessEditor.svelte` открывает `MeetingLinkPopup.svelte`: кто начинает, срок жизни, пароль, копирование гостевой ссылки, отзыв), запись, транскрипция; у миксина ещё приватность и язык. Прошедшие сессии - `ObjectEditorFooter` (`MeetingSessionsFooter.svelte` -> `MeetingMinutesSection.svelte`, таблица `TableMeetingMinutesEmbedded`, запрос по `meeting` или `eventId`), ниже описания и вложений.
 
@@ -529,16 +529,13 @@ pbkdf2-sha256, 100 000 итераций, случайная соль на пар
 (`server-plugins/love-resources`) возвращает его обратно, иначе встречу некому было бы удалить.
 Триггер правит и `owners`, и `members` - первая версия смотрела только на `members`.
 
-Вкладка «Группы» показывает штатный сгруппированный список класса `PermanentMeeting`
-(`love.viewlet.ListPermanentMeetings`) или таблицу (`love.viewlet.TablePermanentMeetings`).
-Порядок строк задаёт `order` встречи, порядок секций - `order` группы; встречи без группы идут
-последней секцией (`MeetingsWithoutGroup`). Перетаскивание - нативный HTML5 drag: шапка группы
-меняет порядок групп, строка - переезжает в другую группу или меняет место внутри; результат
-сохраняет `persistOrder` (`groups.ts`) пакетом `diffUpdate`. Группа создаётся кнопкой «Новая
-группа» (`MeetingGroupPopup.svelte`: название + отметки встреч → `createMeetingGroup`),
-переименовывается прямо в шапке (`renameMeetingGroup`).
+Вкладка «Группы» показывает встречи класса `PermanentMeeting` в личных секциях с колонками
+`love.viewlet.ListPermanentMeetings`. Секции упорядочены по `rank` группы, встречи внутри - по
+названию; встречи без группы идут последней секцией. Нативное HTML5-перетаскивание строки в
+секцию переносит встречу в эту группу через `assignMeetingToGroup` (`groups.ts`). Группа создаётся
+через `MeetingGroupPopup.svelte`: название и отметки встреч передаются в `createMeetingGroup`.
 
-В строке таблицы: название, следующее вхождение (`nextOccurrence` в `period.ts`: старт мастера +
+В строке списка по умолчанию: название, следующее вхождение (`nextOccurrence` в `period.ts`: старт мастера +
 период), участники, последняя сессия.
 
 Правка серии из вкладки «Встречи» - действие `EditMeetingSettings` на миксине: открывает то же

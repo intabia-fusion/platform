@@ -290,7 +290,6 @@ const love = plugin(loveId, {
     ListRooms: '' as Ref<Viewlet>,
     ListRoomsDescriptor: '' as Ref<ViewletDescriptor>,
     CalendarScheduledMeetings: '' as Ref<Viewlet>,
-    ListScheduledMeetings: '' as Ref<Viewlet>,
     TablePermanentMeetings: '' as Ref<Viewlet>,
     ListPermanentMeetings: '' as Ref<Viewlet>
   }

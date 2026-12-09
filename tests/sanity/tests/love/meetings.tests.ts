@@ -28,17 +28,16 @@ export function registerMeetingsTests (): void {
 
     test.beforeEach(async ({ page }) => {
       officePage = new OfficePage(page)
-      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
     })
 
     test('navigate-to-office', async ({ page }) => {
+      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/tracker`))?.finished()
       await officePage.navigateToOffice()
       await expect(page).toHaveURL(new RegExp(`/workbench/${meetingsWs}/love`))
     })
 
     test('office-floor-view-rooms-visible', async () => {
-      await officePage.navigateToOffice()
-      await officePage.selectFloor()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
       // Should have at least one room
       const rooms = officePage.page.locator('div.floorGrid-room')
@@ -46,8 +45,7 @@ export function registerMeetingsTests (): void {
     })
 
     test('click-office-opens-panel', async ({ page }) => {
-      await officePage.navigateToOffice()
-      await officePage.selectFloor()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       // Click first room (office)
@@ -61,8 +59,7 @@ export function registerMeetingsTests (): void {
     })
 
     test('click-regular-room-opens-edit-panel', async ({ page }) => {
-      await officePage.navigateToOffice()
-      await officePage.selectFloor()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       // A regular room opens the EditRoom aside, not a popup: the popup is only rendered

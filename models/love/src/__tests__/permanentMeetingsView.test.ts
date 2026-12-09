@@ -12,68 +12,55 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import type { Builder } from '@hcengineering/model'
-import { SortingOrder } from '@hcengineering/core'
+import { Builder } from '@hcengineering/model'
+import core, { type Ref, type TxCreateDoc } from '@hcengineering/core'
+import view, { type Viewlet } from '@hcengineering/view'
+import { createModel as createCalendarModel } from '@hcengineering/model-calendar'
+import { createModel as createCoreModel } from '@hcengineering/model-core'
 
 import { createModel } from '..'
 import love from '../plugin'
 
-interface Recorded {
-  _class: string
-  attributes: Record<string, any>
-  id: string
-}
-
 // The view settings offer a key only when the viewlet names it in `viewOptions`: an empty
 // `groupBy` or a single `orderBy` entry left the dropdowns with nothing to pick (QA-2).
-function recordedViewlets (): Recorded[] {
-  const docs: Recorded[] = []
-  const builder = {
-    createDoc: (_class: string, _space: string, attributes: Record<string, any>, id: string) => {
-      docs.push({ _class: _class as unknown as string, attributes, id: id as unknown as string })
-      return id
-    },
-    mixin: () => {},
-    createModel: () => {},
-    // `createAttributePresenter` asks the hierarchy for the attribute it registers a presenter for.
-    hierarchy: { getAttribute: (_class: string, key: string) => ({ _id: `${_class}:${key}` }) }
-  } as unknown as Builder
-  createModel(builder)
-  return docs
-}
+const builder = new Builder()
+createCoreModel(builder)
+createCalendarModel(builder)
+createModel(builder)
 
 describe('permanent meetings view settings', () => {
-  const viewlets = recordedViewlets()
-
-  const viewlet = (id: string): Recorded => {
-    const found = viewlets.find((it) => it.id === id)
+  const viewlet = (id: Ref<Viewlet>): TxCreateDoc<Viewlet> => {
+    const found = builder
+      .getTxes()
+      .find(
+        (it): it is TxCreateDoc<Viewlet> =>
+          it._class === core.class.TxCreateDoc &&
+          (it as TxCreateDoc<Viewlet>).objectClass === view.class.Viewlet &&
+          (it as TxCreateDoc<Viewlet>).objectId === id
+      )
     if (found === undefined) throw new Error(`viewlet ${id} is not created`)
     return found
   }
 
-  const groupingKeys = (id: string): string[] =>
-    (viewlet(id).attributes.viewOptions.groupBy as Array<string | { key: string }>).map((it) =>
-      typeof it === 'string' ? it : it.key
+  const groupingKeys = (id: Ref<Viewlet>): string[] =>
+    (viewlet(id).attributes.viewOptions?.groupBy ?? []).map((it) => (typeof it === 'string' ? it : it.key))
+
+  const orderingKeys = (id: Ref<Viewlet>): string[] =>
+    (viewlet(id).attributes.viewOptions?.orderBy ?? []).map((it) => it[0])
+
+  it('groups the table by group, members and visibility', () => {
+    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual(
+      expect.arrayContaining(['group', 'members', 'private'])
     )
-
-  const orderingKeys = (id: string): string[] =>
-    (viewlet(id).attributes.viewOptions.orderBy as Array<[string, SortingOrder]>).map((it) => it[0])
-
-  it.each([
-    ['table', love.viewlet.TablePermanentMeetings],
-    ['list', love.viewlet.ListPermanentMeetings]
-  ])('groups the %s view by group, members and visibility', (_kind, id) => {
-    expect(groupingKeys(id as unknown as string)).toEqual(expect.arrayContaining(['group', 'members', 'private']))
   })
 
-  it.each([
-    ['table', love.viewlet.TablePermanentMeetings],
-    ['list', love.viewlet.ListPermanentMeetings]
-  ])('sorts the %s view by name, creation and change date', (_kind, id) => {
-    expect(orderingKeys(id as unknown as string)).toEqual(expect.arrayContaining(['name', 'createdOn', 'modifiedOn']))
+  it('sorts the table by name, creation and change date', () => {
+    expect(orderingKeys(love.viewlet.TablePermanentMeetings)).toEqual(
+      expect.arrayContaining(['name', 'createdOn', 'modifiedOn'])
+    )
   })
 
-  it('opens the list grouped by the meeting group', () => {
-    expect(groupingKeys(love.viewlet.ListPermanentMeetings as unknown as string)[0]).toBe('group')
+  it('does not expose grouping or sorting settings for the groups list', () => {
+    expect(viewlet(love.viewlet.ListPermanentMeetings).attributes.viewOptions).toBeUndefined()
   })
 })

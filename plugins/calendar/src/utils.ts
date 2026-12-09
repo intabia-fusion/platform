@@ -645,6 +645,10 @@ function mergeIntervals (
  * owner's space, so one answer per participant is what the master gets told about.
  */
 export function collectRsvp (copies: Array<Pick<Event, 'access' | 'rsvp' | 'user'>>): RsvpSummary {
+  return tallyRsvp(rsvpByUser(copies).values())
+}
+
+function rsvpByUser (copies: Array<Pick<Event, 'access' | 'rsvp' | 'user'>>): Map<PersonId, RsvpStatus> {
   // Keyed by `user`, the one field a copy owns - `participants` is the master's list, the same
   // in every copy, so keying on it collapsed all the answers into one.
   const answers = new Map<PersonId, RsvpStatus>()
@@ -656,8 +660,13 @@ export function collectRsvp (copies: Array<Pick<Event, 'access' | 'rsvp' | 'user
     answers.set(who, copy.rsvp)
   }
 
+  return answers
+}
+
+/** @public */
+export function tallyRsvp (statuses: Iterable<RsvpStatus>): RsvpSummary {
   const summary: RsvpSummary = { accepted: 0, declined: 0, tentative: 0 }
-  for (const status of answers.values()) {
+  for (const status of statuses) {
     if (status === 'accepted') summary.accepted++
     else if (status === 'declined') summary.declined++
     else summary.tentative++
@@ -674,20 +683,13 @@ export function rsvpPending (participants: number, summary: RsvpSummary | undefi
 /**
  * @public
  *
- * The same pass as `collectRsvp`, keeping the answers, not counting. `user` is a social id
+ * The answers behind `collectRsvp`. `user` is a social id
  * only the server resolves. Sorted, so equal passes compare equal and nothing is rewritten.
  */
 export function collectRsvpAnswers (
   copies: Array<Pick<Event, 'access' | 'rsvp' | 'user'>>
 ): Array<{ user: PersonId, status: RsvpStatus }> {
-  const answers = new Map<PersonId, RsvpStatus>()
-  for (const copy of copies) {
-    // The master carries no answer of its own; counting it would invent one.
-    if (copy.access === AccessLevel.Owner) continue
-    if (copy.user === undefined || copy.rsvp === undefined) continue
-    answers.set(copy.user, copy.rsvp)
-  }
-  return [...answers.entries()]
+  return [...rsvpByUser(copies).entries()]
     .map(([user, status]) => ({ user, status }))
     .sort((left, right) => (left.user < right.user ? -1 : left.user > right.user ? 1 : 0))
 }

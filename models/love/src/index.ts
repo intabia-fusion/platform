@@ -972,24 +972,6 @@ export function createModel (builder: Builder): void {
     love.viewlet.CalendarScheduledMeetings
   )
 
-  // The list of meetings lives in the groups tab: this is what the section keeps on its own.
-  const SCHEDULED_MEETING_CONFIG = ['', 'date', 'participants', 'location']
-
-  builder.createDoc(
-    view.class.Viewlet,
-    core.space.Model,
-    {
-      attachTo: love.mixin.MeetingEventLink,
-      descriptor: view.viewlet.List,
-      config: SCHEDULED_MEETING_CONFIG,
-      configOptions: { sortable: true },
-      // Grouped by the meeting group, the same way the groups tab groups its rows: an event carries
-      // the group of its permanent meeting, copied by the server trigger.
-      viewOptions: { groupBy: ['group'], orderBy: [['date', SortingOrder.Descending]], other: [] }
-    },
-    love.viewlet.ListScheduledMeetings
-  )
-
   // Attributes a meetings view never shows as a column.
   const MODEL_HIDDEN_KEYS = [
     'description',
@@ -1046,19 +1028,13 @@ export function createModel (builder: Builder): void {
     love.viewlet.TablePermanentMeetings
   )
 
-  // Grouped list: the same columns, categories by any standard key picked in the settings.
+  // The groups tab uses these columns for its personal meeting sections.
   builder.createDoc(
     view.class.Viewlet,
     core.space.Model,
     {
       attachTo: love.class.PermanentMeeting,
       descriptor: view.viewlet.List,
-      viewOptions: {
-        // The first key is what the view groups by until the user picks another one.
-        groupBy: ['group', 'members', 'private', 'createdBy'],
-        orderBy: PERMANENT_MEETING_ORDER,
-        other: []
-      },
       configOptions: { hiddenKeys: MODEL_HIDDEN_KEYS, sortable: true },
       config: [
         '',

@@ -14,7 +14,7 @@
 //
 import type { Rank, Ref } from '@hcengineering/core'
 import type { MeetingGroup, PermanentMeeting } from '@hcengineering/love'
-import { meetingGroupSections, mergeMeetingIntoGroup, moveItem, myGroupOf } from '../groups'
+import { meetingGroupSections, moveItem, myGroupOf } from '../groups'
 import { rankAfterMove } from '../order'
 
 const groupA = 'group:a' as Ref<MeetingGroup>
@@ -57,32 +57,6 @@ describe('meeting groups ordering', () => {
 
     // One write for the moved meeting: the two that stayed keep 0|000001 and 0|000002.
     expect(rank < ('0|000001' as Rank)).toBe(true)
-  })
-
-  it('moves a meeting into another group before the given one', () => {
-    const meetings = [
-      { _id: 'm1' as Ref<PermanentMeeting>, group: groupA },
-      { _id: 'm2' as Ref<PermanentMeeting>, group: groupB },
-      { _id: 'm3' as Ref<PermanentMeeting>, group: groupB }
-    ]
-    const next = mergeMeetingIntoGroup(meetings, 'm3' as Ref<PermanentMeeting>, groupA, 'm1' as Ref<PermanentMeeting>)
-    expect(next.map((it) => it._id)).toEqual(['m3', 'm1', 'm2'])
-    expect(next[0].group).toBe(groupA)
-  })
-
-  it('appends to the end when no target item is given', () => {
-    const meetings = [
-      { _id: 'm1' as Ref<PermanentMeeting>, group: groupA },
-      { _id: 'm2' as Ref<PermanentMeeting>, group: groupA }
-    ]
-    const next = mergeMeetingIntoGroup(meetings, 'm1' as Ref<PermanentMeeting>, undefined)
-    expect(next.map((it) => it._id)).toEqual(['m2', 'm1'])
-    expect(next[1].group).toBeUndefined()
-  })
-
-  it('ignores an unknown meeting', () => {
-    const meetings = [{ _id: 'm1' as Ref<PermanentMeeting> }]
-    expect(mergeMeetingIntoGroup(meetings, 'nope' as Ref<PermanentMeeting>, groupA)).toBe(meetings)
   })
 })
 

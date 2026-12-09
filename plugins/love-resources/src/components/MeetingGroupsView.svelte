@@ -37,12 +37,10 @@
     FilterBar,
     FilterButton,
     getDefaults,
-    getViewOptions,
     ListHeader,
     ListItem,
     ListSelectionProvider,
     showMenu,
-    viewOptionStore,
     ViewletSelector,
     ViewletSettingButton
   } from '@hcengineering/view-resources'
@@ -132,11 +130,6 @@
       void rebuildModel()
     }
   )
-
-  // Seeded once and owned by the gear afterwards: the filters below need it to draw.
-  $: if (viewOptions === undefined && viewlet !== undefined) {
-    viewOptions = getViewOptions(viewlet, $viewOptionStore, getDefaults(viewlet?.viewOptions))
-  }
 
   async function rebuildModel (): Promise<void> {
     const config = preference?.config ?? viewlet?.config

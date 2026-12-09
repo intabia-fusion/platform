@@ -1,5 +1,6 @@
 //
 // Copyright © 2022-2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,13 +16,13 @@
 import calendar, {
   AccessLevel,
   busySlotData,
-  collectRsvp,
   collectRsvpAnswers,
   Calendar,
   Event,
   getPrimaryCalendar,
   type RsvpMembers,
   type RsvpSummary,
+  tallyRsvp,
   ReccuringEvent,
   ReccuringInstance
 } from '@hcengineering/calendar'
@@ -346,8 +347,9 @@ async function rsvpSummaryTxes (
   if (master === undefined) return []
 
   const copies = stored.filter((it) => !removed.has(it._id))
-  const summary = collectRsvp(copies)
-  const members = await rsvpMembersOf(copies, control)
+  const answers = collectRsvpAnswers(copies)
+  const summary = tallyRsvp(answers.map((it) => it.status))
+  const members = await rsvpMembersOf(answers, control)
   // The tally goes to every copy, not only to the master: an invitee opens their own copy, which
   // cannot see the others, and "who is coming" has to be readable there as well.
   const res: Tx[] = []
@@ -368,8 +370,10 @@ async function rsvpSummaryTxes (
  * The answers resolved to people. A copy stores its owner's social id in `user`, which a card
  * cannot show or compare with the participants of the event.
  */
-async function rsvpMembersOf (copies: Event[], control: TriggerControl): Promise<RsvpMembers> {
-  const answers = collectRsvpAnswers(copies)
+async function rsvpMembersOf (
+  answers: ReturnType<typeof collectRsvpAnswers>,
+  control: TriggerControl
+): Promise<RsvpMembers> {
   const members: RsvpMembers = { accepted: [], tentative: [], declined: [] }
   if (answers.length === 0) return members
 
