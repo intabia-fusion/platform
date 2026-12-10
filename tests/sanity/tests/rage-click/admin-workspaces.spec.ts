@@ -32,7 +32,12 @@ async function openAdminTab (page: Page, tabId: string): Promise<void> {
   await loginPage.loginToAdmin(PlatformAdmin, '1234')
   await page.locator('[data-testid="admin-session-code"] input').fill(DEV_OTP)
   await page.getByRole('button', { name: 'Confirm', exact: true }).click()
-  await page.locator(`[data-id="tab-${tabId}"]`).click()
+  // The admin shell re-renders the tab list while it mounts; a click that lands before that
+  // re-render is dropped and the previous tab stays selected.
+  await expect(async () => {
+    await page.locator(`[data-id="tab-${tabId}"]`).click({ timeout: 5000 })
+    await expect(page.locator(`[data-id="tab-${tabId}"]`)).toHaveClass(/selected/, { timeout: 5000 })
+  }).toPass({ timeout: 30000 })
 }
 
 function otpPopup (page: Page): Locator {
