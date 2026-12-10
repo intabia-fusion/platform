@@ -13,14 +13,13 @@
 | `signUp` (deprecated, только dev без mail) | `server/account/src/operations.ts:366` |
 | `signUpJoin` | `operations.ts:1449` |
 | `validateOtp` (signup с паролем, `action !== 'verify'` и аккаунта ещё нет) | `operations.ts:505` |
-| `changePassword` (после проверки старого пароля) | `operations.ts:1561` |
-| `restorePassword` | `operations.ts:1666` |
+| `savePasswordWithOtp` | `server/account/src/operations.ts` |
 
 `setPassword()` (`server/account/src/utils.ts:483`) остаётся без проверки: его же используют `dev/tool` и импорт, где политика не нужна.
 
 Системные токены политику обходят: AI-бот регистрируется через `signUp` с `randomBytes(32).toString('hex')`, который не проходит `normal` (нет заглавной и спецсимвола), поэтому `assertPasswordPolicy` вызывается только для пользовательских токенов (`!isSystemToken(token)`).
 
-Клиентская валидация осталась, но работает от данных сервера: `SignupForm.svelte`, `PasswordRestore.svelte`, `ChangePassword.svelte` строят правила из `login.metadata.PasswordValidations`, которую заполняет `ensurePasswordValidations()`. `LoginForm.svelte` не валидирует — он только проверяет пароль у бэкенда. Страница смены пароля в настройках (`plugins/setting-resources/src/components/Password.svelte`) правил не имеет и спрашивает результат через ресурс `login.function.ValidatePassword`, который возвращает первое нарушенное правило уже с текстом — тем же, что показывает логин-форма.
+Форма регистрации строит правила из `login.metadata.PasswordValidations`. Общая форма создания и сброса пароля (`PasswordOtp.svelte`) использует `login.function.ValidatePassword` для подсказки о первом нарушенном правиле. Ввод текущего пароля проверяет сервер при входе.
 
 ## Правила
 
@@ -79,7 +78,7 @@
 
 Сервер бросает `platform.status.PasswordPolicyViolation` с `{ rule, count }` (`foundations/core/packages/platform/src/platform.ts`); текст есть во всех `platform/lang/*.json`. `mapPasswordPolicyStatus()` в `validations.ts` заменяет его на ту же строку `login.string.PasswordMin*`, которую показала бы форма. В обычном сценарии пользователь до этого не доходит — форма блокирует сабмит; статус видит только клиент в обход формы (curl) или клиент с устаревшей политикой.
 
-В настройках проверка идёт до вызова `ChangePassword`: `ValidatePassword` возвращает `{ label, params }` первого нарушенного правила, и страница показывает его вместо общего `FailedToSave`.
+Перед записью пароля после OTP клиент показывает результат `ValidatePassword`, а сервер повторно проверяет политику в `savePasswordWithOtp`.
 
 ## Тесты
 
@@ -89,7 +88,6 @@
 ## Gaps
 
 - Нет истории паролей, ротации, проверки по утечкам (HIBP), zxcvbn-оценки.
-- Recovery-токен (`operations.ts:1611`) выпускается без `exp` и не одноразовый: ссылка из письма живёт бессрочно и переиспользуется.
 - `hashWithSalt()` — `pbkdf2Sync(password, salt, 1000, 32, 'sha256')` (`utils.ts:362`), 1000 итераций мало.
 
 ## Связанные документы

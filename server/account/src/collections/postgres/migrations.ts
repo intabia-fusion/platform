@@ -138,7 +138,8 @@ export function getMigrations (ns: string, flavor: DBFlavor): [string, string][]
     getV65Migration(ns, flavor),
     getV66Migration(ns),
     getV67Migration(ns, flavor),
-    getV68Migration(ns)
+    getV68Migration(ns),
+    getV69Migration(ns, flavor)
   ]
 }
 
@@ -165,6 +166,16 @@ function getV67Migration (ns: string, flavor: DBFlavor): [string, string] {
     CREATE INDEX IF NOT EXISTS account_access_account_idx
     ON ${ns}.account_access (account_uuid, created_on DESC);
     `
+  ]
+}
+
+function getV69Migration (ns: string, flavor: DBFlavor): [string, string] {
+  const types = dbTypes[flavor]
+  return [
+    'account_db_v69_password_otp_misses',
+    `ALTER TABLE ${ns}.social_id
+     ADD COLUMN IF NOT EXISTS password_otp_misses ${types.int4} NOT NULL DEFAULT 0,
+     ADD COLUMN IF NOT EXISTS password_otp_missed_on ${types.int8} NOT NULL DEFAULT 0;`
   ]
 }
 

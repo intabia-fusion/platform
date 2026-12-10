@@ -13,9 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import ui, { Icon, Label, navigate, showPopup, tooltip } from '@hcengineering/ui'
+  import ui, { Icon, Label, getCurrentLocation, navigate, tooltip } from '@hcengineering/ui'
   import billing from '@hcengineering/billing'
-  import login, { loginId, type Pages } from '@hcengineering/login'
+  import login from '@hcengineering/login'
   import {
     onFreePlan,
     freePlanOverdue,
@@ -26,7 +26,6 @@
     workspaceLimitsExhausted
   } from '../stores/subscription'
   import { upgradePlan } from '../utils'
-  import { MessageBox } from '@hcengineering/presentation'
 
   export let showBilling = true
 
@@ -43,28 +42,17 @@
     direction: 'bottom' as const
   }
 
-  const openChangePassword = (): void => {
-    const changePassword: Pages = 'changePassword'
-    showPopup(
-      MessageBox,
-      {
-        label: login.string.ChangePassword,
-        message: login.string.PasswordExpiredDesc,
-        okLabel: login.string.ChangePassword,
-        action: async () => {
-          navigate({ path: [loginId, changePassword], query: {} })
-        }
-      },
-      'top'
-    )
+  function openPasswordSettings (): void {
+    const current = getCurrentLocation()
+    navigate({ path: [...current.path.slice(0, 2), 'setting', 'password'] })
   }
 </script>
 
 {#if $isPasswordAgain}
   <span class="password-aging-warning">
     <Label label={login.string.PasswordExpiredDesc} />
-    <button type="button" class="password-aging-link" on:click={openChangePassword}>
-      <Label label={login.string.ChangePassword} />
+    <button type="button" class="password-aging-link" on:click={openPasswordSettings}>
+      <Label label={login.string.UpdatePassword} />
     </button>
   </span>
 {/if}
