@@ -1077,9 +1077,7 @@ export function groupBy<T extends Doc> (docs: T[], key: string, categories?: Cat
 
     if (categories !== undefined) {
       for (const c of categories) {
-        // Aggregates for a ref attribute, bare values for a primitive one. Any other shape - a
-        // document, a stale category - must not throw: one bad entry takes the view down.
-        if (typeof c === 'object' && c !== null && Array.isArray(c.values)) {
+        if (typeof c === 'object') {
           const st = c.values.find((it) => it._id === group)
           if (st !== undefined) {
             group = st.name

@@ -25,9 +25,9 @@
     navigate,
     panelstore,
     Scroller,
-    SearchInput,
     showPopup
   } from '@hcengineering/ui'
+  import { SearchInput } from '@hcengineering/ui/kit'
   import { getClient } from '@hcengineering/presentation'
   import love from '@hcengineering/love'
   import { NavFooter, NavHeader, TreeSeparator } from '@hcengineering/workbench-resources'
@@ -63,7 +63,7 @@
   <div class="antiPanel-wrap__content hulyNavPanel-container">
     <NavHeader label={plugin.string.Office}>
       <div class="search">
-        <SearchInput bind:value={search} collapsed kind="ghost" width="100%" />
+        <SearchInput bind:value={search} collapsed kind="ghost" fullWidth />
       </div>
     </NavHeader>
     <HeaderButton

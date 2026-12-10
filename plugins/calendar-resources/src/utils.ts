@@ -1,4 +1,11 @@
-import { type Calendar, type Event, type ReccuringEvent, type ReccuringInstance } from '@hcengineering/calendar'
+import {
+  AccessLevel,
+  type Calendar,
+  type Event,
+  type ReccuringEvent,
+  type ReccuringInstance,
+  generateEventId
+} from '@hcengineering/calendar'
 import {
   type Client,
   type Doc,
@@ -10,8 +17,9 @@ import {
   toIdMap
 } from '@hcengineering/core'
 import presentation, { createQuery, getClient, onClient } from '@hcengineering/presentation'
-import { showPopup } from '@hcengineering/ui'
+import { closePopup, DAY, showPopup } from '@hcengineering/ui'
 import { writable } from 'svelte/store'
+import UpdateRecInstancePopup from './components/UpdateRecInstancePopup.svelte'
 import calendar from './plugin'
 import { getMetadata } from '@hcengineering/platform'
 import login from '@hcengineering/login'
@@ -86,10 +94,42 @@ onClient((client, account) => {
   })
 })
 
-/**
- * Applies a change made on one occurrence to its master: the series is the scope, so no "this
- * event or all of them" question stands between the user and the edit.
- */
+export async function updatePast (ops: DocumentUpdate<Event>, object: ReccuringInstance): Promise<void> {
+  const client = getClient()
+  const origin = await client.findOne(calendar.class.ReccuringEvent, {
+    eventId: object.recurringEventId,
+    calendar: object.calendar
+  })
+  if (origin !== undefined) {
+    await client.addCollection(
+      calendar.class.ReccuringEvent,
+      origin.space,
+      origin.attachedTo,
+      origin.attachedToClass,
+      origin.collection,
+      {
+        ...origin,
+        date: object.date,
+        dueDate: object.dueDate,
+        ...ops,
+        eventId: generateEventId()
+      }
+    )
+    const targetDate = ops.date ?? object.date
+    await client.update(origin, {
+      rules: [{ ...origin.rules[0], endDate: targetDate - DAY }],
+      rdate: origin.rdate.filter((p) => p < targetDate)
+    })
+    const instances = await client.findAll(calendar.class.ReccuringInstance, {
+      recurringEventId: origin.eventId,
+      date: { $gte: targetDate }
+    })
+    for (const instance of instances) {
+      await client.remove(instance)
+    }
+  }
+}
+
 export async function updateReccuringInstance (
   ops: DocumentUpdate<ReccuringEvent>,
   object: ReccuringInstance
@@ -98,22 +138,77 @@ export async function updateReccuringInstance (
   if (object.virtual !== true) {
     await client.update(object, ops)
     return true
+  } else {
+    return await new Promise((resolve) => {
+      showPopup(UpdateRecInstancePopup, { currentAvailable: ops.rules === undefined }, undefined, async (res) => {
+        if (res !== null) {
+          try {
+            if (res.mode === 'current') {
+              await client.addCollection(
+                object._class,
+                object.space,
+                object.attachedTo,
+                object.attachedToClass,
+                object.collection,
+                {
+                  title: object.title,
+                  description: object.description,
+                  date: object.date,
+                  dueDate: object.dueDate,
+                  allDay: object.allDay,
+                  participants: object.participants,
+                  externalParticipants: object.externalParticipants,
+                  originalStartTime: object.originalStartTime,
+                  recurringEventId: object.recurringEventId,
+                  reminders: object.reminders,
+                  location: object.location,
+                  eventId: object.eventId,
+                  calendar: object.calendar,
+                  access: AccessLevel.Owner,
+                  rules: object.rules,
+                  exdate: object.exdate,
+                  rdate: object.rdate,
+                  timeZone: object.timeZone,
+                  user: object.user,
+                  blockTime: object.blockTime,
+                  ...ops
+                },
+                object._id
+              )
+              resolve(true)
+            } else if (res.mode === 'all') {
+              const base = await client.findOne(calendar.class.ReccuringEvent, {
+                calendar: object.calendar,
+                eventId: object.recurringEventId
+              })
+              if (base !== undefined) {
+                if (ops.date !== undefined) {
+                  const diff = object.date - ops.date
+                  ops.date = base.date - diff
+                }
+                if (ops.dueDate !== undefined) {
+                  const diff = object.dueDate - ops.dueDate
+                  ops.dueDate = base.dueDate - diff
+                }
+                await client.update(base, ops)
+                resolve(true)
+              }
+              resolve(false)
+            } else if (res.mode === 'next') {
+              await updatePast(ops, object)
+              resolve(true)
+            }
+            resolve(false)
+          } catch {
+            resolve(false)
+          }
+        } else {
+          resolve(false)
+        }
+        closePopup()
+      })
+    })
   }
-  const base = await client.findOne(calendar.class.ReccuringEvent, {
-    calendar: object.calendar,
-    eventId: object.recurringEventId
-  })
-  if (base === undefined) return false
-  // The dates come from the occurrence the user edited, not from the master: the shift they made is
-  // the same for both, so it is applied relative to the master's own dates.
-  if (ops.date !== undefined) {
-    ops.date = base.date - (object.date - ops.date)
-  }
-  if (ops.dueDate !== undefined) {
-    ops.dueDate = base.dueDate - (object.dueDate - ops.dueDate)
-  }
-  await client.update(base, ops)
-  return true
 }
 
 export async function configureCalDavAccess (): Promise<void> {

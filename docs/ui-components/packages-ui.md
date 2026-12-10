@@ -96,7 +96,7 @@
 | ScrollBox | Overflow-бокс без скроллбара, легче Scroller | `vertical`, `stretch`, `bothScroll`, `autoscrollable` |
 | ScrollerBar | Полоса прокрутки для внешнего scroller-элемента | `scroller`, `gap`, `padding` |
 | Separator | Разделитель панелей, размер хранится в localStorage | `name`, `index`, `separatorSize`, `float`, `short` |
-| ExpandCollapse | Обертка show/hide по флагу, без UI-триггера; `wideContent` растягивает содержимое по ширине строк | `isExpanded`, `wideContent` |
+| ExpandCollapse | Обертка show/hide по флагу, без UI-триггера | `isExpanded` |
 | Expandable | Блок заголовок+шеврон+ExpandCollapse-содержимое | `icon`, `label`, `expanded`, `bordered`, `expandable` |
 | AccordionItem | Элемент аккордеона с counter/duration, вложенность | `id`, `label`, `size`, `isOpen`, `kind` |
 | ShowMore | Обрезка контента по высоте с кнопкой "показать больше" | `limit`, `ignore`, `fixed`, `bigger` |

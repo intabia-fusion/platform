@@ -21,14 +21,13 @@
 <script lang="ts">
   import calendar, { type Event, type ReccuringInstance, type RsvpMembers } from '@hcengineering/calendar'
   import { AddParticipant } from '@hcengineering/calendar-resources'
-  // The strings of the calendar form (About / When / Where / reminders) live in the resources
-  // plugin: the model one types only what the calendar service and the model itself use.
-  import calendarRes from '@hcengineering/calendar-resources/src/plugin'
   import type { Person } from '@hcengineering/contact'
   import contact, { getCurrentEmployee, getCurrentEmployeeSpace, getName } from '@hcengineering/contact'
   import { DateRangeMode, getCurrentAccount, type DocumentUpdate, type Ref } from '@hcengineering/core'
   import {
     defaultMeetingAccess,
+    descriptionMarkup,
+    descriptionText,
     type MeetingAccess,
     type MeetingEventLink,
     type MeetingLinkKind,
@@ -78,7 +77,6 @@
     type PermanentMeetingInput,
     type ScheduleContext
   } from '../permanentMeetingSchedule'
-  import { descriptionMarkup, descriptionText } from '../description'
   import { getEventMeetingLink, notifyCopied, withPassword } from '../utils'
   import { isPermanentMeetingCreator } from '../permissions'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
@@ -660,7 +658,7 @@
       <span>{zoneName}</span>
     </p>
 
-    <Section label={calendarRes.string.About} icon={ui.icon.Calendar} level={3}>
+    <Section label={calendar.string.About} icon={ui.icon.Calendar} level={3}>
       <SettingRow label={love.string.MeetingName}>
         <div class="meeting__field meeting__field--wide">
           <TextInput
@@ -693,7 +691,7 @@
       </SettingRow>
     </Section>
 
-    <Section label={calendarRes.string.When} icon={ui.icon.Clock} level={3}>
+    <Section label={calendar.string.When} icon={ui.icon.Clock} level={3}>
       <SettingRow label={love.string.AllDay} hint={love.string.AllDayHint} let:labelId>
         <Toggle
           aria-labelledby={labelId}
@@ -766,7 +764,7 @@
       {/if}
     </Section>
 
-    <Section label={calendarRes.string.Where} icon={ui.icon.DoorOpen} level={3}>
+    <Section label={calendar.string.Where} icon={ui.icon.DoorOpen} level={3}>
       {#if !isRecurring}
         <SettingRow label={love.string.MeetingRoom}>
           <div class="meeting__field">
@@ -1055,7 +1053,7 @@
     {/if}
 
     <Section label={calendar.string.Reminders} icon={ui.icon.Bell} level={3}>
-      <SettingRow label={calendarRes.string.Remember} let:labelId>
+      <SettingRow label={calendar.string.Remember} let:labelId>
         <Toggle
           aria-labelledby={labelId}
           checked={reminders.length > 0}
@@ -1065,13 +1063,13 @@
           }}
         />
       </SettingRow>
-      <SettingRow label={calendarRes.string.ReminderTime}>
+      <SettingRow label={calendar.string.ReminderTime}>
         <div class="meeting__field meeting__field--auto">
           <MenuButton
             kind="secondary"
             size="medium"
             icon={ui.icon.Plus}
-            label={calendarRes.string.AddReminder}
+            label={calendar.string.AddReminder}
             items={reminderItems}
             selected={reminders}
             multiselect
@@ -1091,7 +1089,7 @@
             />
           {/each}
           {#if reminders.length === 0}
-            <span class="meeting__note"><Label label={calendarRes.string.NoReminders} /></span>
+            <span class="meeting__note"><Label label={calendar.string.NoReminders} /></span>
           {/if}
         </svelte:fragment>
       </SettingRow>

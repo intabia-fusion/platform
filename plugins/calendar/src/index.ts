@@ -309,6 +309,13 @@ const calendarPlugin = plugin(calendarId, {
     IntegrationState: '' as AnyComponent
   },
   string: {
+    ReminderTime: '' as IntlString,
+    NoReminders: '' as IntlString,
+    When: '' as IntlString,
+    Where: '' as IntlString,
+    About: '' as IntlString,
+    Remember: '' as IntlString,
+    AddReminder: '' as IntlString,
     Title: '' as IntlString,
     Calendar: '' as IntlString,
     Description: '' as IntlString,

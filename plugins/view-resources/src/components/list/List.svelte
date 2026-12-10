@@ -306,7 +306,6 @@
 
 <div class="list-container" bind:this={listDiv} style:min-width={props.minRowWidth}>
   <ListCategories
-    wideRows={props.columnWidths !== undefined}
     bind:this={listCategories}
     bind:empty={noCategories}
     newObjectProps={() => (space != null ? { space } : {})}

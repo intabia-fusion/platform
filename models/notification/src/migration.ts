@@ -14,13 +14,10 @@
 // limitations under the License.
 //
 
-import { createHash } from 'crypto'
 import chunter, { type Chat } from '@hcengineering/chunter'
 import contact, { type PersonSpace } from '@hcengineering/contact'
 import core, {
   DOMAIN_TX,
-  DOMAIN_MIGRATION,
-  type MigrationState,
   type PersonId,
   type Class,
   type Doc,
@@ -32,6 +29,7 @@ import core, {
   type Collaborator,
   generateId,
   DOMAIN_TRANSIENT,
+  type Mixin,
   type Domain
 } from '@hcengineering/core'
 import { withRetry } from '@hcengineering/retry'
@@ -76,8 +74,8 @@ import { fillContextPreviews, findPreviews } from './migrations/contextPreviews'
 import { dropContextDisplayCopies } from './migrations/contextDisplay'
 import { fillPreviewSnapshots } from './migrations/previewSnapshots'
 
-interface LegacyCollaboratorDoc extends Doc {
-  'notification:mixin:Collaborators'?: { collaborators?: AccountUuid[] }
+interface OldCollaborators extends Doc {
+  collaborators: AccountUuid[]
 }
 
 const DOMAIN_CONTACT = 'contact' as Domain
@@ -271,24 +269,14 @@ export async function migrateDuplicateContexts (client: MigrationClient): Promis
   }
 }
 
-export async function migrateCollaborators (client: MigrationClient): Promise<void> {
-  const accountsMigrated =
-    client.migrateState.get(notificationId)?.has('accounts-to-social-ids-v2') === true ||
-    (
-      await client.find<MigrationState>(DOMAIN_MIGRATION, {
-        plugin: notificationId,
-        state: 'accounts-to-social-ids-v2'
-      })
-    ).length > 0
-  if (!accountsMigrated) throw new Error('Accounts migration must complete before migrating collaborators')
+async function migrateCollaborators (client: MigrationClient): Promise<void> {
+  const hierarchy = client.hierarchy
   client.logger.log('processing extract collaborators ', {})
   for (const domain of client.hierarchy.domains()) {
     if ([DOMAIN_TX, DOMAIN_TRANSIENT].includes(domain)) continue
     client.logger.log('processing domain ', { domain })
     let processed = 0
-    const iterator = await client.traverse<LegacyCollaboratorDoc>(domain, {
-      'notification:mixin:Collaborators': { $exists: true }
-    })
+    const iterator = await client.traverse(domain, { 'notification:mixin:Collaborators': { $exists: true } })
 
     try {
       while (true) {
@@ -302,15 +290,17 @@ export async function migrateCollaborators (client: MigrationClient): Promise<vo
         const collabs: Collaborator[] = []
 
         for (const doc of docs) {
-          const oldCollaborators = doc['notification:mixin:Collaborators']?.collaborators
+          const mixin = hierarchy.as(
+            doc,
+            'notification:mixin:Collaborators' as Ref<Mixin<Doc>>
+          ) as any as OldCollaborators
+          const oldCollaborators = mixin.collaborators
 
           if (oldCollaborators === undefined || oldCollaborators.length === 0) continue
 
-          for (const collab of new Set(oldCollaborators)) {
+          for (const collab of oldCollaborators) {
             collabs.push({
-              _id: createHash('sha256')
-                .update(JSON.stringify([domain, doc._id, collab]))
-                .digest('hex') as Ref<Collaborator>,
+              _id: generateId(),
               _class: core.class.Collaborator,
               space: doc.space,
               collaborator: collab,
@@ -333,8 +323,8 @@ export async function migrateCollaborators (client: MigrationClient): Promise<vo
         }
 
         if (operations.length > 0) {
-          await client.create(DOMAIN_COLLABORATOR, collabs)
           await client.bulk(domain, operations)
+          await client.create(DOMAIN_COLLABORATOR, collabs)
         }
 
         processed += docs.length
@@ -375,7 +365,8 @@ async function migrateCommonNotificationFields (client: MigrationClient): Promis
  * @param client
  * @returns
  */
-export async function migrateAccounts (client: MigrationClient): Promise<void> {
+async function migrateAccounts (client: MigrationClient): Promise<void> {
+  const hierarchy = client.hierarchy
   const socialKeyByAccount = await getSocialKeyByOldAccount(client)
   const socialIdBySocialKey = new Map<string, PersonId | null>()
   const socialIdByOldAccount = new Map<string, PersonId | null>()
@@ -386,9 +377,7 @@ export async function migrateAccounts (client: MigrationClient): Promise<void> {
     if (['tx'].includes(domain)) continue
     client.logger.log('processing domain ', { domain })
     let processed = 0
-    const iterator = await client.traverse<LegacyCollaboratorDoc>(domain, {
-      'notification:mixin:Collaborators': { $exists: true }
-    })
+    const iterator = await client.traverse(domain, {})
 
     try {
       while (true) {
@@ -402,7 +391,11 @@ export async function migrateAccounts (client: MigrationClient): Promise<void> {
         const collabs: Collaborator[] = []
 
         for (const doc of docs) {
-          const oldCollaborators = doc['notification:mixin:Collaborators']?.collaborators
+          const mixin = hierarchy.as(
+            doc,
+            'notification:mixin:Collaborators' as Ref<Mixin<Doc>>
+          ) as any as OldCollaborators
+          const oldCollaborators = mixin.collaborators
 
           if (oldCollaborators === undefined || oldCollaborators.length === 0) continue
 
@@ -415,9 +408,7 @@ export async function migrateAccounts (client: MigrationClient): Promise<void> {
 
           for (const collab of newCollaborators) {
             collabs.push({
-              _id: createHash('sha256')
-                .update(JSON.stringify([domain, doc._id, collab]))
-                .digest('hex') as Ref<Collaborator>,
+              _id: generateId(),
               _class: core.class.Collaborator,
               space: doc.space,
               collaborator: collab,
@@ -440,8 +431,8 @@ export async function migrateAccounts (client: MigrationClient): Promise<void> {
         }
 
         if (operations.length > 0) {
-          await client.create(DOMAIN_COLLABORATOR, collabs)
           await client.bulk(domain, operations)
+          await client.create(DOMAIN_COLLABORATOR, collabs)
         }
 
         processed += docs.length

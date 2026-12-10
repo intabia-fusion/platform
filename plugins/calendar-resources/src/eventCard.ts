@@ -85,11 +85,14 @@ export async function eventCard (
   const editorOf = (mixin: Ref<Class<Doc>>): AnyComponent | undefined =>
     hierarchy.classHierarchyMixin<Doc, ObjectEditor>(mixin, view.mixin.ObjectEditor)?.editor
 
+  const classEditor = editorOf(event._class)
+  const classCard = classEditor === undefined ? undefined : { object: event, editor: classEditor }
+
   const candidates = hierarchy.getAllPossibleMixins(event._class).filter((mixin) => {
     const editor = editorOf(mixin)
     return editor !== undefined && editor !== calendarEditor
   })
-  if (candidates.length === 0) return undefined
+  if (candidates.length === 0) return classCard
 
   // An occurrence is a `ReccuringInstance`: the mixin hangs off the master, and the master is the
   // document the card has to show.
@@ -110,7 +113,9 @@ export async function eventCard (
       }
     }
   }
-  if (owner === undefined || ownerId === undefined) return undefined
+  if (owner === undefined || ownerId === undefined) {
+    return classCard
+  }
   const editor = editorOf(owner)
   if (ownerId === event._id) return { object: event, editor }
 

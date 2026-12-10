@@ -14,7 +14,7 @@
 -->
 
 <script lang="ts">
-  import AccountArrayEditor from '@hcengineering/contact-resources/src/components/AccountArrayEditor.svelte'
+  import { AccountArrayEditor } from '@hcengineering/contact-resources'
   import { AccountRole, getCurrentAccount, type AccountUuid, type Ref } from '@hcengineering/core'
   import type { PermanentMeeting } from '@hcengineering/love'
   import type { IntlString } from '@hcengineering/platform'

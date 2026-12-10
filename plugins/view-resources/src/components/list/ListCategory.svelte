@@ -1,6 +1,5 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
-// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -64,9 +63,6 @@
   export let flatHeaders = false
   export let disableHeader = false
   export let props: Record<string, any> = {}
-  // A list with fixed columns is as wide as its columns: the rows are laid out by content and
-  // the section rolls them sideways together with the caption row.
-  export let wideRows: boolean = false
   export let level: number
   export let lookup: Lookup<Doc>
   export let _class: Ref<Class<Doc>>
@@ -494,7 +490,7 @@
     />
   {/if}
   <Scroller horizontal shrink noFade={false} showOverflowArrows>
-    <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined} wideContent={wideRows}>
+    <ExpandCollapse isExpanded={!collapsed || dragItemIndex !== undefined}>
       {#if !lastLevel}
         <slot
           name="category"

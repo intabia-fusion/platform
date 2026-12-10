@@ -230,15 +230,6 @@ export class CalendarPage extends CommonPage {
   // The rule the repeat popup saved is what the event popup shows in place of the "Repeat" label.
   buttonSavedRepeatRule = (): Locator => this.createEventPopup().getByRole('button', { name: /Every\s+\d+\s+Week/ })
 
-  // The overlay covers the whole viewport behind the popup, so a corner click lands on it and
-  // nothing else: the same gesture a user makes to dismiss a modal.
-  async clickOutsideEventPopup (): Promise<void> {
-    await this.page
-      .locator('div.modal-overlay')
-      .last()
-      .click({ position: { x: 4, y: 4 } })
-  }
-
   // calendar.action.DeleteRecEvent overrides the generic Delete for a ReccuringInstance and opens
   // UpdateRecInstancePopup, whose dropdown defaults to "This event" - exactly the override case.
   private readonly recInstancePopup = (): Locator => this.page.locator('div.popup div.msgbox-container')

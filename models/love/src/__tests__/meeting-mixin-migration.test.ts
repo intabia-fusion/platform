@@ -16,7 +16,7 @@ import contact from '@hcengineering/contact'
 import { AccessLevel, DOMAIN_EVENT } from '@hcengineering/model-calendar'
 import { DOMAIN_SPACE } from '@hcengineering/model-core'
 import { MeetingStatus, RoomType, defaultMeetingAccess } from '@hcengineering/love'
-import type { Domain } from '@hcengineering/core'
+import { DOMAIN_MIGRATION, type Domain } from '@hcengineering/core'
 import type { MigrationClient } from '@hcengineering/model'
 import { DOMAIN_LOVE } from '..'
 import love from '../plugin'
@@ -24,6 +24,7 @@ import {
   backfillMeetingLinks,
   eventMeetingsToPermanent,
   meetingSettingsToMixin,
+  loveOperation,
   migratePermanentMeetingDescriptions,
   stripMixinFromNonMasters
 } from '../migration'
@@ -278,6 +279,7 @@ describe('eventMeetingsToPermanent', () => {
       [DOMAIN_EVENT]: [
         event('ev1', 'E1', {
           title: 'Weekly sync',
+          description: 'Meeting agenda',
           dueDate: 2000,
           // The creator is a participant too: the meeting must not list them twice.
           participants: ['person:member', 'person:creator'],
@@ -295,6 +297,26 @@ describe('eventMeetingsToPermanent', () => {
     }
   }
 
+  it('creates meetings only for owner masters and batches lookups', async () => {
+    const data = setup()
+    data[DOMAIN_EVENT].push(
+      event('ev2', 'E2', { title: 'Second', createdBy: 'social:creator', [MIXIN]: {} }),
+      event('copy', 'E1', { access: AccessLevel.Reader, [MIXIN]: {} }),
+      event('instance', 'E1', { _class: 'calendar:class:ReccuringInstance', [MIXIN]: {} })
+    )
+    const client = fakeClient(data)
+    const find = jest.spyOn(client, 'find')
+
+    await eventMeetingsToPermanent(client)
+
+    expect(data[DOMAIN_SPACE].filter((it) => it._class === love.class.PermanentMeeting)).toHaveLength(2)
+    expect(data[DOMAIN_EVENT][2][MIXIN].permanentMeeting).toBeUndefined()
+    expect(data[DOMAIN_EVENT][3][MIXIN].permanentMeeting).toBeUndefined()
+    expect(find.mock.calls.filter(([domain]) => domain === DOMAIN_SPACE)).toHaveLength(1)
+    expect(find.mock.calls.filter(([domain]) => domain === 'channel')).toHaveLength(1)
+    expect(find.mock.calls.filter(([domain]) => domain === 'contact')).toHaveLength(1)
+  })
+
   it('writes accounts, not social ids, into the meeting', async () => {
     const data = setup()
     await eventMeetingsToPermanent(fakeClient(data))
@@ -302,6 +324,7 @@ describe('eventMeetingsToPermanent', () => {
     expect(data[DOMAIN_SPACE]).toHaveLength(1)
     expect(data[DOMAIN_SPACE][0].owners).toEqual(['account:creator'])
     expect(data[DOMAIN_SPACE][0].members).toEqual(['account:creator', 'account:member'])
+    expect(data[DOMAIN_SPACE][0].description).toBe('Meeting agenda')
   })
 
   it('skips a creator that has no account', async () => {
@@ -413,6 +436,59 @@ describe('meeting link backfill', () => {
     expect(data[DOMAIN_EVENT][1][MIXIN]).toEqual(link)
     expect(data[DOMAIN_EVENT][2][MIXIN]).toBeUndefined()
     expect(data[DOMAIN_EVENT][3][MIXIN]).toBeUndefined()
+  })
+})
+
+describe('meeting migration state', () => {
+  it('retries conversion before backfill after an interrupted run', async () => {
+    const data: Record<string, Row[]> = {
+      [DOMAIN_EVENT]: [
+        event('master', 'E1', { title: 'Meeting', description: 'Agenda', [MIXIN]: {} }),
+        event('copy', 'E1', { access: AccessLevel.Reader })
+      ]
+    }
+    const client = fakeClient(data)
+    Object.assign(client, {
+      storageAdapter: {
+        stat: async () => undefined,
+        put: async () => {}
+      }
+    })
+    client.migrateState = new Map([
+      [
+        'love',
+        new Set([
+          'removeDeprecatedSpace',
+          'setup-defaults-settings-v3',
+          'setup-defaults-start-private',
+          'move-meeting-minutes',
+          'default-meeting-minutes-status',
+          'meeting-minutes-reindex-v1',
+          'office-rooms-to-video-v1',
+          'meeting-minutes-to-space-v2',
+          'permanent-meeting-description-snapshots'
+        ])
+      ]
+    ])
+    const update = client.update
+    let failed = false
+    client.update = async (domain, query, operations) => {
+      if (!failed && domain === DOMAIN_EVENT && query._id === 'master') {
+        failed = true
+        throw new Error('interrupted')
+      }
+      await update(domain, query, operations)
+    }
+
+    await loveOperation.migrate(client, 'upgrade')
+    expect(data[DOMAIN_EVENT][1][MIXIN]).toBeUndefined()
+    expect((data[DOMAIN_MIGRATION] ?? []).some((it) => it.state === 'meeting-event-migration-v2')).toBe(false)
+
+    await loveOperation.migrate(client, 'upgrade')
+    expect(data[DOMAIN_EVENT][1][MIXIN].permanentMeeting).toBe(data[DOMAIN_EVENT][0][MIXIN].permanentMeeting)
+    expect(data[DOMAIN_SPACE].filter((it) => it._class === love.class.PermanentMeeting)).toHaveLength(1)
+    expect(data[DOMAIN_SPACE].find((it) => it._class === love.class.PermanentMeeting)?.descriptionRef).toBeTruthy()
+    expect(data[DOMAIN_MIGRATION].some((it) => it.state === 'meeting-event-migration-v2')).toBe(true)
   })
 })
 

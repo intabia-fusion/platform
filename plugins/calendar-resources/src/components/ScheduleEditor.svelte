@@ -185,7 +185,7 @@
   }
 
   export function canClose (): boolean {
-    return true
+    return title === ''
   }
 
   let saving = false

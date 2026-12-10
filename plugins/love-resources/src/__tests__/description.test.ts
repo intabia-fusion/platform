@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { descriptionMarkup, descriptionText } from '../description'
+import { descriptionMarkup, descriptionText } from '@hcengineering/love'
 
 const doc = (text: string): string =>
   JSON.stringify({

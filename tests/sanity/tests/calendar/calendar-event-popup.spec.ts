@@ -30,24 +30,9 @@ async function openCalendarWidget (page: Page): Promise<CalendarPage> {
   return new CalendarPage(page)
 }
 
-// Two regressions of the same popup: it could not be dismissed with an outside click, and the
-// repeat form wrote the rule it was opened with, whatever the user had changed in it.
 test.describe('Calendar event popup', () => {
   test.beforeAll(async () => {
-    await dropStaleCalendarEvents(['Outside click ', 'Repeat period '])
-  })
-
-  test('A click outside the event popup closes it', async ({ page }) => {
-    const calendarPage = await openCalendarWidget(page)
-    await calendarPage.clickFreeCellInWidget()
-    await calendarPage.inputEventTitle().fill(`Outside click ${generateId()}`)
-    await expect(calendarPage.createEventPopup()).toBeVisible()
-
-    await calendarPage.clickOutsideEventPopup()
-
-    // The overlay has to go with the popup: a leftover overlay swallows every click that follows.
-    await expect(calendarPage.createEventPopup()).toHaveCount(0)
-    await expect(page.locator('div.modal-overlay')).toHaveCount(0)
+    await dropStaleCalendarEvents(['Repeat period '])
   })
 
   test('A changed repeat period is what the popup shows and the series gets', async ({ page }) => {

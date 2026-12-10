@@ -74,6 +74,14 @@ describe('eventCard', () => {
     const client = fakeClient({}, [meetingMixin as string])
     expect(await eventCard(client, event(), calendarEditor)).toBeUndefined()
   })
+
+  it('uses the registered WorkSlot editor', async () => {
+    const workSlotClass = 'time:class:WorkSlot' as Ref<Class<Doc>>
+    const workSlotEditor = 'time:component:EditWorkSlot' as AnyComponent
+    const slot = event({ _class: workSlotClass })
+    const client = fakeClient({ [workSlotClass]: workSlotEditor }, [])
+    expect(await eventCard(client, slot, calendarEditor)).toEqual({ object: slot, editor: workSlotEditor })
+  })
 })
 
 // Last in the file: the resolver lives for the module lifetime and answers before the mixin

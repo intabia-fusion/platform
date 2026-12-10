@@ -59,13 +59,7 @@
   })
 </script>
 
-<label
-  class="searchInput-wrapper {kind}"
-  class:collapsed
-  class:filled={value && value !== ''}
-  class:constrained={width !== undefined}
-  style:width
->
+<label class="searchInput-wrapper {kind}" class:collapsed class:filled={value && value !== ''} style:width>
   <div class="searchInput-icon">
     <Icon icon={plugin.icon.Search} size="small" />
   </div>
@@ -190,10 +184,6 @@
       &:not(:placeholder-shown) + .searchInput-button {
         visibility: visible;
       }
-    }
-
-    &.constrained input {
-      min-width: 0;
     }
 
     &:hover {

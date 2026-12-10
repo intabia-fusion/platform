@@ -359,6 +359,7 @@ export const contactPlugin = plugin(contactId, {
     LastNameFirst: '' as Metadata<boolean>
   },
   string: {
+    Member: '' as IntlString,
     PersonAlreadyExists: '' as IntlString,
     SeatLimitReached: '' as IntlString,
     Person: '' as IntlString,

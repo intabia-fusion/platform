@@ -44,6 +44,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   defaultMeetingAccess,
+  descriptionMarkup,
   type MeetingEventLink,
   type PermanentMeeting,
   type Room,
@@ -51,7 +52,6 @@ import {
   RoomType
 } from '@hcengineering/love'
 import contact, { type Person } from '@hcengineering/contact'
-import { descriptionMarkup } from './description'
 import { movedRule, periodRules, retimedRules, ruleToPeriod } from './period'
 import love from './plugin'
 

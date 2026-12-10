@@ -55,7 +55,6 @@ export default mergeIds(contactId, contact, {
     StatusDueDateTooltip: '' as IntlString,
     CopyToClipboard: '' as IntlString,
     ViewFullProfile: '' as IntlString,
-    Member: '' as IntlString,
     NoMembers: '' as IntlString,
     AddMember: '' as IntlString,
     KickEmployee: '' as IntlString,

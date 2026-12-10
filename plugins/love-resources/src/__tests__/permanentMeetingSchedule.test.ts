@@ -22,7 +22,13 @@ import core, {
   type Space,
   type TxOperations
 } from '@hcengineering/core'
-import love, { defaultMeetingAccess, RoomType, type PermanentMeeting, type Room } from '@hcengineering/love'
+import love, {
+  defaultMeetingAccess,
+  descriptionMarkup,
+  RoomType,
+  type PermanentMeeting,
+  type Room
+} from '@hcengineering/love'
 import {
   createPermanentMeetingWithSchedule,
   createPermanentMeeting,
@@ -38,7 +44,6 @@ import {
   type PermanentMeetingInput,
   type ScheduleContext
 } from '../permanentMeetingSchedule'
-import { descriptionMarkup } from '../description'
 import { periodRules } from '../period'
 
 const me = 'account:me' as AccountUuid

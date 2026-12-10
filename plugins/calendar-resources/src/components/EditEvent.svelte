@@ -71,10 +71,8 @@
   const dispatch = createEventDispatcher()
   const client = getClient()
 
-  // A modal must be dismissible: overlay click and Esc are how a user leaves it. The old rule
-  // closed only while the title was empty - never true for an existing event.
   export function canClose (): boolean {
-    return true
+    return title?.trim().length === 0 && participants.length === 0
   }
 
   let saving = false

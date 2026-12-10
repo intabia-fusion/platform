@@ -150,7 +150,7 @@ export class IssuesPage extends CommonTrackerPage {
 
   spentTimeInput = (): Locator => this.page.locator('form[id="tracker\\:string\\:TimeSpendReportAdd"] input').first()
 
-  timeSpentReports = (): Locator => this.page.locator('[id="tracker:string:TimeSpendReports"]')
+  timeSpentReports = (): Locator => this.page.getByText('Time spent reports', { exact: true })
   addTimeReport = (): Locator => this.page.locator('text="Add time report"')
   issueName = (name: string): Locator => this.page.locator(`text="${name}"`)
   issuesButton = (): Locator => this.page.locator('.antiPanel-navigator').locator('text="Issues"')

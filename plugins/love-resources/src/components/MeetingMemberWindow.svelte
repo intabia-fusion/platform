@@ -40,10 +40,8 @@
   } from '@hcengineering/ui/kit'
   import { createEventDispatcher } from 'svelte'
   import { getCurrentLanguage } from '@hcengineering/theme'
-  // The calendar's form strings (About, When, Where, reminders) live in its resources plugin.
-  import calendarRes from '@hcengineering/calendar-resources/src/plugin'
   import love from '../plugin'
-  import { descriptionText } from '../description'
+  import { descriptionText } from '@hcengineering/love'
   import { findMeetingLink } from '../meetingLink'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
   import { openDoc } from '@hcengineering/view-resources'
@@ -365,7 +363,7 @@
       </Callout>
     {/if}
 
-    <Section label={calendarRes.string.About} icon={ui.icon.Calendar} level={3}>
+    <Section label={calendar.string.About} icon={ui.icon.Calendar} level={3}>
       {#if organisers.length > 0}
         <SettingRow label={love.string.Organizer}>
           <span class="member__value">
@@ -398,7 +396,7 @@
       {/if}
     </Section>
 
-    <Section label={calendarRes.string.When} icon={ui.icon.Clock} level={3}>
+    <Section label={calendar.string.When} icon={ui.icon.Clock} level={3}>
       {#if isRecurring}
         <SettingRow label={love.string.MeetingType}>
           <span class="member__value">
@@ -426,7 +424,7 @@
     </Section>
 
     {#if roomLabel !== ''}
-      <Section label={calendarRes.string.Where} icon={ui.icon.DoorOpen} level={3}>
+      <Section label={calendar.string.Where} icon={ui.icon.DoorOpen} level={3}>
         <SettingRow label={love.string.Room} hint={isRecurring ? love.string.ScheduledRoomHint : undefined}>
           <span class="member__value"><Label label={getEmbeddedLabel(roomLabel)} /></span>
         </SettingRow>
@@ -440,7 +438,7 @@
     {/if}
 
     <Section label={calendar.string.Reminders} icon={ui.icon.Bell} level={3}>
-      <SettingRow label={calendarRes.string.Remember} let:labelId>
+      <SettingRow label={calendar.string.Remember} let:labelId>
         <Toggle
           aria-labelledby={labelId}
           checked={reminders.length > 0}
@@ -449,13 +447,13 @@
           }}
         />
       </SettingRow>
-      <SettingRow label={calendarRes.string.ReminderTime}>
+      <SettingRow label={calendar.string.ReminderTime}>
         <div class="member__field">
           <MenuButton
             kind="secondary"
             size="medium"
             icon={ui.icon.Plus}
-            label={calendarRes.string.AddReminder}
+            label={calendar.string.AddReminder}
             items={reminderOptions.map((it) => ({ id: it.id, label: getEmbeddedLabel(it.label) }))}
             selected={reminders}
             multiselect

@@ -14,7 +14,6 @@
 -->
 <script lang="ts">
   import contact, { type Person } from '@hcengineering/contact'
-  import contactResources from '@hcengineering/contact-resources/src/plugin'
   import {
     employeeByIdStore,
     employeeRefByAccountUuidStore,
@@ -100,7 +99,7 @@
           {/if}
         </div>
         <span class="role"
-          ><Label label={owners.includes(account) ? love.string.MeetingOwner : contactResources.string.Member} /></span
+          ><Label label={owners.includes(account) ? love.string.MeetingOwner : contact.string.Member} /></span
         >
         <div class="action">
           {#if !owners.includes(account)}

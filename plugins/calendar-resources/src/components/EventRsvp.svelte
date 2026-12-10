@@ -26,7 +26,6 @@
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { Button, Label } from '@hcengineering/ui'
   import calendar from '../plugin'
-  import { updateReccuringInstance } from '../utils'
 
   export let object: Event
   // The event card aligns every row past its icon column; a card without icons (a meeting card)
@@ -63,8 +62,13 @@
     current = rsvp
     try {
       // A virtual occurrence has a generated `_id` - a plain update would go nowhere.
-      if (object._class === calendar.class.ReccuringInstance) {
-        await updateReccuringInstance({ rsvp }, object as ReccuringInstance)
+      if (object._class === calendar.class.ReccuringInstance && (object as ReccuringInstance).virtual === true) {
+        const series = await client.findOne(calendar.class.ReccuringEvent, {
+          calendar: object.calendar,
+          eventId: (object as ReccuringInstance).recurringEventId
+        })
+        if (series === undefined) throw new Error('Recurring event not found')
+        await client.update(series, { rsvp })
       } else {
         await client.update(object, { rsvp })
       }

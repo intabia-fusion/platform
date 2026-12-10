@@ -24150,6 +24150,9 @@ importers:
       '@hcengineering/preference':
         specifier: workspace:^0.7.0
         version: link:../preference
+      '@hcengineering/text-core':
+        specifier: workspace:^0.7.18
+        version: link:../../foundations/core/packages/text-core
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
@@ -24356,9 +24359,6 @@ importers:
       '@hcengineering/setting':
         specifier: workspace:^0.7.0
         version: link:../setting
-      '@hcengineering/text-core':
-        specifier: workspace:^0.7.18
-        version: link:../../foundations/core/packages/text-core
       '@hcengineering/theme':
         specifier: workspace:^0.7.0
         version: link:../../packages/theme

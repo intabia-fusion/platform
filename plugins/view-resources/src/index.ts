@@ -197,8 +197,6 @@ export { default as PersonIdFilter } from './components/filter/PersonIdFilter.sv
 export { default as PersonIdFilterValuePresenter } from './components/filter/PersonIdFilterValuePresenter.svelte'
 export { default as FoldersBrowser } from './components/folders/FoldersBrowser.svelte'
 export { default as List } from './components/list/List.svelte'
-export { default as ListHeader } from './components/list/ListHeader.svelte'
-export { default as ListItem } from './components/list/ListItem.svelte'
 export { default as ListPresenter } from './components/list/ListPresenter.svelte'
 export { default as ListView } from './components/list/ListView.svelte'
 export { default as NavLink } from './components/navigator/NavLink.svelte'

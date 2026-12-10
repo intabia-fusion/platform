@@ -43,6 +43,7 @@ import {
   RoomType,
   type TranscriptionState,
   createDefaultRooms,
+  descriptionMarkup,
   defaultMeetingAccess,
   isOffice,
   loveId,
@@ -66,7 +67,6 @@ import calendar, { AccessLevel, DOMAIN_EVENT } from '@hcengineering/model-calend
 import core, { DOMAIN_SPACE } from '@hcengineering/model-core'
 import { DOMAIN_LOVE, DOMAIN_LOVE_PENDING, DOMAIN_MEETING_MINUTES } from '.'
 import love from './plugin'
-import { descriptionMarkup } from '@hcengineering/love-resources/src/description'
 
 const DOMAIN_ACTIVITY = 'activity' as Domain
 const DOMAIN_ATTACHMENT = 'attachment' as Domain
@@ -339,135 +339,144 @@ function ruleToPeriod (rule: RecurringRule | undefined): number | undefined {
  * `PermanentMeeting` only, so each gets a meeting document linked to it.
  */
 export async function eventMeetingsToPermanent (client: MigrationClient): Promise<void> {
-  const events = await client.find<OldMeetingEvent>(DOMAIN_EVENT, {})
-  for (const event of events) {
-    // An occurrence is a copy the calendar mirrors onto the master; only the master is a meeting.
-    const occurrence = event.recurringEventId
-    if (occurrence !== undefined) continue
-    const link = client.hierarchy.asIf(event, love.mixin.MeetingEventLink)
-    if (link === undefined) continue
-
-    let meetingId = link.permanentMeeting
-    if (meetingId === undefined) {
-      // A run interrupted between the create and the mixin write leaves a meeting nobody points at:
-      // it is reused, or the rerun would add a second one.
-      const existing = await client.find<PermanentMeeting>(DOMAIN_SPACE, {
-        _class: love.class.PermanentMeeting,
-        event: event._id
-      })
-      meetingId = existing[0]?._id
-
-      if (meetingId === undefined) {
-        const persons =
-          (event.participants?.length ?? 0) > 0
-            ? await client.find<Person>(DOMAIN_CONTACT, {
-              _id: { $in: event.participants as Array<Ref<Person>> }
-            })
-            : []
-        const identities = await client.find<SocialIdentity>(DOMAIN_CHANNEL, {
-          _class: contact.class.SocialIdentity,
-          _id: { $in: [event.createdBy as SocialIdentityRef] }
-        })
-        const creator =
-          identities.length > 0
-            ? ((
-                await client.find<Person>(DOMAIN_CONTACT, {
-                  _id: { $in: identities.map((it) => it.attachedTo) }
-                })
-              )[0]?.personUuid as AccountUuid | undefined)
-            : undefined
-        const members = [creator, ...persons.map((it) => it.personUuid as AccountUuid | undefined)]
-          .filter((it): it is AccountUuid => it !== undefined)
-          .filter((it, idx, all) => all.indexOf(it) === idx)
-        meetingId = generateId()
-        const period = ruleToPeriod(event.rules?.[0])
-
-        await client.create<PermanentMeeting>(DOMAIN_SPACE, {
-          _id: meetingId,
-          _class: love.class.PermanentMeeting,
-          space: core.space.Space,
-          name: event.title,
-          description: '',
-          descriptionRef: null,
-          private: true,
-          archived: false,
-          members,
-          owners: creator !== undefined ? [creator] : [],
-          type: RoomType.Video,
-          language: (link.language ?? 'en') as RoomLanguage,
-          startWithRecording: link.startWithRecording ?? false,
-          startWithTranscription: link.startWithTranscription ?? false,
-          // The event is in the calendar by definition: it is the calendar that holds it.
-          calendar: true,
-          // The calendar event is the series: the meeting keeps its id, and the planner edits through it.
-          event: event._id,
-          ...(link.room !== undefined ? { room: link.room } : {}),
-          ...(period !== undefined ? { repeatEvery: period } : {}),
-          startDate: event.date,
-          duration: event.dueDate !== undefined ? Math.max(0, event.dueDate - event.date) : undefined,
-          timeZone: event.timeZone,
-          reminderBefore: link.reminderBefore,
-          meetingAccess: { ...defaultMeetingAccess, start: 'link' },
-          createdOn: event.createdOn,
-          createdBy: event.createdBy,
-          modifiedOn: event.modifiedOn,
-          modifiedBy: event.modifiedBy,
-          ...(link.planner === true ? { planner: true } : {})
-        })
-      }
-
-      // The mixin is replaced as a whole: a partial update would drop the fields it already carries.
-      await client.update(
-        DOMAIN_EVENT,
-        { _id: event._id },
-        {
-          [love.mixin.MeetingEventLink]: { ...event['love:mixin:MeetingEventLink'], permanentMeeting: meetingId }
-        }
+  const iterator = await client.traverse<OldMeetingEvent>(DOMAIN_EVENT, {
+    [MEETING_MIXIN]: { $exists: true },
+    access: AccessLevel.Owner,
+    _class: { $ne: calendar.class.ReccuringInstance },
+    recurringEventId: { $exists: false }
+  })
+  try {
+    while (true) {
+      const events = await iterator.next(500)
+      if (events === null || events.length === 0) break
+      const unlinked = events.filter(
+        (event) => client.hierarchy.asIf(event, love.mixin.MeetingEventLink)?.permanentMeeting === undefined
       )
+      const existing =
+        unlinked.length === 0
+          ? []
+          : await client.find<PermanentMeeting>(DOMAIN_SPACE, {
+            _class: love.class.PermanentMeeting,
+            event: { $in: unlinked.map((event) => event._id) }
+          })
+      const existingByEvent = new Map(existing.reverse().map((meeting) => [meeting.event, meeting._id]))
+      const missing = unlinked.filter((event) => !existingByEvent.has(event._id))
+      const identities =
+        missing.length === 0
+          ? []
+          : await client.find<SocialIdentity>(DOMAIN_CHANNEL, {
+            _class: contact.class.SocialIdentity,
+            _id: { $in: missing.map((event) => event.createdBy as SocialIdentityRef) }
+          })
+      const persons =
+        missing.length === 0
+          ? []
+          : await client.find<Person>(DOMAIN_CONTACT, {
+            _id: {
+              $in: [
+                ...missing.flatMap((event) => (event.participants ?? []) as Array<Ref<Person>>),
+                ...identities.map((it) => it.attachedTo)
+              ]
+            }
+          })
+      const personById = new Map<string, Person>(persons.map((person) => [person._id, person]))
+      const identityById = new Map(identities.map((identity) => [identity._id, identity]))
+      for (const event of events) {
+        const link = client.hierarchy.asIf(event, love.mixin.MeetingEventLink)
+        if (link === undefined) continue
+
+        let meetingId = link.permanentMeeting
+        if (meetingId === undefined) {
+          // A run interrupted between the create and the mixin write leaves a meeting nobody points at:
+          // it is reused, or the rerun would add a second one.
+          meetingId = existingByEvent.get(event._id)
+
+          if (meetingId === undefined) {
+            const identity = identityById.get(event.createdBy as SocialIdentityRef)
+            const creator =
+              identity !== undefined
+                ? (personById.get(identity.attachedTo)?.personUuid as AccountUuid | undefined)
+                : undefined
+            const members = [
+              creator,
+              ...(event.participants ?? []).map((id) => personById.get(id)?.personUuid as AccountUuid | undefined)
+            ]
+              .filter((it): it is AccountUuid => it !== undefined)
+              .filter((it, idx, all) => all.indexOf(it) === idx)
+            meetingId = generateId()
+            const period = ruleToPeriod(event.rules?.[0])
+
+            await client.create<PermanentMeeting>(DOMAIN_SPACE, {
+              _id: meetingId,
+              _class: love.class.PermanentMeeting,
+              space: core.space.Space,
+              name: event.title,
+              description: event.description ?? '',
+              descriptionRef: null,
+              private: true,
+              archived: false,
+              members,
+              owners: creator !== undefined ? [creator] : [],
+              type: RoomType.Video,
+              language: (link.language ?? 'en') as RoomLanguage,
+              startWithRecording: link.startWithRecording ?? false,
+              startWithTranscription: link.startWithTranscription ?? false,
+              // The event is in the calendar by definition: it is the calendar that holds it.
+              calendar: true,
+              // The calendar event is the series: the meeting keeps its id, and the planner edits through it.
+              event: event._id,
+              ...(link.room !== undefined ? { room: link.room } : {}),
+              ...(period !== undefined ? { repeatEvery: period } : {}),
+              startDate: event.date,
+              duration: event.dueDate !== undefined ? Math.max(0, event.dueDate - event.date) : undefined,
+              timeZone: event.timeZone,
+              reminderBefore: link.reminderBefore,
+              meetingAccess: { ...defaultMeetingAccess, start: 'link' },
+              createdOn: event.createdOn,
+              createdBy: event.createdBy,
+              modifiedOn: event.modifiedOn,
+              modifiedBy: event.modifiedBy,
+              ...(link.planner === true ? { planner: true } : {})
+            })
+          }
+
+          // The mixin is replaced as a whole: a partial update would drop the fields it already carries.
+          await client.update(
+            DOMAIN_EVENT,
+            { _id: event._id },
+            {
+              [love.mixin.MeetingEventLink]: { ...event['love:mixin:MeetingEventLink'], permanentMeeting: meetingId }
+            }
+          )
+        }
+        // The sessions of the series move with it: a guest link names a session, and the meeting is
+        // where that session's policy is read from now.
+        await client.update(
+          DOMAIN_SPACE,
+          { _class: love.class.MeetingMinutes, eventId: event.eventId },
+          { meeting: meetingId }
+        )
+      }
     }
-    // The sessions of the series move with it: a guest link names a session, and the meeting is
-    // where that session's policy is read from now.
-    await client.update(
-      DOMAIN_SPACE,
-      { _class: love.class.MeetingMinutes, eventId: event.eventId },
-      { meeting: meetingId }
-    )
+  } finally {
+    await iterator.close()
   }
 }
 
 export async function backfillMeetingLinks (client: MigrationClient): Promise<void> {
-  const masters = await client.find<Event>(DOMAIN_EVENT, {
+  const iterator = await client.traverse<Event>(DOMAIN_EVENT, {
     access: AccessLevel.Owner,
     _class: { $ne: calendar.class.ReccuringInstance },
     [MEETING_MIXIN]: { $exists: true }
   })
-  for (const master of masters) {
-    const link = client.hierarchy.asIf(master, love.mixin.MeetingEventLink)
-    if (link?.permanentMeeting === undefined) continue
-    const {
-      type,
-      room,
-      linkId,
-      linkVersion,
-      meetingAccess,
-      private: isPrivate,
-      language,
-      startWithRecording,
-      startWithTranscription,
-      reminderBefore,
-      permanentMeeting,
-      planner
-    } = link
-    await client.update<Event>(
-      DOMAIN_EVENT,
-      {
-        eventId: master.eventId,
-        access: { $ne: AccessLevel.Owner },
-        _class: { $ne: calendar.class.ReccuringInstance },
-        recurringEventId: { $exists: false }
-      },
-      {
-        [MEETING_MIXIN]: {
+  try {
+    while (true) {
+      const masters = await iterator.next(500)
+      if (masters === null || masters.length === 0) break
+      for (const master of masters) {
+        const link = client.hierarchy.asIf(master, love.mixin.MeetingEventLink)
+        if (link?.permanentMeeting === undefined) continue
+        const {
           type,
           room,
           linkId,
@@ -480,9 +489,36 @@ export async function backfillMeetingLinks (client: MigrationClient): Promise<vo
           reminderBefore,
           permanentMeeting,
           planner
-        }
+        } = link
+        await client.update<Event>(
+          DOMAIN_EVENT,
+          {
+            eventId: master.eventId,
+            access: { $ne: AccessLevel.Owner },
+            _class: { $ne: calendar.class.ReccuringInstance },
+            recurringEventId: { $exists: false }
+          },
+          {
+            [MEETING_MIXIN]: {
+              type,
+              room,
+              linkId,
+              linkVersion,
+              meetingAccess,
+              private: isPrivate,
+              language,
+              startWithRecording,
+              startWithTranscription,
+              reminderBefore,
+              permanentMeeting,
+              planner
+            }
+          }
+        )
       }
-    )
+    }
+  } finally {
+    await iterator.close()
   }
 }
 
@@ -902,31 +938,15 @@ export const loveOperation: MigrateOperation = {
         }
       },
       {
-        state: 'meeting-settings-to-mixin',
+        state: 'meeting-event-migration-v2',
         mode: 'upgrade',
-        func: meetingSettingsToMixin
-      },
-      {
-        state: 'strip-meeting-mixin-from-non-masters',
-        mode: 'upgrade',
-        func: stripMixinFromNonMasters
-      },
-      {
-        // Before this, a one-off meeting existed only as a calendar event and was invisible in the
-        // meetings lists: every meeting-event gets its own meeting document here.
-        state: 'event-meeting-to-permanent',
-        mode: 'upgrade',
-        func: eventMeetingsToPermanent
-      },
-      {
-        state: 'backfill-meeting-links-on-calendar-copies',
-        mode: 'upgrade',
-        func: backfillMeetingLinks
-      },
-      {
-        state: 'permanent-meeting-description-snapshots',
-        mode: 'upgrade',
-        func: migratePermanentMeetingDescriptions
+        func: async (client) => {
+          await meetingSettingsToMixin(client)
+          await stripMixinFromNonMasters(client)
+          await eventMeetingsToPermanent(client)
+          await backfillMeetingLinks(client)
+          await migratePermanentMeetingDescriptions(client)
+        }
       }
     ])
   },

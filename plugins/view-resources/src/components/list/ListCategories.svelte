@@ -57,7 +57,6 @@
     provideStatusIconScope
   } from '../../utils'
   import { CategoryQuery, noCategory } from '../../viewOptions'
-  import { dedupeCategories } from '../../categoryUtils'
   import ListCategory from './ListCategory.svelte'
 
   export let docs: Doc[]
@@ -79,8 +78,6 @@
   export let flatHeaders = false
   export let disableHeader = false
   export let props: Record<string, any> = {}
-  // A list with fixed columns lays its rows out by their content and rolls them sideways.
-  export let wideRows: boolean = false
   export let level: number
   export let initIndex = 0
   export let newObjectProps: (doc: Doc | undefined) => Record<string, any> | undefined
@@ -124,11 +121,7 @@
   let categoriesComputed = false
   let isLoadingMoreTop = false
 
-  // A grouping can yield the same bucket twice; a keyed list cannot render that - it throws
-  // and takes the whole view with it.
-  $: displayedCategories = dedupeCategories(
-    level === 0 && !showAllCategories ? categories.slice(0, maxInitialCategories) : categories
-  )
+  $: displayedCategories = level === 0 && !showAllCategories ? categories.slice(0, maxInitialCategories) : categories
 
   $: empty = level === 0 && categoriesComputed && categories.length === 0
   $: hasMoreCategories = level === 0 && categories.length > maxInitialCategories
@@ -539,7 +532,6 @@
     {flatHeaders}
     {disableHeader}
     {props}
-    {wideRows}
     {listDiv}
     bind:dragItem
   >
@@ -579,7 +571,6 @@
         {newObjectProps}
         {flatHeaders}
         {props}
-        {wideRows}
         {level}
         docKeys={categoryDocKeys}
         groupPersistKey={`${groupPersistKey}_${level}_${typeof category === 'object' ? category.name : category}`}

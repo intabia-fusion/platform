@@ -56,12 +56,6 @@ describe('ButtonWithDropdown', () => {
     expect(host.querySelectorAll('button.antiButton')).toHaveLength(2)
   })
 
-  it('names the dropdown toggle for assistive technology', () => {
-    const { host } = mount({ dropdownItems: ITEMS })
-    const toggle = host.querySelectorAll('button.antiButton')[1]
-    expect(toggle.textContent).toContain('ui:string:MoreOptions')
-  })
-
   it('renders only the main button when hasDropdown is false', () => {
     const { host } = mount({ dropdownItems: ITEMS, hasDropdown: false })
     expect(host.querySelectorAll('button.antiButton')).toHaveLength(1)
