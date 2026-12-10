@@ -1,6 +1,10 @@
 # Local platform-base overlay: sizes that fit a laptop Docker VM; component versions are pinned
 # in the chart values (kept in sync with cluster/versions.env), images come from public registries.
 postgres:
+  # One instance: the base is shared by every local stand and the replica only replays WAL,
+  # so a second pod buys no local failure coverage - only memory. The primary keeps the full
+  # 1Gi that a 5-worker sanity run needs.
+  instances: 1
   storage: 2Gi
   # The primary takes every write and the replica mostly replays WAL, so splitting the old
   # single-instance memory in half OOMKilled the primary 14 minutes into a 5-worker sanity run

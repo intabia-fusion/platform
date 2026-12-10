@@ -21,6 +21,8 @@
 #   CLEAN=0 ./dotest-k3d.sh      # upgrade the stand in place instead of recreating it
 #   KAFKA_MODE=strimzi ./dotest-k3d.sh   # production-parity broker instead of Redpanda
 #   STAND_MONITORING=1 ./dotest-k3d.sh   # + ClickStack (ClickHouse/HyperDX) for span debugging
+#   STAND_MONITORING=1 STAND_MONITORING_LOGS=1 ./dotest-k3d.sh  # also export OTLP logs
+#   STAND_OTEL_DISABLED=1 ./dotest-k3d.sh  # no OTel SDK at all: untraced k3d baseline
 #
 set -euo pipefail
 

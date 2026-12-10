@@ -25,6 +25,7 @@ spec:
         command:
         - node
         - --heapsnapshot-signal=SIGUSR2
+        - --max-old-space-size={{ int (div (mul .Values.services.github.memLimits 90) 100) }}
         - bundle.js
         {{- include "platform.resources" (dict "root" . "service" "github") | nindent 8 }}
         ports:

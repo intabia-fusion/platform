@@ -1,0 +1,68 @@
+# Keeps the HyperDX telemetry tables on the configured retention. The ClickHouse exporter
+# creates them with a 30-day TTL; this hook rewrites the TTL after every install/upgrade so a
+# fresh cluster and an upgraded one keep the same retention without manual ALTERs.
+{{- $name := .Values.clickstack.fullnameOverride | default "monitoring" }}
+{{- $ttl := .Values.clickstack.clickhouse.ttlDays | default 14 }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-clickhouse-ttl
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ $name }}-clickhouse-ttl
+    chart: '{{ .Chart.Name }}-{{ .Chart.Version }}'
+    release: '{{ .Release.Name }}'
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}-clickhouse-ttl
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: ttl
+        image: {{ .Values.clickstack.clickhouse.image | default "clickhouse/clickhouse-server:25.7-alpine" }}
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $name }}-clickhouse-secrets
+              key: appUserPassword
+        - name: TTL_DAYS
+          value: {{ $ttl | quote }}
+        command:
+        - sh
+        - -ec
+        - |
+          until clickhouse-client --host {{ $name }}-clickhouse --user app \
+              --password "$CLICKHOUSE_PASSWORD" --query "SELECT 1" >/dev/null 2>&1; do
+            sleep 2
+          done
+          # A fresh install has no tables until the collector exports the first batch. Do not
+          # fail the release for that: the next upgrade applies the TTL.
+          for _ in $(seq 1 30); do
+            exists="$(clickhouse-client --host {{ $name }}-clickhouse --user app \
+              --password "$CLICKHOUSE_PASSWORD" --query "EXISTS TABLE default.otel_traces" 2>/dev/null || true)"
+            [ "$exists" = "1" ] && break
+            sleep 2
+          done
+          for t in otel_traces otel_logs otel_metrics_gauge otel_metrics_sum \
+              otel_metrics_histogram otel_metrics_exponential_histogram \
+              otel_metrics_summary hyperdx_sessions; do
+            case "$t" in
+              otel_traces) col="toDateTime(Timestamp)" ;;
+              otel_logs|hyperdx_sessions) col="TimestampTime" ;;
+              *) col="toDateTime(TimeUnix)" ;;
+            esac
+            if ! clickhouse-client --host {{ $name }}-clickhouse --user app \
+                --password "$CLICKHOUSE_PASSWORD" \
+                --query "ALTER TABLE default.$t MODIFY TTL $col + toIntervalDay($TTL_DAYS)" 2>/dev/null; then
+              echo "ttl: $t not present yet, skipped"
+            fi
+          done

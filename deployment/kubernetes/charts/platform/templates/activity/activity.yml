@@ -21,6 +21,10 @@ spec:
       containers:
         - name: app
           image: {{ include "platform.containerImage" (dict "root" . "service" "activity") }}
+          command:
+          - node
+          - --max-old-space-size={{ int (div (mul .Values.services.activity.memLimits 90) 100) }}
+          - bundle.js
           {{- include "platform.resources" (dict "root" . "service" "activity") | nindent 10 }}
           imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "Always" }}
           volumeMounts:

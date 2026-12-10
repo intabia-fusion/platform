@@ -1,0 +1,91 @@
+{
+  "name": "Hosts",
+  "version": "0.1.0",
+  "tiles": [
+    {
+      "id": "hosts-cpu",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "CPU usage by node, cores",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "k8s.node.cpu.usage",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ResourceAttributes['k8s.node.name']",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "number",
+          "mantissa": 2
+        }
+      }
+    },
+    {
+      "id": "hosts-memory",
+      "x": 0,
+      "y": 4,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Memory used by node",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "k8s.node.memory.usage",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ResourceAttributes['k8s.node.name']",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "byte",
+          "mantissa": 1
+        }
+      }
+    },
+    {
+      "id": "hosts-load",
+      "x": 0,
+      "y": 8,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Load average 1m by node",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "system.cpu.load_average.1m",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ResourceAttributes['k8s.node.name']",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "number",
+          "mantissa": 2
+        }
+      }
+    }
+  ],
+  "filters": []
+}

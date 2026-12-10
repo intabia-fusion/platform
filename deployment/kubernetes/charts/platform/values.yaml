@@ -132,6 +132,13 @@ otel:
   # when the endpoint is present, and an empty/invalid URL crashes them at startup.
   OTEL_EXPORTER_OTLP_ENDPOINT: ""
   OTEL_EXPORTER_OTLP_COMPRESSION: "gzip"
+  # Stamped on every span, log and metric of the stand, e.g.
+  # "deployment.environment=demo". Empty keeps the SDK default (no environment),
+  # which makes stands indistinguishable in a shared ClickStack.
+  OTEL_RESOURCE_ATTRIBUTES: ""
+  # "true" turns the OTel SDK off in every service: no span creation, no export.
+  # Used for an untraced baseline run; empty keeps tracing.
+  OTEL_SDK_DISABLED: ""
 secrets:
   # Each block becomes one Secret (platform-secrets.yaml); `platform` -> platform-secret via secretKeyRef.
   # Renamed from secrets.anticrm - the chart fails on the legacy key, migrate it with yq.

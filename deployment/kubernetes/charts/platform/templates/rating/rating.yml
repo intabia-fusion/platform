@@ -25,6 +25,11 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "rating") }}
+        command:
+        - node
+        - --expose-gc
+        - --max-old-space-size={{ int (div (mul .Values.services.rating.memLimits 90) 100) }}
+        - bundle.js
         {{- include "platform.resources" (dict "root" . "service" "rating") | nindent 8 }}
         imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "Always" }}
         {{- if .Values.global.tls.caSecretName }}

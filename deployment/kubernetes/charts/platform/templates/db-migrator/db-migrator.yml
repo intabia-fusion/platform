@@ -71,6 +71,24 @@ spec:
             secretKeyRef:
               name: platform-db-migrator
               key: uptraceDsn
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_RESOURCE_ATTRIBUTES
+              optional: true
+        - name: OTEL_LOGGER_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_LOGGER_ENABLED
+              optional: true
+        - name: OTEL_SDK_DISABLED
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_SDK_DISABLED
+              optional: true
         # One run per database: the stand DB first, then every per-region DB
         # (config.regions[].db) - same schema, same migrator image.
         command:

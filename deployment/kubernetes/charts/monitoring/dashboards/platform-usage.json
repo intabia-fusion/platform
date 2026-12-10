@@ -1,0 +1,337 @@
+{
+  "name": "Platform Usage",
+  "version": "0.1.0",
+  "tiles": [
+    {
+      "id": "usage-user-sessions",
+      "x": 0,
+      "y": 0,
+      "w": 3,
+      "h": 4,
+      "config": {
+        "name": "Active user sessions",
+        "source": "Metrics",
+        "displayType": "number",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "sessions",
+            "valueExpression": "Value",
+            "aggFn": "max"
+          }
+        ],
+        "where": "Attributes['kind'] = 'user'",
+        "whereLanguage": "sql"
+      }
+    },
+    {
+      "id": "usage-user-workspaces",
+      "x": 3,
+      "y": 0,
+      "w": 3,
+      "h": 4,
+      "config": {
+        "name": "Active user workspaces",
+        "source": "Metrics",
+        "displayType": "number",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "workspaces",
+            "valueExpression": "Value",
+            "aggFn": "max"
+          }
+        ],
+        "where": "Attributes['kind'] = 'user'",
+        "whereLanguage": "sql"
+      }
+    },
+    {
+      "id": "usage-total-sessions",
+      "x": 6,
+      "y": 0,
+      "w": 3,
+      "h": 4,
+      "config": {
+        "name": "Active total sessions",
+        "source": "Metrics",
+        "displayType": "number",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "sessions",
+            "valueExpression": "Value",
+            "aggFn": "max"
+          }
+        ],
+        "where": "Attributes['kind'] = 'total'",
+        "whereLanguage": "sql"
+      }
+    },
+    {
+      "id": "usage-hung-sessions",
+      "x": 9,
+      "y": 0,
+      "w": 3,
+      "h": 4,
+      "config": {
+        "name": "Hung sessions",
+        "source": "Metrics",
+        "displayType": "number",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "sessions",
+            "valueExpression": "Value",
+            "aggFn": "max"
+          }
+        ],
+        "where": "Attributes['kind'] = 'hung'",
+        "whereLanguage": "sql"
+      }
+    },
+    {
+      "id": "usage-find",
+      "x": 0,
+      "y": 4,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Find requests by domain",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "find",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "Attributes['domain']",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "usage-tx",
+      "x": 0,
+      "y": 8,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Transactions by domain",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "tx",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "Attributes['domain']",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "usage-domain-request",
+      "x": 0,
+      "y": 12,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Domain requests by domain",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "domainRequest",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "Attributes['domain']",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "usage-find-total",
+      "x": 0,
+      "y": 16,
+      "w": 3,
+      "h": 3,
+      "config": {
+        "name": "Find requests, window total",
+        "source": "Metrics",
+        "displayType": "number",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "find",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql"
+      }
+    },
+    {
+      "id": "usage-tx-total",
+      "x": 3,
+      "y": 16,
+      "w": 3,
+      "h": 3,
+      "config": {
+        "name": "Transactions, window total",
+        "source": "Metrics",
+        "displayType": "number",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "tx",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql"
+      }
+    },
+    {
+      "id": "usage-sessions-added",
+      "x": 6,
+      "y": 16,
+      "w": 6,
+      "h": 3,
+      "config": {
+        "name": "Sessions added",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "addSession",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "usage-workspaces-started",
+      "x": 0,
+      "y": 19,
+      "w": 6,
+      "h": 3,
+      "config": {
+        "name": "Workspaces started",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "startWorkspace",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "usage-rejected",
+      "x": 6,
+      "y": 19,
+      "w": 6,
+      "h": 3,
+      "config": {
+        "name": "Rejected requests by code",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "request-rejected",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "Attributes['code']",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "usage-client-bytes",
+      "x": 0,
+      "y": 22,
+      "w": 6,
+      "h": 4,
+      "config": {
+        "name": "Client send bytes by source",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "clientSendBytes",
+            "valueExpression": "Value",
+            "aggFn": "sum"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "Attributes['source']",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "byte",
+          "mantissa": 1
+        }
+      }
+    },
+    {
+      "id": "usage-msg-send",
+      "x": 6,
+      "y": 22,
+      "w": 6,
+      "h": 4,
+      "config": {
+        "name": "Message send delta by source, ms",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "msg-send-delta",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "Attributes['source']",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "number",
+          "mantissa": 2
+        }
+      }
+    }
+  ],
+  "filters": []
+}

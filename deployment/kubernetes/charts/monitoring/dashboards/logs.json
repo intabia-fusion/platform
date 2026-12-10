@@ -1,0 +1,101 @@
+{
+  "name": "Logs",
+  "version": "0.1.0",
+  "tiles": [
+    {
+      "id": "logs-volume",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Log records per minute by service",
+        "source": "Logs",
+        "displayType": "line",
+        "select": [
+          {
+            "aggFn": "count",
+            "valueExpression": ""
+          }
+        ],
+        "where": "ServiceName != 'hdx-oss-api'",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "logs-errors",
+      "x": 0,
+      "y": 4,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Error and warn records per minute by service",
+        "source": "Logs",
+        "displayType": "line",
+        "select": [
+          {
+            "aggFn": "count",
+            "valueExpression": ""
+          }
+        ],
+        "where": "SeverityText IN ('Error', 'Warn') AND ServiceName != 'hdx-oss-api'",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName",
+        "granularity": "auto"
+      }
+    },
+    {
+      "id": "logs-top",
+      "x": 0,
+      "y": 8,
+      "w": 12,
+      "h": 6,
+      "config": {
+        "name": "Top messages",
+        "source": "Logs",
+        "displayType": "table",
+        "select": [
+          {
+            "aggFn": "count",
+            "valueExpression": ""
+          }
+        ],
+        "where": "ServiceName != 'hdx-oss-api'",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName, Body",
+        "orderBy": "count() DESC",
+        "limit": {
+          "limit": 30
+        }
+      }
+    },
+    {
+      "id": "logs-warn-error",
+      "x": 0,
+      "y": 14,
+      "w": 12,
+      "h": 6,
+      "config": {
+        "name": "Warn and error messages",
+        "source": "Logs",
+        "displayType": "table",
+        "select": [
+          {
+            "aggFn": "count",
+            "valueExpression": ""
+          }
+        ],
+        "where": "SeverityText IN ('Error', 'Warn') AND ServiceName != 'hdx-oss-api'",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName, SeverityText, Body",
+        "orderBy": "count() DESC",
+        "limit": {
+          "limit": 30
+        }
+      }
+    }
+  ],
+  "filters": []
+}

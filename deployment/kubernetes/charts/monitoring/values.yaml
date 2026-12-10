@@ -20,6 +20,9 @@ clickstack:
     # The repository path must carry the `clickhouse/` prefix: the chart's own default
     # (docker.clickhouse.com/clickstack-otel-collector) is denied for anonymous pulls.
     image: clickhouse/clickhouse-server:25.7-alpine
+    # Retention of otel_* and hyperdx_sessions; applied by templates/clickhouse-ttl.yaml on
+    # install and upgrade. The ClickHouse exporter creates the tables with 30 days.
+    ttlDays: 14
     persistence:
       enabled: true
       dataSize: 10Gi

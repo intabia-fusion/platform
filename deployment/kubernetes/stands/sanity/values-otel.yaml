@@ -11,3 +11,5 @@ otel:
   OTEL_EXPORTER_OTLP_COMPRESSION: gzip
   OTEL_TRACES_SAMPLER: parentbased_traceidratio
   OTEL_TRACES_SAMPLER_ARG: "0.25"
+  # Stand label on every span, log and metric; the Environments dashboard groups by it.
+  OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=sanity"

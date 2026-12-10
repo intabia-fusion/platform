@@ -22,6 +22,11 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "sign") }}
+        command:
+        - dumb-init
+        - node
+        - --max-old-space-size={{ int (div (mul .Values.services.sign.memLimits 90) 100) }}
+        - bundle.js
         {{- include "platform.resources" (dict "root" . "service" "sign") | nindent 8 }}
         ports:
         - containerPort: 4006

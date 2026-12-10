@@ -28,6 +28,10 @@ spec:
       containers:
       - name: webhook
         image: {{ include "platform.containerImage" (dict "root" . "service" "webhook") }}
+        command:
+        - node
+        - --max-old-space-size={{ int (div (mul .Values.services.webhook.memLimits 90) 100) }}
+        - bundle.js
         ports:
         - containerPort: 4043
         imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "Always" }}

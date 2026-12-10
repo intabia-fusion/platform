@@ -26,6 +26,10 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "gmail") }}
+        command:
+        - node
+        - --max-old-space-size={{ int (div (mul .Values.services.gmail.memLimits 90) 100) }}
+        - bundle.js
         {{- include "platform.resources" (dict "root" . "service" "gmail") | nindent 8 }}
         ports:
         - containerPort: 8087

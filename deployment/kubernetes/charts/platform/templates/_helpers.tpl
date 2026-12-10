@@ -232,12 +232,33 @@ OTEL default is not emitted, so the container gets exactly one entry per name.
       name: platform-otel-config
       key: OTEL_TRACES_SAMPLER_ARG
       optional: true` -}}
+{{- $resource := `- name: OTEL_RESOURCE_ATTRIBUTES
+  valueFrom:
+    configMapKeyRef:
+      name: platform-otel-config
+      key: OTEL_RESOURCE_ATTRIBUTES
+      optional: true` -}}
+{{- $logger := `- name: OTEL_LOGGER_ENABLED
+  valueFrom:
+    configMapKeyRef:
+      name: platform-otel-config
+      key: OTEL_LOGGER_ENABLED
+      optional: true` -}}
+{{- $sdkDisabled := `- name: OTEL_SDK_DISABLED
+  valueFrom:
+    configMapKeyRef:
+      name: platform-otel-config
+      key: OTEL_SDK_DISABLED
+      optional: true` -}}
 {{- $entries := list -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_ENDPOINT") -}}{{- $entries = append $entries $endpoint -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_COMPRESSION") -}}{{- $entries = append $entries $compression -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_HEADERS") -}}{{- $entries = append $entries $headers -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_TRACES_SAMPLER") -}}{{- $entries = append $entries $sampler -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_TRACES_SAMPLER_ARG") -}}{{- $entries = append $entries $samplerArg -}}{{- end -}}
+{{- if not (hasKey $overridden "OTEL_RESOURCE_ATTRIBUTES") -}}{{- $entries = append $entries $resource -}}{{- end -}}
+{{- if not (hasKey $overridden "OTEL_LOGGER_ENABLED") -}}{{- $entries = append $entries $logger -}}{{- end -}}
+{{- if not (hasKey $overridden "OTEL_SDK_DISABLED") -}}{{- $entries = append $entries $sdkDisabled -}}{{- end -}}
 {{- join "\n" $entries -}}
 {{- end -}}
 

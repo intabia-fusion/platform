@@ -32,6 +32,11 @@ clickstack:
   # Keep in sync with bootstrap-monitoring.sh.
   hyperdx:
     apiKey: "7f3c2a91-4b8e-4d2a-9c1f-6e5d8b3a2c10"
+    # hdx-oss-api is HyperDX tracing itself; it adds a large, uninteresting service to every
+    # dashboard. Disable the app's own SDK; the collector and the UI keep working.
+    env:
+    - name: OTEL_SDK_DISABLED
+      value: "true"
     resources:
       requests:
         memory: 128Mi

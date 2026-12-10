@@ -25,6 +25,10 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "analytics" "image" "analytics-collector") }}
+        command:
+        - node
+        - --max-old-space-size={{ int (div (mul .Values.services.analytics.memLimits 90) 100) }}
+        - bundle.js
         {{- include "platform.resources" (dict "root" . "service" "analytics") | nindent 8 }}
         ports:
         - containerPort: 4007

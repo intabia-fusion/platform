@@ -390,8 +390,17 @@ stand_values_files() {
   [ -f "$K8S_DIR/stands/$stand/sealed.yaml" ] && files+=("$K8S_DIR/stands/$stand/sealed.yaml")
   # STAND_MONITORING=1 installs ClickStack for the stand (prepare-test-stand.sh); the platform
   # OTLP then goes to its collector instead of the base one that drops traces.
+  # STAND_MONITORING_LOGS=1 additionally exports every ctx.info/warn/error as an OTLP log.
   if [ "${STAND_MONITORING:-0}" = 1 ] && [ -f "$K8S_DIR/stands/$stand/values-otel.yaml" ]; then
     files+=("$K8S_DIR/stands/$stand/values-otel.yaml")
+    if [ "${STAND_MONITORING_LOGS:-0}" = 1 ] && [ -f "$K8S_DIR/stands/$stand/values-otel-logs.yaml" ]; then
+      files+=("$K8S_DIR/stands/$stand/values-otel-logs.yaml")
+    fi
+  fi
+  # STAND_OTEL_DISABLED=1 turns the SDK off even when the base contract exports an endpoint.
+  # Applied after values-otel so it also wins over a monitored run.
+  if [ "${STAND_OTEL_DISABLED:-0}" = 1 ] && [ -f "$K8S_DIR/stands/$stand/values-otel-off.yaml" ]; then
+    files+=("$K8S_DIR/stands/$stand/values-otel-off.yaml")
   fi
   local f
   for f in "${files[@]}"; do

@@ -21,6 +21,11 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "notifications") }}
+        command:
+        - node
+        - --expose-gc
+        - --max-old-space-size={{ int (div (mul .Values.services.notifications.memLimits 90) 100) }}
+        - bundle.js
         {{- include "platform.resources" (dict "root" . "service" "notifications") | nindent 8 }}
         imagePullPolicy: {{ $.Values.global.imagePullPolicy | default "Always" }}
         volumeMounts:

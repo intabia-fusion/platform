@@ -63,6 +63,7 @@ spec:
         {{- include "platform.resources" (dict "root" $root "service" "index-sync") | nindent 8 }}
         command:
         - node
+        - --max-old-space-size={{ int (div (mul (index $root.Values.services "index-sync" "memLimits") 90) 100) }}
         - bundle.js
         - sync-indexes
         - /cfg/indexes.yaml

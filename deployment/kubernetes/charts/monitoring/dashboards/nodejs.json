@@ -1,0 +1,119 @@
+{
+  "name": "Node.js Runtime",
+  "version": "0.1.0",
+  "tiles": [
+    {
+      "id": "node-heap-used",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "V8 heap used by service",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "v8js.memory.heap.used",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "byte",
+          "mantissa": 1
+        }
+      }
+    },
+    {
+      "id": "node-heap-total",
+      "x": 0,
+      "y": 4,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "V8 heap space physical size",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "v8js.memory.heap.space.physical_size",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "byte",
+          "mantissa": 1
+        }
+      }
+    },
+    {
+      "id": "node-eventloop-p99",
+      "x": 0,
+      "y": 8,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Event loop delay p99, ms",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "nodejs.eventloop.delay.p99",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "number",
+          "mantissa": 2
+        }
+      }
+    },
+    {
+      "id": "node-eventloop-util",
+      "x": 0,
+      "y": 12,
+      "w": 12,
+      "h": 4,
+      "config": {
+        "name": "Event loop utilization",
+        "source": "Metrics",
+        "displayType": "line",
+        "select": [
+          {
+            "metricType": "gauge",
+            "metricName": "nodejs.eventloop.utilization",
+            "valueExpression": "Value",
+            "aggFn": "avg"
+          }
+        ],
+        "where": "",
+        "whereLanguage": "sql",
+        "groupBy": "ServiceName",
+        "granularity": "auto",
+        "numberFormat": {
+          "output": "percent",
+          "mantissa": 1
+        }
+      }
+    }
+  ],
+  "filters": []
+}

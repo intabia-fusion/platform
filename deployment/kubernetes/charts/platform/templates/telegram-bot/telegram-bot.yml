@@ -26,6 +26,10 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "telegram-bot") }}
+        command:
+        - node
+        - --max-old-space-size={{ int (div (mul (index .Values.services "telegram-bot" "memLimits") 90) 100) }}
+        - bundle.js
         resources:
           requests:
             memory: '{{ index .Values.services "telegram-bot" "memRequired" }}M'

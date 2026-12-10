@@ -80,6 +80,24 @@ spec:
             secretKeyRef:
               name: platform-secret
               key: uptraceDsn
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_RESOURCE_ATTRIBUTES
+              optional: true
+        - name: OTEL_LOGGER_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_LOGGER_ENABLED
+              optional: true
+        - name: OTEL_SDK_DISABLED
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_SDK_DISABLED
+              optional: true
         resources:
           requests:
             memory: '{{ .Values.services.stream.memRequired }}M'

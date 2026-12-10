@@ -1,0 +1,6 @@
+# Applied on top of values-otel.yaml when STAND_MONITORING=1 STAND_MONITORING_LOGS=1.
+# Every MeasureContext.info/warn/error becomes an OTLP log record; the Logs dashboard then
+# shows the volume. Expect a large increase over traces: a sanity run emits far more log
+# lines than spans, so watch ClickHouse memory and the suite's slow-action tail.
+otel:
+  OTEL_LOGGER_ENABLED: "true"

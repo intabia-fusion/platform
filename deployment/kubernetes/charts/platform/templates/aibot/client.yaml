@@ -54,6 +54,10 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "aibot" "image" "ai-bot") }}
+        command:
+        - node
+        - --max-old-space-size={{ int (div (mul .Values.services.aibotClient.memLimits 90) 100) }}
+        - bundle.js
         env:
         - name: MODE
           value: client

@@ -26,6 +26,10 @@ spec:
       containers:
       - name: app
         image: {{ include "platform.containerImage" (dict "root" . "service" "calendar-mailer") }}
+        command:
+        - node
+        - --max-old-space-size={{ int (div (mul (index .Values.services "calendar-mailer" "memLimits") 90) 100) }}
+        - bundle.js
         resources:
           requests:
             memory: '{{ index .Values.services "calendar-mailer" "memRequired" }}M'

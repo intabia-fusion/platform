@@ -1,0 +1,6 @@
+# Applied when STAND_OTEL_DISABLED=1. The base platform-base contract always exports
+# OTEL_EXPORTER_OTLP_ENDPOINT, so k3d services start the SDK even without STAND_MONITORING.
+# This flag turns the SDK off in every service: no span creation, no export. Used for an
+# untraced baseline against the Docker compose stand, which has no OTel on most services.
+otel:
+  OTEL_SDK_DISABLED: "true"
