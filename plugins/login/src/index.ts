@@ -52,7 +52,7 @@ export const pages = [
   'registered',
   'auth',
   'login-password',
-  'changePassword',
+  'password-expired',
   'downloads'
 ] as const
 
@@ -81,6 +81,7 @@ export default plugin(loginId, {
     PersonalDataUrl: '' as Metadata<string>
   },
   component: {
+    PasswordOtp: '' as AnyComponent,
     LoginApp: '' as AnyComponent,
     InviteLink: '' as AnyComponent
   },
@@ -103,6 +104,19 @@ export default plugin(loginId, {
     DeleteAccountBlocked: '' as IntlString<{ workspaces: string }>,
     DeleteAccountBlockedAdmin: '' as IntlString,
     CodeSent: '' as IntlString,
+    NoPassword: '' as IntlString,
+    PasswordSet: '' as IntlString,
+    ConfirmEmailForPassword: '' as IntlString,
+    PasswordCreated: '' as IntlString,
+    PasswordResetDone: '' as IntlString,
+    PasswordMismatch: '' as IntlString,
+    ResetPassword: '' as IntlString,
+    UpdatePassword: '' as IntlString,
+    SendPasswordCode: '' as IntlString,
+    ConfirmPasswordCode: '' as IntlString<{ email: string }>,
+    PasswordCodeSent: '' as IntlString,
+    PasswordCodeExpired: '' as IntlString,
+    CreatePassword: '' as IntlString,
     ChangePassword: '' as IntlString,
     CurrentPassword: '' as IntlString,
     NewPassword: '' as IntlString,
@@ -135,7 +149,6 @@ export default plugin(loginId, {
       (expHours: number, limit: number | undefined, role: AccountRole, navigateUrl?: string) => Promise<string>
     >,
     LeaveWorkspace: '' as Resource<(account: string, otpCode?: string) => Promise<LoginInfo | null>>,
-    ChangePassword: '' as Resource<(oldPassword: string, password: string) => Promise<void>>,
     ValidatePassword: '' as Resource<(password: string) => Promise<PasswordValidationError | undefined>>,
     SelectWorkspace: '' as Resource<
       (

@@ -1,5 +1,6 @@
 {
   "status": {
+    "InvalidPassword": "Incorrect password",
     "LoadingPlugin": "Loading plugin {plugin}...",
     "UnknownError": "Unknown error: {message}",
     "ConnectionClosed": "Connection closed",

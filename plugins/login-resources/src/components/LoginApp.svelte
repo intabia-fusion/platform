@@ -35,10 +35,9 @@
   import CreateWorkspaceForm from './CreateWorkspaceForm.svelte'
   import Join from './Join.svelte'
   import AutoJoin from './AutoJoin.svelte'
+  import PasswordOtp from './PasswordOtp.svelte'
   import LoginForm from './LoginForm.svelte'
   import ProvidersOnlyForm from './ProvidersOnlyForm.svelte'
-  import PasswordRequest from './PasswordRequest.svelte'
-  import PasswordRestore from './PasswordRestore.svelte'
   import SelectWorkspace from './SelectWorkspace.svelte'
   import EmailFirstForm from './EmailFirstForm.svelte'
   import RegistrationOnboarding from './RegistrationOnboarding.svelte'
@@ -53,7 +52,6 @@
   // Resolve static asset URLs at runtime to avoid requiring image module declarations
   // (prevents TypeScript / diagnostics errors when module types are missing)
 
-  import ChangePassword from './ChangePassword.svelte'
 
   import BottomAction from './BottomAction.svelte'
 
@@ -75,6 +73,14 @@
       return
     }
     const token = getMetadata(presentation.metadata.Token)
+    if (['recovery', 'create-password'].includes(loc.path[1] ?? '')) {
+      navigate({ path: ['login', 'password'] }, true)
+      return
+    }
+    if (loc.path[1] === 'changePassword') {
+      navigate({ path: ['login', 'password-expired'], query: loc.query }, true)
+      return
+    }
     page = (loc.path[1] as Pages) ?? (token != null ? 'selectWorkspace' : 'login')
     if (page === 'join' && loc.query?.autoJoin !== undefined) {
       page = 'autoJoin'
@@ -86,6 +92,7 @@
       'signup',
       'password',
       'recovery',
+      'password-expired',
       'join',
       'autoJoin',
       'confirm',
@@ -173,12 +180,12 @@
       <RegistrationOnboarding resumed={resumedOnboarding} />
     {:else if page === 'createWorkspace'}
       <CreateWorkspaceForm />
-    {:else if page === 'password'}
-      <PasswordRequest {signUpDisabled} />
-    {:else if page === 'recovery'}
-      {#await passwordPolicyReady then _}
-        <PasswordRestore />
-      {/await}
+    {:else if page === 'password' || page === 'password-expired'}
+      {#key page}
+        {#await passwordPolicyReady then _}
+          <PasswordOtp mode={page === 'password-expired' ? 'expired' : 'recovery'} {navigateUrl} />
+        {/await}
+      {/key}
     {:else if page === 'selectWorkspace'}
       <SelectWorkspace {navigateUrl} />
     {:else if page === 'downloads'}
@@ -197,10 +204,6 @@
       <Registered />
     {:else if page === 'auth'}
       <Auth />
-    {:else if page === 'changePassword'}
-      {#await passwordPolicyReady then _}
-        <ChangePassword />
-      {/await}
     {/if}
   </svelte:fragment>
   <svelte:fragment slot="footer-action">

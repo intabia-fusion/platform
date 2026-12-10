@@ -19,6 +19,7 @@ import {
   MAX_PERSON_NAME_LENGTH,
   type OnboardingIntent,
   type OnboardingState,
+  type PasswordState,
   type PasswordPolicy
 } from '@hcengineering/account-client'
 import {
@@ -54,7 +55,7 @@ import platform, {
   translate,
   unknownError
 } from '@hcengineering/platform'
-import {
+import tokenPlugin, {
   decodeToken,
   decodeAdminToken,
   decodeTokenVerbose,
@@ -64,7 +65,7 @@ import {
   type Token
 } from '@hcengineering/server-token'
 
-import { randomInt, randomUUID } from 'crypto'
+import { createHash, randomBytes, randomInt, randomUUID } from 'crypto'
 
 import { isAdminEmail, isBillingAdminEmail } from './admin'
 import { loginAdminWithPassword, sendAdminLoginCode, createAdminSessionWithCode } from './adminLogin'
@@ -189,6 +190,8 @@ import {
   sendNoAccountEmail,
   sendOtpEmail,
   setPassword,
+  hashWithSalt,
+  sendOtp,
   setTimezone,
   signUpByEmail,
   signUpByGrant,
@@ -280,7 +283,8 @@ export async function login (
   params: {
     email: string
     password: string
-  }
+  },
+  resetAttempts = true
 ): Promise<LoginInfo> {
   const { email, password } = params
 
@@ -331,9 +335,10 @@ export async function login (
       throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, {}))
     }
 
-    // Successful login - reset failed attempts counter
-    await resetFailedLoginAttempts(db, existingAccount.uuid)
-    await resetLoginOtpMisses(db, existingAccount.uuid)
+    if (resetAttempts) {
+      await resetFailedLoginAttempts(db, existingAccount.uuid)
+      await resetLoginOtpMisses(db, existingAccount.uuid)
+    }
 
     const isConfirmed = emailSocialId.verifiedOn != null
     const onboarding = existingAccount.onboarding
@@ -1814,6 +1819,151 @@ export async function getPasswordPolicy (
   return resolvePasswordPolicy()
 }
 
+function passwordOtpSecret (): string {
+  // The confirmation grant is valid only for saving a password.
+  return `password-otp:${getMetadata(tokenPlugin.metadata.Secret) ?? 'secret'}`
+}
+
+export async function getPasswordState (
+  ctx: MeasureContext,
+  db: AccountDB,
+  _branding: Branding | null,
+  token: string
+): Promise<PasswordState> {
+  const { account } = decodeTokenVerbose(ctx, token)
+  const user = await getAccount(db, account)
+  if (user == null) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, {}))
+  }
+  ensureNotBlocked(user)
+  const emails = await db.socialId.find({ personUuid: account, type: SocialIdType.EMAIL, verifiedOn: { $gt: 0 }, isDeleted: { $ne: true } })
+  emails.sort((a, b) => {
+    const order = (a.createdOn ?? 0) - (b.createdOn ?? 0)
+    return order !== 0 ? order : a.value.localeCompare(b.value)
+  })
+  return { hasPassword: user.hash != null, email: emails[0]?.value }
+}
+
+const PASSWORD_CODE_TTL_SEC = 300
+
+async function getPasswordRecipient (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  email?: string
+): Promise<SocialId | null> {
+  if (email !== undefined) {
+    if (typeof email !== 'string') throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+    const normalizedEmail = cleanEmail(email)
+    checkFieldLength(ctx, 'email', normalizedEmail, MAX_EMAIL_LENGTH)
+    checkEmailFormat(normalizedEmail)
+    ensureNotAiBot(normalizedEmail)
+    return await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail, isDeleted: { $ne: true } })
+  }
+  const { account } = decodeTokenVerbose(ctx, token)
+  const { email: verifiedEmail } = await getPasswordState(ctx, db, branding, token)
+  if (verifiedEmail === undefined) return null
+  ensureNotAiBot(verifiedEmail)
+  return await db.socialId.findOne({
+    type: SocialIdType.EMAIL, value: verifiedEmail, personUuid: account, verifiedOn: { $gt: 0 }, isDeleted: { $ne: true }
+  })
+}
+
+export async function requestPasswordOtp (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  { email }: { email?: string }
+): Promise<OtpInfo> {
+  if (getMetadata(accountPlugin.metadata.MailQueue) == null) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.ServiceUnavailable, {}))
+  }
+  const recipient = await getPasswordRecipient(ctx, db, branding, token, email)
+  const account = recipient == null ? null : await getAccount(db, recipient.personUuid as AccountUuid)
+  if (recipient == null || account == null || account.blockedOn != null) {
+    return { sent: true, retryOn: Date.now() + getOtpRetryDelayMs() }
+  }
+  try {
+    return await sendOtp(ctx, db, branding, recipient, PASSWORD_CODE_TTL_SEC, 'password')
+  } catch (error) {
+    if (email !== undefined && error instanceof PlatformError && error.status.code === platform.status.TooManyOtpAttempts) {
+      return { sent: true, retryOn: Date.now() + getOtpRetryDelayMs() }
+    }
+    throw error
+  }
+}
+
+function hashPasswordGrant (grant: string): string {
+  return createHash('sha256').update(grant).digest('hex')
+}
+
+export async function verifyPasswordOtp (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  { email, code }: { email?: string, code: string }
+): Promise<string> {
+  const invalid = new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw invalid
+  const recipient = await getPasswordRecipient(ctx, db, branding, token, email)
+  if (recipient == null) throw invalid
+  const account = await getAccount(db, recipient.personUuid as AccountUuid)
+  if (account == null || account.blockedOn != null) throw invalid
+  const now = Date.now()
+  const expiresOn = now + PASSWORD_CODE_TTL_SEC * 1000
+  const grant = generateToken(account.uuid, undefined, { socialId: recipient._id, email: recipient.value, nonce: randomUUID() }, passwordOtpSecret(), {
+    exp: Math.floor(expiresOn / 1000)
+  })
+  const verified = await db.verifyPasswordOtp(recipient, code, {
+    code: hashPasswordGrant(grant), expiresOn, createdOn: now
+  })
+  if (!verified) throw invalid
+  return grant
+}
+
+export async function savePasswordWithOtp (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  _token: string,
+  { grant, password, signIn = true }: { grant: string, password: string, signIn?: boolean }
+): Promise<LoginInfo | null> {
+  if (typeof password !== 'string' || password === '' || typeof grant !== 'string' || grant === '') {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+  assertPasswordPolicy(password)
+  const { account, extra } = decodeToken(grant, true, passwordOtpSecret())
+  if (typeof extra?.socialId !== 'string' || typeof extra.email !== 'string') {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Unauthorized, {}))
+  }
+  const recipient = await db.socialId.findOne({
+    _id: extra.socialId as PersonId,
+    personUuid: account,
+    type: SocialIdType.EMAIL,
+    value: extra.email,
+    isDeleted: { $ne: true }
+  })
+  const user = await getAccount(db, account)
+  if (recipient == null || user == null || user.blockedOn != null) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Unauthorized, {}))
+  }
+  ensureNotAiBot(recipient.value)
+  const salt = randomBytes(32)
+  const saved = await db.setPasswordWithGrant(account, recipient._id, recipient.value, hashPasswordGrant(grant), hashWithSalt(password, salt), salt)
+  if (!saved) throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
+
+  if (!signIn) return null
+  try {
+    return await login(ctx, db, branding, '', { email: recipient.value, password }, false)
+  } catch {
+    // The password transaction already committed. Let the caller offer a fresh sign-in.
+    return null
+  }
+}
+
 export async function changePassword (
   ctx: MeasureContext,
   db: AccountDB,
@@ -1841,7 +1991,7 @@ export async function changePassword (
   }
 
   if (!verifyPassword(oldPassword, account.hash, account.salt)) {
-    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidPassword, { account: accountUuid }))
   }
 
   assertPasswordPolicy(newPassword)
@@ -4362,9 +4512,10 @@ export type AccountMethods =
   | 'getWorkspaceSeats'
   | 'signUpJoin'
   | 'confirm'
-  | 'changePassword'
-  | 'requestPasswordReset'
-  | 'restorePassword'
+  | 'getPasswordState'
+  | 'requestPasswordOtp'
+  | 'verifyPasswordOtp'
+  | 'savePasswordWithOtp'
   | 'leaveWorkspace'
   | 'changeUsername'
   | 'setOnboardingName'
@@ -4507,9 +4658,10 @@ export function getMethods (
     getWorkspaceSeats: wrap(getWorkspaceSeats),
     ...(hasSignUp ? { signUpJoin: wrap(signUpJoin) } : {}),
     confirm: wrap(confirm),
-    changePassword: wrap(changePassword),
-    requestPasswordReset: wrap(requestPasswordReset),
-    restorePassword: wrap(restorePassword),
+    getPasswordState: wrap(getPasswordState),
+    requestPasswordOtp: wrap(requestPasswordOtp),
+    verifyPasswordOtp: wrap(verifyPasswordOtp),
+    savePasswordWithOtp: wrap(savePasswordWithOtp),
     leaveWorkspace: wrap(leaveWorkspace),
     changeUsername: wrap(changeUsername),
     setOnboardingName: wrap(setOnboardingName),

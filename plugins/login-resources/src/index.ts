@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -19,9 +20,9 @@ import InviteLink from './components/InviteLink.svelte'
 import LoginApp from './components/LoginApp.svelte'
 import LoginOtpForm from './components/LoginOtpForm.svelte'
 import { ensurePasswordValidations } from './password'
+import PasswordOtp from './components/PasswordOtp.svelte'
 import { getPasswordValidationError } from './validations'
 import {
-  changePassword,
   fetchWorkspace,
   getInviteLink,
   getPerson,
@@ -49,12 +50,12 @@ export { default as EditBox } from './components/internal/EditBox.svelte'
 export default async () => ({
   component: {
     LoginApp,
+    PasswordOtp,
     LoginOtpForm,
     InviteLink
   },
   function: {
     LeaveWorkspace: leaveWorkspace,
-    ChangePassword: changePassword,
     SelectWorkspace: selectWorkspace,
     ExchangeGuestToken: exchangeGuestToken,
     FetchWorkspace: fetchWorkspace,

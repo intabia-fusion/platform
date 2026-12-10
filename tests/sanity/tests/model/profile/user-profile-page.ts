@@ -1,4 +1,5 @@
 import { expect, Page, Locator } from '@playwright/test'
+import { getOtpCode } from '../../API/AccountDb'
 import { retryIntervals } from '../../retry'
 
 export class UserProfilePage {
@@ -24,12 +25,6 @@ export class UserProfilePage {
   userAvatarMenu = (): Locator => this.page.locator('.mr-8 > .cursor-pointer')
   savaAvatarButton = (): Locator => this.page.getByRole('button', { name: 'Save' }).nth(1)
   selectWorkspace = (): Locator => this.page.getByRole('button', { name: 'Select workspace' })
-  changePasswordButton = (): Locator => this.page.getByRole('button', { name: 'Change password' })
-  currentPassword = (): Locator => this.page.getByPlaceholder('Enter current password')
-  newPassword = (): Locator => this.page.getByPlaceholder('Enter new password')
-  repeatPassword = (): Locator => this.page.getByPlaceholder('Repeat new password')
-  savePassword = (): Locator => this.page.getByRole('button', { name: 'Save' })
-  savedButton = (): Locator => this.page.getByRole('button', { name: 'Saved' })
   signOutButton = (): Locator => this.page.getByRole('button', { name: 'Sign out' })
   notificationsButton = (): Locator => this.page.getByRole('button', { name: 'Notifications' })
 
@@ -123,15 +118,19 @@ export class UserProfilePage {
     await this.notificationsButton().click()
   }
 
-  async changePassword (currentPassword: string, newPassword: string): Promise<void> {
-    await this.changePasswordButton().click()
-    await this.currentPassword().fill(currentPassword)
-    await expect(this.savePassword()).toBeDisabled()
-    await this.newPassword().fill(newPassword)
-    await expect(this.savePassword()).toBeDisabled()
-    await this.repeatPassword().fill(newPassword)
-    await this.savePassword().click()
-    await expect(this.savedButton()).toBeDisabled()
+  async resetPassword (email: string, newPassword: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Password', exact: true }).click()
+    await this.page.getByRole('button', { name: 'Reset password', exact: true }).click()
+    await this.page.getByRole('button', { name: 'Send code', exact: true }).click()
+    await this.page.getByRole('group', { name: 'Enter code' }).getByRole('textbox').first()
+      .fill(await getOtpCode(email, 10000, 'password'))
+    await this.page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    const save = this.page.getByRole('button', { name: 'Save', exact: true })
+    await this.page.locator('input[name="password"]').fill(newPassword)
+    await expect(save).toBeDisabled()
+    await this.page.locator('input[name="password2"]').fill(newPassword)
+    await save.click()
+    await expect(this.page.getByRole('status')).toContainText('Password updated')
   }
 
   async clickOnSignOutButton (): Promise<void> {

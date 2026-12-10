@@ -130,17 +130,19 @@ describe('authRateLimit budgets', () => {
     'confirmEmailOtp',
     'loginByLink',
     'join',
-    'requestPasswordReset'
+    'requestPasswordOtp',
+    'verifyPasswordOtp',
+    'savePasswordWithOtp'
   ])('blocks a burst of %s', (method) => {
     expect(authRateLimit(method, {}, '1.2.3.4')).toBeUndefined()
     hammer(method, '1.2.3.4', 1000)
     expect(authRateLimit(method, {}, '1.2.3.4')).toBeDefined()
   })
 
-  // Code methods share one budget; join checks a password through login and requestPasswordReset sends mail.
+  // Sign-in and password recovery share the same per-client budget.
   it.each([
     ['loginOtp', ['validateOtp', 'requestEmailOtp', 'confirmEmailOtp']],
-    ['login', ['join', 'requestPasswordReset']]
+    ['login', ['join', 'requestPasswordOtp', 'verifyPasswordOtp', 'savePasswordWithOtp']]
   ])('counts %s against the same budget as %p', (spent, shared) => {
     hammer(spent, '1.2.3.4', 1000)
 

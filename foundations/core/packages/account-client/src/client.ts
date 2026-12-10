@@ -125,9 +125,13 @@ export interface AccountClient {
   loginByLink: (token: string) => Promise<LoginInfo>
   getLoginInfoByToken: (data?: LoginInfoRequestData) => Promise<LoginInfoByToken>
   getLoginWithWorkspaceInfo: () => Promise<LoginInfoWithWorkspaces>
-  restorePassword: (password: string) => Promise<LoginInfo>
   confirm: (consent?: { personalData: boolean, rules: boolean }) => Promise<LoginInfo>
-  requestPasswordReset: (email: string) => Promise<void>
+  getPasswordState: () => Promise<PasswordState>
+  requestPasswordOtp: (email?: string) => Promise<OtpInfo>
+  verifyPasswordOtp: (code: string, email?: string) => Promise<string>
+  /** Saves the password. A null result means no automatic sign-in was returned. */
+  savePasswordWithOtp: (grant: string, password: string, signIn?: boolean) => Promise<LoginInfo | null>
+
   sendInvite: (email: string, role: AccountRole) => Promise<void>
   resendInvite: (email: string, role: AccountRole) => Promise<void>
   createInviteLink: (
@@ -146,7 +150,6 @@ export interface AccountClient {
     name?: { firstName?: string, lastName?: string },
     inviteId?: string
   ) => Promise<WorkspaceLoginInfo>
-  changePassword: (oldPassword: string, newPassword: string) => Promise<void>
   signUpJoin: (
     email: string,
     password: string,
@@ -651,31 +654,24 @@ class AccountClientImpl implements AccountClient {
     return await this.rpc(request)
   }
 
-  async restorePassword (password: string): Promise<LoginInfo> {
-    const request = {
-      method: 'restorePassword' as const,
-      params: { password }
-    }
-
-    return await this.rpc(request)
-  }
-
   async confirm (consent?: { personalData: boolean, rules: boolean }): Promise<LoginInfo> {
-    const request = {
-      method: 'confirm' as const,
-      params: { consent }
-    }
-
-    return await this.rpc(request)
+    return await this.rpc({ method: 'confirm', params: { consent } })
   }
 
-  async requestPasswordReset (email: string): Promise<void> {
-    const request = {
-      method: 'requestPasswordReset' as const,
-      params: { email }
-    }
+  async getPasswordState (): Promise<PasswordState> {
+    return await this.rpc({ method: 'getPasswordState', params: {} })
+  }
 
-    await this.rpc(request)
+  async requestPasswordOtp (email?: string): Promise<OtpInfo> {
+    return await this.rpc({ method: 'requestPasswordOtp', params: { email } })
+  }
+
+  async verifyPasswordOtp (code: string, email?: string): Promise<string> {
+    return await this.rpc({ method: 'verifyPasswordOtp', params: { email, code } })
+  }
+
+  async savePasswordWithOtp (grant: string, password: string, signIn?: boolean): Promise<LoginInfo | null> {
+    return await this.rpc({ method: 'savePasswordWithOtp', params: { grant, password, signIn } })
   }
 
   async sendInvite (email: string, role: AccountRole): Promise<void> {
@@ -766,15 +762,6 @@ class AccountClientImpl implements AccountClient {
     inviteId?: string
   ): Promise<WorkspaceLoginInfo> {
     return await this.rpc({ method: 'completeOnboardingInvite' as const, params: { name, inviteId } })
-  }
-
-  async changePassword (oldPassword: string, newPassword: string): Promise<void> {
-    const request = {
-      method: 'changePassword' as const,
-      params: { oldPassword, newPassword }
-    }
-
-    await this.rpc(request)
   }
 
   async updatePasswordAgingRule (days?: number): Promise<void> {
@@ -2173,4 +2160,10 @@ function withRetryUntilMaxAttempts<T, F extends (...args: any[]) => Promise<T>> 
   const shouldFail = (err: any, attempt: number): boolean => !isNetworkError(err) || attempt + 1 >= maxAttempts
 
   return withRetry(f, shouldFail)
+}
+
+/** @public */
+export interface PasswordState {
+  hasPassword: boolean
+  email?: string
 }

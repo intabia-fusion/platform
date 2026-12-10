@@ -37,7 +37,7 @@ import {
 } from '@hcengineering/core'
 
 import { getMigrations } from './migrations'
-import { AccountEventType, SubscriptionStatus, SubscriptionType } from '../../types'
+import { AccountEventType, OTP_MAX_ATTEMPTS, OTP_MISS_DECAY_MS, OTP_MISS_WAIT_MS, SubscriptionStatus, SubscriptionType } from '../../types'
 import { getFreePlanLimits, isPaymentDisabled } from '../../freeLimits'
 import { apiKeyKind, type ApiKeySecret } from '../../apiKeys'
 import { isLicenseExpired } from '@hcengineering/server-token'
@@ -624,7 +624,7 @@ export class PostgresAccountDB implements AccountDB {
     this.socialId = new PostgresDbCollection<SocialId, '_id'>('social_id', client, {
       ns,
       idKey: '_id',
-      timestampFields: ['createdOn', 'verifiedOn', 'loginOtpMissedOn'],
+      timestampFields: ['createdOn', 'verifiedOn', 'loginOtpMissedOn', 'passwordOtpMissedOn'],
       withRetryClient
     })
     this.workspaceStatus = new PostgresDbCollection<WorkspaceStatus>('workspace_status', client, {
@@ -1668,6 +1668,68 @@ export class PostgresAccountDB implements AccountDB {
     )
   }
 
+  async setPasswordWithGrant (
+    accountUuid: AccountUuid,
+    socialId: PersonId,
+    address: string,
+    grant: string,
+    hash: Buffer,
+    salt: Buffer
+  ): Promise<boolean> {
+    return await this.withRetry(async (rTx) => {
+      // Email OTP verification locks email_otp before the social id and account.
+      await rTx.unsafe(
+        `SELECT email FROM ${this.ns}.email_otp
+         WHERE email IN (SELECT value FROM ${this.ns}.social_id WHERE person_uuid = $1 AND type = 'email')
+         ORDER BY email FOR UPDATE`,
+        [accountUuid]
+      )
+      const emails = await rTx.unsafe(
+        `SELECT _id, value, is_deleted FROM ${this.socialId.getTableName()}
+         WHERE person_uuid = $1 AND type = 'email' ORDER BY _id FOR UPDATE`,
+        [accountUuid]
+      )
+      if (!emails.some((email) => email._id === socialId && email.value === address && email.is_deleted !== true)) {
+        return false
+      }
+      const [account] = await rTx.unsafe(
+        `SELECT uuid FROM ${this.account.getTableName()} WHERE uuid = $1 AND blocked_on IS NULL FOR UPDATE`,
+        [accountUuid]
+      )
+      if (account === undefined) return false
+      const used = await rTx.unsafe(
+        `DELETE FROM ${this.otp.getTableName()}
+         WHERE social_id = $1 AND purpose = 'password-grant' AND code = $2 AND expires_on > $3
+         RETURNING code`,
+        [socialId, grant, Date.now()]
+      )
+      if (used.length === 0) return false
+      await rTx`
+        INSERT INTO ${this.client(this.account.getPasswordsTableName())} (account_uuid, hash, salt)
+        VALUES (${accountUuid}, ${hash.buffer as any}::bytea, ${salt.buffer as any}::bytea)
+        ON CONFLICT (account_uuid) DO UPDATE SET hash = EXCLUDED.hash, salt = EXCLUDED.salt
+      `
+      await this.accountEvent.insertOne({
+        accountUuid,
+        eventType: AccountEventType.PASSWORD_CHANGED,
+        time: Date.now()
+      }, rTx)
+      await rTx.unsafe(
+        `UPDATE ${this.socialId.getTableName()} SET verified_on = $2 WHERE _id = $1 AND verified_on IS NULL`,
+        [socialId, Date.now()]
+      )
+      await this.account.update({ uuid: accountUuid }, { failedLoginAttempts: 0 }, rTx)
+      await this.resetEmailOtpMissesInTransaction(rTx, accountUuid)
+      await this.socialId.update(
+        { personUuid: accountUuid, type: SocialIdType.EMAIL, loginOtpMisses: { $gt: 0 } },
+        { loginOtpMisses: 0, loginOtpMissedOn: 0 },
+        rTx
+      )
+      await this.otp.deleteMany({ socialId: { $in: emails.map((email) => email._id as PersonId) }, purpose: 'login-link' }, rTx)
+      return true
+    })
+  }
+
   async resetPassword (accountUuid: AccountUuid): Promise<void> {
     await this.withRetry(
       async (rTx) =>
@@ -2235,12 +2297,16 @@ export class PostgresAccountDB implements AccountDB {
 
   async resetEmailOtpMisses (personUuid: PersonUuid): Promise<void> {
     await this.withRetry(async (tx) => {
-      await tx.unsafe(
-        `UPDATE ${this.ns}.email_otp SET misses = 0, missed_on = 0
-         WHERE email IN (SELECT value FROM ${this.ns}.social_id WHERE person_uuid = $1 AND type = 'email')`,
-        [personUuid]
-      )
+      await this.resetEmailOtpMissesInTransaction(tx, personUuid)
     })
+  }
+
+  private async resetEmailOtpMissesInTransaction (tx: TransactionSql, personUuid: PersonUuid): Promise<void> {
+    await tx.unsafe(
+      `UPDATE ${this.ns}.email_otp SET misses = 0, missed_on = 0
+       WHERE email IN (SELECT value FROM ${this.ns}.social_id WHERE person_uuid = $1 AND type = 'email')`,
+      [personUuid]
+    )
   }
 
   async withEmailOtp<T>(
@@ -2415,6 +2481,49 @@ export class PostgresAccountDB implements AccountDB {
           await this.otp.insertOne(otp, rTx)
         }
       })
+    })
+  }
+
+  async verifyPasswordOtp (
+    recipient: SocialId,
+    code: string,
+    grant: Pick<OTP, 'code' | 'createdOn' | 'expiresOn'>
+  ): Promise<boolean> {
+    return await this.withRetry(async (tx) => {
+      const [row] = await tx.unsafe(
+        `SELECT password_otp_misses, password_otp_missed_on FROM ${this.socialId.getTableName()}
+         WHERE _id = $1 AND person_uuid = $2 AND value = $3 AND type = 'email' AND is_deleted IS NOT TRUE FOR UPDATE`,
+        [recipient._id, recipient.personUuid, recipient.value]
+      )
+      if (row === undefined) return false
+      const now = Date.now()
+      const missedOn = Number(row.password_otp_missed_on)
+      let misses = Number(row.password_otp_misses)
+      if (misses >= OTP_MAX_ATTEMPTS && missedOn + OTP_MISS_WAIT_MS > now) return false
+      if (misses >= OTP_MAX_ATTEMPTS || missedOn + OTP_MISS_DECAY_MS <= now) misses = 0
+
+      const [newest] = await this.otp.find(
+        { socialId: recipient._id, purpose: 'password', expiresOn: { $gt: now } },
+        { createdOn: 'descending', code: 'descending' },
+        1,
+        tx
+      )
+      if (newest === undefined) return false
+      if (newest.code !== code) {
+        await this.socialId.update({ _id: recipient._id }, { passwordOtpMisses: misses + 1, passwordOtpMissedOn: now }, tx)
+        return false
+      }
+
+      const used = await tx.unsafe(
+        `DELETE FROM ${this.otp.getTableName()}
+         WHERE social_id = $1 AND purpose = 'password' AND code = $2 AND expires_on > $3 RETURNING code`,
+        [recipient._id, code, now]
+      )
+      if (used.length === 0) return false
+      await this.otp.deleteMany({ socialId: recipient._id, purpose: 'password-grant' }, tx)
+      await this.otp.insertOne({ ...grant, socialId: recipient._id, purpose: 'password-grant' }, tx)
+      await this.socialId.update({ _id: recipient._id }, { passwordOtpMisses: 0, passwordOtpMissedOn: 0 }, tx)
+      return true
     })
   }
 

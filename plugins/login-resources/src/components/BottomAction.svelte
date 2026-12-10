@@ -16,7 +16,6 @@
 
 <script lang="ts">
   import Label from './internal/Label.svelte'
-  import NavLink from './NavLink.svelte'
 
   import { getHref } from '../utils'
   import type { BottomAction } from '../index'
@@ -31,16 +30,15 @@
     <span><Label label={action.caption} /></span>
   {/if}
   {#if action.page}
-    <NavLink
+    <a
       href={getHref(action.page)}
-      noOverflow
-      onClick={() => {
+      on:click|preventDefault|stopPropagation={() => {
         if (action.func !== undefined) {
           action.func()
         } else if (action.page !== undefined) {
           goTo(action.page)
         }
-      }}><Label label={action.i18n} /></NavLink
+      }}><Label label={action.i18n} className="bottom-action-link-label" /></a
     >
   {:else}
     <a
@@ -49,7 +47,7 @@
       tabindex={disabled ? -1 : undefined}
       on:click|preventDefault={() => {
         if (!disabled) action.func()
-      }}><Label label={action.i18n} className="login-label-link" /></a
+      }}><Label label={action.i18n} className="bottom-action-link-label" /></a
     >
   {/if}
 </div>
@@ -62,13 +60,16 @@
   span {
     color: var(--login-darker-color, var(--theme-darker-color));
   }
-  a {
-    font-weight: 400;
-    color: var(--login-navlink-color, var(--login-label-color, var(--login-content-color, var(--theme-content-color))));
-    text-decoration: none;
-    opacity: 0.8;
-    &:hover {
-      opacity: 1;
-    }
+  a[href] {
+    font-weight: 500;
+    color: var(--login-label-link-color, var(--login-navlink-color, var(--theme-content-color)));
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  a[href]:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 </style>
