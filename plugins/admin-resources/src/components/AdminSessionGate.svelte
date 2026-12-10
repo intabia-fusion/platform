@@ -27,16 +27,19 @@
   const fields = [{ id: 'otp-code', name: 'code', i18n: adminRes.string.OtpCode, testId: 'admin-session-code' }]
   let status: Status = OK
   let retryOn = 0
+  let codeSent = false
   let sending = false
   let confirming = false
 
   async function sendCode (): Promise<void> {
     if (retryLeft > 0 || sending) return
     sending = true
+    status = OK
+    codeSent = false
     try {
       const info = await getAccountClient().requestAdminOperationOtp()
       retryOn = info.retryOn
-      status = new Status(Severity.INFO, adminRes.string.OtpSent, {})
+      codeSent = true
     } catch (err) {
       console.error('Failed to send admin session OTP:', err)
       status = new Status(Severity.ERROR, adminRes.string.OtpSendFailed, {})
@@ -84,11 +87,20 @@
           <div class="resend-timer"><Label label={adminRes.string.SendCode} />: {retryLeft}s</div>
         {/if}
       </svelte:fragment>
+      <svelte:fragment slot="after-fields">
+        {#if codeSent && status.severity === Severity.OK}
+          <div class="sent-notice" role="status"><Label label={adminRes.string.OtpSent} /></div>
+        {/if}
+      </svelte:fragment>
     </Form>
   </svelte:fragment>
 </LoginAppBase>
 
 <style lang="scss">
+  .sent-notice {
+    font-size: 0.875rem;
+  }
+
   .resend-timer {
     text-align: center;
     margin-bottom: 0.75rem;
