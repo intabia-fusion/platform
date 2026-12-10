@@ -38,12 +38,6 @@ export function canLeaveMeeting (meeting: PermanentMeeting, me: MeetingViewer): 
   return meeting.members.includes(me.uuid)
 }
 
-/** Settings stay open to members: the window itself only allows what the meeting lets them change. */
-export function canEditMeeting (meeting: PermanentMeeting, me: MeetingViewer): boolean {
-  if (meeting.members === undefined) return false
-  return meeting.members.includes(me.uuid)
-}
-
 export function canOpenRoomSettings (account: Account, aiEndpoint: string): boolean {
   return (
     hasAccountRole(account, AccountRole.Maintainer) || (hasAccountRole(account, AccountRole.User) && aiEndpoint !== '')

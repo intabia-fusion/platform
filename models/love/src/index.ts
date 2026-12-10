@@ -37,7 +37,6 @@ import {
   type Floor,
   loveId,
   type MeetingEventLink,
-  type MeetingGroup,
   type MeetingMinutes,
   type MeetingStatus,
   type MeetingSchedule,
@@ -129,13 +128,13 @@ export class TRoom extends TDoc implements Room {
   @Hidden()
   language!: RoomLanguage
 
-  @Prop(TypeBoolean(), love.string.StartWithTranscription, { editor: love.component.RoomBooleanEditor })
+  @Prop(TypeBoolean(), love.string.StartWithTranscription, { editor: view.component.BinaryBooleanEditor })
   startWithTranscription!: boolean
 
-  @Prop(TypeBoolean(), love.string.StartWithRecording, { editor: love.component.RoomBooleanEditor })
+  @Prop(TypeBoolean(), love.string.StartWithRecording, { editor: view.component.BinaryBooleanEditor })
   startWithRecording!: boolean
 
-  @Prop(TypeBoolean(), love.string.StartPrivate, { editor: love.component.RoomBooleanEditor })
+  @Prop(TypeBoolean(), love.string.StartPrivate, { editor: view.component.BinaryBooleanEditor })
   startPrivate!: boolean
 
   @Prop(Collection(attachment.class.Attachment), attachment.string.Attachments, { shortLabel: attachment.string.Files })
@@ -267,11 +266,6 @@ export class TMeeting extends TEvent implements MeetingEventLink {
   // master agree on it: the reminder belongs to the meeting, not to one of its occurrences.
   reminderBefore?: number
 
-  // Copied from `PermanentMeeting.group`, because a viewlet groups by an attribute of its own
-  // class only, so the meetings list reads the group here.
-  @Prop(TypeRef(love.class.MeetingGroup), love.string.MeetingGroup)
-  group?: Ref<MeetingGroup>
-
   @Index(IndexKind.Indexed)
   permanentMeeting?: Ref<PermanentMeeting>
 
@@ -401,10 +395,10 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
 
   language!: RoomLanguage
 
-  @Prop(TypeBoolean(), love.string.StartWithRecording, { editor: love.component.RoomBooleanEditor })
+  @Prop(TypeBoolean(), love.string.StartWithRecording, { editor: view.component.BinaryBooleanEditor })
   startWithRecording?: boolean
 
-  @Prop(TypeBoolean(), love.string.StartWithTranscription, { editor: love.component.RoomBooleanEditor })
+  @Prop(TypeBoolean(), love.string.StartWithTranscription, { editor: view.component.BinaryBooleanEditor })
   startWithTranscription?: boolean
 
   // How often the meeting is held, for a permanent meeting created from the planner: the interval
@@ -461,40 +455,11 @@ export class TPermanentMeeting extends TSpace implements PermanentMeeting {
   @Prop(TypeNumber(), love.string.RemindBefore, { editor: love.component.ReminderBeforeEditor })
   reminderBefore?: number
 
-  // Flat grouping of the permanent meetings list. `rank` is authoritative inside the group: the
-  // list sorts by it and drag-and-drop rewrites it, so a manual sort never fights a computed one.
-  @Index(IndexKind.Indexed)
-  @Prop(TypeRef(love.class.MeetingGroup), love.string.MeetingGroup)
-  group?: Ref<MeetingGroup>
-
-  @Prop(TypeRank(), love.string.MeetingOrder)
-  @Hidden()
-  @Index(IndexKind.Indexed)
-  rank?: Rank
-
   @Prop(PropCollection(chunter.class.ChatMessage), activity.string.Messages)
   messages?: number
 
   @Prop(Collection(attachment.class.Attachment), attachment.string.Attachments, { shortLabel: attachment.string.Files })
   attachments?: number
-}
-
-// The group belongs to whoever made it: a meeting of somebody else stores the id here, in the
-// group of the person who put it there, not on the meeting itself.
-@Model(love.class.MeetingGroup, core.class.Doc, DOMAIN_LOVE)
-@UX(love.string.MeetingGroup, love.icon.MeetingMinutes, undefined, undefined, undefined, undefined, 'name')
-export class TMeetingGroup extends TDoc implements MeetingGroup {
-  @Prop(TypeString(), core.string.Name)
-  name!: string
-
-  @Prop(TypeRank(), love.string.MeetingOrder)
-  @Hidden()
-  @Index(IndexKind.Indexed)
-  rank?: Rank
-
-  @Prop(ArrOf(TypeRef(love.class.PermanentMeeting)), love.string.PermanentMeetings)
-  @Hidden()
-  meetings?: Ref<PermanentMeeting>[]
 }
 
 @Mixin(love.mixin.MeetingSchedule, calendar.class.Schedule)
@@ -560,9 +525,6 @@ export function createModel (builder: Builder): void {
     TMeeting,
     TMeetingMinutes,
     TPermanentMeeting,
-    // Without this entry the workspace fails with `ancestors not found` on the first view that
-    // resolves ancestors: `group` points at `love:class:MeetingGroup`.
-    TMeetingGroup,
     TMeetingSchedule,
     TUserMeetingInvite,
     TLegacyMeetingMinutes
@@ -987,8 +949,7 @@ export function createModel (builder: Builder): void {
     'language',
     'messages',
     'attachments',
-    'repeatEvery',
-    'group'
+    'repeatEvery'
   ]
 
   // A sort key is offered only when the viewlet names it: one entry left the sorting dropdown

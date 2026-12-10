@@ -15,13 +15,7 @@
 
 import { AccountRole, type Account, type AccountUuid, type PersonId, type Ref } from '@hcengineering/core'
 import type { PermanentMeeting } from '@hcengineering/love'
-import {
-  canEditMeeting,
-  canLeaveMeeting,
-  canOpenRoomSettings,
-  isPermanentMeetingCreator,
-  type MeetingViewer
-} from '../permissions'
+import { canLeaveMeeting, canOpenRoomSettings, isPermanentMeetingCreator, type MeetingViewer } from '../permissions'
 
 const creatorAccount = 'account:creator' as AccountUuid
 const memberAccount = 'account:member' as AccountUuid
@@ -75,17 +69,6 @@ describe('meeting permissions', () => {
 
     it('hides the action from somebody who is not a member', () => {
       expect(canLeaveMeeting(meeting({ createdBy: creatorSocial }), strangerViewer)).toBe(false)
-    })
-  })
-
-  describe('canEditMeeting', () => {
-    it('is open to members, the creator included', () => {
-      expect(canEditMeeting(meeting(), creatorViewer)).toBe(true)
-      expect(canEditMeeting(meeting(), memberViewer)).toBe(true)
-    })
-
-    it('is closed to everybody else', () => {
-      expect(canEditMeeting(meeting(), strangerViewer)).toBe(false)
     })
   })
 })

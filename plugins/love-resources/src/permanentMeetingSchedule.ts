@@ -90,7 +90,6 @@ export interface PermanentMeetingInput {
   room?: Ref<Room>
   /** Repeat period in msec; absent creates a one-off meeting. */
   period?: number
-  endDate?: number
   /** Explicit recurrence from the editor, only when the user changed it. */
   rules?: RecurringRule[]
   members: AccountUuid[]
@@ -107,11 +106,6 @@ export interface PermanentMeetingInput {
    * "new meeting" dialog of the permanent meetings list can pass false.
    */
   calendar?: boolean
-  /**
-   * Create the calendar series for the meeting. Only the planner grid passes true: one made
-   * in the meetings section stays out of the planner, whatever the calendar flag says.
-   */
-  series?: boolean
 }
 
 /** A meeting may be created without a schedule. */
@@ -325,7 +319,7 @@ async function createMeetingEvent (
   ctx: ScheduleContext,
   planner: boolean,
   eventRef: Ref<Event> = generateId<Event>()
-): Promise<{ eventId: string, eventRef: Ref<Event> }> {
+): Promise<Ref<Event>> {
   const timeZone = input.timeZone ?? ctx.timeZone
   const allDay = input.allDay === true
   const eventCalendar = planner ? ctx.calendarId : await findOrCreateMeetingsCalendar(client, ctx)
@@ -333,7 +327,6 @@ async function createMeetingEvent (
   const rules =
     input.rules?.map((rule) => ({ ...rule })) ??
     (input.period !== undefined ? periodRules(input.startDate, input.period) : [])
-  if (rules.length > 0 && input.endDate !== undefined) rules[0] = { ...rules[0], endDate: input.endDate }
 
   const members = input.members.includes(ctx.me) ? input.members : [ctx.me, ...input.members]
   const participants = await participantsOf(client, members)
@@ -397,7 +390,7 @@ async function createMeetingEvent (
     }
   )
 
-  return { eventId, eventRef }
+  return eventRef
 }
 
 /** A password this save has to apply: '' leaves the current one alone. */
@@ -436,7 +429,6 @@ async function applySavePassword (
 
 /** What the create writers hand back: the meeting is written even when a later step failed. */
 export interface CreatedMeeting {
-  eventId: string
   meeting: Ref<PermanentMeeting>
   passwordFailed?: boolean
   /** The meeting exists, a write after it failed: the caller retries as an update of this one. */
@@ -456,13 +448,9 @@ export async function createPermanentMeetingWithSchedule (
   // The zone belongs to the meeting, not to its creator: a series made for a colleague
   // in another city keeps the zone the dialog showed.
   const timeZone = input.timeZone ?? ctx.timeZone
-  // The series is the planner's business: only its grid asks for one. A meeting from the
-  // section still gets an event, but in the meetings calendar, so it stays out of the Planner.
-  const series = input.series === true
   const inCalendar = input.calendar !== false
-  const withEvent = series || inCalendar
   if (
-    withEvent &&
+    inCalendar &&
     (input.startDate === undefined ||
       input.duration === undefined ||
       !Number.isFinite(input.startDate) ||
@@ -474,7 +462,7 @@ export async function createPermanentMeetingWithSchedule (
   const members = input.members.includes(ctx.me) ? input.members : [ctx.me, ...input.members]
   // The ref is minted before any write: a create that dies on the event leaves a meeting that
   // already names it, so the retry fills that event in rather than building a second one.
-  const eventRef = withEvent ? generateId<Event>() : undefined
+  const eventRef = inCalendar ? generateId<Event>() : undefined
 
   const meeting = await createPermanentMeeting(
     client,
@@ -490,14 +478,13 @@ export async function createPermanentMeetingWithSchedule (
       owners: [ctx.me],
       repeatEvery: input.period,
       reminderBefore: input.reminderBefore,
-      startDate: withEvent ? input.startDate : undefined,
-      duration: withEvent ? input.duration : undefined,
+      startDate: inCalendar ? input.startDate : undefined,
+      duration: inCalendar ? input.duration : undefined,
       // The room matters for a one-off meeting: its session runs there. A permanent meeting owns no
       // room, so the field stays empty and the session uses the workspace service room.
       room: input.room,
       timeZone,
       calendar: input.calendar,
-      planner: series,
       event: eventRef,
       // Until the requested password is confirmed, only a participant may start the session and the
       // link itself is shut: a guest would otherwise join a call a member already opened.
@@ -507,21 +494,19 @@ export async function createPermanentMeetingWithSchedule (
     meetingId
   )
 
-  let eventId = ''
   if (eventRef !== undefined && input.startDate !== undefined && input.duration !== undefined) {
     try {
-      const created = await createMeetingEvent(
+      await createMeetingEvent(
         client,
         meeting,
         { ...input, members, startDate: input.startDate, duration: input.duration },
         ctx,
-        series,
+        false,
         eventRef
       )
-      eventId = created.eventId
     } catch {
       // The meeting is written already: handing its ref back keeps the next Save beside it.
-      return { eventId, meeting, setupFailed: true }
+      return { meeting, setupFailed: true }
     }
   }
 
@@ -540,7 +525,7 @@ export async function createPermanentMeetingWithSchedule (
     }
   }
 
-  return { eventId, meeting, passwordFailed }
+  return { meeting, passwordFailed }
 }
 
 /**
@@ -570,20 +555,6 @@ export async function attachMeetingLink (
       reminderBefore: options.reminderBefore
     }
   )
-}
-
-/**
- * A one-off meeting is a document like any other: the section's lists read `PermanentMeeting`,
- * so an event-only meeting was invisible there. It gets no `repeatEvery`, only a series.
- */
-export async function createOneOffMeeting (
-  client: TxOperations,
-  input: NewPermanentMeetingInput,
-  ctx: ScheduleContext
-): Promise<CreatedMeeting> {
-  // No period is what makes the meeting a one-off: the shared writer creates the series only when
-  // the input says so, and writes the room and the length of the meeting onto the document.
-  return await createPermanentMeetingWithSchedule(client, input, ctx)
 }
 
 /**
@@ -754,7 +725,7 @@ export async function updatePermanentMeetingWithSchedule (
         ctx,
         object.planner === true
       )
-      await client.update(object, { event: created.eventRef })
+      await client.update(object, { event: created })
       await applySavePassword(object, input, ctx)
       return
     }

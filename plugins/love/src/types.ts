@@ -209,9 +209,6 @@ export interface MeetingEventLink extends Event {
   /** Lead time of the meeting reminder in msec; absent or 0 turns the reminder off. */
   reminderBefore?: number
 
-  /** Copy of `PermanentMeeting.group`: a viewlet groups by an attribute of its own class only. */
-  group?: Ref<MeetingGroup>
-
   /** The permanent meeting the series belongs to, so renaming one renames the other. */
   permanentMeeting?: Ref<PermanentMeeting>
 
@@ -350,29 +347,8 @@ export interface PermanentMeeting extends Space {
   /** Lead time of the reminder in ms for a meeting with no series; absent or 0 turns it off. */
   reminderBefore?: number
 
-  /** Flat group of the meetings list. */
-  group?: Ref<MeetingGroup>
-  /** Position inside the group: a LexoRank the list sorts by and a drop rewrites. */
-  rank?: Rank
-
   messages?: number
   attachments?: number
-}
-
-/**
- * @public
- *
- * A flat named group of permanent meetings. A group belongs to the person who made it, so a
- * meeting somebody else created is kept in the group's own list instead.
- */
-export interface MeetingGroup extends Doc {
-  name: string
-  rank?: Rank
-  /**
-   * Meetings of other people this group holds. A meeting carries the group its author gave it, and
-   * that field is the author's alone - grouping a meeting of somebody else puts its id here.
-   */
-  meetings?: Ref<PermanentMeeting>[]
 }
 
 /**

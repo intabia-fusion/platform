@@ -86,7 +86,7 @@
     bind:divScroll
     fade={{ multipler: { top: 2.75 * viewOptions.groupBy.length, bottom: 0 } }}
     padding="0 1rem"
-    horizontal={viewlet.props?.columnWidths !== undefined || props.columnWidths !== undefined}
+    horizontal={viewlet.props?.columnWidths !== undefined}
     noFade
     checkForHeaders
   >
@@ -106,13 +106,9 @@
       {createItemLabel}
       {createItemEvent}
       {viewOptions}
-      props={{
-        ...props,
-        columnWidths: viewlet.props?.columnWidths ?? props.columnWidths,
-        minRowWidth: viewlet.props?.minRowWidth ?? props.minRowWidth
-      }}
+      props={{ ...props, columnWidths: viewlet.props?.columnWidths, minRowWidth: viewlet.props?.minRowWidth }}
       {listProvider}
-      compactMode={(viewlet.props?.columnWidths ?? props.columnWidths) === undefined && listWidth <= 800}
+      compactMode={viewlet.props?.columnWidths === undefined && listWidth <= 800}
       viewOptionsConfig={viewOptionsConfig ?? viewlet.viewOptions?.other}
       selectedObjectIds={$selection ?? []}
       selection={listProvider.current($focusStore)}

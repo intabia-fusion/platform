@@ -412,7 +412,6 @@ export async function eventMeetingsToPermanent (client: MigrationClient): Promis
           createdBy: event.createdBy,
           modifiedOn: event.modifiedOn,
           modifiedBy: event.modifiedBy,
-          ...(link.group !== undefined ? { group: link.group } : {}),
           ...(link.planner === true ? { planner: true } : {})
         })
       }
@@ -456,7 +455,6 @@ export async function backfillMeetingLinks (client: MigrationClient): Promise<vo
       startWithRecording,
       startWithTranscription,
       reminderBefore,
-      group,
       permanentMeeting,
       planner
     } = link
@@ -480,7 +478,6 @@ export async function backfillMeetingLinks (client: MigrationClient): Promise<vo
           startWithRecording,
           startWithTranscription,
           reminderBefore,
-          group,
           permanentMeeting,
           planner
         }

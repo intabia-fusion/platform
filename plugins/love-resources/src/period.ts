@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { generateRecurringValues, type Event, type ReccuringEvent, type RecurringRule } from '@hcengineering/calendar'
+import { type Event, type ReccuringEvent, type RecurringRule } from '@hcengineering/calendar'
 import type { Timestamp } from '@hcengineering/core'
 import { meetingOccurrences, type OccurrenceOverride } from '@hcengineering/love'
 
@@ -97,24 +97,6 @@ const RULE_STEP_MS: Record<string, number> = {
 
 /** How far the search for the next occurrence grows before it calls the series over. */
 const LOOKAHEAD_CAP_MS = 3 * 365 * DAY_MS
-
-/**
- * The first occurrence still ahead of `now`. Without a period the start date answers, in the
- * past once it began; `rule` is the recurrence, as milliseconds cannot express a month.
- */
-export function nextOccurrence (
-  date: Timestamp,
-  period: number | undefined,
-  now: Timestamp,
-  rule?: RecurringRule
-): Timestamp | undefined {
-  if (date >= now) return date
-  if (period === undefined || period <= 0) return undefined
-  const recurring = rule ?? periodRules(date, period)[0]
-  // Two steps cover the longest gap a rule leaves: a 31st has no February, 61 days between months.
-  const step = (RULE_STEP_MS[recurring.freq] ?? DAY_MS) * (recurring.interval ?? 1)
-  return generateRecurringValues(recurring, date, now, now + 2 * step)[0]
-}
 
 /**
  * The next occurrence of a series as the calendar expands it, so `rdate`, `exdate` and a

@@ -364,14 +364,6 @@ describe('OnPermanentMeetingUpdate', () => {
     })
   })
 
-  it.each([{ group: 'group:1' }, { $unset: { group: 1 } }])(
-    'does not mirror legacy group changes to the event for %o',
-    async (change) => {
-      const control = createMockControl(createPermanentMeeting())
-      expect(await OnPermanentMeetingUpdate([createUpdateTx(change)], control)).toEqual([])
-    }
-  )
-
   // Who sees a meeting in the calendar is decided by the participants of its series, not by the
   // space: without this a member who walked out kept the whole series in their planner.
   describe('series participants', () => {

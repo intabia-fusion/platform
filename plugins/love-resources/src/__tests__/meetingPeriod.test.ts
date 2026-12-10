@@ -15,14 +15,7 @@
 import type { RecurringRule } from '@hcengineering/calendar'
 import type { Timestamp } from '@hcengineering/core'
 import type { OccurrenceOverride } from '@hcengineering/love'
-import {
-  meetingHeaderOccurrence,
-  nextOccurrence,
-  periodRules,
-  retimedRules,
-  ruleToPeriod,
-  seriesNextOccurrence
-} from '../period'
+import { meetingHeaderOccurrence, periodRules, retimedRules, ruleToPeriod, seriesNextOccurrence } from '../period'
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
@@ -89,62 +82,6 @@ describe('retimedRules', () => {
 
   it('builds a plain rule when there was none', () => {
     expect(retimedRules(start, WEEK)).toEqual([{ freq: 'WEEKLY', interval: 1, byDay: ['FR'] }])
-  })
-})
-
-describe('nextOccurrence', () => {
-  const base = new Date(2026, 10, 10, 9, 0, 0, 0).getTime() as Timestamp
-  const HOUR = 60 * 60 * 1000
-
-  it('keeps a start that is still ahead', () => {
-    expect(nextOccurrence(base, WEEK, base - HOUR)).toBe(base)
-  })
-
-  it('counts whole periods forward from the start', () => {
-    expect(nextOccurrence(base, WEEK, base + HOUR)).toBe(base + WEEK)
-    expect(nextOccurrence(base, WEEK, base + WEEK + HOUR)).toBe(base + 2 * WEEK)
-  })
-
-  it('has no next occurrence for a one-off in the past', () => {
-    expect(nextOccurrence(base, undefined, base + HOUR)).toBeUndefined()
-  })
-
-  it('ignores a period that is not positive', () => {
-    expect(nextOccurrence(base, 0, base + HOUR)).toBeUndefined()
-  })
-
-  it('takes the 31st of the month from the rule instead of 30 days later', () => {
-    const jan31 = new Date(2026, 0, 31, 10, 0, 0, 0).getTime() as Timestamp
-    const mar1 = new Date(2026, 2, 1, 12, 0, 0, 0).getTime() as Timestamp
-    const rule: RecurringRule = { freq: 'MONTHLY', interval: 1, byMonthDay: [31] }
-
-    expect(nextOccurrence(jan31, MONTH, mar1, rule)).toBe(new Date(2026, 2, 31, 10, 0, 0, 0).getTime())
-  })
-
-  it('keeps the 31st later in March', () => {
-    const jan31 = new Date(2026, 0, 31, 10, 0, 0, 0).getTime() as Timestamp
-    const mar15 = new Date(2026, 2, 15, 12, 0, 0, 0).getTime() as Timestamp
-    const rule: RecurringRule = { freq: 'MONTHLY', interval: 1, byMonthDay: [31] }
-
-    expect(nextOccurrence(jan31, MONTH, mar15, rule)).toBe(new Date(2026, 2, 31, 10, 0, 0, 0).getTime())
-  })
-
-  it('builds a weekly rule from the period and gives the next Monday', () => {
-    // Monday the 9th of November 2026, asked for on the Wednesday after it.
-    const monday = new Date(2026, 10, 9, 10, 0, 0, 0).getTime() as Timestamp
-    const wednesday = new Date(2026, 10, 11, 12, 0, 0, 0).getTime() as Timestamp
-
-    expect(nextOccurrence(monday, WEEK, wednesday)).toBe(new Date(2026, 10, 16, 10, 0, 0, 0).getTime())
-  })
-
-  it('builds a daily rule from the period and gives the next day', () => {
-    expect(nextOccurrence(base, DAY, base + HOUR)).toBe(base + DAY)
-  })
-
-  it('has no next occurrence when the rule ends before the window', () => {
-    const rule: RecurringRule = { freq: 'WEEKLY', interval: 1, byDay: ['TU'], endDate: base + DAY }
-
-    expect(nextOccurrence(base, WEEK, base + 2 * WEEK, rule)).toBeUndefined()
   })
 })
 

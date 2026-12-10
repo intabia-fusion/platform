@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import calendar, { type Calendar, type Event, type ReccuringEvent } from '@hcengineering/calendar'
+import calendar, { type Calendar, type Event } from '@hcengineering/calendar'
 import core, {
   type AccountUuid,
   type MarkupBlobRef,
@@ -189,8 +189,6 @@ function input (opts?: Partial<PermanentMeetingInput>): NewPermanentMeetingInput
     period: WEEK,
     members: [other],
     reminderBefore: 15 * 60 * 1000,
-    // The planner grid is the only caller that asks for a series; the section leaves it out.
-    series: true,
     ...opts
   }
 }
@@ -241,7 +239,7 @@ describe('createPermanentMeetingWithSchedule', () => {
     expect(series[0].args[5].date).toBe(startDate)
     expect(series[0].args[5].dueDate).toBe(startDate + HOUR)
 
-    const meeting = find(calls, 'createDoc')
+    const meeting = find(calls, 'createDoc').filter((call) => call.args[0] === love.class.PermanentMeeting)
     expect(meeting).toHaveLength(1)
     expect(meeting[0].args[0]).toBe(love.class.PermanentMeeting)
     // The period is stored on the meeting as well: the panel shows it without reading the series.
@@ -301,16 +299,6 @@ describe('createPermanentMeetingWithSchedule', () => {
     expect(find(calls, 'createDoc')[0].args[2].repeatEvery).toBeUndefined()
   })
 
-  it('caps the rule with the end of the recurrence', async () => {
-    const { client, calls } = createFakeClient()
-    const endDate = startDate + 4 * WEEK
-
-    await createPermanentMeetingWithSchedule(client, input({ endDate }), createContext())
-
-    const rules = find(calls, 'addCollection')[0].args[5].rules as ReccuringEvent['rules']
-    expect(rules[0].endDate).toBe(endDate)
-  })
-
   it('sets the guest password through the meeting service', async () => {
     const setGuestPassword = jest.fn(async () => {})
     const { client } = createFakeClient()
@@ -338,7 +326,7 @@ describe('createPermanentMeetingWithSchedule', () => {
 
     // The meeting exists: the form keeps it and the next save only sets the password, so a retry
     // cannot leave a second document behind.
-    expect(find(calls, 'createDoc')).toHaveLength(1)
+    expect(find(calls, 'createDoc').filter((call) => call.args[0] === love.class.PermanentMeeting)).toHaveLength(1)
     expect(result.meeting).toBe(meetingId)
     expect(result.passwordFailed).toBe(true)
   })
@@ -348,7 +336,7 @@ describe('createPermanentMeetingWithSchedule', () => {
 
     await createPermanentMeetingWithSchedule(client, input(), createContext())
 
-    expect(find(calls, 'findOne')).toHaveLength(0)
+    expect(find(calls, 'findOne').filter((call) => call.args[0] === love.class.Room)).toHaveLength(0)
     expect(find(calls, 'createMixin')[0].args[4]).toMatchObject({ language: 'ru', private: false })
   })
 
@@ -369,15 +357,16 @@ describe('createPermanentMeetingWithSchedule', () => {
 
     const result = await createPermanentMeetingWithSchedule(
       client,
-      input({ series: false, calendar: false, startDate: undefined, duration: undefined }),
+      input({ calendar: false, startDate: undefined, duration: undefined }),
       createContext()
     )
+
+    expect(result.meeting).toBe(meetingId)
 
     // Nothing in the calendar: no event, no mixin, no back-reference to hang them on.
     expect(find(calls, 'addCollection')).toHaveLength(0)
     expect(find(calls, 'createMixin')).toHaveLength(0)
     expect(find(calls, 'updateMixin')).toHaveLength(0)
-    expect(result.eventId).toBe('')
 
     // The schedule lives on the meeting, and the flag is written explicitly - the column and the
     // link both read it.
@@ -391,11 +380,7 @@ describe('createPermanentMeetingWithSchedule', () => {
 
   it('keeps the description on a meeting without a schedule', async () => {
     const { client, calls } = createFakeClient()
-    await createPermanentMeetingWithSchedule(
-      client,
-      input({ series: false, calendar: false, description: 'Agenda' }),
-      createContext()
-    )
+    await createPermanentMeetingWithSchedule(client, input({ calendar: false, description: 'Agenda' }), createContext())
     expect(find(calls, 'createDoc')[0].args[2].description).toBe('Agenda')
   })
 
@@ -409,13 +394,12 @@ describe('createPermanentMeetingWithSchedule', () => {
     expect(find(calls, 'createDoc')[0].args[2].startDate).toBe(startDate)
   })
 
-  it('marks a meeting created with its series as a planner meeting', async () => {
+  it('keeps a meeting created from the section out of the planner', async () => {
     const { client, calls } = createFakeClient()
 
     await createPermanentMeetingWithSchedule(client, input(), createContext())
 
-    // Re-adding the series after "hide from calendar" reads this to put it back on the grid.
-    expect(find(calls, 'createDoc')[0].args[2].planner).toBe(true)
+    expect(find(calls, 'createDoc')[0].args[2].planner).toBeUndefined()
   })
 
   it('opens the link through the same service call that sets the password', async () => {
@@ -467,7 +451,6 @@ describe('createPermanentMeetingWithSchedule', () => {
     // Without the meeting and its ref the form retries a create and leaves a second event behind.
     expect(result.meeting).toBe(meetingId)
     expect(result.setupFailed).toBe(true)
-    expect(result.eventId).toBe('')
     const stored = find(calls, 'createDoc')[0].args[2].event
     expect(stored).toBeDefined()
     expect(find(calls, 'addCollection')[0].args[6]).toBe(stored)

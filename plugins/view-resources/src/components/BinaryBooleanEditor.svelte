@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import type { ButtonKind, ButtonSize } from '@hcengineering/ui'
-  import { BooleanEditor } from '@hcengineering/view-resources'
+  import BooleanEditor from './BooleanEditor.svelte'
 
   export let value: boolean | undefined
   export let onChange: (value: boolean) => void

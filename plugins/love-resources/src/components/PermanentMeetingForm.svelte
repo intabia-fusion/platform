@@ -25,12 +25,12 @@
   import type { PermanentMeeting } from '@hcengineering/love'
   import { defaultMeetingAccess } from '@hcengineering/love'
   import type { Ref } from '@hcengineering/core'
-  import { copyTextToClipboard, createMarkup, getClient } from '@hcengineering/presentation'
+  import { createMarkup, getClient } from '@hcengineering/presentation'
   import presentation from '@hcengineering/presentation'
   import { getCurrentLanguage } from '@hcengineering/theme'
   import { setPlatformStatus, Severity, Status } from '@hcengineering/platform'
   import ui, { DebouncedCaller, EditBox, getUserTimezone, Label, Spinner } from '@hcengineering/ui'
-  import { Button, Dropdown, TextArea, WizardDialog } from '@hcengineering/ui/kit'
+  import { Dropdown, TextArea, WizardDialog } from '@hcengineering/ui/kit'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import love from '../plugin'
   import { descriptionMarkup, descriptionText } from '../description'
@@ -39,7 +39,6 @@
   import MeetingParticipants from './MeetingParticipants.svelte'
   import PermanentMeetingScheduleFields from './PermanentMeetingScheduleFields.svelte'
   import { getLoveClient } from '../loveClient'
-  import { getEventMeetingLink, notifyCopied, revokePermanentMeetingLink, withPassword } from '../utils'
   import {
     createPermanentMeetingWithSchedule,
     meetingsCalendarId,
@@ -137,69 +136,16 @@
     { id: 'link', label: love.string.StartAnyoneWithLink },
     { id: 'members', label: love.string.StartMembersOnly }
   ]
-  // Known only for a password set in this window: the server never sends the plaintext back.
-  let plainPassword: string | undefined
-
   function setStart (id: string): void {
     startAccess = id === 'members' ? 'members' : 'link'
-  }
-
-  async function copyLinkWithPassword (): Promise<void> {
-    if (object === undefined || plainPassword === undefined) return
-    const link = await getEventMeetingLink(object._id, 'meeting')
-    if (link === '') return
-    await copyTextToClipboard(withPassword(link, plainPassword))
-    await notifyCopied(love.string.LinkCopied)
-  }
-
-  // The link stops being valid for everyone: the meeting itself stays, only the guests lose access.
-  async function revokeLink (): Promise<void> {
-    if (object === undefined || linkBusy) return
-    linkBusy = true
-    try {
-      await revokePermanentMeetingLink(object)
-      dispatch('close')
-    } finally {
-      linkBusy = false
-    }
   }
 
   let members: AccountUuid[] = object?.members ?? []
   let reminderMinutes: number | undefined = Math.round((object?.reminderBefore ?? 15 * MINUTE) / MINUTE)
   let password: string = ''
-  // The plaintext never comes back from the service: only the hash on the document says whether a
-  // password is set. Without that a form would always show an empty field and look broken.
-  let passwordSet: boolean = object?.meetingAccess?.guestPassword != null
-  let editingPassword = false
   let saving = false
-  // Both of these write straight to the service, so the button that started it shows progress
-  // and a second click while it runs is dropped.
-  let passwordBusy = false
-  let linkBusy = false
   // The meeting a failed create already wrote: the next Save edits it instead of creating another.
   let retryId: Ref<PermanentMeeting> | undefined
-
-  async function applyPassword (): Promise<void> {
-    if (object === undefined || password.trim() === '') return
-    await getLoveClient().setGuestPassword(object._id, password.trim(), 'meeting')
-    plainPassword = password.trim()
-    passwordSet = true
-    password = ''
-    editingPassword = false
-  }
-
-  async function clearPassword (): Promise<void> {
-    if (object === undefined || passwordBusy) return
-    passwordBusy = true
-    try {
-      await getLoveClient().setGuestPassword(object._id, null, 'meeting')
-      plainPassword = undefined
-      passwordSet = false
-      password = ''
-    } finally {
-      passwordBusy = false
-    }
-  }
 
   function membersChanged (value: AccountUuid[]): void {
     // An owner stays a member: the server pushes them back anyway, and a list that shows them gone
@@ -387,7 +333,7 @@
           )
           return false
         }
-        dispatch('created', { meeting: retryId, eventId: '', password: input.guestPassword })
+        dispatch('created', { meeting: retryId, password: input.guestPassword })
         dispatch('close')
         return true
       }
@@ -453,7 +399,7 @@
 {:else}
   <WizardDialog
     label={love.string.NewMeeting}
-    submitLabel={object === undefined ? presentation.string.Create : presentation.string.Save}
+    submitLabel={presentation.string.Create}
     steps={sections}
     bind:selected={section}
     canProceed={name.trim() !== '' && seriesChecked}
@@ -513,11 +459,7 @@
           <div class="form-section" hidden={section !== 'participants'}>
             <section class="antiGrid meeting-form">
               <h3><Label label={love.string.MeetingParticipantsSection} /></h3>
-              <MeetingParticipants
-                {members}
-                owners={object?.owners ?? [getCurrentAccount().uuid]}
-                onChange={membersChanged}
-              />
+              <MeetingParticipants {members} owners={[getCurrentAccount().uuid]} onChange={membersChanged} />
             </section>
           </div>
           <div class="form-section" hidden={section !== 'access'}>
@@ -525,58 +467,11 @@
               <h3><Label label={love.string.MeetingAccessSection} /></h3>
               <div class="antiGrid-row">
                 <div class="antiGrid-row__header"><Label label={love.string.GuestPassword} /></div>
-                {#if object !== undefined && passwordSet && !editingPassword}
-                  <div class="flex-row-center gap-2">
-                    <span class="text-sm content-color"><Label label={love.string.PasswordSet} /></span>
-                    <Button
-                      kind="ghost"
-                      size="medium"
-                      label={love.string.ChangePassword}
-                      on:click={() => {
-                        password = ''
-                        editingPassword = true
-                      }}
-                    />
-                    <Button
-                      kind="negative-ghost"
-                      size="medium"
-                      label={love.string.ClearPassword}
-                      disabled={passwordBusy}
-                      loading={passwordBusy}
-                      on:click={() => {
-                        void clearPassword()
-                      }}
-                    />
+                <div class="flex-row-center gap-2">
+                  <div class="password-box">
+                    <EditBox bind:value={password} format="password" placeholder={love.string.EnterPassword} />
                   </div>
-                {:else}
-                  <div class="flex-row-center gap-2">
-                    <div class="password-box">
-                      <EditBox bind:value={password} format="password" placeholder={love.string.EnterPassword} />
-                    </div>
-                    {#if object !== undefined}
-                      <Button
-                        kind="secondary"
-                        size="medium"
-                        label={love.string.SetPassword}
-                        disabled={password.trim() === ''}
-                        on:click={() => {
-                          void applyPassword()
-                        }}
-                      />
-                      {#if editingPassword}
-                        <Button
-                          kind="ghost"
-                          size="medium"
-                          label={ui.string.Cancel}
-                          on:click={() => {
-                            editingPassword = false
-                            password = ''
-                          }}
-                        />
-                      {/if}
-                    {/if}
-                  </div>
-                {/if}
+                </div>
               </div>
               <div class="antiGrid-row">
                 <div class="antiGrid-row__header"><Label label={love.string.WhoCanStart} /></div>
@@ -594,35 +489,6 @@
                   />
                 </div>
               </div>
-              {#if object !== undefined}
-                <div class="antiGrid-row">
-                  <div class="antiGrid-row__header"><Label label={love.string.GuestLink} /></div>
-                  <div class="flex-row-center flex-wrap gap-2">
-                    <!-- The password is included only when it is known in this form. -->
-                    {#if plainPassword !== undefined}
-                      <Button
-                        kind="secondary"
-                        size="medium"
-                        label={love.string.CopyLinkWithPassword}
-                        on:click={() => {
-                          void copyLinkWithPassword()
-                        }}
-                      />
-                    {/if}
-                    <Button
-                      kind="negative-ghost"
-                      size="medium"
-                      label={love.string.RevokeLink}
-                      disabled={object === undefined || linkBusy}
-                      loading={linkBusy}
-                      tooltip={{ label: love.string.RevokeLinkTooltip }}
-                      on:click={() => {
-                        void revokeLink()
-                      }}
-                    />
-                  </div>
-                </div>
-              {/if}
             </section>
           </div>
         </div>

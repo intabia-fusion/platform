@@ -1,10 +1,4 @@
-import {
-  type Calendar,
-  type Event,
-  type ReccuringEvent,
-  type ReccuringInstance,
-  generateEventId
-} from '@hcengineering/calendar'
+import { type Calendar, type Event, type ReccuringEvent, type ReccuringInstance } from '@hcengineering/calendar'
 import {
   type Client,
   type Doc,
@@ -16,7 +10,7 @@ import {
   toIdMap
 } from '@hcengineering/core'
 import presentation, { createQuery, getClient, onClient } from '@hcengineering/presentation'
-import { DAY, showPopup } from '@hcengineering/ui'
+import { showPopup } from '@hcengineering/ui'
 import { writable } from 'svelte/store'
 import calendar from './plugin'
 import { getMetadata } from '@hcengineering/platform'
@@ -91,42 +85,6 @@ onClient((client, account) => {
     calendarByIdStore.set(toIdMap(res))
   })
 })
-
-export async function updatePast (ops: DocumentUpdate<Event>, object: ReccuringInstance): Promise<void> {
-  const client = getClient()
-  const origin = await client.findOne(calendar.class.ReccuringEvent, {
-    eventId: object.recurringEventId,
-    calendar: object.calendar
-  })
-  if (origin !== undefined) {
-    await client.addCollection(
-      calendar.class.ReccuringEvent,
-      origin.space,
-      origin.attachedTo,
-      origin.attachedToClass,
-      origin.collection,
-      {
-        ...origin,
-        date: object.date,
-        dueDate: object.dueDate,
-        ...ops,
-        eventId: generateEventId()
-      }
-    )
-    const targetDate = ops.date ?? object.date
-    await client.update(origin, {
-      rules: [{ ...origin.rules[0], endDate: targetDate - DAY }],
-      rdate: origin.rdate.filter((p) => p < targetDate)
-    })
-    const instances = await client.findAll(calendar.class.ReccuringInstance, {
-      recurringEventId: origin.eventId,
-      date: { $gte: targetDate }
-    })
-    for (const instance of instances) {
-      await client.remove(instance)
-    }
-  }
-}
 
 /**
  * Applies a change made on one occurrence to its master: the series is the scope, so no "this

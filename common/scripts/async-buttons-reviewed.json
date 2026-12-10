@@ -372,18 +372,6 @@
     "reason": "copy() only writes the backup bearer token to the clipboard; no server side effect"
   },
   {
-    "file": "plugins/love-resources/src/components/EditRoom.svelte",
-    "id": "8eea827cf7f2",
-    "handler": "on:click={() => {",
-    "reason": "cancelKnock removes an already-removed doc on repeat; the failure is caught and logged, no duplicate or incorrect side effect"
-  },
-  {
-    "file": "plugins/love-resources/src/components/EditRoom.svelte",
-    "id": "ff495770641f",
-    "handler": "on:click={() => {",
-    "reason": "sendKnockRequest uses a server-side apply().notMatch(status: pending) transactional dedup, so a duplicate pending knock cannot be created"
-  },
-  {
     "file": "plugins/love-resources/src/components/guest/GuestJoinPopup.svelte",
     "id": "b3a43034c1cf",
     "handler": "on:click={() => {",
@@ -1087,12 +1075,6 @@
   },
   {
     "file": "plugins/love-resources/src/components/MeetingLinkPopup.svelte",
-    "id": "ed8f19cfab54",
-    "handler": "on:click={() => {",
-    "reason": "Copies the link with its password to the clipboard and shows a status toast; the same text on every click, no mutation."
-  },
-  {
-    "file": "plugins/love-resources/src/components/MeetingLinkPopup.svelte",
     "id": "e79a392ab2c9",
     "handler": "on:click={copyLink}",
     "reason": "Clipboard write plus a status toast only; repeating it copies the same link again, no mutation."
@@ -1120,17 +1102,5 @@
     "id": "e79a392ab2c9",
     "handler": "on:click={copyLink}",
     "reason": "Row action that copies the meeting link to the clipboard and shows a status toast; idempotent."
-  },
-  {
-    "file": "plugins/love-resources/src/components/PermanentMeetingForm.svelte",
-    "id": "b6f8c0b56ec2",
-    "handler": "on:click={() => {",
-    "reason": "Clipboard write of the guest link plus a status toast; idempotent, no server call."
-  },
-  {
-    "file": "plugins/love-resources/src/components/PermanentMeetingForm.svelte",
-    "id": "ed8f19cfab54",
-    "handler": "on:click={() => {",
-    "reason": "Clipboard write of the guest link with its password plus a status toast; idempotent, no server call."
   }
 ]
