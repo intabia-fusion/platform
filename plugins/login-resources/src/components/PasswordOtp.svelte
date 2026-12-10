@@ -64,8 +64,12 @@
 
   onMount(() => {
     if (mode === 'expired') void loadAddress()
-    const timer = setInterval(() => { now = Date.now() }, 1000)
-    return () => { clearInterval(timer) }
+    const timer = setInterval(() => {
+      now = Date.now()
+    }, 1000)
+    return () => {
+      clearInterval(timer)
+    }
   })
 
   async function loadAddress (): Promise<void> {
@@ -79,9 +83,10 @@
   }
 
   function report (err: unknown): void {
-    error = err instanceof PlatformError
-      ? mapEmailFormatStatus(mapPasswordPolicyStatus(err.status))
-      : new Status(Severity.ERROR, platform.status.InternalServerError, {})
+    error =
+      err instanceof PlatformError
+        ? mapEmailFormatStatus(mapPasswordPolicyStatus(err.status))
+        : new Status(Severity.ERROR, platform.status.InternalServerError, {})
   }
 
   function mask (value: string): string {
@@ -156,8 +161,16 @@
   }
 
   async function save (): Promise<void> {
-    if (grant === undefined || busy || password.trim() === '' || password !== repeated ||
-      validationPending || validation !== undefined) return
+    if (
+      grant === undefined ||
+      busy ||
+      password.trim() === '' ||
+      password !== repeated ||
+      validationPending ||
+      validation !== undefined
+    ) {
+      return
+    }
     busy = true
     error = undefined
     let result: LoginInfo | null
@@ -165,8 +178,10 @@
       result = await client().savePasswordWithOtp(grant, password, mode !== 'settings')
     } catch (err) {
       report(err)
-      if (err instanceof PlatformError &&
-        (err.status.code === platform.status.InvalidOtp || err.status.code === platform.status.Unauthorized)) {
+      if (
+        err instanceof PlatformError &&
+        (err.status.code === platform.status.InvalidOtp || err.status.code === platform.status.Unauthorized)
+      ) {
         grant = undefined
         password = ''
         repeated = ''
@@ -201,7 +216,15 @@
   {/if}
   {#if saved}
     <div role="status"><Label label={login.string.PasswordResetDone} /></div>
-    <BottomAction action={{ i18n: login.string.LogIn, page: 'login-password', func: () => { goTo('login-password') } }} />
+    <BottomAction
+      action={{
+        i18n: login.string.LogIn,
+        page: 'login-password',
+        func: () => {
+          goTo('login-password')
+        }
+      }}
+    />
   {:else if loading}
     <Label label={ui.string.Loading} />
   {:else if mode === 'expired' && email === undefined}
@@ -215,7 +238,15 @@
       <form class="fields" on:submit|preventDefault={send}>
         <label>
           <Label label={login.string.Email} />
-          <input type="text" inputmode="email" name="email" autocomplete="email" required maxlength={MAX_EMAIL_LENGTH} bind:value={address} />
+          <input
+            type="text"
+            inputmode="email"
+            name="email"
+            autocomplete="email"
+            required
+            maxlength={MAX_EMAIL_LENGTH}
+            bind:value={address}
+          />
         </label>
         <FormButton
           type="submit"
@@ -241,14 +272,18 @@
           </div>
         </div>
         {#if email !== undefined}
-          <Button kind="primary" label={action} loading={busy && !sent}
-            disabled={busy || sent} on:click={request} />
+          <Button kind="primary" label={action} loading={busy && !sent} disabled={busy || sent} on:click={request} />
         {/if}
       </div>
     {:else if !sent}
       <div>
-        <Button kind="primary" label={login.string.SendPasswordCode}
-          loading={busy && !sent} disabled={busy || sent} on:click={request} />
+        <Button
+          kind="primary"
+          label={login.string.SendPasswordCode}
+          loading={busy && !sent}
+          disabled={busy || sent}
+          on:click={request}
+        />
       </div>
     {/if}
 
@@ -270,8 +305,13 @@
           />
         </div>
         <div class="actions">
-          <Button kind="primary" stopPropagation={false} label={login.string.ConfirmCode} loading={busy}
-            disabled={busy || !/^\d{6}$/.test(code)} />
+          <Button
+            kind="primary"
+            stopPropagation={false}
+            label={login.string.ConfirmCode}
+            loading={busy}
+            disabled={busy || !/^\d{6}$/.test(code)}
+          />
           <div class="resend">
             <Button label={login.string.ResendCode} disabled={busy || now < retryOn} on:click={send} />
           </div>
@@ -290,8 +330,12 @@
             aria-describedby={policyMessage !== undefined && !showPolicyError && error === undefined
               ? 'password-policy-hint'
               : undefined}
-            on:input={() => { error = undefined }}
-            on:blur={() => { passwordChecked = password.trim() !== '' }}
+            on:input={() => {
+              error = undefined
+            }}
+            on:blur={() => {
+              passwordChecked = password.trim() !== ''
+            }}
           />
           {#if policyMessage !== undefined && !showPolicyError && error === undefined}
             <span class="hint" id="password-policy-hint">
@@ -307,7 +351,9 @@
             autocomplete="new-password"
             bind:value={repeated}
             aria-invalid={showMismatch ? 'true' : undefined}
-            on:blur={() => { repeatChecked = repeated !== '' }}
+            on:blur={() => {
+              repeatChecked = repeated !== ''
+            }}
           />
         </label>
         {#if showPolicyError || showMismatch || error !== undefined}
@@ -322,14 +368,34 @@
             {/if}
           </div>
         {/if}
-        <div><Button kind="primary" stopPropagation={false} label={presentation.string.Save} loading={busy}
-          disabled={busy || password.trim() === '' || password !== repeated || validationPending || validation !== undefined} /></div>
+        <div>
+          <Button
+            kind="primary"
+            stopPropagation={false}
+            label={presentation.string.Save}
+            loading={busy}
+            disabled={busy ||
+              password.trim() === '' ||
+              password !== repeated ||
+              validationPending ||
+              validation !== undefined}
+          />
+        </div>
       </form>
     {/if}
   {/if}
   {#if error !== undefined && grant === undefined}<StatusControl status={error} />{/if}
   {#if mode !== 'settings' && !saved}
-    <BottomAction action={{ i18n: login.string.LogIn, caption: login.string.KnowPassword, page: 'login', func: () => { goTo('login', true) } }} />
+    <BottomAction
+      action={{
+        i18n: login.string.LogIn,
+        caption: login.string.KnowPassword,
+        page: 'login',
+        func: () => {
+          goTo('login', true)
+        }
+      }}
+    />
     {#if mode === 'recovery' && !signUpDisabled}
       <BottomAction action={signUpAction} />
     {/if}
@@ -337,7 +403,10 @@
 </div>
 
 <style lang="scss">
-  .password-otp, .fields, label, .code-field {
+  .password-otp,
+  .fields,
+  label,
+  .code-field {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-4);
@@ -365,8 +434,13 @@
   .standalone.intabia .resend {
     --theme-darker-color: var(--login-button-contrast-disabled-color);
   }
-  label, .code-field { gap: var(--spacing-1); }
-  h2 { margin: 0; }
+  label,
+  .code-field {
+    gap: var(--spacing-1);
+  }
+  h2 {
+    margin: 0;
+  }
   input {
     width: 100%;
     padding: var(--spacing-2) var(--spacing-3);
@@ -440,7 +514,15 @@
     }
   }
 
-  .actions { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
-  .hint { color: var(--global-secondary-TextColor, var(--theme-content-color)); }
-  .error { color: var(--theme-error-color); }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-2);
+  }
+  .hint {
+    color: var(--global-secondary-TextColor, var(--theme-content-color));
+  }
+  .error {
+    color: var(--theme-error-color);
+  }
 </style>

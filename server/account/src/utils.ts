@@ -657,9 +657,10 @@ function getOtpWait (
       ? (socialId.loginOtpMissedOn ?? 0) + OTP_MISS_WAIT_MS
       : 0
   const rowRetryOn = otpData !== undefined && otpData.expiresOn > ts ? otpData.createdOn + retryDelayMs : 0
-  const passwordRetry = purpose === 'password' && (socialId.passwordOtpMisses ?? 0) >= OTP_MAX_ATTEMPTS
-    ? (socialId.passwordOtpMissedOn ?? 0) + OTP_MISS_WAIT_MS
-    : 0
+  const passwordRetry =
+    purpose === 'password' && (socialId.passwordOtpMisses ?? 0) >= OTP_MAX_ATTEMPTS
+      ? (socialId.passwordOtpMissedOn ?? 0) + OTP_MISS_WAIT_MS
+      : 0
   const retryOn = Math.max(rowRetryOn, missRetry, passwordRetry)
   if (retryOn <= ts) {
     return undefined

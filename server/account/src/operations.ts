@@ -1836,7 +1836,12 @@ export async function getPasswordState (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.AccountNotFound, {}))
   }
   ensureNotBlocked(user)
-  const emails = await db.socialId.find({ personUuid: account, type: SocialIdType.EMAIL, verifiedOn: { $gt: 0 }, isDeleted: { $ne: true } })
+  const emails = await db.socialId.find({
+    personUuid: account,
+    type: SocialIdType.EMAIL,
+    verifiedOn: { $gt: 0 },
+    isDeleted: { $ne: true }
+  })
   emails.sort((a, b) => {
     const order = (a.createdOn ?? 0) - (b.createdOn ?? 0)
     return order !== 0 ? order : a.value.localeCompare(b.value)
@@ -1866,7 +1871,11 @@ async function getPasswordRecipient (
   if (verifiedEmail === undefined) return null
   ensureNotAiBot(verifiedEmail)
   return await db.socialId.findOne({
-    type: SocialIdType.EMAIL, value: verifiedEmail, personUuid: account, verifiedOn: { $gt: 0 }, isDeleted: { $ne: true }
+    type: SocialIdType.EMAIL,
+    value: verifiedEmail,
+    personUuid: account,
+    verifiedOn: { $gt: 0 },
+    isDeleted: { $ne: true }
   })
 }
 
@@ -1888,7 +1897,11 @@ export async function requestPasswordOtp (
   try {
     return await sendOtp(ctx, db, branding, recipient, PASSWORD_CODE_TTL_SEC, 'password')
   } catch (error) {
-    if (email !== undefined && error instanceof PlatformError && error.status.code === platform.status.TooManyOtpAttempts) {
+    if (
+      email !== undefined &&
+      error instanceof PlatformError &&
+      error.status.code === platform.status.TooManyOtpAttempts
+    ) {
       return { sent: true, retryOn: Date.now() + getOtpRetryDelayMs() }
     }
     throw error
@@ -1914,11 +1927,19 @@ export async function verifyPasswordOtp (
   if (account == null || account.blockedOn != null) throw invalid
   const now = Date.now()
   const expiresOn = now + PASSWORD_CODE_TTL_SEC * 1000
-  const grant = generateToken(account.uuid, undefined, { socialId: recipient._id, email: recipient.value, nonce: randomUUID() }, passwordOtpSecret(), {
-    exp: Math.floor(expiresOn / 1000)
-  })
+  const grant = generateToken(
+    account.uuid,
+    undefined,
+    { socialId: recipient._id, email: recipient.value, nonce: randomUUID() },
+    passwordOtpSecret(),
+    {
+      exp: Math.floor(expiresOn / 1000)
+    }
+  )
   const verified = await db.verifyPasswordOtp(recipient, code, {
-    code: hashPasswordGrant(grant), expiresOn, createdOn: now
+    code: hashPasswordGrant(grant),
+    expiresOn,
+    createdOn: now
   })
   if (!verified) throw invalid
   return grant
@@ -1952,7 +1973,14 @@ export async function savePasswordWithOtp (
   }
   ensureNotAiBot(recipient.value)
   const salt = randomBytes(32)
-  const saved = await db.setPasswordWithGrant(account, recipient._id, recipient.value, hashPasswordGrant(grant), hashWithSalt(password, salt), salt)
+  const saved = await db.setPasswordWithGrant(
+    account,
+    recipient._id,
+    recipient.value,
+    hashPasswordGrant(grant),
+    hashWithSalt(password, salt),
+    salt
+  )
   if (!saved) throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
 
   if (!signIn) return null

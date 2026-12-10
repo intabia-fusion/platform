@@ -24,20 +24,24 @@
   import { getAccountClient } from '../utils'
 
   let state: PasswordState | undefined
-  let loading = true
+  let loading = false
   let error: Status | undefined
   let saved: 'created' | 'reset' | undefined
   let flow = 0
 
-  onMount(() => { void load() })
+  onMount(() => {
+    void load()
+  })
 
   async function load (): Promise<void> {
+    if (loading) return
     loading = true
-    error = undefined
     try {
       state = await getAccountClient().getPasswordState()
+      error = undefined
     } catch (err) {
-      error = err instanceof PlatformError ? err.status : new Status(Severity.ERROR, platform.status.InternalServerError, {})
+      error =
+        err instanceof PlatformError ? err.status : new Status(Severity.ERROR, platform.status.InternalServerError, {})
     } finally {
       loading = false
     }
@@ -56,17 +60,22 @@
     <Breadcrumb icon={setting.icon.Password} label={login.string.Password} size="large" isCurrent />
   </Header>
   <div class="password-section">
-    {#if loading}
+    {#if state === undefined && error === undefined}
       <Label label={ui.string.Loading} />
     {:else if state === undefined}
       {#if error !== undefined}<StatusControl status={error} />{/if}
-      <div><Button label={ui.string.Retry} on:click={load} /></div>
+      <div><Button label={ui.string.Retry} {loading} on:click={load} /></div>
     {:else}
       {#if saved !== undefined}
-        <div role="status"><Label label={saved === 'created' ? login.string.PasswordCreated : login.string.PasswordResetDone} /></div>
+        <div role="status">
+          <Label label={saved === 'created' ? login.string.PasswordCreated : login.string.PasswordResetDone} />
+        </div>
       {/if}
       {#key flow}
-        <Component is={login.component.PasswordOtp} props={{ mode: 'settings', email: state.email, hasPassword: state.hasPassword, onSaved }} />
+        <Component
+          is={login.component.PasswordOtp}
+          props={{ mode: 'settings', email: state.email, hasPassword: state.hasPassword, onSaved }}
+        />
       {/key}
     {/if}
   </div>

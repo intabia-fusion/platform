@@ -108,7 +108,11 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
   let other: SocialId
   const previousRegionConfig = process.env.REGION_CONFIG_JSON
 
-  const insertCode = async (purpose: 'login' | 'operation' | 'password' | 'password-grant', code: string, expiresOn?: number): Promise<void> => {
+  const insertCode = async (
+    purpose: 'login' | 'operation' | 'password' | 'password-grant',
+    code: string,
+    expiresOn?: number
+  ): Promise<void> => {
     if (purpose === 'login') {
       await accountDb.withEmailOtp(email, async (state) => {
         state.code = code
@@ -207,8 +211,11 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
   })
 
   describe('password OTP', () => {
-    const grant = (): { code: string, createdOn: number, expiresOn: number } =>
-      ({ code: 'grant-hash', createdOn: Date.now(), expiresOn: Date.now() + 60_000 })
+    const grant = (): { code: string, createdOn: number, expiresOn: number } => ({
+      code: 'grant-hash',
+      createdOn: Date.now(),
+      expiresOn: Date.now() + 60_000
+    })
 
     it('can verify the same code after a failed grant insert', async () => {
       const code = '123456'
@@ -260,9 +267,15 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
       })
       const code = grant().code
       await insertCode('password-grant', code)
-      const save = async (): Promise<boolean> => await accountDb.setPasswordWithGrant(
-        personUuid, social._id, email, code, accountUtils.hashWithSalt(newPassword, salt), salt
-      )
+      const save = async (): Promise<boolean> =>
+        await accountDb.setPasswordWithGrant(
+          personUuid,
+          social._id,
+          email,
+          code,
+          accountUtils.hashWithSalt(newPassword, salt),
+          salt
+        )
       const readAccount = async (): Promise<NonNullable<Awaited<ReturnType<typeof accountDb.account.findOne>>>> => {
         const account = await accountDb.account.findOne({ uuid: personUuid })
         if (account == null) throw new Error('Expected account')
@@ -274,7 +287,10 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
       const before = await readAccount()
       expect(accountUtils.verifyPassword(oldPassword, before.hash, before.salt)).toBe(true)
       expect(before.failedLoginAttempts).toBe(3)
-      expect(await counters()).toEqual([[5, 'stamped'], [7, 'stamped']])
+      expect(await counters()).toEqual([
+        [5, 'stamped'],
+        [7, 'stamped']
+      ])
       await accountDb.withEmailOtp(email, async (state) => {
         expect(state.misses).toBe(5)
       })
@@ -283,7 +299,10 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
       const after = await readAccount()
       expect(accountUtils.verifyPassword(newPassword, after.hash, after.salt)).toBe(true)
       expect(after.failedLoginAttempts).toBe(0)
-      expect(await counters()).toEqual([[0, 0], [0, 0]])
+      expect(await counters()).toEqual([
+        [0, 0],
+        [0, 0]
+      ])
       await accountDb.withEmailOtp(email, async (state) => {
         expect(state.misses).toBe(0)
       })

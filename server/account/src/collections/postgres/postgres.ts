@@ -37,7 +37,14 @@ import {
 } from '@hcengineering/core'
 
 import { getMigrations } from './migrations'
-import { AccountEventType, OTP_MAX_ATTEMPTS, OTP_MISS_DECAY_MS, OTP_MISS_WAIT_MS, SubscriptionStatus, SubscriptionType } from '../../types'
+import {
+  AccountEventType,
+  OTP_MAX_ATTEMPTS,
+  OTP_MISS_DECAY_MS,
+  OTP_MISS_WAIT_MS,
+  SubscriptionStatus,
+  SubscriptionType
+} from '../../types'
 import { getFreePlanLimits, isPaymentDisabled } from '../../freeLimits'
 import { apiKeyKind, type ApiKeySecret } from '../../apiKeys'
 import { isLicenseExpired } from '@hcengineering/server-token'
@@ -1709,11 +1716,14 @@ export class PostgresAccountDB implements AccountDB {
         VALUES (${accountUuid}, ${hash.buffer as any}::bytea, ${salt.buffer as any}::bytea)
         ON CONFLICT (account_uuid) DO UPDATE SET hash = EXCLUDED.hash, salt = EXCLUDED.salt
       `
-      await this.accountEvent.insertOne({
-        accountUuid,
-        eventType: AccountEventType.PASSWORD_CHANGED,
-        time: Date.now()
-      }, rTx)
+      await this.accountEvent.insertOne(
+        {
+          accountUuid,
+          eventType: AccountEventType.PASSWORD_CHANGED,
+          time: Date.now()
+        },
+        rTx
+      )
       await rTx.unsafe(
         `UPDATE ${this.socialId.getTableName()} SET verified_on = $2 WHERE _id = $1 AND verified_on IS NULL`,
         [socialId, Date.now()]
@@ -1725,7 +1735,10 @@ export class PostgresAccountDB implements AccountDB {
         { loginOtpMisses: 0, loginOtpMissedOn: 0 },
         rTx
       )
-      await this.otp.deleteMany({ socialId: { $in: emails.map((email) => email._id as PersonId) }, purpose: 'login-link' }, rTx)
+      await this.otp.deleteMany(
+        { socialId: { $in: emails.map((email) => email._id as PersonId) }, purpose: 'login-link' },
+        rTx
+      )
       return true
     })
   }
@@ -2510,7 +2523,11 @@ export class PostgresAccountDB implements AccountDB {
       )
       if (newest === undefined) return false
       if (newest.code !== code) {
-        await this.socialId.update({ _id: recipient._id }, { passwordOtpMisses: misses + 1, passwordOtpMissedOn: now }, tx)
+        await this.socialId.update(
+          { _id: recipient._id },
+          { passwordOtpMisses: misses + 1, passwordOtpMissedOn: now },
+          tx
+        )
         return false
       }
 

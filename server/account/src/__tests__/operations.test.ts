@@ -3160,7 +3160,9 @@ describe('account operations', () => {
             oldPassword: mockOldPassword,
             newPassword: mockNewPassword
           })
-        ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.InvalidPassword, { account: mockAccountId })))
+        ).rejects.toThrow(
+          new PlatformError(new Status(Severity.ERROR, platform.status.InvalidPassword, { account: mockAccountId }))
+        )
 
         expect(utils.setPassword).not.toHaveBeenCalled()
       })
