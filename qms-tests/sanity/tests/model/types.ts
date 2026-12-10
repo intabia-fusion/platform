@@ -53,6 +53,7 @@ export interface NewTemplate {
   title: string
   description: string
   code?: string
+  prefix?: string
   category?: string
   reason?: string
   reviewers?: Array<string>
