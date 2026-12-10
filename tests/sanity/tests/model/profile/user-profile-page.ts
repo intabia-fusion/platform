@@ -122,7 +122,10 @@ export class UserProfilePage {
     await this.page.getByRole('button', { name: 'Password', exact: true }).click()
     await this.page.getByRole('button', { name: 'Reset password', exact: true }).click()
     await this.page.getByRole('button', { name: 'Send code', exact: true }).click()
-    await this.page.getByRole('group', { name: 'Enter code' }).getByRole('textbox').first()
+    await this.page
+      .getByRole('group', { name: 'Enter code' })
+      .getByRole('textbox')
+      .first()
       .fill(await getOtpCode(email, 10000, 'password'))
     await this.page.getByRole('button', { name: 'Confirm', exact: true }).click()
     const save = this.page.getByRole('button', { name: 'Save', exact: true })

@@ -735,7 +735,11 @@ export interface AccountDB {
     passwordHash: Buffer,
     salt: Buffer
   ) => Promise<boolean>
-  verifyPasswordOtp: (recipient: SocialId, code: string, grant: Pick<OTP, 'code' | 'createdOn' | 'expiresOn'>) => Promise<boolean>
+  verifyPasswordOtp: (
+    recipient: SocialId,
+    code: string,
+    grant: Pick<OTP, 'code' | 'createdOn' | 'expiresOn'>
+  ) => Promise<boolean>
   resetPassword: (accountId: AccountUuid) => Promise<void>
   deleteAccount: (accountId: AccountUuid) => Promise<void>
   /** Purge an unfinished signup: person + social ids, no account row involved */

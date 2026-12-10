@@ -689,7 +689,10 @@ test.describe('registration test', () => {
     await expect(page).toHaveURL(/\/login\/password$/)
     await page.locator('input[name="email"]').fill(value)
     await page.getByRole('button', { name: 'Send code', exact: true }).click()
-    await page.getByRole('group', { name: 'Enter code' }).getByRole('textbox').first()
+    await page
+      .getByRole('group', { name: 'Enter code' })
+      .getByRole('textbox')
+      .first()
       .fill(await getOtpCode(value, 10000, 'password'))
     await page.getByRole('button', { name: 'Confirm', exact: true }).click()
     await page.locator('input[name="password"]').fill('New-password1!')

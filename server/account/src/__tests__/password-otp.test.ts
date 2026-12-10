@@ -12,7 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { generateUuid, MeasureMetricsContext, newMetrics, SocialIdType, type AccountUuid, type PersonId } from '@hcengineering/core'
+import {
+  generateUuid,
+  MeasureMetricsContext,
+  newMetrics,
+  SocialIdType,
+  type AccountUuid,
+  type PersonId
+} from '@hcengineering/core'
 import platform, { addStringsLoader, setMetadata } from '@hcengineering/platform'
 import { DummyQueue } from '@hcengineering/server-core'
 import { decodeToken, generateToken } from '@hcengineering/server-token'
@@ -41,13 +48,15 @@ describe('password OTP', () => {
 
   const send = jest.fn()
   const findPerson = jest.fn(async () => ({ firstName: 'OTP', lastName: 'Test' }))
-  const setPasswordWithGrant = jest.fn(async (_account, _socialId, _email, grant: string, nextHash: Buffer, nextSalt: Buffer) => {
-    if (rows.get('password-grant')?.code !== grant) return false
-    rows.delete('password-grant')
-    hash = nextHash
-    salt = nextSalt
-    return true
-  })
+  const setPasswordWithGrant = jest.fn(
+    async (_account, _socialId, _email, grant: string, nextHash: Buffer, nextSalt: Buffer) => {
+      if (rows.get('password-grant')?.code !== grant) return false
+      rows.delete('password-grant')
+      hash = nextHash
+      salt = nextSalt
+      return true
+    }
+  )
   const db = {
     account: {
       findOne: async () => ({ uuid: account, hash, salt }),
@@ -60,16 +69,23 @@ describe('password OTP', () => {
     },
     person: { findOne: findPerson },
     otp: {
-      find: async ({ purpose }: { purpose: OtpPurpose }) => rows.has(purpose) ? [rows.get(purpose)] : [],
+      find: async ({ purpose }: { purpose: OtpPurpose }) => (rows.has(purpose) ? [rows.get(purpose)] : []),
       findOne: async () => null,
       deleteMany: jest.fn()
     },
-    withOtpIssue: async (_id: string, purpose: OtpPurpose, fn: (issue: OtpIssue) => Promise<unknown>) => await fn({
-      socialId: recipient,
-      newest: rows.get(purpose),
-      replace: async (value) => { rows.set(purpose, { ...value, attempts: 0 }) }
-    }),
-    verifyPasswordOtp: async (recipient: SocialId, code: string, grant: Pick<OTP, 'code' | 'createdOn' | 'expiresOn'>) => {
+    withOtpIssue: async (_id: string, purpose: OtpPurpose, fn: (issue: OtpIssue) => Promise<unknown>) =>
+      await fn({
+        socialId: recipient,
+        newest: rows.get(purpose),
+        replace: async (value) => {
+          rows.set(purpose, { ...value, attempts: 0 })
+        }
+      }),
+    verifyPasswordOtp: async (
+      recipient: SocialId,
+      code: string,
+      grant: Pick<OTP, 'code' | 'createdOn' | 'expiresOn'>
+    ) => {
       const row = rows.get('password')
       if (row?.code !== code || row.expiresOn <= Date.now()) return false
       rows.delete('password')
@@ -83,7 +99,9 @@ describe('password OTP', () => {
   beforeAll(() => {
     addStringsLoader(accountId, async () => ({
       string: {
-        PasswordOtpSubject: 'Password code for {app}', PasswordOtpText: '{code}', PasswordOtpHTML: '<p>{code}</p>'
+        PasswordOtpSubject: 'Password code for {app}',
+        PasswordOtpText: '{code}',
+        PasswordOtpHTML: '<p>{code}</p>'
       }
     }))
   })
@@ -113,8 +131,9 @@ describe('password OTP', () => {
   it('creates a password with one use of the OTP and one use of the grant', async () => {
     expect(await getPasswordState(ctx, db, null, session)).toEqual({ hasPassword: false, email })
     const code = await sendCode(session)
-    await expect(verifyPasswordOtp(ctx, db, null, session, { code: code === '000000' ? '000001' : '000000' }))
-      .rejects.toMatchObject({ status: { code: platform.status.InvalidOtp } })
+    await expect(
+      verifyPasswordOtp(ctx, db, null, session, { code: code === '000000' ? '000001' : '000000' })
+    ).rejects.toMatchObject({ status: { code: platform.status.InvalidOtp } })
     const grant = await verifyPasswordOtp(ctx, db, null, session, { code })
     expect(() => decodeToken(grant)).toThrow()
     await expect(verifyPasswordOtp(ctx, db, null, session, { code })).rejects.toMatchObject({
@@ -134,12 +153,14 @@ describe('password OTP', () => {
     const grant = await verifyPasswordOtp(ctx, db, null, session, { code })
     setMetadata(accountPlugin.metadata.PasswordStrictness, 'normal')
     try {
-      await expect(savePasswordWithOtp(ctx, db, null, session, { grant, password: 'pebble' }))
-        .rejects.toMatchObject({ status: { code: platform.status.PasswordPolicyViolation } })
+      await expect(savePasswordWithOtp(ctx, db, null, session, { grant, password: 'pebble' })).rejects.toMatchObject({
+        status: { code: platform.status.PasswordPolicyViolation }
+      })
       expect(setPasswordWithGrant).not.toHaveBeenCalled()
 
-      await expect(savePasswordWithOtp(ctx, db, null, session, { grant, password: 'First!Password12' }))
-        .resolves.toMatchObject({ account })
+      await expect(
+        savePasswordWithOtp(ctx, db, null, session, { grant, password: 'First!Password12' })
+      ).resolves.toMatchObject({ account })
     } finally {
       setMetadata(accountPlugin.metadata.PasswordStrictness, 'none')
     }
@@ -150,7 +171,9 @@ describe('password OTP', () => {
     hash = hashWithSalt('Old!Password12', salt)
     const code = await sendCode('', email)
     const grant = await verifyPasswordOtp(ctx, db, null, '', { email, code })
-    await expect(savePasswordWithOtp(ctx, db, null, '', { grant, password: 'New!Password12' })).resolves.toMatchObject({ account })
+    await expect(savePasswordWithOtp(ctx, db, null, '', { grant, password: 'New!Password12' })).resolves.toMatchObject({
+      account
+    })
   })
 
   it('applies a two-day grace period when Postgres returns the rule as a string', async () => {

@@ -52,7 +52,6 @@
   // Resolve static asset URLs at runtime to avoid requiring image module declarations
   // (prevents TypeScript / diagnostics errors when module types are missing)
 
-
   import BottomAction from './BottomAction.svelte'
 
   export let page: Pages = 'signup'
