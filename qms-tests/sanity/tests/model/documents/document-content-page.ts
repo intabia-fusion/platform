@@ -582,7 +582,7 @@ export class DocumentContentPage extends DocumentCommonPage {
     await this.page.getByRole('button', { name: 'DK Dirak Kainin' }).click()
     await this.page.keyboard.press('Escape')
     await this.page.waitForTimeout(1000)
-    await this.page.getByRole('button', { name: 'Save' }).click()
+    await this.saveButton.click()
   }
 
   async changeDocumentSpaceMembers (spaceName: string): Promise<void> {
