@@ -67,10 +67,18 @@ async function main (): Promise<void> {
     await handleTranscodeResult(ctx, msg.workspace, msg.value)
   })
 
-  queue.createConsumer<TxCUD<Doc>>(ctx, QueueTopic.Tx, queue.getClientId(), async (ctx, msg) => {
-    const workspaceUuid = msg.workspace
-    await handleTx(ctx, workspaceUuid, msg.value, transcodeProducer)
-  })
+  queue.createBatchConsumer<TxCUD<Doc>>(
+    ctx,
+    QueueTopic.Tx,
+    queue.getClientId(),
+    async (ctx, messages) => {
+      for (const msg of messages) {
+        const workspaceUuid = msg.workspace
+        await handleTx(ctx, workspaceUuid, msg.value, transcodeProducer)
+      }
+    },
+    { batchSize: 100, batchTimeout: 100 }
+  )
 
   const shutdownAsync = async (): Promise<void> => {
     await queue.shutdown()

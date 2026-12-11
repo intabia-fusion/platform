@@ -127,13 +127,21 @@ async function main (): Promise<void> {
     }
   }
 
-  const txConsumer = queue.createConsumer<Tx>(ctx, QueueTopic.Tx, queue.getClientId(), async (ctx, queueMessage) => {
-    const ws = queueMessage.workspace
-    const tx = queueMessage.value
-    await guarded(breaker, ctx, ws, tx._id, 'Tx message', { tx }, async () => {
-      await worker.tx(ctx, ws, tx)
-    })
-  })
+  const txConsumer = queue.createBatchConsumer<Tx>(
+    ctx,
+    QueueTopic.Tx,
+    queue.getClientId(),
+    async (ctx, messages) => {
+      for (const queueMessage of messages) {
+        const ws = queueMessage.workspace
+        const tx = queueMessage.value
+        await guarded(breaker, ctx, ws, tx._id, 'Tx message', { tx }, async () => {
+          await worker.tx(ctx, ws, tx)
+        })
+      }
+    },
+    { batchSize: 100, batchTimeout: 100 }
+  )
 
   // A letter the time machine fired at its due time (see heldLetter.ts). Its own consumer group;
   // the replica that gets it opens the workspace if it has to.
