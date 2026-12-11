@@ -52,11 +52,12 @@
           [`${love.mixin.MeetingEventLink}.permanentMeeting`]: value._id,
           recurringEventId: { $exists: false }
         } satisfies DocumentQuery<Event> & Pick<DocumentQuery<ReccuringInstance>, 'recurringEventId'>)
-  $: {
-    series = []
-    void query.query(calendar.class.Event, seriesQuery, (res) => {
+  $: if (
+    query.query(value.event === undefined ? love.mixin.MeetingEventLink : calendar.class.Event, seriesQuery, (res) => {
       series = res
     })
+  ) {
+    series = []
   }
 
   // The calendar's exceptions to the series: a cancelled or moved occurrence lives only here.
@@ -73,7 +74,7 @@
       void overrideQuery.query(calendar.class.ReccuringInstance, { recurringEventId: id }, (res) => {
         if (seriesEventId === id) overrides = res
       })
-    }
+    } else overrideQuery.unsubscribe()
   }
 
   // The calendar expansion accounts for changes and cancellations of individual occurrences.

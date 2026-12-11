@@ -13,31 +13,13 @@
 -->
 <script lang="ts">
   import type { Ref, Space } from '@hcengineering/core'
-  import type { PermanentMeeting } from '@hcengineering/love'
-  import { showPopup } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
   import PermanentMeetingForm from './PermanentMeetingForm.svelte'
-  import MeetingLinkReadyPopup from './MeetingLinkReadyPopup.svelte'
-  import { getEventMeetingLink } from '../utils'
 
   // The popup hosts the same form used to edit a meeting.
-  const dispatch = createEventDispatcher()
-
   export let space: Ref<Space> | undefined = undefined
   // Sent by the calendar grid: the moment clicked and whether that row was an hour or a whole day.
   export let date: Date | number | undefined = undefined
   export let withTime: boolean | undefined = undefined
-
-  async function created (event: CustomEvent<{ meeting: Ref<PermanentMeeting>, password?: string }>): Promise<void> {
-    // Both kinds of meeting are addressed by their own id: the link is issued for the meeting.
-    const link = await getEventMeetingLink(event.detail.meeting, 'meeting')
-    if (link !== '') {
-      // The password the meeting was just created with travels along, so the screen can offer the link
-      // with it inside: the server keeps a hash and never gives the plaintext back.
-      showPopup(MeetingLinkReadyPopup, { link, password: event.detail.password }, 'center')
-    }
-    dispatch('close')
-  }
 </script>
 
-<PermanentMeetingForm {space} {date} {withTime} on:close={() => dispatch('close')} on:created={created} />
+<PermanentMeetingForm {space} {date} {withTime} on:close />

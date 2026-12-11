@@ -198,6 +198,15 @@ describe('number comparison on jsonb fields', () => {
     return `(CASE WHEN pg_input_is_valid(${text}, 'numeric') THEN (${text})::numeric END)`
   }
 
+  it('matches no documents for an empty list of meeting references on a mixin', () => {
+    const key = "event.data->'love:mixin:MeetingEventLink'->'permanentMeeting'"
+    expect(translate(key, { $in: [] })).toEqual({ sql: 'FALSE', values: [] })
+    expect(translate(key, { $in: ['meeting-id'] })).toEqual({
+      sql: "(event.data->'love:mixin:MeetingEventLink'->>'permanentMeeting')::text = ANY($1::text[])",
+      values: [['meeting-id']]
+    })
+  })
+
   it('compares a jsonb field with a number as a number, not as text', () => {
     // Text orders '10' before '9': `number > 9 AND number < 100` used to match nothing.
     const { sql, values } = translate("task.data#>>'{number}'", { $gt: 9, $lt: 100 })

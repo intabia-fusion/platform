@@ -82,16 +82,19 @@ it('rounds the suggested start up after fifteen minutes', () => {
   )
 })
 
-it('offers the next hour and two later slots across hour and day boundaries', () => {
+it('offers three slots in the popup and six in the wizard, including after midnight', () => {
   expect(upcomingMeetingSlots(new Date(2026, 9, 18, 11, 26).getTime())).toEqual([
     new Date(2026, 9, 18, 12).getTime(),
     new Date(2026, 9, 18, 13).getTime(),
     new Date(2026, 9, 18, 14).getTime()
   ])
-  expect(upcomingMeetingSlots(new Date(2026, 9, 18, 23).getTime())).toEqual([
+  expect(upcomingMeetingSlots(new Date(2026, 9, 18, 23).getTime(), 6)).toEqual([
     new Date(2026, 9, 19, 0).getTime(),
     new Date(2026, 9, 19, 1).getTime(),
-    new Date(2026, 9, 19, 2).getTime()
+    new Date(2026, 9, 19, 2).getTime(),
+    new Date(2026, 9, 19, 3).getTime(),
+    new Date(2026, 9, 19, 4).getTime(),
+    new Date(2026, 9, 19, 5).getTime()
   ])
 })
 

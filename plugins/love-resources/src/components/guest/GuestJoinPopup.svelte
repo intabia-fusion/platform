@@ -15,18 +15,20 @@
   // Asks the guest for a name, exchanges a guest invite token for a LiveKit token
   // (/guestJoin), then connects and shows a minimal video UI with mute/camera toggles.
 
-  import { onMount, onDestroy } from 'svelte'
+  import { createEventDispatcher, onMount, onDestroy } from 'svelte'
   import { get } from 'svelte/store'
   import type { IntlString } from '@hcengineering/platform'
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
   import love from '../../plugin'
   import { getLiveKitEndpoint, liveKitClient, lk } from '../../utils'
   import { lkSessionConnected } from '../../liveKitClient'
-  import { closePanel, CheckBox } from '@hcengineering/ui'
+  import ui, { closePanel, CheckBox } from '@hcengineering/ui'
   import type { RemoteTrack, RemoteTrackPublication } from 'livekit-client'
   import { RoomEvent } from 'livekit-client'
-  import { AuthLikeForm, Label, StylishEdit } from '@hcengineering/login-resources'
+  import { AuthLikeForm, FormButton, Label, StylishEdit } from '@hcengineering/login-resources'
   import { generateId } from '@hcengineering/core'
+  import { guestJoinWindow, type GuestJoinWindow } from '../../meetingClosed'
+  import GuestMeetingAvailability from './GuestMeetingAvailability.svelte'
 
   export let meetingId: string | undefined
   export let guestToken: string | undefined
@@ -42,6 +44,8 @@
   export let hostRequired: boolean = true
 
   const identityKey = 'platform.love_uniq_person_identity'
+  const dispatch = createEventDispatcher<{ unavailable: GuestJoinWindow }>()
+  let protectedWindow: GuestJoinWindow | undefined
 
   let firstName: string = ''
   let lastName: string = ''
@@ -103,15 +107,19 @@
     previewError = null
     try {
       const stream = await navigator.mediaDevices?.getUserMedia({ video: true, audio: false })
+      if (protectedWindow !== undefined || localVideoEl == null || !startWithVideo) {
+        stream?.getTracks().forEach((track) => {
+          track.stop()
+        })
+        return
+      }
       localStream = stream
-      if (localVideoEl != null) {
-        localVideoEl.srcObject = stream
-        localVideoEl.muted = true
-        try {
-          await localVideoEl.play()
-        } catch (e) {
-          // Ignore autoplay/play errors
-        }
+      localVideoEl.srcObject = stream
+      localVideoEl.muted = true
+      try {
+        await localVideoEl.play()
+      } catch (e) {
+        // Ignore autoplay/play errors
       }
     } catch (err: any) {
       console.error('Failed to start local preview', err)
@@ -260,16 +268,28 @@
       })
 
       if (!resp.ok) {
+        const body = await resp.json().catch(() => null)
         if (resp.status === 401) {
-          errorLabel = love.string.WrongPassword
+          errorLabel = body?.error === 'Wrong password' ? love.string.WrongPassword : love.string.InvalidOrExpiredLink
           return
         }
         if (resp.status === 429) {
           errorLabel = love.string.TooManyAttempts
           return
         }
-        const txt = await resp.text().catch(() => '')
-        throw new Error(`Join failed: ${resp.status} ${txt}`)
+        const unavailable = resp.status === 403 ? guestJoinWindow(body) : undefined
+        if (unavailable !== undefined) {
+          if (passwordRequired) {
+            // Only a deliberate join checks the password; polling guestInfo would return the same password gate.
+            protectedWindow = unavailable
+            stopLocalPreview()
+          } else {
+            dispatch('unavailable', unavailable)
+          }
+          return
+        }
+        errorLabel = resp.status === 403 || resp.status === 404 ? love.string.InvalidOrExpiredLink : love.string.Error
+        return
       }
 
       const data = await resp.json()
@@ -404,7 +424,20 @@
   })
 </script>
 
-{#if !$lkSessionConnected}
+{#if protectedWindow !== undefined}
+  <GuestMeetingAvailability {...protectedWindow}>
+    {#if protectedWindow.mode === 'before'}
+      <FormButton
+        label={ui.string.Retry}
+        loading={joining}
+        on:click={() => {
+          protectedWindow = undefined
+          void join(firstName, lastName)
+        }}
+      />
+    {/if}
+  </GuestMeetingAvailability>
+{:else if !$lkSessionConnected}
   <AuthLikeForm
     caption={undefined}
     handleProceed={async (f, l) => {

@@ -30,12 +30,13 @@
   import { getCurrentLanguage } from '@hcengineering/theme'
   import { setPlatformStatus, Severity, Status } from '@hcengineering/platform'
   import ui, { DebouncedCaller, EditBox, getUserTimezone, Label, Spinner } from '@hcengineering/ui'
-  import { Dropdown, TextArea, WizardDialog } from '@hcengineering/ui/kit'
+  import { Dropdown, TextArea, TextInput, WizardDialog } from '@hcengineering/ui/kit'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import love from '../plugin'
   import { ruleToPeriod } from '../period'
   import { isPermanentMeetingCreator } from '../permissions'
   import MeetingParticipants from './MeetingParticipants.svelte'
+  import MeetingLinkReady from './MeetingLinkReady.svelte'
   import PermanentMeetingScheduleFields from './PermanentMeetingScheduleFields.svelte'
   import { getLoveClient } from '../loveClient'
   import {
@@ -65,7 +66,9 @@
     { id: 'participants', label: love.string.MeetingParticipantsSection, icon: contact.icon.Contacts },
     { id: 'access', label: love.string.MeetingAccessSection, icon: ui.icon.Lock }
   ] as const
-  let section: (typeof sections)[number]['id'] = scheduleOnly ? 'schedule' : 'general'
+  const linkStep = { id: 'link', label: love.string.MeetingLink } as const
+  let section: (typeof sections)[number]['id'] | 'link' = scheduleOnly ? 'schedule' : 'general'
+  let createdMeeting: { meeting: Ref<PermanentMeeting>, password?: string } | undefined
 
   const dispatch = createEventDispatcher()
   const client = getClient()
@@ -253,7 +256,7 @@
   }
 
   async function save (snapshot?: ReturnType<typeof scheduleState>): Promise<boolean> {
-    if (saving) return false
+    if (saving || createdMeeting !== undefined || (!scheduleOnly && name.trim() === '')) return false
     saving = true
     const draft = snapshot ?? scheduleState()
     const { inCalendar, startDate, dueDate, allDay, timeZone, rules, period, reminderMinutes } = draft
@@ -332,8 +335,8 @@
           )
           return false
         }
-        dispatch('created', { meeting: retryId, password: input.guestPassword })
-        dispatch('close')
+        createdMeeting = { meeting: retryId, password: input.guestPassword ?? undefined }
+        section = 'link'
         return true
       }
       if (current !== undefined) {
@@ -358,8 +361,8 @@
         )
         return false
       }
-      dispatch('created', { ...created, password: input.guestPassword })
-      dispatch('close')
+      createdMeeting = { meeting: created.meeting, password: input.guestPassword ?? undefined }
+      section = 'link'
       return true
     } catch (err: any) {
       // A failed create or password must keep the window open with everything typed in it.
@@ -397,39 +400,46 @@
   </div>
 {:else}
   <WizardDialog
+    autocomplete="off"
     label={love.string.NewMeeting}
-    submitLabel={presentation.string.Create}
-    steps={sections}
+    submitLabel={createdMeeting === undefined ? presentation.string.Create : presentation.string.Ok}
+    steps={createdMeeting === undefined ? sections : [...sections, linkStep]}
     bind:selected={section}
-    canProceed={name.trim() !== '' && seriesChecked}
-    canSubmit={name.trim() !== '' && seriesChecked && isScheduleComplete(inCalendar, startDate, dueDate)}
+    selectableSteps
+    completed={createdMeeting !== undefined}
+    canProceed={name.trim() !== ''}
+    canSubmit={createdMeeting !== undefined ||
+      (name.trim() !== '' && seriesChecked && isScheduleComplete(inCalendar, startDate, dueDate))}
     earlySubmit
     loading={saving}
     on:submit={() => {
-      void save()
+      if (createdMeeting !== undefined) dispatch('close')
+      else void save()
     }}
     on:close={() => dispatch('close')}
   >
-    <div class="meeting-container">
-      <div class="meeting-layout">
-        <div class="meeting-content">
-          <div class="form-section" hidden={section !== 'general'}>
-            <section class="antiGrid meeting-form">
-              <h3><Label label={love.string.MeetingGeneralSection} /></h3>
-              <div class="antiGrid-row">
-                <div class="antiGrid-row__header"><Label label={love.string.MeetingName} /></div>
-                <EditBox
-                  bind:value={name}
-                  placeholder={love.string.MeetingName}
-                  kind="large-style"
-                  maxWidth="min(100%, 28rem)"
-                  autoFocus
-                  focusIndex={1}
-                />
-              </div>
-              <div class="antiGrid-row">
-                <div class="antiGrid-row__header"><Label label={love.string.MeetingDescription} /></div>
+    {#if createdMeeting !== undefined}
+      <div class="meeting-container"><MeetingLinkReady {...createdMeeting} /></div>
+    {:else}
+      <div class="meeting-container">
+        <div class="meeting-layout">
+          <div class="meeting-content">
+            <div class="form-section" hidden={section !== 'general'}>
+              <section class="antiGrid meeting-form">
+                <h3><Label label={love.string.MeetingGeneralSection} /></h3>
+                <div class="antiGrid-row">
+                  <div class="antiGrid-row__header"><Label label={love.string.MeetingName} /></div>
+                  <EditBox
+                    bind:value={name}
+                    placeholder={love.string.MeetingName}
+                    kind="large-style"
+                    maxWidth="min(100%, 28rem)"
+                    autoFocus
+                    focusIndex={1}
+                  />
+                </div>
                 <div class="description-field">
+                  <Label label={love.string.MeetingDescription} />
                   <TextArea
                     bind:value={description}
                     placeholder={love.string.MeetingDescription}
@@ -437,62 +447,70 @@
                     maxRows={5}
                   />
                 </div>
-              </div>
-            </section>
-          </div>
-          <div class="form-section" hidden={section !== 'schedule'}>
-            <PermanentMeetingScheduleFields
-              bind:inCalendar
-              bind:startDate
-              bind:dueDate
-              bind:allDay
-              bind:timeZone
-              bind:rules
-              bind:reminderMinutes
-              on:ruleschange={(event) => {
-                rulesTouched = true
-                period = event.detail.length > 0 ? ruleToPeriod(event.detail[0]) : undefined
-              }}
-            />
-          </div>
-          <div class="form-section" hidden={section !== 'participants'}>
-            <section class="antiGrid meeting-form">
-              <h3><Label label={love.string.MeetingParticipantsSection} /></h3>
-              <MeetingParticipants {members} owners={[getCurrentAccount().uuid]} onChange={membersChanged} />
-            </section>
-          </div>
-          <div class="form-section" hidden={section !== 'access'}>
-            <section class="antiGrid meeting-form">
-              <h3><Label label={love.string.MeetingAccessSection} /></h3>
-              <div class="antiGrid-row">
-                <div class="antiGrid-row__header"><Label label={love.string.GuestPassword} /></div>
-                <div class="flex-row-center gap-2">
-                  <div class="password-box">
-                    <EditBox bind:value={password} format="password" placeholder={love.string.EnterPassword} />
+              </section>
+            </div>
+            <div class="form-section" hidden={section !== 'schedule'}>
+              <PermanentMeetingScheduleFields
+                bind:inCalendar
+                bind:startDate
+                bind:dueDate
+                bind:allDay
+                bind:timeZone
+                bind:rules
+                bind:reminderMinutes
+                on:ruleschange={(event) => {
+                  rulesTouched = true
+                  period = event.detail.length > 0 ? ruleToPeriod(event.detail[0]) : undefined
+                }}
+              />
+            </div>
+            <div class="form-section" hidden={section !== 'participants'}>
+              <section class="antiGrid meeting-form">
+                <h3><Label label={love.string.MeetingParticipantsSection} /></h3>
+                <MeetingParticipants {members} owners={[getCurrentAccount().uuid]} onChange={membersChanged} />
+              </section>
+            </div>
+            <div class="form-section" hidden={section !== 'access'}>
+              <section class="antiGrid meeting-form">
+                <h3><Label label={love.string.MeetingAccessSection} /></h3>
+                <div class="antiGrid-row">
+                  <div class="antiGrid-row__header"><Label label={love.string.GuestPassword} /></div>
+                  <div class="flex-row-center gap-2">
+                    <div class="password-box">
+                      {#if section === 'access'}
+                        <TextInput
+                          bind:value={password}
+                          type="password"
+                          name="meeting-guest-password"
+                          autocomplete="off"
+                          placeholder={love.string.EnterPassword}
+                        />
+                      {/if}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div class="antiGrid-row">
-                <div class="antiGrid-row__header"><Label label={love.string.WhoCanStart} /></div>
-                <div class="flex-row-center gap-2">
-                  <!-- The values are saved with the window, the same way the name and the period are. -->
-                  <Dropdown
-                    items={startItems}
-                    selected={startAccess}
-                    placeholder={love.string.WhoCanStart}
-                    size="medium"
-                    kind="secondary"
-                    on:selected={(event) => {
-                      setStart(event.detail)
-                    }}
-                  />
+                <div class="antiGrid-row">
+                  <div class="antiGrid-row__header"><Label label={love.string.WhoCanStart} /></div>
+                  <div class="flex-row-center gap-2">
+                    <!-- The values are saved with the window, the same way the name and the period are. -->
+                    <Dropdown
+                      items={startItems}
+                      selected={startAccess}
+                      placeholder={love.string.WhoCanStart}
+                      size="medium"
+                      kind="secondary"
+                      on:selected={(event) => {
+                        setStart(event.detail)
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    {/if}
   </WizardDialog>
 {/if}
 
@@ -508,6 +526,7 @@
   .meeting-container {
     container-type: inline-size;
     min-width: 0;
+    height: 28rem;
   }
   .meeting-layout {
     display: flex;
@@ -551,8 +570,9 @@
     min-width: 10rem;
   }
   .description-field {
-    margin: 0;
-    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
   }
   @container (max-width: 600px) {
     .meeting-layout {

@@ -319,6 +319,10 @@ describe('GuestManager.handleGuestInfo', () => {
     await manager.handleGuestInfo(createMockReq({ token: 'guest-token' }), res)
 
     expect(res.send.mock.calls[0][0]).toMatchObject({ mode: 'before', nextOccurrence: startsAt })
+    const join = createMockRes()
+    await manager.handleGuestJoin(createMockReq({ token: 'guest-token', firstName: 'John', lastName: 'Doe' }), join)
+    expect(join.status).toHaveBeenCalledWith(403)
+    expect(join.send).toHaveBeenCalledWith({ error: 'Meeting has not started yet.', nextOccurrence: startsAt })
   })
 
   it('reports a one-off meeting whose window is over', async () => {

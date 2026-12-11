@@ -26,5 +26,8 @@ export interface StepsProps<Id extends string = string> {
   items: ReadonlyArray<StepsItem<Id>>
   /** The current step; without it no step is current or done. */
   selected?: Id
+  onSelect?: (index: number) => void
+  disabled?: boolean
+  disableAhead?: boolean
   'aria-label'?: string
 }

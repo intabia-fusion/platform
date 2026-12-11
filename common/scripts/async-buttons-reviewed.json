@@ -1080,13 +1080,13 @@
     "reason": "Clipboard write plus a status toast only; repeating it copies the same link again, no mutation."
   },
   {
-    "file": "plugins/love-resources/src/components/MeetingLinkReadyPopup.svelte",
+    "file": "plugins/love-resources/src/components/MeetingLinkReady.svelte",
     "id": "30c502ff29bf",
     "handler": "on:click={() => {",
-    "reason": "Clipboard write of the link shown in the popup, with a local `copied` flag; idempotent, nothing is written to the workspace."
+    "reason": "Clipboard write of the link shown in the wizard, with a local `copied` flag; idempotent, nothing is written to the workspace."
   },
   {
-    "file": "plugins/love-resources/src/components/MeetingLinkReadyPopup.svelte",
+    "file": "plugins/love-resources/src/components/MeetingLinkReady.svelte",
     "id": "ea42260f406f",
     "handler": "on:click={() => {",
     "reason": "Clipboard write of the link with its password, with the same local `copied` flag; idempotent, no server call."

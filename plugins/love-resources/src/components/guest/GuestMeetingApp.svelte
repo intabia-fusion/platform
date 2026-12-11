@@ -19,6 +19,7 @@
   // If workspace can be selected and returns a token, we navigate to the workspace+meeting.
   // Otherwise we remain on the public Guest flow (GuestJoinPopup).
 
+  import GuestMeetingAvailability from './GuestMeetingAvailability.svelte'
   import GuestJoinPopup from './GuestJoinPopup.svelte'
   import ScreenSharingView from '../meeting/ScreenSharingView.svelte'
   import GuestParticipantsListView from './GuestParticipantsListView.svelte'
@@ -26,7 +27,7 @@
   import { isFullScreen, liveKitClient } from '../../utils'
   import { onDestroy, onMount } from 'svelte'
   import type { Location } from '@hcengineering/ui'
-  import ui, { location, navigate, Button, ticker, formatDuration, themeStore } from '@hcengineering/ui'
+  import ui, { location, navigate, Button, ticker } from '@hcengineering/ui'
   import type { IntlString } from '@hcengineering/platform'
   import { getMetadata, getResource } from '@hcengineering/platform'
   import login from '@hcengineering/login'
@@ -468,13 +469,6 @@
   }
   $: if (((document.fullscreenElement && !$isFullScreen) || $isFullScreen) && roomEl) checkFullscreen()
   $: updateStyle(lk.numParticipants, withScreenSharing)
-  $: now = $ticker
-
-  let duration: string
-  $: durValue = (guestInfo?.nextOccurrence ?? 0) - now
-  $: void formatDuration(durValue, $themeStore.language).then((res) => {
-    duration = res
-  })
 </script>
 
 <LoginAppBase wide={$lkSessionConnected ?? false}>
@@ -488,36 +482,12 @@
         />
       </div>
     {/if}
-    {#if guestInfo?.mode === 'after'}
-      <div class="center">
-        <div class="message flex flex-col justify-center">
-          <div class="flex flex-row-center justify-center fs-title mb-2">
-            <Label label={love.string.Meeting} />
-            <div class="p-1">{guestInfo.title ?? ''}</div>
-            <Label label={love.string.Finished} />
-          </div>
-        </div>
-      </div>
-    {:else if guestInfo?.mode === 'before'}
-      <div class="center">
-        <div class="message flex flex-col items-center">
-          <div class="flex flex-col flex-row-center">
-            <div class="flex flex-row-center">
-              <Label label={love.string.Meeting} />
-              <div class="p-1">{guestInfo.title ?? ''}</div>
-            </div>
-            <div class="ml-2 flex flex-row-center">
-              <Label label={love.string.ScheduledIn} />
-              {#if durValue > 0}
-                <span class="p-1 duration">
-                  {duration}
-                </span>
-              {/if}
-            </div>
-          </div>
-          <Label label={love.string.WaitForHost} />
-        </div>
-      </div>
+    {#if guestInfo?.mode === 'after' || guestInfo?.mode === 'before'}
+      <GuestMeetingAvailability
+        mode={guestInfo.mode}
+        title={guestInfo.title}
+        nextOccurrence={guestInfo.nextOccurrence}
+      />
     {:else if errorMessage}
       <div class="center" role="alert">
         <div class="message"><Label label={errorMessage} /></div>
@@ -576,6 +546,9 @@
             workspaceName={guestInfo.workspaceUrl ?? undefined}
             passwordRequired={guestInfo.passwordRequired === true}
             initialPassword={urlPassword}
+            on:unavailable={(event) => {
+              if (guestInfo != null) guestInfo = { ...guestInfo, ...event.detail }
+            }}
             bind:hostRequired
           />
         </div>
@@ -598,9 +571,6 @@
     font-weight: 500;
     font-size: 1.5rem;
     align-items: center;
-  }
-  .duration {
-    color: var(--accent-color-base);
   }
   .room-container {
     display: flex;

@@ -19,6 +19,8 @@ import { expect, test } from '@playwright/test'
 import { PlatformSetting, PlatformURI } from '../utils'
 import {
   dropStaleMeetings,
+  closeMeetingContexts,
+  loveWindow,
   getMeetingsUser,
   getPlatformToken,
   getSystemRestClient,
@@ -208,6 +210,109 @@ export function registerPermanentMeetingTests (): void {
       expect(status).toBe(200)
       expect(body.passwordRequired).toBeUndefined()
       expect(body.title).toBe('Open corner')
+    })
+  })
+}
+
+export function registerPermanentMeetingUiTests (): void {
+  test.describe('permanent meeting creation', () => {
+    test('scheduled protected meeting appears immediately and tells a guest when it starts', async ({ browser }) => {
+      test.setTimeout(90000)
+      const name = `Sanity scheduled ${Date.now()}`
+      const { ctx, page } = await loveWindow(browser, 'second')
+      const guestCtx = await browser.newContext({ storageState: undefined, timezoneId: 'America/New_York' })
+      const guest = await guestCtx.newPage()
+      try {
+        if (!(await page.locator('.antiNav-subheader').isVisible())) {
+          await page.locator('.topmenu-container button').click()
+        }
+        await page.getByRole('button', { name: 'Create meeting', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: 'New meeting' })
+        await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+        await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeDisabled()
+        await dialog.getByPlaceholder('Name', { exact: true }).fill(name)
+        await dialog.getByRole('button', { name: '2. Schedule' }).click()
+        const slot = dialog.locator('.quick-slots button').last()
+        const time = (await slot.innerText()).trim()
+        await slot.click()
+        await dialog.getByRole('button', { name: '4. Access' }).click()
+        await dialog.locator('input[name="meeting-guest-password"]').fill('sunny-otter-42')
+        await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+        await expect(dialog.getByText('Guest link is ready')).toBeVisible({ timeout: 30000 })
+        const url = (await dialog.locator('.link-ready__field').innerText()).trim()
+        expect(url).toMatch(/\/meetings/)
+        await dialog.getByRole('button', { name: 'Ok', exact: true }).click()
+        const meetings = page.getByRole('button', { name: 'Meetings', exact: true })
+        const chevron = meetings.locator('.hulyNavItem-chevron')
+        await expect(chevron).toBeVisible({ timeout: 15000 })
+        if (!(await chevron.evaluate((el) => el.classList.contains('isOpen')))) await chevron.click()
+        const entry = page.locator('.hulyNavItem-container').filter({ hasText: name })
+        await expect(entry).toBeVisible({ timeout: 15000 })
+        await entry.click()
+        await expect(page.locator('.meeting-actions').getByText(time, { exact: false })).toBeVisible({ timeout: 15000 })
+
+        await guest.goto(url)
+        await guest.locator('input[name="first_name"]').fill('Guest')
+        await guest.locator('input[name="last_name"]').fill('Tester')
+        await guest.locator('[data-id="guest-password-row"] input').fill('sunny-otter-42')
+        await guest.locator('[data-testid="checkbox-personal-data"]').check()
+        await guest.locator('[data-testid="checkbox-rules"]').check()
+        const join = guest.getByRole('button', { name: /join meeting|присоединиться к встрече/i }).first()
+        const language = /join meeting/i.test(await join.innerText()) ? 'en' : 'ru'
+        await join.click()
+        const availability = guest.locator('[data-id="guest-meeting-before"]')
+        await expect(availability).toBeVisible({ timeout: 30000 })
+        const date = availability.locator('time')
+        const timestamp = await date.getAttribute('datetime')
+        expect(timestamp).not.toBeNull()
+        const meeting = await (
+          await getSystemRestClient()
+        ).findOne<PermanentMeeting>(love.class.PermanentMeeting, { name })
+        expect(new Date(timestamp as string).getTime()).toBe(meeting?.startDate)
+        const expected = await guest.evaluate(
+          ([value, language]) =>
+            new Intl.DateTimeFormat(language, {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            }).format(new Date(value as string)),
+          [timestamp as string, language] as [string, string]
+        )
+        await expect(date).toHaveText(expected)
+        await expect(availability.getByRole('button', { name: /retry|повторить/i })).toBeVisible()
+      } finally {
+        await guestCtx.close()
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        await dropStaleMeetings({ eventTitlePrefixes: [name], permanentMeetingNames: [name] })
+      }
+    })
+
+    test('meeting without a schedule stays available in the navigator', async ({ browser }) => {
+      const name = `Sanity unscheduled ${Date.now()}`
+      const { ctx, page } = await loveWindow(browser, 'second')
+      try {
+        if (!(await page.locator('.antiNav-subheader').isVisible())) {
+          await page.locator('.topmenu-container button').click()
+        }
+        await page.getByRole('button', { name: 'Create meeting', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: 'New meeting' })
+        await dialog.getByPlaceholder('Name', { exact: true }).fill(name)
+        await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+        await expect(dialog.getByText('Guest link is ready')).toBeVisible({ timeout: 30000 })
+        await dialog.getByRole('button', { name: 'Ok', exact: true }).click()
+        const meetings = page.getByRole('button', { name: 'Meetings', exact: true })
+        const chevron = meetings.locator('.hulyNavItem-chevron')
+        await expect(chevron).toBeVisible({ timeout: 15000 })
+        if (!(await chevron.evaluate((el) => el.classList.contains('isOpen')))) await chevron.click()
+        const entry = page.locator('.hulyNavItem-container').filter({ hasText: name })
+        await expect(entry).toBeVisible({ timeout: 15000 })
+        await entry.click()
+        await expect(page.locator('.meeting-actions')).toBeVisible()
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        await dropStaleMeetings({ permanentMeetingNames: [name] })
+      }
     })
   })
 }

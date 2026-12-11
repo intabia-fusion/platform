@@ -22,6 +22,9 @@
 
   export let items: ReadonlyArray<StepsItem<Id>>
   export let selected: Id | undefined = undefined
+  export let onSelect: ((index: number) => void) | undefined = undefined
+  export let disabled = false
+  export let disableAhead = false
 
   $: selectedIndex = selected === undefined ? -1 : items.findIndex((item) => item.id === selected)
 </script>
@@ -37,7 +40,18 @@
       <span class="steps__marker" aria-hidden="true">
         {#if state === 'done'}<Icon icon={ui.icon.CheckSmall} size="tiny" />{/if}
       </span>
-      <span class="steps__label">{index + 1}. <Label label={item.label} params={item.labelParams} /></span>
+      {#if onSelect}
+        <button
+          type="button"
+          class="steps__label steps__button"
+          disabled={disabled || (disableAhead && state === 'ahead')}
+          on:click={() => onSelect?.(index)}
+        >
+          {index + 1}. <Label label={item.label} params={item.labelParams} />
+        </button>
+      {:else}
+        <span class="steps__label">{index + 1}. <Label label={item.label} params={item.labelParams} /></span>
+      {/if}
       <!-- The check mark is a picture: the passed step is said in text. -->
       {#if state === 'done'}<span class="steps__passed"><Label label={ui.string.Completed} /></span>{/if}
     </li>
@@ -134,6 +148,30 @@
 
     .steps__item--reached & {
       font-weight: 500;
+    }
+  }
+
+  .steps__button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      color: var(--button-disabled-LabelColor);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+
+    &:focus-visible::after {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
     }
   }
 </style>

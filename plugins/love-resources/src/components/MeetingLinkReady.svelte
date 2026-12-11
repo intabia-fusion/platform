@@ -17,19 +17,33 @@
   share, and digging it out of the settings window afterwards is the step this screen removes.
 -->
 <script lang="ts">
-  import presentation, { Card, copyTextToClipboard } from '@hcengineering/presentation'
-  import ui, { Button, EditBox, Label } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
+  import { copyTextToClipboard } from '@hcengineering/presentation'
+  import ui, { Label } from '@hcengineering/ui'
+  import { Button, Spinner } from '@hcengineering/ui/kit'
+  import type { Ref } from '@hcengineering/core'
+  import type { PermanentMeeting } from '@hcengineering/love'
+  import { onMount } from 'svelte'
   import love from '../plugin'
-  import { notifyCopied, withPassword } from '../utils'
+  import { getEventMeetingLink, notifyCopied, withPassword } from '../utils'
 
-  export let link: string
+  export let meeting: Ref<PermanentMeeting>
   // The password the meeting was just created with: the server stores a hash and never returns the
   // plaintext, so this screen is the one place that can offer both forms of the link.
   export let password: string | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  let link = ''
+  let loading = true
   let copied = false
+
+  async function loadLink (): Promise<void> {
+    loading = true
+    // Both kinds of meeting are addressed by their own id: the link is issued for the meeting.
+    link = await getEventMeetingLink(meeting, 'meeting')
+    loading = false
+  }
+  onMount(() => {
+    void loadLink()
+  })
 
   async function copy (withPasswordInLink: boolean = false): Promise<void> {
     const text = withPasswordInLink && password !== undefined ? withPassword(link, password) : link
@@ -39,28 +53,23 @@
   }
 </script>
 
-<Card
-  label={love.string.LinkReady}
-  okAction={() => {
-    dispatch('close')
-  }}
-  okLabel={presentation.string.Ok}
-  canSave={true}
-  width="medium"
-  on:close={() => {
-    dispatch('close')
-  }}
->
-  <div class="link-ready">
-    <span class="link-ready__label"><Label label={love.string.CopyMeetingLink} /></span>
+<div class="link-ready">
+  {#if loading}
+    <Spinner size="small" />
+  {:else if link === ''}
+    <Label label={ui.string.StatusError} />
+    <Button label={ui.string.Retry} {loading} on:click={loadLink} />
+  {:else}
+    <h3><Label label={love.string.LinkReady} /></h3>
     <div class="link-ready__row">
       <div class="link-ready__field">
-        <EditBox value={link} disabled />
+        <span>{link}</span>
       </div>
       <Button
         icon={ui.icon.Copy}
-        kind="primary"
-        showTooltip={{ label: love.string.CopyMeetingLink }}
+        kind="brand"
+        size="medium"
+        label={love.string.CopyMeetingLink}
         on:click={() => {
           void copy(false)
         }}
@@ -70,6 +79,7 @@
       <Button
         label={love.string.CopyLinkWithPassword}
         kind="secondary"
+        size="medium"
         on:click={() => {
           void copy(true)
         }}
@@ -78,8 +88,8 @@
     {#if copied}
       <span class="link-ready__copied"><Label label={love.string.LinkCopied} /></span>
     {/if}
-  </div>
-</Card>
+  {/if}
+</div>
 
 <style lang="scss">
   .link-ready {
@@ -88,10 +98,6 @@
     align-items: flex-start;
     gap: 0.75rem;
     min-width: 0;
-  }
-
-  .link-ready__label {
-    color: var(--theme-caption-color);
   }
 
   // The link takes the width and the button sits beside it: one row, no stray empty space.
@@ -104,6 +110,7 @@
   }
 
   .link-ready__field {
+    overflow-wrap: anywhere;
     flex: 1;
     min-width: 0;
   }

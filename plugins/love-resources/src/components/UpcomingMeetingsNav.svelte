@@ -49,7 +49,7 @@
     const meetingIds = meetings.map((meeting) => meeting._id)
     if (
       seriesQuery.query(
-        calendar.class.Event,
+        love.mixin.MeetingEventLink,
         {
           recurringEventId: { $exists: false },
           [`${love.mixin.MeetingEventLink}.permanentMeeting`]: { $in: meetingIds }

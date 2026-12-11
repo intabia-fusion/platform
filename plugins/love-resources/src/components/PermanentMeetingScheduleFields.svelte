@@ -36,7 +36,7 @@
   export let reminderMinutes: number | undefined
   let slotVersion = 0
 
-  $: slots = upcomingMeetingSlots(fromCurrentToTz($ticker1, timeZone).getTime()).map((slot) =>
+  $: slots = upcomingMeetingSlots(fromCurrentToTz($ticker1, timeZone).getTime(), compact ? 3 : 6).map((slot) =>
     fromTzToCurrent(slot, timeZone).getTime()
   )
 
@@ -80,7 +80,7 @@
       {/if}
     </div>
   </div>
-  {#if inCalendar}
+  {#if !compact || inCalendar}
     <div class:antiGrid-row={!compact}>
       {#if !compact}<div class="antiGrid-row__header" />{/if}
       <div class="quick-slots">
@@ -91,6 +91,7 @@
             kind="secondary"
             on:click={() => {
               if (slot <= Date.now()) return
+              inCalendar = true
               startDate = slot
               dueDate = scheduleEnd(slot)
               allDay = false
@@ -105,7 +106,7 @@
     <div class:antiGrid-row={!compact} class:schedule-time={compact}>
       {#if !compact}<div class="antiGrid-row__header"><Label label={love.string.Meetings} /></div>{/if}
       <div class="time-editor">
-        {#if startDate !== undefined && dueDate !== undefined && isScheduleComplete(true, startDate, dueDate)}
+        {#if inCalendar && startDate !== undefined && dueDate !== undefined && isScheduleComplete(true, startDate, dueDate)}
           {#key slotVersion}
             <EventScheduleFields
               bind:startDate
@@ -122,13 +123,14 @@
         {:else}
           <div class="flex-row-center flex-gap-2">
             <DateSelect
-              value={startDate}
+              value={inCalendar ? startDate : undefined}
               mode={DateRangeMode.DATETIME}
               {initialDateForDay}
               {timeZone}
               placeholder={ui.string.StartDate}
               on:change={(event) => {
                 startDate = event.detail ?? undefined
+                if (startDate !== undefined) inCalendar = true
                 dueDate = scheduleEnd(startDate)
               }}
             />

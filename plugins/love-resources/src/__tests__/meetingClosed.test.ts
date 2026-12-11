@@ -15,7 +15,7 @@
 
 import love from '@hcengineering/love'
 import { Severity } from '@hcengineering/platform'
-import { meetingClosedStatus } from '../meetingClosed'
+import { guestJoinWindow, meetingClosedStatus } from '../meetingClosed'
 import { formatOccurrence } from '../occurrenceTime'
 
 describe('meetingClosedStatus', () => {
@@ -51,5 +51,19 @@ describe('formatOccurrence', () => {
     expect(formatted).not.toBe('')
     expect(formatted).not.toBe(String(new Date('2026-11-20T15:00:00Z').getTime()))
     expect(formatted).toMatch(/\d/)
+  })
+})
+
+describe('guestJoinWindow', () => {
+  it('distinguishes an upcoming occurrence from an ended meeting on existing guest links', () => {
+    const next = Date.now() + 3600000
+    expect(guestJoinWindow({ error: 'Meeting is over.', nextOccurrence: next })).toEqual({
+      mode: 'before',
+      nextOccurrence: next
+    })
+    expect(guestJoinWindow({ error: 'Meeting is over.', nextOccurrence: 1 })).toEqual({ mode: 'after' })
+    expect(guestJoinWindow({ error: 'Meeting has already finished.' })).toEqual({ mode: 'after' })
+    expect(guestJoinWindow({ error: 'Meeting has not started yet.' })).toEqual({ mode: 'before' })
+    expect(guestJoinWindow({ error: 'Guest access is closed' })).toBeUndefined()
   })
 })

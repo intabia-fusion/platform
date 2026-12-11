@@ -22,6 +22,24 @@ const MEETING_CLOSED = 403
 /** What it answers when the meeting the request names no longer exists. */
 const MEETING_MISSING = 404
 
+export interface GuestJoinWindow {
+  mode: 'before' | 'after'
+  nextOccurrence?: number
+}
+
+export function guestJoinWindow (
+  body: { error?: unknown, nextOccurrence?: unknown } | null
+): GuestJoinWindow | undefined {
+  if (body?.error === 'Meeting has already finished.') return { mode: 'after' }
+  if (body?.error !== 'Meeting is over.' && body?.error !== 'Meeting has not started yet.') return
+  // Older services say "over" on both sides of the window, including before a future occurrence.
+  const next = body.nextOccurrence
+  if (typeof next === 'number' && next > Date.now() && Number.isFinite(new Date(next).getTime())) {
+    return { mode: 'before', nextOccurrence: next }
+  }
+  return { mode: body.error === 'Meeting has not started yet.' ? 'before' : 'after' }
+}
+
 /**
  * The status to show when a join was refused because the meeting is not open, `undefined`
  * for any other refusal; `nextOccurrence` picks the wording, formatted for the status bar.

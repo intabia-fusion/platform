@@ -34,6 +34,8 @@
   export let labelParams: Record<string, any> = {}
   export let steps: ReadonlyArray<StepsItem<Id>>
   export let selected: Id | undefined = undefined
+  export let selectableSteps = false
+  export let completed = false
   export let canProceed: boolean = true
   export let canSubmit: boolean = true
   export let submitLabel: IntlString = ui.string.Submit
@@ -99,10 +101,18 @@
   on:cancel={forwardCancel}
   on:close
 >
-  <div class="wizard">
+  <div class="wizard" class:wizard--selectable={selectableSteps}>
     <div class="wizard__steps">
       <Scroller>
-        <div class="wizard__steps-list"><Steps items={steps} selected={current} /></div>
+        <div class="wizard__steps-list">
+          <Steps
+            items={steps}
+            selected={current}
+            onSelect={selectableSteps && !completed ? go : undefined}
+            disabled={loading}
+            disableAhead={!canProceed}
+          />
+        </div>
       </Scroller>
     </div>
     <div class="wizard__body">
@@ -119,36 +129,38 @@
   <!-- Back, Next and the submit stand together on the right; with earlySubmit the submit is there on every step. -->
   <svelte:fragment slot="footerActions">
     <!-- Back and Next share one width, so the pair does not jump between steps -->
-    <div class="wizard__nav">
-      <!-- Disabled on the first step, not hidden: the buttons keep their places -->
-      <Button
-        kind="secondary"
-        size="medium"
-        icon={ui.icon.ArrowLeft}
-        label={ui.string.Back}
-        disabled={loading || index === 0}
-        on:click={() => {
-          void go(index - 1)
-        }}
-      />
-      {#if !isLast}
+    {#if !completed}
+      <div class="wizard__nav">
+        <!-- Disabled on the first step, not hidden: the buttons keep their places -->
         <Button
-          kind="brand"
+          kind="secondary"
           size="medium"
-          label={ui.string.NextStep}
-          disabled={!canProceed || loading}
-          bind:element={nextButton}
+          icon={ui.icon.ArrowLeft}
+          label={ui.string.Back}
+          disabled={loading || index === 0}
           on:click={() => {
-            void go(index + 1)
+            void go(index - 1)
           }}
-        >
-          <Icon icon={ui.icon.ArrowRight} size="small" />
-        </Button>
-      {/if}
-    </div>
-    {#if isLast || earlySubmit}
+        />
+        {#if !isLast}
+          <Button
+            kind="brand"
+            size="medium"
+            label={ui.string.NextStep}
+            disabled={!canProceed || loading}
+            bind:element={nextButton}
+            on:click={() => {
+              void go(index + 1)
+            }}
+          >
+            <Icon icon={ui.icon.ArrowRight} size="small" />
+          </Button>
+        {/if}
+      </div>
+    {/if}
+    {#if completed || isLast || earlySubmit}
       <Button
-        kind={isLast ? 'positive' : 'secondary'}
+        kind={completed ? 'brand' : isLast ? 'positive' : 'secondary'}
         size="medium"
         label={submitLabel}
         disabled={!canSubmit}
@@ -205,5 +217,32 @@
     display: flex;
     flex-direction: column;
     padding: var(--spacing-3);
+  }
+
+  @media (max-width: 36rem) {
+    .wizard--selectable {
+      flex-direction: column;
+
+      .wizard__steps {
+        flex: 0 0 auto;
+        border-right: 0;
+        border-bottom: 1px solid var(--theme-dialog-border-color);
+      }
+
+      .wizard__steps-list :global(.steps) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--spacing-1);
+      }
+
+      .wizard__steps-list :global(.steps__item::before) {
+        display: none;
+      }
+
+      .wizard__body {
+        flex-basis: auto;
+        min-height: 0;
+      }
+    }
   }
 </style>

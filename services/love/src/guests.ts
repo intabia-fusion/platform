@@ -34,6 +34,10 @@ import { verifyGuestPassword } from './passwords'
 // so a link is no platform token even when both secrets are configured the same.
 const guestTokenSecret = createHmac('sha256', config.ApiSecret).update('love-guest-token').digest('hex')
 
+function closedWindowMode (nextOccurrence: number | undefined, now: number): 'before' | 'after' {
+  return nextOccurrence !== undefined && nextOccurrence > now ? 'before' : 'after'
+}
+
 /**
  * Without our own `personToken` a guest gets a new Person on every join: this derives a stable
  * one from the link and the name - a name merges in one meeting, two meetings stay apart.
@@ -493,9 +497,7 @@ export class GuestManager {
                 (target.link?.meetingAccess?.start ?? defaultMeetingAccess.start) === 'link'
                 ? 'live'
                 : 'before'
-              : resolved.nextOccurrence !== undefined && resolved.nextOccurrence > now
-                ? 'before'
-                : 'after'
+              : closedWindowMode(resolved.nextOccurrence, now)
           const isOver = mode === 'after'
           res.status(200).send({
             workspace,
@@ -601,7 +603,13 @@ export class GuestManager {
         if (resolved.error === 'not-found') {
           res.status(404).send({ error: 'Meeting not found' })
         } else if (resolved.error === 'no-occurrence') {
-          res.status(403).send({ error: 'Meeting is over.', nextOccurrence: resolved.nextOccurrence })
+          const before = closedWindowMode(resolved.nextOccurrence, Date.now()) === 'before'
+          res.status(403).send({
+            error: before ? 'Meeting has not started yet.' : 'Meeting is over.',
+            nextOccurrence: before ? resolved.nextOccurrence : undefined
+          })
+        } else if (resolved.error === 'not-started') {
+          res.status(403).send({ error: 'Meeting has not started yet.', nextOccurrence: resolved.occurrence })
         } else {
           res.status(403).send({ error: 'Meeting has not started yet.' })
         }

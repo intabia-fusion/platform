@@ -141,11 +141,11 @@ export function defaultMeetingStart (day: number, now: number): number {
   return selected.getTime()
 }
 
-export function upcomingMeetingSlots (now: number): number[] {
+export function upcomingMeetingSlots (now: number, count = 3): number[] {
   const next = new Date(now)
   next.setMinutes(60, 0, 0)
   const hour = 60 * 60 * 1000
-  return [next.getTime(), next.getTime() + hour, next.getTime() + 2 * hour]
+  return Array.from({ length: count }, (_, index) => next.getTime() + index * hour)
 }
 
 /**

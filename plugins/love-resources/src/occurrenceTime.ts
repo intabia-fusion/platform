@@ -17,9 +17,9 @@
  * A meeting occurrence as a person reads it: short month, day, hour and minute, in the
  * browser's locale and timezone. Kept import-free: the ui barrels bring Svelte into tests.
  */
-export function formatOccurrence (ts: number): string {
+export function formatOccurrence (ts: number, language?: string): string {
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(language, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
