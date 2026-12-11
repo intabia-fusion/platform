@@ -22,10 +22,13 @@ import {
   Span,
   SpanStatusCode,
   trace,
+  type Attributes,
   type Context,
   type Gauge,
   type Histogram,
+  type Link,
   type Meter,
+  type SpanKind,
   type Tracer
 } from '@opentelemetry/api'
 import { Logger, SeverityNumber } from '@opentelemetry/api-logs'
@@ -40,7 +43,16 @@ import { resourceFromAttributes } from '@opentelemetry/resources'
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { NodeSDK } from '@opentelemetry/sdk-node'
-import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-node'
+import {
+  AlwaysOffSampler,
+  AlwaysOnSampler,
+  BatchSpanProcessor,
+  ParentBasedSampler,
+  SamplingDecision,
+  TraceIdRatioBasedSampler,
+  type Sampler,
+  type SamplingResult
+} from '@opentelemetry/sdk-trace-node'
 
 class MetricsContext {
   // One Gauge per counter name. We do NOT skip equal values: OTLP periodic reader
@@ -89,11 +101,21 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
   st = platformNow()
   contextData: object = {}
   isDone = false
+  private failed = false
 
   private done (value?: number, override?: boolean): void {
     if (!this.isDone) {
       this.isDone = true
-      updateMeasure(this.metrics, this.st, this.params, this.fullParams, (spend) => {}, value, override)
+      // The detailed params (SQL text, query) are only useful for slow or failed operations;
+      // evaluating them for every findAll was the largest source of trace/metric cardinality.
+      const elapsed = platformNowDiff(this.st)
+      const fullParams =
+        this.failed || elapsed > SLOW_OPERATION_MS
+          ? typeof this.fullParams === 'function'
+            ? this.fullParams()
+            : this.fullParams
+          : {}
+      updateMeasure(this.metrics, this.st, this.params, fullParams, (spend) => {}, value, override)
       this.span?.end()
     }
   }
@@ -229,8 +251,11 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
       const value = _context !== undefined ? context.with(_context, () => op(c)) : op(c)
       if (value instanceof Promise) {
         needFinally = false
+        let failed = false
         if (span !== undefined && opt?.suspendErrors !== true) {
           void value.catch((err) => {
+            failed = true
+            ;(c as OpenTelemetryMetricsContext).failed = true
             span?.recordException(err)
             span?.setStatus({
               code: SpanStatusCode.ERROR,
@@ -239,14 +264,14 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
           })
         }
         return value.finally(() => {
-          if (span !== undefined) {
+          const elapsed = platformNowDiff((c as OpenTelemetryMetricsContext).st)
+          if (span !== undefined && (failed || elapsed > SLOW_OPERATION_MS)) {
             const fParams = typeof fullParams === 'function' ? fullParams() : fullParams
             const spanParams = [...Object.entries(params), ...Object.entries(fParams ?? {})]
             for (const [k, v] of spanParams) {
               span?.setAttribute(k, typeof v === 'object' ? JSON.stringify(v) : v)
             }
           }
-          const elapsed = platformNowDiff((c as OpenTelemetryMetricsContext).st)
           c.end()
           if (opt?.metric !== undefined) {
             this.recordDuration(opt.metric, elapsed, { op: name, ...params })
@@ -404,6 +429,67 @@ let sdkServiceName: string | undefined
 let sdkServiceVersion: string | undefined
 let loggerProvider: LoggerProvider | undefined
 
+const SLOW_OPERATION_MS = 100
+
+const INTERNAL_SPAN_NAMES = new Set(['setup-collaborators', 'set-collaborators-on-doc-create'])
+
+function isInternalSpan (spanName: string): boolean {
+  // Fulltext's process-document is the actual indexing work; the other process-* spans are
+  // per-trigger bookkeeping (move/remove/collection/sync/async wrappers) created for every tx.
+  if (spanName === 'process-document') return false
+  if (spanName.startsWith('process-')) return true
+  if (spanName.startsWith('server-') && spanName.includes(':trigger:')) return true
+  if (spanName.startsWith('derivedTx ->')) return true
+  return INTERNAL_SPAN_NAMES.has(spanName)
+}
+
+class InternalSpanSampler implements Sampler {
+  constructor (readonly base: Sampler) {}
+
+  shouldSample (
+    parentContext: Context,
+    traceId: string,
+    spanName: string,
+    spanKind: SpanKind,
+    attributes: Attributes,
+    links: Link[]
+  ): SamplingResult {
+    if (isInternalSpan(spanName)) {
+      return { decision: SamplingDecision.NOT_RECORD }
+    }
+    return this.base.shouldSample(parentContext, traceId, spanName, spanKind, attributes, links)
+  }
+
+  toString (): string {
+    return `InternalSpanSampler(${this.base.toString()})`
+  }
+}
+
+function createInternalSpanSampler (): Sampler {
+  const ratio = Number.parseFloat(process.env.OTEL_TRACES_SAMPLER_ARG ?? '1')
+  const samplerName = process.env.OTEL_TRACES_SAMPLER ?? 'parentbased_always_on'
+  const safeRatio = Number.isFinite(ratio) ? ratio : 1
+  let base: Sampler
+  switch (samplerName) {
+    case 'always_off':
+      base = new AlwaysOffSampler()
+      break
+    case 'traceidratio':
+      base = new TraceIdRatioBasedSampler(safeRatio)
+      break
+    case 'parentbased_traceidratio':
+      base = new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(safeRatio) })
+      break
+    case 'parentbased_always_off':
+      base = new ParentBasedSampler({ root: new AlwaysOffSampler() })
+      break
+    default:
+      base = new ParentBasedSampler({ root: new AlwaysOnSampler() })
+      break
+  }
+  return new InternalSpanSampler(base)
+}
+
 export function initOpenTelemetrySDK (serviceName: string, version: string): boolean {
   if (sdk !== undefined) {
     return true
@@ -481,6 +567,7 @@ export function initOpenTelemetrySDK (serviceName: string, version: string): boo
     }),
     instrumentations: [getNodeAutoInstrumentations()],
     idGenerator: new AWSXRayIdGenerator(),
+    sampler: createInternalSpanSampler(),
     logRecordProcessors: [batchLogProcessor],
     metricReader
   })
