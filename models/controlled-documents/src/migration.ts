@@ -229,7 +229,6 @@ async function createDocumentCategories (tx: TxOperations): Promise<void> {
       catsCache
     )
   }
-  await ops.commit()
 }
 
 async function createTagCategories (tx: TxOperations): Promise<void> {
@@ -575,11 +574,15 @@ export const documentsOperation: MigrateOperation = {
         func: async (client) => {
           const tx = new TxOperations(client, core.account.System)
           await createDefaultSpace(client, documents.space.Documents, { name: 'Documents', description: 'Documents' })
-          await createQualityDocumentsSpace(tx, client)
-          await createTemplatesSpace(tx, client)
-          await createTemplateSequence(tx)
-          await createTagCategories(tx)
-          await createDocumentCategories(tx)
+          // Quality/templates spaces, the template sequence, labels and all categories go in one
+          // apply transaction; the change-control template below needs the sequence committed first.
+          const ops = tx.apply()
+          await createQualityDocumentsSpace(ops, client)
+          await createTemplatesSpace(ops, client)
+          await createTemplateSequence(ops)
+          await createTagCategories(ops)
+          await createDocumentCategories(ops)
+          await ops.commit()
           await createProductChangeControlTemplate(tx)
         }
       }

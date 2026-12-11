@@ -434,7 +434,7 @@ async function getCardParentWithParentInfo (
 }
 
 async function removeVariantViewlets (client: Client): Promise<void> {
-  const txOp = new TxOperations(client, core.account.System)
+  const txOp = new TxOperations(client, core.account.System).apply()
   const desc = client
     .getHierarchy()
     .getDescendants(card.class.Card)
@@ -443,6 +443,7 @@ async function removeVariantViewlets (client: Client): Promise<void> {
   for (const viewlet of viewlets) {
     await txOp.remove(viewlet)
   }
+  await txOp.commit()
 }
 
 async function setParentInfo (client: MigrationClient): Promise<void> {
@@ -470,7 +471,7 @@ function extractObjectData<T extends Doc> (doc: T): Data<T> {
 }
 
 async function migrateViewlets (client: Client): Promise<void> {
-  const txOp = new TxOperations(client, core.account.System)
+  const txOp = new TxOperations(client, core.account.System).apply()
   const viewlets = await client.findAll(view.class.Viewlet, { attachTo: card.class.Card, variant: { $exists: false } })
   const masterTags = await client.findAll(card.class.MasterTag, {})
   const currentViewlets = await client.findAll(view.class.Viewlet, { attachTo: { $in: masterTags.map((p) => p._id) } })
@@ -509,6 +510,7 @@ async function migrateViewlets (client: Client): Promise<void> {
       }
     }
   }
+  await txOp.commit()
 }
 
 async function createDefaultProject (tx: TxOperations, client: MigrationUpgradeClient): Promise<void> {
@@ -554,7 +556,8 @@ async function migrateSpaces (client: MigrationClient): Promise<void> {
 }
 
 async function defaultLabels (client: Client): Promise<void> {
-  const ops = new TxOperations(client, core.account.System)
+  const tx = new TxOperations(client, core.account.System)
+  const ops = tx.apply()
   await createOrUpdate(
     ops,
     tags.class.TagCategory,
@@ -596,6 +599,7 @@ async function defaultLabels (client: Client): Promise<void> {
     },
     card.label.NewMessages
   )
+  await ops.commit()
 }
 
 async function updateCustomFieldsDisplayProps (client: MigrationClient): Promise<void> {

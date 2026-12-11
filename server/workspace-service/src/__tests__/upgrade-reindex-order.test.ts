@@ -139,9 +139,14 @@ describe('migration reindex requests go out after upgrade-done', () => {
     expect(stored()).toHaveLength(0)
   })
 
-  it('create: the request is removed without sending, Created brings a full reindex', async () => {
+  it('create: a pending request is removed without sending, Created brings a full reindex', async () => {
+    const pending = reindexRequest(task, [taskClass])
+    docs.set(pending._id, pending)
+
     await upgrade('create')
 
+    expect(upgradeModel).not.toHaveBeenCalled()
+    expect(log).toEqual(['upgrade-started', 'upgrade-done'])
     expect(queue.send).not.toHaveBeenCalled()
     expect(stored()).toHaveLength(0)
   })

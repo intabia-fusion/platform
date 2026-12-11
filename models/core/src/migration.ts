@@ -31,6 +31,7 @@ import core, {
   SocialIdType,
   systemAccountUuid,
   toIdMap,
+  TxOperations,
   TxProcessor,
   type AccountUuid,
   type AnyAttribute,
@@ -863,6 +864,40 @@ async function processMigrateJsonForDoc (
   return update
 }
 
+// Same as createDefaultSpace for a known set of spaces, but the creates go in one apply transaction.
+async function createDefaultSpaces (
+  client: MigrationUpgradeClient,
+  spaces: Array<{ _id: Ref<Space>, props: Partial<Space> & Pick<Space, 'name'>, _class?: Ref<Class<Space>> }>
+): Promise<void> {
+  const tx = new TxOperations(client, core.account.System)
+  const removes = tx.apply()
+  const creates: Array<{ _id: Ref<Space>, props: Partial<Space> & Pick<Space, 'name'>, _class: Ref<Class<Space>> }> = []
+  for (const { _id, props, _class = core.class.SystemSpace } of spaces) {
+    const cache = client.spaceCache
+    const current = cache !== undefined ? cache.get(_id) : await client.findOne(core.class.Space, { _id })
+    if (current?._class === _class) continue
+    if (current !== undefined) {
+      await removes.remove(current)
+      cache?.delete(_id)
+    }
+    creates.push({ _id, props, _class })
+  }
+  // A tx applies its removes after its creates, so a space recreated under a new class must be
+  // removed in its own transaction first.
+  await removes.commit()
+
+  const ops = tx.apply()
+  for (const { _id, props, _class } of creates) {
+    await ops.createDoc(
+      _class,
+      core.space.Space,
+      { description: '', private: false, archived: false, members: [], ...props },
+      _id
+    )
+  }
+  await ops.commit()
+}
+
 export const coreOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
     await tryMigrate(mode, client, coreId, [
@@ -1011,11 +1046,13 @@ export const coreOperation: MigrateOperation = {
       {
         state: 'default-space',
         func: async (client) => {
-          await createDefaultSpace(client, core.space.Tx, { name: 'Space for all txes' })
-          await createDefaultSpace(client, core.space.DerivedTx, { name: 'Space for derived txes' })
-          await createDefaultSpace(client, core.space.Model, { name: 'Space for model' })
-          await createDefaultSpace(client, core.space.Configuration, { name: 'Space for config' })
-          await createDefaultSpace(client, core.space.Workspace, { name: 'Space for common things' })
+          await createDefaultSpaces(client, [
+            { _id: core.space.Tx as Ref<Space>, props: { name: 'Space for all txes' } },
+            { _id: core.space.DerivedTx as Ref<Space>, props: { name: 'Space for derived txes' } },
+            { _id: core.space.Model as Ref<Space>, props: { name: 'Space for model' } },
+            { _id: core.space.Configuration as Ref<Space>, props: { name: 'Space for config' } },
+            { _id: core.space.Workspace as Ref<Space>, props: { name: 'Space for common things' } }
+          ])
         }
       }
     ])
