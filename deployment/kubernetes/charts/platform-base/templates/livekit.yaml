@@ -6,6 +6,21 @@ stands are told apart by the room `projectKey` (love drops foreign events) - see
 {{- if not .Values.livekit.keys }}{{ fail "livekit: set livekit.keys" }}{{ end }}
 {{- if and .Values.livekit.webhookUrls (not .Values.livekit.webhookApiKey) }}{{ fail "livekit: set livekit.webhookApiKey" }}{{ end }}
 {{- $redis := include "platformBase.redisHost" . }}
+{{- $turn := .Values.livekit.turn | default dict }}
+{{- if and (hasKey $turn "enabled") (not (kindIs "bool" $turn.enabled)) }}
+{{- fail "livekit: livekit.turn.enabled must be a boolean" }}
+{{- end }}
+{{- $livekitConfig := omit .Values.livekit "turn" }}
+{{- if $turn.enabled }}
+{{- if .Values.sealedSecrets.enabled }}{{ fail "livekit: built-in TURN requires the chart to generate livekit-config (sealedSecrets.enabled=false)" }}{{ end }}
+{{- $turnDomain := required "livekit: set livekit.turn.domain" $turn.domain }}
+{{- if or (gt (len $turnDomain) 253) (not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$" $turnDomain)) }}
+{{- fail "livekit: livekit.turn.domain must be a DNS hostname" }}
+{{- end }}
+{{- if eq $turnDomain .Values.livekit.host }}{{ fail "livekit: TURN requires a hostname distinct from livekit.host" }}{{ end }}
+{{- $livekitConfig = .Values.livekit }}
+{{- end }}
+{{- $turnPort := 5349 }}
 {{- if not .Values.sealedSecrets.enabled }}
 ---
 apiVersion: v1
@@ -23,7 +38,16 @@ stringData:
       use_external_ip: false
       enable_loopback_candidate: {{ .Values.livekit.loopbackCandidate }}
     turn:
-      enabled: false
+      enabled: {{ $turn.enabled | default false }}
+      {{- if $turn.enabled }}
+      domain: {{ $turn.domain | quote }}
+      tls_port: {{ $turnPort }}
+      udp_port: 0
+      external_tls: true
+      {{- with $turn.allowRestrictedPeerCidrs }}
+      allow_restricted_peer_cidrs: {{ . | toJson }}
+      {{- end }}
+      {{- end }}
     redis:
       address: {{ printf "%s:6379" $redis | quote }}
     webhook:
@@ -58,7 +82,7 @@ spec:
       labels:
         app: livekit
       annotations:
-        checksum/livekit-config: {{ printf "%s|%s|%s" (toYaml .Values.livekit.webhookUrls) $redis (.Values.livekit | toYaml) | sha256sum | quote }}
+        checksum/livekit-config: {{ printf "%s|%s|%s" (toYaml .Values.livekit.webhookUrls) $redis ($livekitConfig | toYaml) | sha256sum | quote }}
     spec:
       {{- include "platformBase.nodeSelector" (dict "sel" (include "platformBase.podSelector" (dict "root" . "component" "livekit") | fromYaml)) | nindent 6 }}
       tolerations:
@@ -96,6 +120,11 @@ spec:
           protocol: TCP
         - containerPort: {{ .Values.livekit.udpHostPort }}
           protocol: UDP
+        {{- if $turn.enabled }}
+        - name: turn-tcp
+          containerPort: {{ $turnPort }}
+          protocol: TCP
+        {{- end }}
         resources:
           requests:
             memory: '{{ .Values.livekit.memRequired }}M'
@@ -124,6 +153,12 @@ spec:
   - name: api
     port: {{ .Values.livekit.apiPort }}
     targetPort: {{ .Values.livekit.apiPort }}
+  {{- if $turn.enabled }}
+  - name: turn-tcp
+    port: {{ $turnPort }}
+    targetPort: turn-tcp
+    protocol: TCP
+  {{- end }}
 ---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
@@ -139,4 +174,22 @@ spec:
     services:
     - name: livekit-api
       port: {{ .Values.livekit.apiPort }}
+{{- if $turn.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: livekit-turn
+  namespace: '{{ .Release.Namespace }}'
+spec:
+  entryPoints:
+  - websecure
+  routes:
+  - match: {{ printf "HostSNI(`%s`)" $turn.domain | quote }}
+    services:
+    - name: livekit-api
+      port: turn-tcp
+  tls:
+    secretName: {{ required "livekit: set livekit.turn.tlsSecretName" $turn.tlsSecretName | quote }}
+{{- end }}
 {{- end }}

@@ -220,6 +220,13 @@ livekit:
   webhookUrls: []
   webhookApiKey: ""
   keys: {}
+  turn:
+    enabled: false
+    domain: ""
+    # Traefik uses a TLS secret issued for this domain in the release namespace.
+    tlsSecretName: ""
+    # Permit only the private addresses advertised by the LiveKit SFU when needed.
+    allowRestrictedPeerCidrs: []
   egress:
     enabled: true
     image: livekit/egress:v1.15.0
