@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,112 +14,81 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Analytics } from '@hcengineering/analytics'
-  import login, { type PasswordValidationError } from '@hcengineering/login'
-  import { getResource } from '@hcengineering/platform'
-  import presentation from '@hcengineering/presentation'
+  import type { PasswordState } from '@hcengineering/account-client'
+  import login from '@hcengineering/login'
+  import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
   import setting from '@hcengineering/setting'
-  import ui, { Breadcrumb, Button, EditBox, Header, Icon, Label } from '@hcengineering/ui'
+  import ui, { Breadcrumb, Button, Component, Header, Label, Status as StatusControl } from '@hcengineering/ui'
+  import { onMount } from 'svelte'
 
-  import plugin from '../plugin'
+  import { getAccountClient } from '../utils'
 
-  let oldPassword: string = ''
-  let password: string = ''
-  let password2: string = ''
-  let label = presentation.string.Save
-  let saved = false
-  let error = false
-  let validationError: PasswordValidationError | undefined
+  let state: PasswordState | undefined
+  let loading = false
+  let error: Status | undefined
+  let saved: 'created' | 'reset' | undefined
+  let flow = 0
 
-  $: disabled =
-    password.length === 0 || oldPassword.length === 0 || oldPassword === password || password !== password2 || saved
+  onMount(() => {
+    void load()
+  })
 
-  async function save (): Promise<void> {
-    label = setting.string.Saving
-    saved = true
+  async function load (): Promise<void> {
+    if (loading) return
+    loading = true
     try {
-      const validatePassword = await getResource(login.function.ValidatePassword)
-      validationError = await validatePassword(password)
-      if (validationError !== undefined) {
-        label = presentation.string.Save
-        saved = false
-        return
-      }
-
-      const changePassword = await getResource(login.function.ChangePassword)
-      await changePassword(oldPassword, password)
-      label = setting.string.Saved
-    } catch (e: any) {
-      Analytics.handleError(e)
-      label = presentation.string.Save
-      saved = false
-      error = true
+      state = await getAccountClient().getPasswordState()
+      error = undefined
+    } catch (err) {
+      error =
+        err instanceof PlatformError ? err.status : new Status(Severity.ERROR, platform.status.InternalServerError, {})
+    } finally {
+      loading = false
     }
   }
 
-  function updateSaved (p1: string, p2: string, p3: string): void {
-    saved = false
-    label = presentation.string.Save
-    error = false
-    validationError = undefined
+  function onSaved (): void {
+    if (state === undefined) return
+    saved = state.hasPassword ? 'reset' : 'created'
+    state = { ...state, hasPassword: true }
+    flow++
   }
-  $: updateSaved(oldPassword, password, password2)
 </script>
 
 <div class="hulyComponent">
   <Header adaptive="disabled">
-    <Breadcrumb icon={setting.icon.Password} label={login.string.ChangePassword} size="large" isCurrent />
+    <Breadcrumb icon={setting.icon.Password} label={login.string.Password} size="large" isCurrent />
   </Header>
-  <div class="flex-row-stretch flex-grow p-10">
-    <div class="flex-grow flex-col">
-      {#if validationError !== undefined}
-        <div class="flex-row-center gap-2">
-          <Icon icon={ui.icon.ExclamationCircle} size="medium" fill="var(--theme-error-color)" />
-          <Label label={validationError.label} params={validationError.params} />
-        </div>
-      {:else if error}
-        <div class="flex-row-center gap-2">
-          <Icon icon={ui.icon.ExclamationCircle} size="medium" fill="var(--theme-error-color)" />
-          <Label label={plugin.string.FailedToSave} />
+  <div class="password-section">
+    {#if state === undefined && error === undefined}
+      <Label label={ui.string.Loading} />
+    {:else if state === undefined}
+      {#if error !== undefined}<StatusControl status={error} />{/if}
+      <div><Button label={ui.string.Retry} {loading} on:click={load} /></div>
+    {:else}
+      {#if saved !== undefined}
+        <div role="status">
+          <Label label={saved === 'created' ? login.string.PasswordCreated : login.string.PasswordResetDone} />
         </div>
       {/if}
-      <div class="flex-grow flex-col">
-        <div>
-          <EditBox
-            format="password"
-            placeholder={login.string.EnterCurrentPassword}
-            label={login.string.CurrentPassword}
-            bind:value={oldPassword}
-          />
-        </div>
-        <div class="mt-6">
-          <EditBox
-            format="password"
-            placeholder={login.string.EnterNewPassword}
-            label={login.string.NewPassword}
-            bind:value={password}
-          />
-        </div>
-        <div class="mt-6">
-          <EditBox
-            format="password"
-            placeholder={login.string.RepeatNewPassword}
-            label={login.string.NewPassword}
-            bind:value={password2}
-          />
-        </div>
-      </div>
-
-      <div class="flex-row-reverse">
-        <Button
-          {label}
-          {disabled}
-          kind="primary"
-          on:click={() => {
-            void save()
-          }}
+      {#key flow}
+        <Component
+          is={login.component.PasswordOtp}
+          props={{ mode: 'settings', email: state.email, hasPassword: state.hasPassword, onSaved }}
         />
-      </div>
-    </div>
+      {/key}
+    {/if}
   </div>
 </div>
+
+<style lang="scss">
+  .password-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-4);
+    width: 100%;
+    max-width: 34rem;
+    padding: var(--spacing-5);
+    overflow: auto;
+  }
+</style>

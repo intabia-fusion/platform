@@ -156,7 +156,7 @@ test.describe.skip('Workspace tests', () => {
     await selectWorkspacePage.checkIfWorkspaceExists(newWorkspaceName2)
   })
 
-  test('User is able to change password', async () => {
+  test('User is able to reset password with an email code', async () => {
     const newUser: SignUpData = {
       firstName: `FirstName-${generateId()}`,
       lastName: `LastName-${generateId()}`,
@@ -171,9 +171,9 @@ test.describe.skip('Workspace tests', () => {
     await selectWorkspacePage.createWorkspace(newWorkspaceName)
     await userProfilePage.openProfileMenu()
     await userProfilePage.clickSettings()
-    await userProfilePage.changePassword('1234', '4321')
+    await userProfilePage.resetPassword(newUser.email, 'New-password1!')
     await userProfilePage.clickOnSignOutButton()
-    await loginPage.login(newUser.email, '4321')
+    await loginPage.login(newUser.email, 'New-password1!')
     await selectWorkspacePage.selectWorkspace(newWorkspaceName2)
     await selectWorkspacePage.clickCreateWorkspaceLogo()
     await selectWorkspacePage.checkIfWorkspaceExists(newWorkspaceName2)

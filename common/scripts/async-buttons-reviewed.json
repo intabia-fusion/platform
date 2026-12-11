@@ -612,12 +612,6 @@
     "reason": "handleConfigure only opens a create popup after an async analytics/translate call; no document mutation happens before or during the popup's opening."
   },
   {
-    "file": "plugins/setting-resources/src/components/Password.svelte",
-    "id": "b66a29bea33e",
-    "handler": "on:click={() => {",
-    "reason": "Already guarded: save() sets saved=true synchronously before the await, and the Button's disabled expression includes `|| saved`, so a second click can't fire while the first is in flight."
-  },
-  {
     "file": "plugins/setting-resources/src/components/Profile.svelte",
     "id": "9b7451875e84",
     "handler": "on:click={() => {",

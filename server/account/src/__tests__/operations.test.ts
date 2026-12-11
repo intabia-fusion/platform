@@ -3160,7 +3160,9 @@ describe('account operations', () => {
             oldPassword: mockOldPassword,
             newPassword: mockNewPassword
           })
-        ).rejects.toThrow(new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {})))
+        ).rejects.toThrow(
+          new PlatformError(new Status(Severity.ERROR, platform.status.InvalidPassword, { account: mockAccountId }))
+        )
 
         expect(utils.setPassword).not.toHaveBeenCalled()
       })
@@ -3346,68 +3348,10 @@ describe('account operations', () => {
         )
       })
 
-      test('rejects password recovery for a blocked administrator', async () => {
-        const previous = process.env.ADMIN_EMAILS
-        process.env.ADMIN_EMAILS = mockEmail
-        const mockSocialId = {
-          _id: 'social-id' as PersonId,
-          personUuid: mockAccountId,
-          type: SocialIdType.EMAIL,
-          value: mockEmail,
-          key: `email:${mockEmail}`,
-          verifiedOn: 1
-        }
-        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
-          account: mockAccountId,
-          extra: { restoreEmail: mockEmail }
-        })
-        jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(mockSocialId)
-        jest.spyOn(utils, 'setPassword').mockResolvedValue()
-        jest.spyOn(utils, 'verifyPassword').mockReturnValue(true)
-        ;(mockDb.person.findOne as jest.Mock).mockResolvedValue({ firstName: 'Admin', lastName: '' })
-        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId, blockedOn: 1 })
-        try {
-          const methods = getMethods()
-          if (methods.restorePassword === undefined) throw new Error('Missing method')
-          const response = await methods.restorePassword(
-            mockCtx,
-            mockDb,
-            mockBranding,
-            { id: 1, params: { password: mockNewPassword } },
-            mockToken
-          )
-          expect(response.error.code).toBe(platform.status.AccountBlocked)
-          expect(utils.setPassword).not.toHaveBeenCalled()
-        } finally {
-          if (previous === undefined) delete process.env.ADMIN_EMAILS
-          else process.env.ADMIN_EMAILS = previous
-        }
-      })
-
-      test('rejects a blocked non-admin recovery token', async () => {
-        const previous = process.env.ADMIN_EMAILS
-        process.env.ADMIN_EMAILS = 'admin@example.com'
-        ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
-          account: mockAccountId,
-          extra: { restoreEmail: mockEmail }
-        })
-        jest.spyOn(utils, 'setPassword').mockResolvedValue()
-        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockAccountId, blockedOn: 1 })
-        try {
-          const methods = getMethods()
-          if (methods.restorePassword === undefined) throw new Error('Missing method')
-          const response = await methods.restorePassword(
-            mockCtx,
-            mockDb,
-            mockBranding,
-            { id: 1, params: { password: mockNewPassword } },
-            mockToken
-          )
-          expect(response.error.code).toBe(platform.status.AccountBlocked)
-          expect(utils.setPassword).not.toHaveBeenCalled()
-        } finally {
-          if (previous === undefined) delete process.env.ADMIN_EMAILS
-          else process.env.ADMIN_EMAILS = previous
+      test('does not expose the retired password endpoints', () => {
+        const methods = getMethods()
+        for (const method of ['restorePassword', 'requestPasswordReset', 'changePassword']) {
+          expect(methods).not.toHaveProperty(method)
         }
       })
     })

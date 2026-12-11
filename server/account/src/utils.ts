@@ -86,6 +86,8 @@ import {
   type Meta,
   type Operations,
   type OTP,
+  OTP_MAX_ATTEMPTS,
+  OTP_MISS_WAIT_MS,
   type OtpInfo,
   type OtpPurpose,
   type RegionInfo,
@@ -633,20 +635,17 @@ export function getSignUpLinkTtlMs (): number {
   return (getMetadata(accountPlugin.metadata.SignUpLinkTimeToLiveSec) ?? 7 * 24 * 60 * 60) * 1000
 }
 
-/** Which letter carries the code: sign in, admin panel action, or a person's own destructive action. */
-export type OtpKind = 'login' | 'admin' | 'operation'
+/** Which letter carries the code: sign-in, password reset, admin action, or account and workspace operations. */
+export type OtpKind = 'login' | 'admin' | 'operation' | 'password'
 
-// Once a streak of wrong guesses at login codes reaches the cap, no new code is issued for this long.
-export const OTP_MISS_WAIT_MS = 60 * 60 * 1000
-// A streak of wrong guesses at login codes starts over once the last of them is this old.
-export const OTP_MISS_DECAY_MS = 24 * 60 * 60 * 1000
+export { OTP_MAX_ATTEMPTS, OTP_MISS_WAIT_MS, OTP_MISS_DECAY_MS } from './types'
 
 type Issued = { info: OtpInfo } | { ts: number }
 
 // The wait before the next code, or undefined when one may be issued. Throws while wrong guesses hold the wait.
 function getOtpWait (
   purpose: OtpPurpose,
-  socialId: Pick<SocialId, 'loginOtpMisses' | 'loginOtpMissedOn'>,
+  socialId: Pick<SocialId, 'loginOtpMisses' | 'loginOtpMissedOn' | 'passwordOtpMisses' | 'passwordOtpMissedOn'>,
   otpData: Pick<OTP, 'createdOn' | 'expiresOn' | 'attempts'> | undefined,
   ts: number,
   retryDelayMs: number
@@ -658,13 +657,17 @@ function getOtpWait (
       ? (socialId.loginOtpMissedOn ?? 0) + OTP_MISS_WAIT_MS
       : 0
   const rowRetryOn = otpData !== undefined && otpData.expiresOn > ts ? otpData.createdOn + retryDelayMs : 0
-  const retryOn = Math.max(rowRetryOn, missRetry)
+  const passwordRetry =
+    purpose === 'password' && (socialId.passwordOtpMisses ?? 0) >= OTP_MAX_ATTEMPTS
+      ? (socialId.passwordOtpMissedOn ?? 0) + OTP_MISS_WAIT_MS
+      : 0
+  const retryOn = Math.max(rowRetryOn, missRetry, passwordRetry)
   if (retryOn <= ts) {
     return undefined
   }
   // With wrong guesses holding the wait and no code left to type, "sent" leads the form nowhere.
   const typeable = otpData !== undefined && otpData.expiresOn > ts && otpData.attempts < OTP_MAX_ATTEMPTS
-  if (missRetry > ts && !typeable) {
+  if (passwordRetry > ts || (missRetry > ts && !typeable)) {
     const minutes = Math.ceil((retryOn - ts) / 60000)
     throw new PlatformError(new Status(Severity.ERROR, platform.status.TooManyOtpAttempts, { retryOn, minutes }))
   }
@@ -816,7 +819,7 @@ export async function sendOtp (
   ttlSec?: number,
   kind: Exclude<OtpKind, 'login'> = 'operation'
 ): Promise<OtpInfo> {
-  const purpose = 'operation'
+  const purpose = kind === 'password' ? 'password' : 'operation'
   const retryDelayMs = getOtpRetryDelayMs()
   const ttlMs = (ttlSec ?? getMetadata(accountPlugin.metadata.OtpTimeToLiveSec) ?? 60) * 1000
 
@@ -884,6 +887,10 @@ export async function sendOtpEmail (
     textKey = accountPlugin.string.AdminOtpText
     htmlKey = accountPlugin.string.AdminOtpHTML
     subjectKey = accountPlugin.string.AdminOtpSubject
+  } else if (kind === 'password') {
+    textKey = accountPlugin.string.PasswordOtpText
+    htmlKey = accountPlugin.string.PasswordOtpHTML
+    subjectKey = accountPlugin.string.PasswordOtpSubject
   } else if (kind === 'operation') {
     textKey = accountPlugin.string.OperationOtpText
     htmlKey = accountPlugin.string.OperationOtpHTML
@@ -922,8 +929,6 @@ export async function sendOtpEmail (
   )
   ctx.info('OTP email queued to mail service', { to })
 }
-
-export const OTP_MAX_ATTEMPTS = 5
 
 /**
  * Counts one guess against the newest live code of the social id and purpose (equal createdOn:
@@ -1457,18 +1462,18 @@ export async function resolvePasswordAging (
   if (extra?.authMethod !== 'password') {
     return 'ok'
   }
-  if (workspace.passwordAgingRule == null || workspace.passwordAgingRule <= 0) {
+  // Postgres may return the INT8 rule as a string.
+  const days = Number(workspace.passwordAgingRule ?? 0)
+  if (!Number.isFinite(days) || days <= 0) {
     return 'ok'
   }
 
   const day = 24 * 60 * 60 * 1000
   const now = Date.now()
-  if (await isPasswordChangedSince(db, account, now - workspace.passwordAgingRule * day)) {
+  if (await isPasswordChangedSince(db, account, now - days * day)) {
     return 'ok'
   }
-  if (
-    await isPasswordChangedSince(db, account, now - (workspace.passwordAgingRule + PASSWORD_AGING_GRACE_DAYS) * day)
-  ) {
+  if (await isPasswordChangedSince(db, account, now - (days + PASSWORD_AGING_GRACE_DAYS) * day)) {
     return 'warn'
   }
   return 'expired'

@@ -129,7 +129,18 @@ export function getMigrations (ns: string, flavor: DBFlavor): [string, string][]
     getV60Migration(ns),
     getV63Migration(ns, flavor),
     getV64Migration(ns),
-    getV65Migration(ns, flavor)
+    getV65Migration(ns, flavor),
+    getV66Migration(ns, flavor)
+  ]
+}
+
+function getV66Migration (ns: string, flavor: DBFlavor): [string, string] {
+  const types = dbTypes[flavor]
+  return [
+    'account_db_v66_password_otp_misses',
+    `ALTER TABLE ${ns}.social_id
+     ADD COLUMN IF NOT EXISTS password_otp_misses ${types.int4} NOT NULL DEFAULT 0,
+     ADD COLUMN IF NOT EXISTS password_otp_missed_on ${types.int8} NOT NULL DEFAULT 0;`
   ]
 }
 

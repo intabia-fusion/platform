@@ -43,20 +43,32 @@ export async function closeAccountDb (): Promise<void> {
  * Latest live OTP code for an email. Retries: the code row is written during the request, so
  * a fast test can look before it lands.
  */
-export async function getOtpCode (email: string, timeoutMs = 10000): Promise<string> {
+export async function getOtpCode (
+  email: string,
+  timeoutMs = 10000,
+  purpose: 'login' | 'password' = 'login'
+): Promise<string> {
   const db = await getDb()
   const normalized = email.toLowerCase().trim()
   const deadline = Date.now() + timeoutMs
 
   while (true) {
-    const otp = await db.withEmailOtp(normalized, async (state) => ({ code: state.code, expiresOn: state.expiresOn }))
-    if (otp.code != null && otp.expiresOn > Date.now()) return otp.code
+    const otp =
+      purpose === 'password'
+        ? await getPasswordOtp(db, normalized)
+        : await db.withEmailOtp(normalized, async (state) => ({ code: state.code, expiresOn: state.expiresOn }))
+    if (otp?.code != null && otp.expiresOn > Date.now()) return otp.code
 
     if (Date.now() > deadline) {
       throw new Error(`No live OTP code for ${email}`)
     }
     await new Promise((resolve) => setTimeout(resolve, 200))
   }
+}
+
+async function getPasswordOtp (db: AccountDB, email: string): Promise<{ code: string, expiresOn: number } | null> {
+  const identity = await db.socialId.findOne({ type: SocialIdType.EMAIL, value: email })
+  return identity === null ? null : await db.otp.findOne({ socialId: identity._id, purpose: 'password' })
 }
 
 /** Drops every OTP for an email so the next request cannot reuse a still-valid code. */

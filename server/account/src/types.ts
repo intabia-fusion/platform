@@ -61,6 +61,8 @@ export interface SocialId extends SocialIdBase {
   verifiedOn?: Timestamp
   loginOtpMisses?: number // Wrong guesses at sign in codes in a row; a confirmed sign in resets it
   loginOtpMissedOn?: Timestamp // When the last of them was made
+  passwordOtpMisses?: number
+  passwordOtpMissedOn?: Timestamp
 }
 
 export interface Account {
@@ -170,7 +172,11 @@ export interface Workspace {
 
 /** A sign in code, or a code that confirms an action of the signed in person (leave, delete). */
 // 'login-link' rows hold the sha256 of a one-time sign in link token in `code`; no code lookup matches them.
-export type OtpPurpose = 'login' | 'operation' | 'login-link'
+export type OtpPurpose = 'login' | 'operation' | 'login-link' | 'password' | 'password-grant'
+
+export const OTP_MAX_ATTEMPTS = 5
+export const OTP_MISS_WAIT_MS = 60 * 60 * 1000
+export const OTP_MISS_DECAY_MS = 24 * 60 * 60 * 1000
 
 export interface OTP {
   socialId: PersonId
@@ -718,6 +724,19 @@ export interface AccountDB {
   // Clears needs_reindex in one conditional update. True only for the caller that actually cleared it.
   takeNeedsReindex: (workspace: WorkspaceUuid) => Promise<boolean>
   setPassword: (accountId: AccountUuid, passwordHash: Buffer, salt: Buffer) => Promise<void>
+  setPasswordWithGrant: (
+    accountId: AccountUuid,
+    socialId: PersonId,
+    email: string,
+    grant: string,
+    passwordHash: Buffer,
+    salt: Buffer
+  ) => Promise<boolean>
+  verifyPasswordOtp: (
+    recipient: SocialId,
+    code: string,
+    grant: Pick<OTP, 'code' | 'createdOn' | 'expiresOn'>
+  ) => Promise<boolean>
   resetPassword: (accountId: AccountUuid) => Promise<void>
   deleteAccount: (accountId: AccountUuid) => Promise<void>
   /** Purge an unfinished signup: person + social ids, no account row involved */

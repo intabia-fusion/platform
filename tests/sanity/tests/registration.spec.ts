@@ -117,7 +117,7 @@ test.describe('registration test', () => {
 
     for (const [path, requestMethod] of [
       ['signup', 'requestEmailOtp'],
-      ['password', 'requestPasswordReset']
+      ['password', 'requestPasswordOtp']
     ] as const) {
       test(`shows the format error for a doubled email on ${path}`, { tag: '@ru' }, async ({ page }) => {
         await page.route(/\/_account\/?$/, async (route) => {
@@ -683,22 +683,21 @@ test.describe('registration test', () => {
     const value = email('recovery-onboarding')
     const consent = { personalData: true, rules: true }
     await anon.requestEmailOtp(value, { consent })
-    const loginInfo = await anon.confirmEmailOtp(value, await getOtpCode(value), { kind: 'workspace' }, consent)
-
-    await page.route(/\/_account\/?$/, async (route) => {
-      const request = route.request()
-      if (request.method() === 'POST' && request.postDataJSON()?.method === 'restorePassword') {
-        await route.fulfill({ json: { result: loginInfo } })
-      } else {
-        await route.continue()
-      }
-    })
+    await anon.confirmEmailOtp(value, await getOtpCode(value), { kind: 'workspace' }, consent)
     await loginPage.enableOtp()
-    await page.goto(`${PlatformURI}/login/recovery?id=recovery-token`)
-    const password = page.locator('input[name="new-password"]')
-    await password.nth(0).fill('New-password1!')
-    await password.nth(1).fill('New-password1!')
-    await page.getByRole('button', { name: 'Recover', exact: true }).click()
+    await page.goto(`${PlatformURI}/login/recovery?id=old-recovery-link`)
+    await expect(page).toHaveURL(/\/login\/password$/)
+    await page.locator('input[name="email"]').fill(value)
+    await page.getByRole('button', { name: 'Send code', exact: true }).click()
+    await page
+      .getByRole('group', { name: 'Enter code' })
+      .getByRole('textbox')
+      .first()
+      .fill(await getOtpCode(value, 10000, 'password'))
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await page.locator('input[name="password"]').fill('New-password1!')
+    await page.locator('input[name="password2"]').fill('New-password1!')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page).toHaveURL(/\/login\/onboarding(?:\?|$)/)
     await expect(page.locator('input[name="workspace"]')).toBeVisible()
   })

@@ -1781,12 +1781,17 @@ describe('account utils', () => {
       jest.clearAllMocks()
     })
 
-    test('should delete expired OTP records', async () => {
-      await cleanExpiredOtp(mockDb)
+    test('deletes all expired codes', async () => {
+      const now = 1_800_000_000_000
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now)
+      try {
+        await cleanExpiredOtp(mockDb)
 
-      expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({
-        expiresOn: { $lte: expect.any(Number) }
-      })
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledTimes(1)
+        expect(mockDb.otp.deleteMany).toHaveBeenCalledWith({ expiresOn: { $lte: now } })
+      } finally {
+        clock.mockRestore()
+      }
     })
 
     test('should sweep stale sign up links without touching guest links', async () => {

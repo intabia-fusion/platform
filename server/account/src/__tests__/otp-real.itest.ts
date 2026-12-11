@@ -108,7 +108,11 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
   let other: SocialId
   const previousRegionConfig = process.env.REGION_CONFIG_JSON
 
-  const insertCode = async (purpose: 'login' | 'operation', code: string, expiresOn?: number): Promise<void> => {
+  const insertCode = async (
+    purpose: 'login' | 'operation' | 'password' | 'password-grant',
+    code: string,
+    expiresOn?: number
+  ): Promise<void> => {
     if (purpose === 'login') {
       await accountDb.withEmailOtp(email, async (state) => {
         state.code = code
@@ -204,6 +208,106 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
 
   afterEach(() => {
     jest.restoreAllMocks()
+  })
+
+  describe('password OTP', () => {
+    const grant = (): { code: string, createdOn: number, expiresOn: number } => ({
+      code: 'grant-hash',
+      createdOn: Date.now(),
+      expiresOn: Date.now() + 60_000
+    })
+
+    it('can verify the same code after a failed grant insert', async () => {
+      const code = '123456'
+      await insertCode('password', code)
+      jest.spyOn(accountDb.otp, 'insertOne').mockRejectedValueOnce(new Error('Grant insert failed'))
+
+      await expect(accountDb.verifyPasswordOtp(social, code, grant())).rejects.toThrow('Grant insert failed')
+      expect(await accountDb.otp.findOne({ socialId: social._id, purpose: 'password-grant' })).toBeNull()
+      await expect(accountDb.verifyPasswordOtp(social, code, grant())).resolves.toBe(true)
+      await expect(accountDb.verifyPasswordOtp(social, code, grant())).resolves.toBe(false)
+    })
+
+    it('keeps the per-email attempt limit after a resend and code expiration', async () => {
+      const code = '123456'
+      await insertCode('password', code)
+      for (let i = 0; i < 3; i++) {
+        await expect(accountDb.verifyPasswordOtp(social, '000000', grant())).resolves.toBe(false)
+      }
+      await accountDb.otp.update({ socialId: social._id, purpose: 'password' }, { createdOn: Date.now() - 2_000 })
+      await sendOtp(ctx, accountDb, null, await reread(), 600, 'password')
+      const row = await accountDb.otp.findOne({ socialId: social._id, purpose: 'password' })
+      if (row == null) throw new Error('Expected reissued OTP')
+
+      const wrong = row.code === '000000' ? '000001' : '000000'
+      for (let i = 0; i < 2; i++) {
+        await expect(accountDb.verifyPasswordOtp(social, wrong, grant())).resolves.toBe(false)
+      }
+      expect(await reread()).toMatchObject({ passwordOtpMisses: 5, loginOtpMisses: 0 })
+      expect(await reread(other)).toMatchObject({ passwordOtpMisses: 0 })
+      await expect(accountDb.verifyPasswordOtp(social, row.code, grant())).resolves.toBe(false)
+      await accountDb.otp.update({ socialId: social._id, purpose: 'password' }, { expiresOn: Date.now() - 1 })
+      await accountUtils.cleanExpiredOtp(accountDb)
+      expect(await accountDb.otp.findOne({ socialId: social._id, purpose: 'password' })).toBeNull()
+      await expect(sendOtp(ctx, accountDb, null, await reread(), 600, 'password')).rejects.toMatchObject({
+        status: { code: platform.status.TooManyOtpAttempts }
+      })
+    })
+
+    it('can save again when resetting failed-attempt counters fails', async () => {
+      const oldPassword = 'Original123!'
+      const newPassword = 'New!Password12'
+      const salt = crypto.randomBytes(32)
+      await accountDb.setPassword(personUuid, accountUtils.hashWithSalt(oldPassword, salt), salt)
+      await accountDb.account.update({ uuid: personUuid }, { failedLoginAttempts: 3 })
+      await plantMisses()
+      await accountDb.withEmailOtp(email, async (state) => {
+        state.misses = 5
+        state.missedOn = Date.now()
+      })
+      const code = grant().code
+      await insertCode('password-grant', code)
+      const save = async (): Promise<boolean> =>
+        await accountDb.setPasswordWithGrant(
+          personUuid,
+          social._id,
+          email,
+          code,
+          accountUtils.hashWithSalt(newPassword, salt),
+          salt
+        )
+      const readAccount = async (): Promise<NonNullable<Awaited<ReturnType<typeof accountDb.account.findOne>>>> => {
+        const account = await accountDb.account.findOne({ uuid: personUuid })
+        if (account == null) throw new Error('Expected account')
+        return account
+      }
+      jest.spyOn(accountDb.socialId, 'update').mockRejectedValueOnce(new Error('Counter reset failed'))
+
+      await expect(save()).rejects.toThrow('Counter reset failed')
+      const before = await readAccount()
+      expect(accountUtils.verifyPassword(oldPassword, before.hash, before.salt)).toBe(true)
+      expect(before.failedLoginAttempts).toBe(3)
+      expect(await counters()).toEqual([
+        [5, 'stamped'],
+        [7, 'stamped']
+      ])
+      await accountDb.withEmailOtp(email, async (state) => {
+        expect(state.misses).toBe(5)
+      })
+
+      await expect(save()).resolves.toBe(true)
+      const after = await readAccount()
+      expect(accountUtils.verifyPassword(newPassword, after.hash, after.salt)).toBe(true)
+      expect(after.failedLoginAttempts).toBe(0)
+      expect(await counters()).toEqual([
+        [0, 0],
+        [0, 0]
+      ])
+      await accountDb.withEmailOtp(email, async (state) => {
+        expect(state.misses).toBe(0)
+      })
+      await expect(save()).resolves.toBe(false)
+    })
   })
 
   it('skips existing accounts without changing passwords and permits repeated imports', async () => {
