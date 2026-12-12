@@ -59,6 +59,13 @@ if [ -n "$DOCS_OVERLAY" ]; then
     export STAND_EXTRA_COMPOSE="${STAND_EXTRA_COMPOSE:+${STAND_EXTRA_COMPOSE},}${DOCS_OVERLAY}"
 fi
 
+if [ "${STAND_MONITORING:-0}" = 1 ] && [ "${STAND_BACKEND:-compose}" != k3s ]; then
+    export STAND_EXTRA_COMPOSE="${STAND_EXTRA_COMPOSE:+${STAND_EXTRA_COMPOSE},}docker-compose.monitoring.yaml"
+    export STAND_OTEL_LOGGER_ENABLED=false
+    [ "${STAND_MONITORING_LOGS:-0}" != 1 ] || export STAND_OTEL_LOGGER_ENABLED=true
+    echo "ClickStack UI: http://127.0.0.1:18082"
+fi
+
 ../dev/test-base/run.sh "$STAND"
 
 # The media sanity tests need an mp4 and a docx; generate them with the stand images once the

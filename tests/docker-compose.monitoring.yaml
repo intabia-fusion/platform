@@ -1,0 +1,107 @@
+x-monitoring-environment: &monitoring-environment
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://clickstack:4318
+  OTEL_EXPORTER_OTLP_HEADERS: authorization=7f3c2a91-4b8e-4d2a-9c1f-6e5d8b3a2c10
+  OTEL_EXPORTER_OTLP_COMPRESSION: none
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: '0.1'
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment=sanity
+  OTEL_LOGGER_ENABLED: ${STAND_OTEL_LOGGER_ENABLED:-false}
+
+x-monitoring-dependency: &monitoring-dependency
+  clickstack-bootstrap:
+    condition: service_completed_successfully
+
+services:
+  clickstack:
+    image: clickhouse/clickstack-all-in-one:2.8.0
+    environment:
+      FRONTEND_URL: http://127.0.0.1:18082
+    ports:
+      - 127.0.0.1:18082:8080
+  clickstack-bootstrap:
+    image: clickhouse/clickstack-all-in-one:2.8.0
+    entrypoint: ["/bin/sh", "/monitoring-bootstrap.sh"]
+    network_mode: service:clickstack
+    volumes:
+      - ./monitoring-bootstrap.sh:/monitoring-bootstrap.sh:ro
+    depends_on:
+      clickstack:
+        condition: service_started
+  stream:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  time-machine:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  webhook:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  activity:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  account:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  workspace:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  front0:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  transactor0:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  collaborator0:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  rekoni:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  fulltext:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  stats:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  analytics:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  notifications:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  datalake:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  media:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  preview:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  link-preview:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  billing:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  payment:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  tbank-subscriptions:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  love:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  aibot_client_llm:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  aibot:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  sign:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency
+  print:
+    environment: *monitoring-environment
+    depends_on: *monitoring-dependency

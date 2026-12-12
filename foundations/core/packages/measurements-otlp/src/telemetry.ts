@@ -22,13 +22,10 @@ import {
   Span,
   SpanStatusCode,
   trace,
-  type Attributes,
   type Context,
   type Gauge,
   type Histogram,
-  type Link,
   type Meter,
-  type SpanKind,
   type Tracer
 } from '@opentelemetry/api'
 import { Logger, SeverityNumber } from '@opentelemetry/api-logs'
@@ -43,16 +40,7 @@ import { resourceFromAttributes } from '@opentelemetry/resources'
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { NodeSDK } from '@opentelemetry/sdk-node'
-import {
-  AlwaysOffSampler,
-  AlwaysOnSampler,
-  BatchSpanProcessor,
-  ParentBasedSampler,
-  SamplingDecision,
-  TraceIdRatioBasedSampler,
-  type Sampler,
-  type SamplingResult
-} from '@opentelemetry/sdk-trace-node'
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-node'
 
 class MetricsContext {
   // One Gauge per counter name. We do NOT skip equal values: OTLP periodic reader
@@ -101,22 +89,39 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
   st = platformNow()
   contextData: object = {}
   isDone = false
-  private failed = false
+  private failure: any
+  private readonly startTime = Date.now()
+  private createSpan = false
+  private inheritSpan = false
+
+  private ensureSpan (): void {
+    if (!this.createSpan || this.span !== undefined || this.isDone) return
+    let parentContext = this.context ?? context.active()
+    if (!this.inheritSpan && this.parent instanceof OpenTelemetryMetricsContext) {
+      const parent = this.parent
+      if (!parent.isDone && platformNow() - parent.st >= SLOW_OPERATION_MS) parent.ensureSpan()
+      if (parent.span !== undefined) parentContext = trace.setSpan(parentContext, parent.span)
+    }
+    this.span = this.tracer.startSpan(this.name, { startTime: this.startTime }, parentContext)
+  }
 
   private done (value?: number, override?: boolean): void {
     if (!this.isDone) {
+      const elapsed = platformNow() - this.st
+      if (elapsed >= SLOW_OPERATION_MS) this.ensureSpan()
       this.isDone = true
-      // The detailed params (SQL text, query) are only useful for slow or failed operations;
-      // evaluating them for every findAll was the largest source of trace/metric cardinality.
-      const elapsed = platformNowDiff(this.st)
-      const fullParams =
-        this.failed || elapsed > SLOW_OPERATION_MS
-          ? typeof this.fullParams === 'function'
-            ? this.fullParams()
-            : this.fullParams
-          : {}
+      const fullParams = typeof this.fullParams === 'function' ? this.fullParams() : this.fullParams
       updateMeasure(this.metrics, this.st, this.params, fullParams, (spend) => {}, value, override)
-      this.span?.end()
+      if (this.span !== undefined) {
+        for (const [k, v] of Object.entries({ ...this.params, ...fullParams })) {
+          this.span.setAttribute(k, typeof v === 'object' ? JSON.stringify(v) : v as any)
+        }
+        if (this.failure !== undefined) {
+          this.span.recordException(this.failure instanceof Error || typeof this.failure === 'string' ? this.failure : String(this.failure))
+          this.span.setStatus({ code: SpanStatusCode.ERROR, message: this.failure?.message })
+        }
+        this.span.end(this.startTime + elapsed)
+      }
     }
   }
 
@@ -124,7 +129,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
     name: string,
     readonly tracer: Tracer,
     readonly context: Context | undefined,
-    readonly span: Span | undefined,
+    public span: Span | undefined,
     params: ParamsType,
     fullParams: FullParamsType | (() => FullParamsType) = {},
     metrics: Metrics = newMetrics(),
@@ -179,34 +184,25 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
       meta?: Record<string, string | number | boolean>
     }
   ): MeasureContext {
-    let _span: Span | undefined
     let childContext: Context | undefined
+    let extractedSpan = false
     if (opt?.span === true || opt?.span === 'inherit') {
-      childContext = opt?.span === 'inherit' ? context.active() : (this.context ?? context.active())
-
+      childContext = opt.span === 'inherit' ? context.active() : (this.context ?? context.active())
       if (opt.meta !== undefined && Object.keys(opt.meta).length > 0) {
-        // We need to set meta params
-        childContext = propagation.extract(childContext ?? context.active(), opt.meta)
-      }
-      _span = this.tracer.startSpan(name, undefined, childContext)
-
-      const spanParams = [...Object.entries(params)]
-      for (const [k, v] of spanParams) {
-        _span?.setAttribute(k, v as any)
+        const previousSpan = trace.getSpanContext(childContext)
+        childContext = propagation.extract(childContext, opt.meta)
+        extractedSpan = trace.getSpanContext(childContext) !== previousSpan
       }
     }
     if (opt?.span === 'disable') {
       childContext = suppressTracing(childContext ?? context.active())
-    }
-    if (childContext !== undefined && _span !== undefined) {
-      childContext = trace.setSpan(childContext, _span)
     }
 
     const result = new OpenTelemetryMetricsContext(
       name,
       this.tracer,
       childContext,
-      _span,
+      undefined,
       params,
       opt?.fullParams ?? {},
       childMetrics(this.metrics, [name]),
@@ -216,6 +212,8 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
       this.otlpLogger,
       this.meter
     )
+    result.createSpan = opt?.span === true || opt?.span === 'inherit'
+    result.inheritSpan = opt?.span === 'inherit' || extractedSpan
     result.id = this.id
     result.contextData = this.contextData
     return result
@@ -223,8 +221,14 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
 
   extractMeta (): Record<string, string | number | boolean> {
     const headers: Record<string, string> = {}
+    if (platformNow() - this.st >= SLOW_OPERATION_MS) this.ensureSpan()
     if (this.context !== undefined) {
-      propagation.inject(this.context, headers)
+      let activeContext = this.context
+      if (this.span !== undefined) activeContext = trace.setSpan(activeContext, this.span)
+      else if (this.createSpan && !this.inheritSpan && this.parent instanceof OpenTelemetryMetricsContext && this.parent.span !== undefined) {
+        activeContext = trace.setSpan(activeContext, this.parent.span)
+      }
+      propagation.inject(activeContext, headers)
     }
     return headers
   }
@@ -242,64 +246,32 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
       span: opt?.span ?? true,
       meta: opt?.meta
     })
-    let needFinally = true
-    try {
-      const _context = (c as OpenTelemetryMetricsContext).context
-
-      const span = (c as OpenTelemetryMetricsContext).span
-
-      const value = _context !== undefined ? context.with(_context, () => op(c)) : op(c)
-      if (value instanceof Promise) {
-        needFinally = false
-        let failed = false
-        if (span !== undefined && opt?.suspendErrors !== true) {
-          void value.catch((err) => {
-            failed = true
-            ;(c as OpenTelemetryMetricsContext).failed = true
-            span?.recordException(err)
-            span?.setStatus({
-              code: SpanStatusCode.ERROR,
-              message: err.message
-            })
-          })
-        }
-        return value.finally(() => {
-          const elapsed = platformNowDiff((c as OpenTelemetryMetricsContext).st)
-          if (span !== undefined && (failed || elapsed > SLOW_OPERATION_MS)) {
-            const fParams = typeof fullParams === 'function' ? fullParams() : fullParams
-            const spanParams = [...Object.entries(params), ...Object.entries(fParams ?? {})]
-            for (const [k, v] of spanParams) {
-              span?.setAttribute(k, typeof v === 'object' ? JSON.stringify(v) : v)
-            }
-          }
-          c.end()
-          if (opt?.metric !== undefined) {
-            this.recordDuration(opt.metric, elapsed, { op: name, ...params })
-          }
-          if (opt?.log === true) {
-            this.logger.logOperation(name, elapsed, {
-              ...params,
-              ...fullParams
-            })
-          }
-        })
-      } else {
-        if (value == null) {
-          return nullPromise as Promise<T>
-        }
-        return Promise.resolve(value)
-      }
-    } finally {
-      if (needFinally) {
-        if (opt?.metric !== undefined) {
-          this.recordDuration(opt.metric, platformNowDiff((c as OpenTelemetryMetricsContext).st), {
-            op: name,
-            ...params
-          })
-        }
-        c.end()
-      }
+    const child = c as OpenTelemetryMetricsContext
+    const finish = (): number => {
+      const elapsed = platformNowDiff(child.st)
+      c.end()
+      if (opt?.metric !== undefined) this.recordDuration(opt.metric, elapsed, { op: name, ...params })
+      return elapsed
     }
+    let value: T | Promise<T>
+    try {
+      value = child.context !== undefined ? context.with(child.context, () => op(c)) : op(c)
+    } catch (err) {
+      if (opt?.suspendErrors !== true) child.failure = err
+      finish()
+      throw err
+    }
+    if (value instanceof Promise) {
+      return value.catch((err) => {
+        if (opt?.suspendErrors !== true) child.failure = err
+        throw err
+      }).finally(() => {
+        const elapsed = finish()
+        if (opt?.log === true) this.logger.logOperation(name, elapsed, { ...params, ...fullParams })
+      })
+    }
+    finish()
+    return value == null ? nullPromise as Promise<T> : Promise.resolve(value)
   }
 
   withSync<T>(
@@ -309,12 +281,18 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
     fullParams?: ParamsType | (() => FullParamsType),
     opt?: WithOptions
   ): T {
-    const c = this.newChild(name, params, { fullParams, logger: this.logger, span: opt?.span ?? true })
-    const _context = (c as OpenTelemetryMetricsContext).context
+    const c = this.newChild(name, opt?.inheritParams === true ? { ...this.params, ...params } : params, {
+      fullParams, logger: this.logger, span: opt?.span ?? true, meta: opt?.meta
+    }) as OpenTelemetryMetricsContext
     try {
-      return _context !== undefined ? context.with(_context, () => op(c)) : op(c)
+      return c.context !== undefined ? context.with(c.context, () => op(c)) : op(c)
+    } catch (err) {
+      if (opt?.suspendErrors !== true) c.failure = err
+      throw err
     } finally {
+      const elapsed = platformNowDiff(c.st)
       c.end()
+      if (opt?.metric !== undefined) this.recordDuration(opt.metric, elapsed, { op: name, ...params })
     }
   }
 
@@ -431,65 +409,6 @@ let loggerProvider: LoggerProvider | undefined
 
 const SLOW_OPERATION_MS = 100
 
-const INTERNAL_SPAN_NAMES = new Set(['setup-collaborators', 'set-collaborators-on-doc-create'])
-
-function isInternalSpan (spanName: string): boolean {
-  // Fulltext's process-document is the actual indexing work; the other process-* spans are
-  // per-trigger bookkeeping (move/remove/collection/sync/async wrappers) created for every tx.
-  if (spanName === 'process-document') return false
-  if (spanName.startsWith('process-')) return true
-  if (spanName.startsWith('server-') && spanName.includes(':trigger:')) return true
-  if (spanName.startsWith('derivedTx ->')) return true
-  return INTERNAL_SPAN_NAMES.has(spanName)
-}
-
-class InternalSpanSampler implements Sampler {
-  constructor (readonly base: Sampler) {}
-
-  shouldSample (
-    parentContext: Context,
-    traceId: string,
-    spanName: string,
-    spanKind: SpanKind,
-    attributes: Attributes,
-    links: Link[]
-  ): SamplingResult {
-    if (isInternalSpan(spanName)) {
-      return { decision: SamplingDecision.NOT_RECORD }
-    }
-    return this.base.shouldSample(parentContext, traceId, spanName, spanKind, attributes, links)
-  }
-
-  toString (): string {
-    return `InternalSpanSampler(${this.base.toString()})`
-  }
-}
-
-function createInternalSpanSampler (): Sampler {
-  const ratio = Number.parseFloat(process.env.OTEL_TRACES_SAMPLER_ARG ?? '1')
-  const samplerName = process.env.OTEL_TRACES_SAMPLER ?? 'parentbased_always_on'
-  const safeRatio = Number.isFinite(ratio) ? ratio : 1
-  let base: Sampler
-  switch (samplerName) {
-    case 'always_off':
-      base = new AlwaysOffSampler()
-      break
-    case 'traceidratio':
-      base = new TraceIdRatioBasedSampler(safeRatio)
-      break
-    case 'parentbased_traceidratio':
-      base = new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(safeRatio) })
-      break
-    case 'parentbased_always_off':
-      base = new ParentBasedSampler({ root: new AlwaysOffSampler() })
-      break
-    default:
-      base = new ParentBasedSampler({ root: new AlwaysOnSampler() })
-      break
-  }
-  return new InternalSpanSampler(base)
-}
-
 export function initOpenTelemetrySDK (serviceName: string, version: string): boolean {
   if (sdk !== undefined) {
     return true
@@ -567,7 +486,6 @@ export function initOpenTelemetrySDK (serviceName: string, version: string): boo
     }),
     instrumentations: [getNodeAutoInstrumentations()],
     idGenerator: new AWSXRayIdGenerator(),
-    sampler: createInternalSpanSampler(),
     logRecordProcessors: [batchLogProcessor],
     metricReader
   })

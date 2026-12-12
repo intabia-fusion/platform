@@ -2,6 +2,7 @@
 
 # Build, prepare the stand, run the sanity suite with telemetry against the stand's own front
 # (no dev front). Usage: ./dotest.sh [iterations] [minifier,...]; workspaces restore between runs.
+# STAND_MONITORING=1 enables ClickStack on the Compose stand; STAND_MONITORING_LOGS=1 also exports logs.
 
 set -euo pipefail
 

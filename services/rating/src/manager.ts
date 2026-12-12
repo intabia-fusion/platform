@@ -132,6 +132,8 @@ export class WorkspaceManager {
         await this.processRatingEvents(ctx, msgs, control)
       },
       {
+        batchBoundary: (previous, next) => previous.workspace !== next.workspace ||
+          previous.value.type !== QueueRatingEvent.Calculate || next.value.type !== QueueRatingEvent.Calculate,
         batchSize: parseIntInRange(process.env.RATING_EVENT_BATCH_SIZE, 100, 1, 500),
         batchTimeout: parseIntInRange(process.env.RATING_EVENT_BATCH_TIMEOUT, 100, 0, 5000)
       }
@@ -154,6 +156,7 @@ export class WorkspaceManager {
         await this.processTxTransactions(ctx, msgs)
       },
       {
+        batchBoundary: (previous, next) => previous.workspace !== next.workspace,
         batchSize: parseIntInRange(process.env.RATING_TX_BATCH_SIZE, 100, 1, 500),
         batchTimeout: parseIntInRange(process.env.RATING_TX_BATCH_TIMEOUT, 100, 0, 5000)
       }
@@ -162,7 +165,7 @@ export class WorkspaceManager {
 
   private async processTxTransactions (ctx: MeasureContext, msgs: ConsumerMessage<TxCUD<Doc>>[]): Promise<void> {
     try {
-      const byWorkspace = new Map<WorkspaceUuid, Tx[]>()
+      const txes: Tx[] = []
       for (const m of msgs) {
         const tx = m.value
         if (tx.objectSpace === core.space.DerivedTx) {
@@ -180,25 +183,15 @@ export class WorkspaceManager {
           continue
         }
 
-        let list = byWorkspace.get(m.workspace)
-        if (list === undefined) {
-          list = []
-          byWorkspace.set(m.workspace, list)
-        }
-        list.push(tx)
+        txes.push(tx)
       }
 
-      for (const [ws, txes] of byWorkspace) {
-        if (txes.length > 0) {
-          await this.ratingProducer.send(
-            ctx,
-            ws,
-            txes.map((tx) => ratingEvents.calculate(tx))
-          )
-        }
+      if (txes.length > 0) {
+        await this.ratingProducer.send(ctx, msgs[0].workspace, txes.map((tx) => ratingEvents.calculate(tx)))
       }
     } catch (err: any) {
       this.ctx.error('Could not process transactions', { err, count: msgs.length })
+      throw err
     }
   }
 
@@ -240,45 +233,19 @@ export class WorkspaceManager {
     msgs: ConsumerMessage<QueueRatingMessage>[],
     control: ConsumerControl
   ): Promise<void> {
-    const byWorkspace = new Map<WorkspaceUuid, Tx[]>()
-    for (const m of msgs) {
-      const mm = m.value
-      ctx.info('rating event', { type: mm.type, workspace: m.workspace })
-      if (mm.type === QueueRatingEvent.Reindex) {
-        await this.processRatingEvent(ctx, m, control)
-        continue
-      }
-      if (mm.type !== QueueRatingEvent.Calculate) {
-        continue
-      }
-      if (this.restoring.has(m.workspace)) {
-        continue
-      }
-      let list = byWorkspace.get(m.workspace)
-      if (list === undefined) {
-        list = []
-        byWorkspace.set(m.workspace, list)
-      }
-      list.push((mm as QueueCalculateMessage).tx)
+    const message = msgs[0]
+    const mm = message.value
+    ctx.info('rating event', { type: mm.type, workspace: message.workspace })
+    if (mm.type === QueueRatingEvent.Reindex) {
+      await this.processRatingEvent(ctx, message, control)
+      return
     }
-
-    for (const [ws, txes] of byWorkspace) {
-      await control.heartbeat()
-      await this.withRating(
-        ctx,
-        ws,
-        true,
-        async (indexer) => {
-          try {
-            await indexer.calculate(ctx, txes, control)
-          } catch (err: any) {
-            ctx.error('failed to reindex domain', { workspace: ws })
-            throw err
-          }
-        },
-        control
-      )
-    }
+    if (mm.type !== QueueRatingEvent.Calculate || this.restoring.has(message.workspace)) return
+    const txes = msgs.map((m) => (m.value as QueueCalculateMessage).tx)
+    await control.heartbeat()
+    await this.withRating(ctx, message.workspace, true, async (indexer) => {
+      await indexer.calculate(ctx, txes, control)
+    }, control)
   }
 
   private async processRatingEvent (

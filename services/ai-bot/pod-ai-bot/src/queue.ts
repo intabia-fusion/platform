@@ -289,7 +289,7 @@ function startWorkspaceConsumer (boot: Boot): void {
 }
 
 /** event-router role: read ai-queue, route each event to the provider topic `llm-<id>`. */
-async function startEventRouter (boot: Boot): Promise<void> {
+export async function startEventRouter (boot: Boot): Promise<void> {
   const { ctx, queue } = boot
 
   const topics = providerTopics(config.AIProviders)
@@ -307,34 +307,31 @@ async function startEventRouter (boot: Boot): Promise<void> {
     getDeadletterTopic(QueueTopic.AIQueue)
   )
 
-  const consumer = queue.createBatchConsumer<AIEventRequest>(
+  const consumer = queue.createConsumer<AIEventRequest>(
     ctx,
     QueueTopic.AIQueue,
     GROUP_EVENT_ROUTER,
-    async (ctx, messages) => {
-      for (const message of messages) {
-        const event = message.value
-        let target: { topic: string, level: string } | undefined
-        try {
-          // Narrow to levels the request's feature allows, so a denied level routes to a capable one.
-          target = dispatch(event.level ?? config.DefaultLevel, registryForFeature(config.AIProviders, event.feature))
-        } catch (err: any) {
-          // No provider serves the requested level: redelivery cannot fix a config mismatch.
-          ctx.error('failed to dispatch ai event', { error: err.message })
-          await deadLetter?.send(ctx, message.workspace, [{ event, error: err.message }])
-          continue
-        }
-        const producer = producers.get(target.topic)
-        if (producer === undefined) {
-          ctx.error('No producer for resolved provider topic', { topic: target.topic })
-          await deadLetter?.send(ctx, message.workspace, [{ event, error: `no producer for ${target.topic}` }])
-          continue
-        }
-        // Send failures are transient (broker down): rethrow so Kafka redelivers instead of dropping.
-        await producer.send(ctx, message.workspace, [{ event, level: target.level }])
+    async (ctx, message) => {
+      const event = message.value
+      let target: { topic: string, level: string } | undefined
+      try {
+        // Narrow to levels the request's feature allows, so a denied level routes to a capable one.
+        target = dispatch(event.level ?? config.DefaultLevel, registryForFeature(config.AIProviders, event.feature))
+      } catch (err: any) {
+        // No provider serves the requested level: redelivery cannot fix a config mismatch.
+        ctx.error('failed to dispatch ai event', { error: err.message })
+        await deadLetter?.send(ctx, message.workspace, [{ event, error: err.message }])
+        return
       }
-    },
-    { batchSize: 100, batchTimeout: 100 }
+      const producer = producers.get(target.topic)
+      if (producer === undefined) {
+        ctx.error('No producer for resolved provider topic', { topic: target.topic })
+        await deadLetter?.send(ctx, message.workspace, [{ event, error: `no producer for ${target.topic}` }])
+        return
+      }
+      // Send failures are transient (broker down): rethrow so Kafka redelivers instead of dropping.
+      await producer.send(ctx, message.workspace, [{ event, level: target.level }])
+    }
   )
 
   boot.onClose.push(() => {
@@ -414,7 +411,7 @@ async function startLlmRouter (boot: Boot): Promise<void> {
 }
 
 /** stt-ingest: runs in EVERY role; wires the TranscriptionQueue producer and love queue consumer. */
-async function startSttIngest (boot: Boot): Promise<void> {
+export async function startSttIngest (boot: Boot): Promise<void> {
   const { ctx, queue, aiControl } = boot
 
   await queue.createTopic(SUMMARY_TOPIC, 1)
@@ -422,33 +419,30 @@ async function startSttIngest (boot: Boot): Promise<void> {
   // The REST /summarize button publishes through the same topic.
   aiControl.setSummaryProducer(summaryProducer)
 
-  const loveConsumer = queue.createBatchConsumer<QueueMeetingMessage>(
+  const loveConsumer = queue.createConsumer<QueueMeetingMessage>(
     ctx,
     QueueTopic.LoveQueue,
     GROUP_STT_INGEST,
-    async (ctx, messages) => {
-      for (const msg of messages) {
-        switch (msg.value.type) {
-          case QueueMeetingEvent.started: {
-            const wsClient = await aiControl.getWorkspaceClient(msg.workspace)
-            await wsClient?.meetingStarted(msg.value.meetingId)
-            break
-          }
-          case QueueMeetingEvent.finished: {
-            const wsClient = await aiControl.getWorkspaceClient(msg.workspace)
-            await wsClient?.meetingFinished(msg.value.meetingId)
-            // Handed to a queue, not run here: the summary waits for the transcript tail and is
-            // meant to grow into a multi-step job. Holding this consumer that long stalls other
-            // meetings and risks a rebalance; a detached `void` call would be lost on restart.
-            await summaryProducer?.send(ctx, msg.workspace, [
-              { target: msg.value.meetingId, targetClass: love.class.MeetingMinutes }
-            ])
-            break
-          }
+    async (ctx, msg) => {
+      switch (msg.value.type) {
+        case QueueMeetingEvent.started: {
+          const wsClient = await aiControl.getWorkspaceClient(msg.workspace)
+          await wsClient?.meetingStarted(msg.value.meetingId)
+          break
+        }
+        case QueueMeetingEvent.finished: {
+          const wsClient = await aiControl.getWorkspaceClient(msg.workspace)
+          await wsClient?.meetingFinished(msg.value.meetingId)
+          // Handed to a queue, not run here: the summary waits for the transcript tail and is
+          // meant to grow into a multi-step job. Holding this consumer that long stalls other
+          // meetings and risks a rebalance; a detached `void` call would be lost on restart.
+          await summaryProducer?.send(ctx, msg.workspace, [
+            { target: msg.value.meetingId, targetClass: love.class.MeetingMinutes }
+          ])
+          break
         }
       }
-    },
-    { batchSize: 50, batchTimeout: 100 }
+    }
   )
 
   const transcriptionProducer = queue.getProducer<TranscriptionTask>(ctx, QueueTopic.TranscriptionQueue)
