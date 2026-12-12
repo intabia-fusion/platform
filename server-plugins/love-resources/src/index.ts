@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,16 +14,18 @@
 // limitations under the License.
 //
 
-import calendar, { Event } from '@hcengineering/calendar'
-import contact, { Employee, formatName, Person, PersonSpace } from '@hcengineering/contact'
+import calendar, { AccessLevel, Event, type ReccuringInstance } from '@hcengineering/calendar'
+import contact, { Employee, formatName, Person, PersonSpace, type SocialIdentityRef } from '@hcengineering/contact'
 import core, {
   AccountUuid,
   Class,
   combineAttributes,
   concatLink,
   Doc,
+  DocumentQuery,
   DocumentUpdate,
   generateId,
+  PersonId,
   Ref,
   Space,
   Tx,
@@ -30,14 +33,18 @@ import core, {
   TxCUD,
   TxMixin,
   TxProcessor,
-  TxUpdateDoc
+  TxRemoveDoc,
+  TxUpdateDoc,
+  type Timestamp
 } from '@hcengineering/core'
 import love, {
   isOffice,
   loveId,
   MeetingMinutes,
+  LIVE_MEETING_STATUSES,
   MeetingStatus,
   type Office,
+  type PermanentMeeting,
   ParticipantInfo,
   Room,
   RoomInfo,
@@ -55,6 +62,8 @@ import notification, {
 } from '@hcengineering/notification'
 
 import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+
+export { LoveMiddleware } from './middleware'
 
 export async function OnEmployee (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
   const result: Tx[] = []
@@ -794,74 +803,633 @@ async function queueCallCancels (control: TriggerControl, responses: UserMeeting
 }
 
 /**
+ * Ends the live sessions an edit made unreachable: the query names them exactly - a cancelled
+ * occurrence has one, a deleted series all of them.
+ */
+async function finishLiveSessions (control: TriggerControl, query: DocumentQuery<MeetingMinutes>): Promise<Tx[]> {
+  const live = await control.findAll(control.ctx, love.class.MeetingMinutes, {
+    ...query,
+    status: { $in: LIVE_MEETING_STATUSES }
+  })
+  const endTs = Date.now()
+  return live.map((meetingDoc) =>
+    control.txFactory.createTxUpdateDoc(
+      love.class.MeetingMinutes,
+      meetingDoc.space,
+      meetingDoc._id,
+      {
+        status: MeetingStatus.Finished,
+        meetingEnd: endTs
+      },
+      undefined,
+      undefined,
+      core.account.System
+    )
+  )
+}
+
+/** The meeting a document belongs to: the link mixin the calendar mirrors onto every copy. */
+function meetingOfEvent (control: TriggerControl, event: Event | undefined): Ref<PermanentMeeting> | undefined {
+  return control.hierarchy.asIf(event, love.mixin.MeetingEventLink)?.permanentMeeting
+}
+
+/** The meeting living off a master series: the back-reference on its mixin, else its own `event`. */
+async function meetingOfSeries (control: TriggerControl, master: Event): Promise<Ref<PermanentMeeting> | undefined> {
+  const linked = meetingOfEvent(control, master)
+  if (linked !== undefined) return linked
+  const own = await control.findAll(control.ctx, love.class.PermanentMeeting, { event: master._id }, { limit: 1 })
+  return own[0]?._id
+}
+
+/**
+ * Sessions are filed by `meeting` + `occurrence`, so a cancelled occurrence reaches the
+ * meeting through the master. One session per occurrence, so the others stay.
+ */
+async function finishMeetingOccurrenceSessions (
+  control: TriggerControl,
+  seriesId: string | undefined,
+  occurrence: Timestamp | undefined
+): Promise<Tx[]> {
+  if (seriesId === undefined || occurrence === undefined) return []
+  const masters = await control.findAll(control.ctx, calendar.class.Event, {
+    eventId: seriesId,
+    access: AccessLevel.Owner
+  })
+  const result: Tx[] = []
+  for (const master of masters) {
+    const meeting = await meetingOfSeries(control, master)
+    if (meeting === undefined) continue
+    result.push(...(await finishLiveSessions(control, { meeting, occurrence })))
+  }
+  return result
+}
+
+/**
+ * Meetings to remove with a deleted series: the link mixin comes first, since a meeting made
+ * before `event` was kept has only the link; a participant's copy never matches and stays.
+ */
+async function removeMeetingOfSeries (
+  control: TriggerControl,
+  seriesId: Ref<Event>,
+  linked: Ref<PermanentMeeting> | undefined
+): Promise<Tx[]> {
+  const byEvent = await control.findAll(control.ctx, love.class.PermanentMeeting, { event: seriesId }, { limit: 10 })
+  const byLink =
+    linked !== undefined && !byEvent.some((it) => it._id === linked)
+      ? await control.findAll(control.ctx, love.class.PermanentMeeting, { _id: linked }, { limit: 1 })
+      : []
+  return [...byEvent, ...byLink]
+    .filter((meeting) => !control.removedMap.has(meeting._id))
+    .map((meeting) => control.txFactory.createTxRemoveDoc(love.class.PermanentMeeting, meeting.space, meeting._id))
+}
+
+/**
+ * The person behind a social id: an identity's id is the social id itself, so the lookup is by
+ * `_id` and not by a field.
+ */
+async function personOfSocialId (control: TriggerControl, socialId: PersonId): Promise<Ref<Person> | undefined> {
+  const identity = (
+    await control.findAll(
+      control.ctx,
+      contact.class.SocialIdentity,
+      { _id: { $in: [socialId as SocialIdentityRef] } },
+      { limit: 1 }
+    )
+  )[0]
+  return identity?.attachedTo as Ref<Person> | undefined
+}
+
+/**
+ * Without a departure the copy comes back on the next series update, which materialises one
+ * per participant. Only the owner's own removal counts; an admin's or cascade's keeps it.
+ */
+async function leaveMeetingOfRemovedCopy (
+  control: TriggerControl,
+  removeTx: TxRemoveDoc<Event>,
+  removed: Event | undefined
+): Promise<Tx[]> {
+  if (removed === undefined) return []
+  // The master is the series itself: removing it deletes the meeting, it is not a departure.
+  if (removed.access === AccessLevel.Owner) return []
+  const meetingRef = meetingOfEvent(control, removed)
+  if (meetingRef === undefined) return []
+
+  const copyOwner = await personOfSocialId(control, (removed.user ?? removed.createdBy) as PersonId)
+  const remover = await personOfSocialId(control, removeTx.modifiedBy as PersonId)
+  if (copyOwner === undefined || copyOwner !== remover) return []
+
+  const meeting = (
+    await control.findAll(control.ctx, love.class.PermanentMeeting, { _id: meetingRef }, { limit: 1 })
+  )[0]
+  if (meeting === undefined) return []
+  const person = (await control.findAll(control.ctx, contact.class.Person, { _id: copyOwner }, { limit: 1 }))[0]
+  const account = person?.personUuid as AccountUuid | undefined
+  if (account === undefined) return []
+  if (meeting.owners?.includes(account) === true) return []
+
+  // A member leaves through the member list: the meeting trigger writes the list to the series
+  // too, so the participant goes with it and the copy is not materialised again.
+  if (meeting.members?.includes(account) ?? false) {
+    return [
+      control.txFactory.createTxUpdateDoc(love.class.PermanentMeeting, meeting.space, meeting._id, {
+        $pull: { members: account }
+      })
+    ]
+  }
+
+  // Not a member (the invitation only reached the series): the master's participant list is
+  // all there is to drop, and the members derived from it follow.
+  const result: Tx[] = []
+  const masters = await control.findAll(control.ctx, calendar.class.Event, {
+    eventId: removed.eventId,
+    access: AccessLevel.Owner
+  })
+  for (const master of masters) {
+    if (master.participants?.includes(copyOwner) ?? false) {
+      result.push(
+        control.txFactory.createTxUpdateDoc(master._class, master.space, master._id, {
+          participants: master.participants.filter((it) => it !== copyOwner)
+        })
+      )
+    }
+  }
+  return result
+}
+
+/**
  * Trigger to update MeetingMinutes when Event is updated
- * - Updates meetingScheduledDate when Event date changes
+ * - Ends the sessions of a deleted series and of a cancelled occurrence
+ * - Removes the meeting whose series was deleted
+ * - Takes a participant out of the meeting when they delete their own card
  * - Updates members when Event participants change
  */
 export async function OnEventUpdate (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
   const result: Tx[] = []
 
   for (const tx of txes) {
+    // Deleting the series must not leave a live session behind: nobody could end it any more.
+    // Only the owner's copy is the master; deleting a participant's copy ends nothing.
+    if (tx._class === core.class.TxRemoveDoc) {
+      const removeTx = tx as TxRemoveDoc<Event>
+      if (!control.hierarchy.isDerived(removeTx.objectClass, calendar.class.Event)) continue
+      const gone =
+        (control.removedMap.get(removeTx.objectId) as Event | undefined) ??
+        (await control.findAll(control.ctx, calendar.class.Event, { _id: removeTx.objectId }, { limit: 1 }))[0]
+
+      // The series is the meeting: without it there is no schedule and no way back, so it goes
+      // for everyone. Only the master: a participant's copy must not take the meeting down.
+      const master = gone?.access === AccessLevel.Owner ? gone : undefined
+      result.push(...(await removeMeetingOfSeries(control, removeTx.objectId, meetingOfEvent(control, master))))
+      // A participant deleting their own card leaves instead of deleting what belongs to everybody.
+      result.push(...(await leaveMeetingOfRemovedCopy(control, removeTx, gone)))
+
+      // Some pipelines hand the trigger an already removed document: the series cannot be resolved.
+      if (gone === undefined) continue
+
+      // A removed occurrence is one occurrence, even when the calendar truncates a series by removing
+      // its materialised occurrences: only the master takes the whole series down with it.
+      const isOccurrence = control.hierarchy.isDerived(gone._class, calendar.class.ReccuringInstance)
+      const removedOccurrence = isOccurrence ? (gone as ReccuringInstance).originalStartTime : undefined
+      const seriesId = (gone as Partial<ReccuringInstance>).recurringEventId ?? gone.eventId
+      // A persisted occurrence keeps `access: Owner` but is not the master, and the migration strips
+      // its mixin: the master is the document that tells whether the series is a meeting at all.
+      const seriesMaster = isOccurrence
+        ? seriesId === undefined
+          ? undefined
+          : (
+              await control.findAll(
+                control.ctx,
+                calendar.class.ReccuringEvent,
+                { eventId: seriesId, access: AccessLevel.Owner },
+                { limit: 1 }
+              )
+            )[0]
+        : gone.access === AccessLevel.Owner
+          ? gone
+          : undefined
+      if (seriesMaster === undefined) continue
+      // A persisted occurrence carries the master's eventId in whichever calendar it lives: only the
+      // master's own calendar says the occurrence is off for everybody.
+      if (gone !== seriesMaster && gone.space !== seriesMaster.space) continue
+      if (!control.hierarchy.hasMixin(seriesMaster, love.mixin.MeetingEventLink)) continue
+
+      result.push(
+        ...(await finishLiveSessions(control, {
+          eventId: seriesId,
+          ...(removedOccurrence !== undefined ? { occurrence: removedOccurrence } : {})
+        }))
+      )
+      result.push(...(await finishMeetingOccurrenceSessions(control, seriesId, removedOccurrence)))
+      continue
+    }
+
+    // `deleteRecHandler` cancels an occurrence by creating a copy marked `isCancelled`; its
+    // session is under way with the card gone: nobody could end it any more.
+    if (tx._class === core.class.TxCreateDoc) {
+      const createTx = tx as TxCreateDoc<Event>
+      if (!control.hierarchy.isDerived(createTx.objectClass, calendar.class.Event)) continue
+      const created = createTx.attributes as Partial<ReccuringInstance> | undefined
+      const seriesId = created?.recurringEventId ?? created?.eventId
+      if (created?.isCancelled !== true || seriesId === undefined) continue
+      // Only the organiser's cancellation ends the occurrence: a participant's copy lives in their
+      // own calendar, and cancelling it there says nothing about the meeting of the others.
+      const master = (
+        await control.findAll(
+          control.ctx,
+          calendar.class.ReccuringEvent,
+          { eventId: seriesId, access: AccessLevel.Owner },
+          { limit: 1 }
+        )
+      )[0]
+      if (createTx.objectSpace !== master?.space) continue
+      const occurrence = created.originalStartTime ?? created.date
+      result.push(
+        ...(await finishLiveSessions(control, {
+          eventId: seriesId,
+          ...(occurrence !== undefined ? { occurrence } : {})
+        }))
+      )
+      result.push(...(await finishMeetingOccurrenceSessions(control, seriesId, occurrence)))
+      continue
+    }
+
     if (tx._class !== core.class.TxUpdateDoc) continue
 
     const cudTx = tx as TxCUD<Event>
-    if (cudTx.objectClass !== calendar.class.Event) continue
+    // A series is a ReccuringEvent, so the whole Event hierarchy has to pass - an exact class
+    // check silently skipped every recurring meeting.
+    if (!control.hierarchy.isDerived(cudTx.objectClass, calendar.class.Event)) continue
 
     // Get the event
     const event = (await control.findAll(control.ctx, calendar.class.Event, { _id: cudTx.objectId }, { limit: 1 }))[0]
     if (event === undefined) continue
+    if (event.access !== AccessLevel.Owner) continue
+
+    // Sessions are filed under the series, not a mixin reference: each occurrence has its own,
+    // pinned by `originalStartTime`; a master's edit hits every live one, and two can overlap.
+    const seriesId = (event as Partial<ReccuringInstance>).recurringEventId ?? event.eventId
+    const ops = (tx as TxUpdateDoc<Event>).operations
+
+    // The same cancellation written in place: a persisted occurrence loses its mixin in the
+    // migration, so only the master can say the series is a meeting at all.
+    const instance = event as ReccuringInstance
+    if ((ops as Partial<ReccuringInstance>).isCancelled === true && instance.originalStartTime !== undefined) {
+      // Only the organiser's cancellation ends the occurrence: a participant's copy lives in the
+      // calendar of its holder, and cancelling there says nothing about the meeting of the others.
+      const master = (
+        await control.findAll(
+          control.ctx,
+          calendar.class.ReccuringEvent,
+          { eventId: seriesId, access: AccessLevel.Owner },
+          { limit: 1 }
+        )
+      )[0]
+      if (master === undefined) continue
+      if (event.space !== master.space) continue
+      if (!control.hierarchy.hasMixin(master, love.mixin.MeetingEventLink)) continue
+      result.push(
+        ...(await finishLiveSessions(control, {
+          eventId: seriesId,
+          occurrence: instance.originalStartTime
+        }))
+      )
+      // The session opened from the meeting list knows the meeting, not the series.
+      result.push(...(await finishMeetingOccurrenceSessions(control, seriesId, instance.originalStartTime)))
+      continue
+    }
 
     // Check if event has MeetingEventLink mixin
     const hasMeetingMixin = control.hierarchy.hasMixin(event, love.mixin.MeetingEventLink)
     if (!hasMeetingMixin) continue
 
-    const meetingLink = control.hierarchy.as(event, love.mixin.MeetingEventLink)
-    if (meetingLink.meetingId === undefined) continue
-
-    // Get the meeting
-    const meeting = await control.findAll(
-      control.ctx,
-      love.class.MeetingMinutes,
-      { _id: meetingLink.meetingId },
-      { limit: 1 }
-    )
-    if (meeting.length === 0) continue
-    const meetingDoc = meeting[0]
-
-    // Only update if meeting is in Scheduled status
-    if (meetingDoc.status !== MeetingStatus.Scheduled) continue
-
-    const updateTx = tx as TxUpdateDoc<Event>
-    const ops = updateTx.operations
-    const meetingUpdate: DocumentUpdate<MeetingMinutes> = {}
-
-    // Update meetingScheduledDate if Event date changed
-    if (ops.date !== undefined) {
-      meetingUpdate.meetingScheduledDate = ops.date
+    // A meeting's people are its series' participants: without the membership it never appears
+    // for them - the list is a space, and only members see it.
+    const participantsOps = (tx as TxUpdateDoc<Event>).operations.participants
+    if (participantsOps !== undefined) {
+      result.push(...(await permanentMeetingMembersTxes(control, event, participantsOps)))
     }
 
-    // Update members if Event participants changed
-    if (ops.participants !== undefined) {
-      const newMembers: AccountUuid[] = []
+    // Sessions are filed under the series, not a mixin reference: each occurrence has its own,
+    // pinned by `originalStartTime`; a master's edit hits every live one, and two can overlap.
+    const query: DocumentQuery<MeetingMinutes> = {
+      eventId: seriesId,
+      status: { $in: LIVE_MEETING_STATUSES }
+    }
+    if (control.hierarchy.isDerived(event._class, calendar.class.ReccuringInstance)) {
+      query.occurrence = (event as ReccuringInstance).originalStartTime
+    }
 
-      for (const participantRef of ops.participants) {
-        const person = (
-          await control.findAll(control.ctx, contact.class.Person, { _id: participantRef }, { limit: 1 })
-        )[0]
-        if (person?.personUuid !== undefined && !meetingDoc.members.includes(person.personUuid as AccountUuid)) {
-          newMembers.push(person.personUuid as AccountUuid)
+    const meetings = await control.findAll(control.ctx, love.class.MeetingMinutes, query)
+    if (meetings.length === 0) continue
+
+    if (ops.participants === undefined) continue
+
+    // Resolved once, not per session: the participants of the event are the same for all of them.
+    const added: AccountUuid[] = []
+    for (const participantRef of ops.participants) {
+      const person = (
+        await control.findAll(control.ctx, contact.class.Person, { _id: participantRef }, { limit: 1 })
+      )[0]
+      if (person?.personUuid !== undefined) added.push(person.personUuid as AccountUuid)
+    }
+
+    for (const meetingDoc of meetings) {
+      const newMembers = added.filter((it) => !meetingDoc.members.includes(it))
+      if (newMembers.length === 0) continue
+      result.push(
+        control.txFactory.createTxUpdateDoc(love.class.MeetingMinutes, meetingDoc.space, meetingDoc._id, {
+          $push: { members: { $each: newMembers, $position: 0 } }
+        })
+      )
+    }
+  }
+
+  return result
+}
+
+/**
+ * The accounts the update drops: an explicit list replaces them, a `$pull` removes them.
+ * An owner outside `members` cannot open a session (403); a trigger cannot veto, so push back.
+ */
+function missingFrom (
+  ops: {
+    members?: AccountUuid[]
+    owners?: AccountUuid[]
+    $pull?: {
+      members?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] }
+      owners?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] }
+    }
+  },
+  field: 'members' | 'owners',
+  accounts: AccountUuid[]
+): AccountUuid[] {
+  const next = ops[field]
+  const missing = next !== undefined ? accounts.filter((it) => !next.includes(it)) : []
+  const pulled = ops.$pull?.[field]
+  if (pulled !== undefined) {
+    const pulledAccounts = Array.isArray(pulled) ? pulled : typeof pulled === 'object' ? pulled.$in : [pulled]
+    for (const account of accounts) {
+      if (pulledAccounts.includes(account) && !missing.includes(account)) missing.push(account)
+    }
+  }
+  return missing
+}
+
+/**
+ * A removal the collection it lives in knows about: an event sits inside its calendar
+ * (`attachedTo`/`collection`), and a bare `TxRemoveDoc` for it is not applied.
+ */
+function removeEventTx (control: TriggerControl, event: Event): Tx {
+  const inner = control.txFactory.createTxRemoveDoc(event._class, event.space, event._id)
+  const collection = event.collection
+  if (collection === undefined || event.attachedTo === undefined) return inner
+  return control.txFactory.createTxCollectionCUD(
+    event.attachedToClass,
+    event.attachedTo,
+    event.space,
+    collection,
+    inner
+  )
+}
+
+/**
+ * The series of a meeting. Mixin documents are tried first; the nested path is what this
+ * storage answers.
+ */
+async function seriesEventsOf (control: TriggerControl, meetingId: Ref<PermanentMeeting>): Promise<Event[]> {
+  const links = await control.findAll(
+    control.ctx,
+    love.mixin.MeetingEventLink,
+    { permanentMeeting: meetingId },
+    { limit: 50 }
+  )
+  if (links.length > 0) {
+    const events = await control.findAll(control.ctx, calendar.class.Event, { _id: { $in: links.map((it) => it._id) } })
+    if (events.length > 0) {
+      return events
+    }
+  }
+  return await control.findAll(
+    control.ctx,
+    calendar.class.Event,
+    { [`${love.mixin.MeetingEventLink}.permanentMeeting`]: meetingId },
+    { limit: 50 }
+  )
+}
+
+/** The member list a transaction leaves behind: the new array, or the current one with its patch. */
+function membersAfter (
+  members: AccountUuid[],
+  ops: {
+    members?: AccountUuid[]
+    $push?: { members?: AccountUuid | AccountUuid[] | { $each: AccountUuid[] } }
+    $pull?: { members?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] } }
+  },
+  keep: AccountUuid[]
+): AccountUuid[] {
+  let next = ops.members !== undefined ? [...ops.members] : [...members]
+  const pushed = ops.$push?.members
+  const pushedAccounts = pushed === undefined ? [] : Array.isArray(pushed) ? pushed : [pushed]
+  const pushedList = pushedAccounts.flatMap((it) =>
+    typeof it === 'object' && '$each' in it ? it.$each : [it as AccountUuid]
+  )
+  for (const account of pushedList) {
+    if (!next.includes(account)) next.push(account)
+  }
+  const pulled = ops.$pull?.members
+  const pulledAccounts = pulled === undefined ? [] : Array.isArray(pulled) ? pulled : [pulled]
+  const pulledList = pulledAccounts.flatMap((it) => (typeof it === 'object' ? it.$in : [it]))
+  if (pulledList.length > 0) next = next.filter((it) => !pulledList.includes(it))
+  // Owners are put back by the rules above, so they stay participants of the series as well.
+  for (const account of keep) {
+    if (!next.includes(account)) next.push(account)
+  }
+  return next
+}
+
+/**
+ * The calendar trigger prunes copies only when the event's participants change, so the series
+ * must follow the meeting's members itself.
+ */
+async function seriesParticipantsTxes (
+  control: TriggerControl,
+  meeting: PermanentMeeting,
+  members: AccountUuid[]
+): Promise<Tx[]> {
+  const series = await seriesEventsOf(control, meeting._id)
+  if (series.length === 0) return []
+  const persons: Array<Ref<Person>> =
+    members.length === 0
+      ? []
+      : (await control.findAll(control.ctx, contact.class.Person, { personUuid: { $in: members } })).map((it) => it._id)
+  const res: Tx[] = []
+  for (const event of series) {
+    const current = (event.participants ?? []) as Array<Ref<Person>>
+    const same = current.length === persons.length && persons.every((person) => current.includes(person))
+    if (same) continue
+    res.push(control.txFactory.createTxUpdateDoc(event._class, event.space, event._id, { participants: persons }))
+  }
+  return res
+}
+
+/**
+ * The other half of the invariant: a person added to the series becomes a member, and that is
+ * what makes the meeting visible - the list is a space, seen by its members.
+ */
+async function permanentMeetingMembersTxes (
+  control: TriggerControl,
+  event: Event,
+  participants: Array<Ref<Person>>
+): Promise<Tx[]> {
+  const meetingRef = control.hierarchy.asIf(event, love.mixin.MeetingEventLink)?.permanentMeeting
+  if (meetingRef === undefined) return []
+  const meeting = (
+    await control.findAll(control.ctx, love.class.PermanentMeeting, { _id: meetingRef }, { limit: 1 })
+  )[0]
+  if (meeting === undefined) return []
+
+  const persons =
+    participants.length === 0
+      ? []
+      : await control.findAll(control.ctx, contact.class.Person, { _id: { $in: participants } })
+  const accounts = persons
+    .map((it) => it.personUuid as AccountUuid | undefined)
+    .filter((it): it is AccountUuid => it !== undefined)
+  const members = [...new Set([...(meeting.owners ?? []), ...accounts])]
+  const current = meeting.members ?? []
+  const removed = current.filter((it) => !members.includes(it))
+  const added = members.filter((it) => !current.includes(it))
+  const result: Tx[] = []
+  if (removed.length > 0) {
+    result.push(
+      control.txFactory.createTxUpdateDoc(love.class.PermanentMeeting, meeting.space, meeting._id, {
+        $pull: { members: { $in: removed } }
+      })
+    )
+  }
+  if (added.length > 0) {
+    result.push(
+      control.txFactory.createTxUpdateDoc(love.class.PermanentMeeting, meeting.space, meeting._id, {
+        $push: { members: { $each: added, $position: 0 } }
+      })
+    )
+  }
+  return result
+}
+
+export async function OnPermanentMeetingUpdate (txes: Tx[], control: TriggerControl): Promise<Tx[]> {
+  const result: Tx[] = []
+
+  for (const tx of txes) {
+    // Deleting a permanent meeting leaves its running session behind the same way a deleted series
+    // does: the panel is the only place that could end it, and it goes away with the meeting.
+    if (tx._class === core.class.TxRemoveDoc) {
+      const removeTx = tx as TxRemoveDoc<PermanentMeeting>
+      if (removeTx.objectClass !== love.class.PermanentMeeting) continue
+      result.push(...(await finishLiveSessions(control, { meeting: removeTx.objectId })))
+      // The series is part of the meeting: left behind, the planner keeps an event that still
+      // looks like a meeting and refuses to open with "the meeting is not open".
+      const series = await seriesEventsOf(control, removeTx.objectId)
+      for (const event of series) {
+        // Every copy of the series goes with it: the calendar's own cascade reads the removed document
+        // from the trigger map, and a removal this trigger generates is not in it yet.
+        const copies = await control.findAll(control.ctx, calendar.class.Event, { eventId: event.eventId })
+        for (const copy of copies.length > 0 ? copies : [event]) {
+          result.push(removeEventTx(control, copy))
         }
       }
+      continue
+    }
 
-      if (newMembers.length > 0) {
-        meetingUpdate.$push = { members: { $each: newMembers, $position: 0 } }
+    if (tx._class !== core.class.TxUpdateDoc) continue
+
+    const cudTx = tx as TxUpdateDoc<PermanentMeeting>
+    if (cudTx.objectClass !== love.class.PermanentMeeting) continue
+
+    const ops = cudTx.operations as {
+      members?: AccountUuid[]
+      owners?: AccountUuid[]
+      $push?: {
+        members?: AccountUuid | AccountUuid[] | { $each: AccountUuid[] }
+        owners?: AccountUuid | AccountUuid[] | { $each: AccountUuid[] }
+      }
+      $pull?: {
+        members?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] }
+        owners?: AccountUuid | AccountUuid[] | { $in: AccountUuid[] }
       }
     }
 
-    // Apply update if there are changes
-    if (Object.keys(meetingUpdate).length > 0) {
+    const touchesMembers =
+      ops.members !== undefined || ops.$pull?.members !== undefined || ops.$push?.members !== undefined
+    const touchesOwners = ops.owners !== undefined || ops.$pull?.owners !== undefined
+    if (!touchesMembers && !touchesOwners) continue
+
+    const meeting = (
+      await control.findAll(control.ctx, love.class.PermanentMeeting, { _id: cudTx.objectId }, { limit: 1 })
+    )[0]
+    if (meeting === undefined) continue
+
+    // Only the creator can delete the meeting, so losing it leaves one nobody can remove.
+    // `createdBy` holds a social id; an old document without one keeps the plain owner rule.
+    const creator = meeting.createdBy !== undefined ? await getAccountBySocialId(control, meeting.createdBy) : null
+
+    const owners = meeting.owners ?? []
+    const missingOwners = touchesOwners ? missingFrom(ops, 'owners', owners) : []
+    if (touchesOwners && creator !== null && !owners.includes(creator)) missingOwners.push(creator)
+
+    // The creator stays a member even on a document that predates the owner rule.
+    const protectedMembers = creator !== null && !owners.includes(creator) ? [...owners, creator] : owners
+    const missing = touchesMembers ? missingFrom(ops, 'members', protectedMembers) : []
+    // The series follows the membership: walking out of the meeting has to take the meeting out of
+    // that person's planner, and joining it has to put it there.
+    if (touchesMembers) {
+      const members = membersAfter(meeting.members ?? [], ops, protectedMembers)
+      result.push(...(await seriesParticipantsTxes(control, meeting, members)))
+      const sessions = await control.findAll(control.ctx, love.class.MeetingMinutes, {
+        meeting: meeting._id,
+        status: { $in: LIVE_MEETING_STATUSES }
+      })
+      const pulled = ops.$pull?.members
+      const removed =
+        pulled === undefined ? [] : Array.isArray(pulled) ? pulled : typeof pulled === 'object' ? pulled.$in : [pulled]
+      for (const session of sessions) {
+        const added = members.filter((it) => !session.members.includes(it))
+        if (added.length > 0) {
+          result.push(
+            control.txFactory.createTxUpdateDoc(love.class.MeetingMinutes, session.space, session._id, {
+              $push: { members: { $each: added, $position: 0 } }
+            })
+          )
+        }
+        const revoked = removed.filter((it) => !members.includes(it) && session.members.includes(it))
+        if (revoked.length > 0) {
+          result.push(
+            control.txFactory.createTxUpdateDoc(love.class.MeetingMinutes, session.space, session._id, {
+              $pull: { members: { $in: revoked } }
+            })
+          )
+        }
+      }
+    }
+    if (missing.length === 0 && missingOwners.length === 0) continue
+
+    control.ctx.warn('[OnPermanentMeetingUpdate] Owner is not in the members, pushed back', {
+      meeting: cudTx.objectId,
+      missing,
+      missingOwners
+    })
+    if (missingOwners.length > 0) {
       result.push(
-        control.txFactory.createTxUpdateDoc(love.class.MeetingMinutes, meetingDoc.space, meetingDoc._id, meetingUpdate)
+        control.txFactory.createTxUpdateDoc(love.class.PermanentMeeting, meeting.space, meeting._id, {
+          $push: { owners: { $each: missingOwners, $position: 0 } }
+        })
+      )
+    }
+    if (missing.length > 0) {
+      result.push(
+        control.txFactory.createTxUpdateDoc(love.class.PermanentMeeting, meeting.space, meeting._id, {
+          $push: { members: { $each: missing, $position: 0 } }
+        })
       )
     }
   }
@@ -880,6 +1448,7 @@ export default async () => ({
     OnParticipantInfo,
     OnRoomInfo,
     OnUserMeetingInvite,
-    OnEventUpdate
+    OnEventUpdate,
+    OnPermanentMeetingUpdate
   }
 })

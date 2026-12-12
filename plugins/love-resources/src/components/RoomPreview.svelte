@@ -18,7 +18,7 @@
   import { Avatar, myEmployeeStore, getPersonByPersonRef, statusByUserStore } from '@hcengineering/contact-resources'
   import type { MeetingMinutes, ParticipantInfo, Room } from '@hcengineering/love'
   import { RoomType, MeetingStatus, isOffice, Office } from '@hcengineering/love'
-  import { Icon, Label, eventToHTMLElement, showPopup } from '@hcengineering/ui'
+  import { Icon, Label, eventToHTMLElement, getCurrentResolvedLocation, navigate, showPopup } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import { getClient } from '@hcengineering/presentation'
   import { openDoc } from '@hcengineering/view-resources'
@@ -40,6 +40,7 @@
   import type { AccountUuid, Ref } from '@hcengineering/core'
   import { clone, getCurrentAccount } from '@hcengineering/core'
   import PersonActionPopup from './PersonActionPopup.svelte'
+  import { officeDocumentLocation } from '../officeView'
 
   export let room: Room
   export let info: ParticipantInfo[]
@@ -177,6 +178,10 @@
   }
 
   async function openRoom (x: number, y: number): Promise<void> {
+    if (isOffice(room) && room.person !== null) {
+      navigate(officeDocumentLocation(getCurrentResolvedLocation(), 'people', room._id))
+      return
+    }
     const client = getClient()
     const hierarchy = client.getHierarchy()
     if ($lkSessionConnected && $currentRoom?._id === room._id) {

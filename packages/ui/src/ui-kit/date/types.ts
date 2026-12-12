@@ -48,6 +48,10 @@ export interface DateSelectProps extends Omit<ButtonAttributes, 'value'> {
   popupDetail?: IntlString
   /** Quick shifts in the popup (in 15 minutes, in a day, ...); on by default. */
   shifts?: boolean
+  /** Initial value for the first selected day when the value is empty. */
+  initialDateForDay?: (day: number) => number
+  /** Time zone used inside the picker. */
+  timeZone?: string
   /** Shows the date as the button does, but does not open the popup. */
   readonly?: boolean
   disabled?: boolean
@@ -138,6 +142,8 @@ export interface DatePickerProps {
   timeZone?: string
   /** Focuses the input on open (default); not with `compact`. */
   autofocus?: boolean
+  /** Initial value for the first selected day when the value is empty. */
+  initialDateForDay?: (day: number) => number
 }
 
 export interface DatePickerEvents {

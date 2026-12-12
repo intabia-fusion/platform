@@ -372,18 +372,6 @@
     "reason": "copy() only writes the backup bearer token to the clipboard; no server side effect"
   },
   {
-    "file": "plugins/love-resources/src/components/EditRoom.svelte",
-    "id": "8eea827cf7f2",
-    "handler": "on:click={() => {",
-    "reason": "cancelKnock removes an already-removed doc on repeat; the failure is caught and logged, no duplicate or incorrect side effect"
-  },
-  {
-    "file": "plugins/love-resources/src/components/EditRoom.svelte",
-    "id": "ff495770641f",
-    "handler": "on:click={() => {",
-    "reason": "sendKnockRequest uses a server-side apply().notMatch(status: pending) transactional dedup, so a duplicate pending knock cannot be created"
-  },
-  {
     "file": "plugins/love-resources/src/components/guest/GuestJoinPopup.svelte",
     "id": "b3a43034c1cf",
     "handler": "on:click={() => {",
@@ -1024,6 +1012,96 @@
     "id": "26913bc88b10",
     "handler": "on:click={addColumn}",
     "reason": "Only translate() of the default title is awaited; each click is meant to add one column, the save goes through the board editor queue."
+  },
+  {
+    "file": "plugins/calendar-resources/src/components/EventRsvp.svelte",
+    "id": "9c5603850e0e",
+    "handler": "on:click={() => {",
+    "reason": "answer(status) writes one rsvp value: clicking the answer already selected sends the same update again, the document ends in the same state."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditMeetingData.svelte",
+    "id": "18422e2e199d",
+    "handler": "on:click={closeMeeting}",
+    "reason": "closeMeeting is leaveMeeting, which returns early while lkIsConnecting and sets leavingMeeting before disconnecting, so a repeat click is a no-op."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditMeetingData.svelte",
+    "id": "5e4ba8e9e016",
+    "handler": "on:click={openMeeting}",
+    "reason": "openMeeting ends in joinMeetingBySession or joinMeeting, both covered by withConnectingToMeeting; the love service also resolves the session for an occurrence itself and answers with the session already created."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditMeetingScheduleData.svelte",
+    "id": "5e4ba8e9e016",
+    "handler": "on:click={openMeeting}",
+    "reason": "Same openMeeting path as on the meeting card: joining goes through withConnectingToMeeting and the service-side session resolve, so a second click does not start a second session."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditPermanentMeeting.svelte",
+    "id": "518baa98eee6",
+    "handler": "on:click={joinLive}",
+    "reason": "joinLive only calls joinMeeting(liveSession), guarded by withConnectingToMeeting; a repeated click reuses the connect in flight."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditPermanentMeeting.svelte",
+    "id": "c9704ea980e9",
+    "handler": "on:click={() => {",
+    "reason": "Joins the permanent meeting by its own id through joinMeetingBySession: the service returns the live session for a meeting that is already open, so the second click lands in the same session."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditScheduledMeeting.svelte",
+    "id": "dba5dfc4fdf0",
+    "handler": "on:click={leaveOrClose}",
+    "reason": "leaveOrClose ends in leaveMeeting, which guards both the connecting state and a re-entrant leave, so a repeat click does nothing."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditScheduledMeeting.svelte",
+    "id": "518baa98eee6",
+    "handler": "on:click={joinLive}",
+    "reason": "joinLive only calls joinMeeting(liveSession), guarded by withConnectingToMeeting."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditMeeting.svelte",
+    "id": "b6f8c0b56ec2",
+    "handler": "on:click={() => {",
+    "reason": "Clipboard write of the meeting link plus a status toast; nothing is written to the workspace and the same text comes out on every click."
+  },
+  {
+    "file": "plugins/love-resources/src/components/EditMeeting.svelte",
+    "id": "ed8f19cfab54",
+    "handler": "on:click={() => {",
+    "reason": "Clipboard write of the link with its password plus a status toast; idempotent, no server call."
+  },
+  {
+    "file": "plugins/love-resources/src/components/MeetingLinkPopup.svelte",
+    "id": "e79a392ab2c9",
+    "handler": "on:click={copyLink}",
+    "reason": "Clipboard write plus a status toast only; repeating it copies the same link again, no mutation."
+  },
+  {
+    "file": "plugins/love-resources/src/components/MeetingLinkReady.svelte",
+    "id": "30c502ff29bf",
+    "handler": "on:click={() => {",
+    "reason": "Clipboard write of the link shown in the wizard, with a local `copied` flag; idempotent, nothing is written to the workspace."
+  },
+  {
+    "file": "plugins/love-resources/src/components/MeetingLinkReady.svelte",
+    "id": "ea42260f406f",
+    "handler": "on:click={() => {",
+    "reason": "Clipboard write of the link with its password, with the same local `copied` flag; idempotent, no server call."
+  },
+  {
+    "file": "plugins/love-resources/src/components/MeetingMemberWindow.svelte",
+    "id": "4dac3c881355",
+    "handler": "on:click={joinMeeting}",
+    "reason": "joinMeeting awaits a dynamic import and then opens the join window for the same session; the popup dispatches close in the same click, so a repeat has nothing left to hit, and no data is written."
+  },
+  {
+    "file": "plugins/love-resources/src/components/PermanentMeetingPresenter.svelte",
+    "id": "e79a392ab2c9",
+    "handler": "on:click={copyLink}",
+    "reason": "Row action that copies the meeting link to the clipboard and shows a status toast; idempotent."
   },
   {
     "file": "plugins/tracker-resources/src/components/boards/settings/RulesTab.svelte",

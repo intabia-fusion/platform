@@ -107,7 +107,9 @@ export class DocumentContentPage extends DocumentCommonPage {
     this.page = page
     this.panel = page.locator('.popupPanel-body')
     this.buttonDocumentTitle = page.locator('button.version-item span.name')
-    this.buttonMoreActions = page.locator('.hulyHeader-buttonsGroup > .no-print > .antiButton').first()
+    this.buttonMoreActions = page.locator(
+      '.popupPanel > .hulyHeader-container .hulyHeader-buttonsGroup > .no-print.ml-1 > button'
+    )
     this.textDocumentStatus = page.locator('button.version-item div.root span.label')
     this.textType = page.locator('div.flex:has(div.label:text("Template name")) div.field')
     this.textCategory = page.locator('div.flex:has(div.label:text("Category")) div.field')
@@ -582,7 +584,7 @@ export class DocumentContentPage extends DocumentCommonPage {
     await this.page.getByRole('button', { name: 'DK Dirak Kainin' }).click()
     await this.page.keyboard.press('Escape')
     await this.page.waitForTimeout(1000)
-    await this.page.getByRole('button', { name: 'Save' }).click()
+    await this.saveButton.click()
   }
 
   async changeDocumentSpaceMembers (spaceName: string): Promise<void> {

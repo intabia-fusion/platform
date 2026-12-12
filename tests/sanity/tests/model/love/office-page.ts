@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import love from '@hcengineering/love'
 import { CommonPage } from '../common-page'
+import { PlatformURI } from '../../utils'
 
 export class OfficePage extends CommonPage {
   readonly page: Page
@@ -44,6 +46,10 @@ export class OfficePage extends CommonPage {
 
   async clickRoom (roomName: string): Promise<void> {
     await this.roomCell(roomName).click()
+  }
+
+  async openMainFloor (workspace: string): Promise<void> {
+    await (await this.page.goto(`${PlatformURI}/workbench/${workspace}/love/${love.ids.MainFloor}`))?.finished()
   }
 
   async expectRoomVisible (roomName: string): Promise<void> {

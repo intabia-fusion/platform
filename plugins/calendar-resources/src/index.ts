@@ -1,5 +1,6 @@
 //
 // Copyright © 2020-2025 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -34,6 +35,9 @@ import EventElement from './components/EventElement.svelte'
 import CalendarEventPresenter from './components/CalendarEventPresenter.svelte'
 import DayCalendar from './components/DayCalendar.svelte'
 import EventParticipants from './components/EventParticipants.svelte'
+import AddParticipant from './components/AddParticipant.svelte'
+import EventRsvp from './components/EventRsvp.svelte'
+import EventScheduleFields from './components/EventScheduleFields.svelte'
 import EventTimeEditor from './components/EventTimeEditor.svelte'
 import EventTimeExtraButton from './components/EventTimeExtraButton.svelte'
 import IntegrationConfigure from './components/IntegrationConfigure.svelte'
@@ -44,6 +48,7 @@ import ConnectApp from './components/ConnectApp.svelte'
 import CalendarWidget from './components/CalendarWidget.svelte'
 import ScheduleNavSection from './components/ScheduleNavSection.svelte'
 import CalendarSettings from './components/CalendarSettings.svelte'
+import RecurrenceSummary from './components/RecurrenceSummary.svelte'
 import IntegrationState from './components/IntegrationState.svelte'
 import calendar from './plugin'
 import contact from '@hcengineering/contact'
@@ -57,12 +62,16 @@ export {
   CalendarView,
   DayCalendar,
   EventParticipants,
+  AddParticipant,
+  EventRsvp,
+  EventScheduleFields,
   EventTimeEditor,
   EventTimeExtraButton,
   EventReminders,
   VisibilityEditor,
   CalendarSelector,
   EventPresenter,
+  RecurrenceSummary,
   ScheduleNavSection
 }
 
@@ -77,6 +86,14 @@ export type {
 } from './types'
 
 export * from './utils'
+export {
+  eventCard,
+  openEventCard,
+  registerEventCardResolver,
+  type EventCard,
+  type EventCardResolver,
+  type EventCardWithEditor
+} from './eventCard'
 
 async function saveEventReminder (object: Doc): Promise<void> {
   showPopup(SaveEventReminder, { objectId: object._id, objectClass: object._class })

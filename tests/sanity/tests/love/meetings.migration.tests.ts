@@ -14,8 +14,11 @@
 //
 
 import { expect, test } from '@playwright/test'
-import { PlatformSetting, PlatformURI } from '../utils'
+import love, { type Office } from '@hcengineering/love'
+import { type Ref } from '@hcengineering/core'
+import { PlatformSetting } from '../utils'
 import { OfficePage } from '../model/love/office-page'
+import { assignTestOffice, getMeetingsUser } from './meeting-helpers'
 
 const meetingsWs = 'meetings-ws'
 
@@ -26,32 +29,50 @@ export function registerMigrationTests (): void {
 
     test.beforeEach(async ({ page }) => {
       officePage = new OfficePage(page)
-      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
+      await officePage.openMainFloor(meetingsWs)
     })
 
     test('floor and rooms restored from backup', async ({ page }) => {
-      await officePage.navigateToOffice()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
       const rooms = page.locator('div.floorGrid-room')
       await expect(rooms.first()).toBeVisible()
       expect(await rooms.count()).toBeGreaterThan(0)
+      const { client } = await getMeetingsUser()
+      const restoredRoom = await client.findOne(love.class.Room, { name: 'Meeting Room 1' })
+      expect(restoredRoom).toMatchObject({ _id: '69d3648fc0f8f63d32dbdee7', floor: love.ids.MainFloor })
+      await expect(officePage.roomCellByDataId('Meeting Room 1')).toBeVisible()
     })
 
-    test('meeting minutes panel renders for restored office', async ({ page }) => {
-      await officePage.navigateToOffice()
+    test('past meetings render for restored office', async ({ page }) => {
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
-      const rooms = page.locator('div.floorGrid-room')
-      await rooms.first().click()
-      await expect(page.locator('span.antiSection-header__title', { hasText: 'Meeting minutes' })).toBeVisible({
-        timeout: 10000
-      })
+      // The office was restored from the backup; the test assigns its owner.
+      const restoredIds = [
+        '69d3648fc0f8f63d32dbdedc',
+        '69d3648fc0f8f63d32dbdedd',
+        '69d3648fc0f8f63d32dbdede',
+        '69d3648fc0f8f63d32dbdedf',
+        '69d3648fc0f8f63d32dbdee0',
+        '69d3648fc0f8f63d32dbdee1',
+        '69d3648fc0f8f63d32dbdee2',
+        '69d3648fc0f8f63d32dbdee3',
+        '69d3648fc0f8f63d32dbdee4',
+        '69d3648fc0f8f63d32dbdee5'
+      ] as Array<Ref<Office>>
+      const office = await assignTestOffice(restoredIds)
+      try {
+        await officePage.roomHeader(office.name).click()
+        await expect(page).toHaveURL(new RegExp(`/love/people/${office.id}(?:[?#]|$)`))
+        await page.getByRole('button', { name: 'Past meetings' }).click()
+        await expect(page.locator('.person-office .history')).toBeVisible()
+      } finally {
+        await office.restore()
+      }
     })
 
     test('legacy meeting-minutes domain does not break workspace load', async ({ page }) => {
       // If the legacy table was missing, the page would fail to load with a 500 from restore.
       // Reaching the office floor confirms restore succeeded end-to-end.
-      await officePage.navigateToOffice()
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
     })
   })

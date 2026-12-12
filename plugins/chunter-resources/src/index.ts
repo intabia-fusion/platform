@@ -109,6 +109,7 @@ import { canDownloadAttachments, downloadAttachments } from './download'
 
 export { summarizingStore, startSummarizing, stopSummarizing } from './stores'
 
+export { default as ChannelHeader } from './components/ChannelHeader.svelte'
 export { default as ChannelEmbeddedContent } from './components/ChannelEmbeddedContent.svelte'
 export { default as ChatMessageInput } from './components/chat-message/ChatMessageInput.svelte'
 export { default as ChatMessageInputLite } from './components/chat-message/ChatMessageInputLite.svelte'

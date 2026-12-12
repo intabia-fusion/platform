@@ -13,7 +13,7 @@
 //
 
 import { parseRoomName } from '@hcengineering/love'
-import { parseParticipantMetadata, updateMetadata } from '../utils'
+import { deleteFinishedRoom, parseMeetingAccessPatch, parseParticipantMetadata, updateMetadata } from '../utils'
 import { createMockContext } from './test-helpers'
 
 describe('Utils - parseRoomName', () => {
@@ -136,5 +136,41 @@ describe('Utils - updateMetadata', () => {
     await updateMetadata(createMockContext(), roomClient as any, 'ws_meeting', { recording: true })
 
     expect(JSON.parse(roomClient.updateRoomMetadata.mock.calls[0][1])).toEqual({ projectKey: 'p', recording: true })
+  })
+})
+
+describe('Utils - deleteFinishedRoom', () => {
+  // LiveKit answers 404 with this message for a room it no longer has; retrying it would block the
+  // batch forever, so that one is not an error.
+  it('swallows a room LiveKit no longer has', async () => {
+    const ctx = createMockContext()
+    const missing = Object.assign(new Error('requested room does not exist'), { status: 404 })
+    const roomClient = { deleteRoom: jest.fn().mockRejectedValue(missing) }
+
+    await expect(deleteFinishedRoom(ctx, roomClient as any, 'ws_meeting')).resolves.toBeUndefined()
+    expect(ctx.warn).toHaveBeenCalled()
+  })
+
+  // Anything else must reach the consumer, which retries the batch instead of acknowledging it.
+  it('rethrows a timeout', async () => {
+    const ctx = createMockContext()
+    const timeout = new Error('no response from servers')
+    const roomClient = { deleteRoom: jest.fn().mockRejectedValue(timeout) }
+
+    await expect(deleteFinishedRoom(ctx, roomClient as any, 'ws_meeting')).rejects.toBe(timeout)
+  })
+})
+
+describe('Utils - parseMeetingAccessPatch', () => {
+  it('keeps only the keys the caller sent', () => {
+    expect(parseMeetingAccessPatch({ start: 'link' })).toEqual({ start: 'link' })
+    expect(parseMeetingAccessPatch({ afterTtl: null, past: 'none' })).toEqual({ afterTtl: null, past: 'none' })
+  })
+
+  it('yields 400 (undefined) for a value outside the sets', () => {
+    expect(parseMeetingAccessPatch({ start: 'anyone' })).toBeUndefined()
+    expect(parseMeetingAccessPatch({ past: 'all' })).toBeUndefined()
+    expect(parseMeetingAccessPatch({ afterTtl: 'week' })).toBeUndefined()
+    expect(parseMeetingAccessPatch({ afterTtl: Number.POSITIVE_INFINITY })).toBeUndefined()
   })
 })

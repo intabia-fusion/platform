@@ -1306,9 +1306,10 @@
       background-color: var(--accent-color-base, var(--highlight-red));
     }
     .now-line {
+      // `width: 100%` measures from the grid's left edge, not from `left`, and ran the line
+      // 3rem past the last column; stretching by `left`/`right` alone keeps it inside.
       left: 3rem;
       right: 0;
-      width: 100%;
       height: 1px;
       min-height: 1px;
       max-height: 1px;

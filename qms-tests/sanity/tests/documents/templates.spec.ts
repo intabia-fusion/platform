@@ -64,6 +64,7 @@ test.describe('QMS. Templates tests', () => {
     const deleteTemplate: NewTemplate = {
       title: `Delete Template-${generateId()}`,
       description: `Delete Template description-${generateId()}`,
+      prefix: `DT${generateId()}`,
       code: generateId(4),
       location: {
         space: 'Quality documents',

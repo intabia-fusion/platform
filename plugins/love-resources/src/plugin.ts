@@ -18,7 +18,7 @@ import { type Client, type Doc, type Ref } from '@hcengineering/core'
 import love, { loveId } from '@hcengineering/love'
 import { mergeIds, type IntlString, type Resource } from '@hcengineering/platform'
 import { type DocCreateFunction } from '@hcengineering/presentation/src/types'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
+import { type AnyComponent, type Location } from '@hcengineering/ui'
 import { type ViewActionAvailabilityFunction } from '@hcengineering/view'
 
 export default mergeIds(loveId, love, {
@@ -47,15 +47,27 @@ export default mergeIds(loveId, love, {
     MeetingScheduleData: '' as AnyComponent,
     EditMeetingScheduleData: '' as AnyComponent,
     InviteEmployeeButton: '' as AnyComponent,
-    PendingRecordingPresenter: '' as AnyComponent
+    PendingRecordingPresenter: '' as AnyComponent,
+    MeetingEventBadge: '' as AnyComponent,
+    RepeatEveryEditor: '' as AnyComponent,
+    ReminderBeforePresenter: '' as AnyComponent,
+    ReminderBeforeEditor: '' as AnyComponent,
+    PermanentMeetingNextPresenter: '' as AnyComponent,
+    PermanentMeetingLastSessionPresenter: '' as AnyComponent
   },
   function: {
+    OfficeDocumentLinkMatch: '' as Resource<(doc: Doc) => boolean>,
+    OfficeDocumentLinkEncode: '' as Resource<(doc: Doc) => Location>,
     CreateMeeting: '' as Resource<DocCreateFunction>,
     CreateMeetingSchedule: '' as Resource<DocCreateFunction>,
     CanShowRoomSettings: '' as Resource<ViewActionAvailabilityFunction>,
     CanCopyGuestLink: '' as Resource<ViewActionAvailabilityFunction>,
     CanCloseRoom: '' as Resource<ViewActionAvailabilityFunction>,
     CanOpenRoom: '' as Resource<ViewActionAvailabilityFunction>,
+    CanLeavePermanentMeeting: '' as Resource<ViewActionAvailabilityFunction>,
+    CanDeletePermanentMeeting: '' as Resource<ViewActionAvailabilityFunction>,
+    CanEditPermanentMeeting: '' as Resource<ViewActionAvailabilityFunction>,
+    CanEditMeetingSettings: '' as Resource<ViewActionAvailabilityFunction>,
     MeetingMinutesTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     RoomTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
     UserMeetingInviteTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>
@@ -79,6 +91,8 @@ export default mergeIds(loveId, love, {
     StopVideo: '' as IntlString,
     Floors: '' as IntlString,
     Floor: '' as IntlString,
+    MeetingRunsInServiceRoom: '' as IntlString,
+    JoinAsParticipant: '' as IntlString,
     EditOffice: '' as IntlString,
     FinalizeEditing: '' as IntlString,
     ChangeFloor: '' as IntlString,
@@ -110,7 +124,6 @@ export default mergeIds(loveId, love, {
     Blur: '' as IntlString,
     BlurRadius: '' as IntlString,
     BlurTooltip: '' as IntlString,
-    GuestLink: '' as IntlString,
     CopyGuestLink: '' as IntlString,
     Record: '' as IntlString,
     StopRecord: '' as IntlString,
@@ -149,6 +162,43 @@ export default mergeIds(loveId, love, {
     CloseRoomNotMember: '' as IntlString,
     JoinAndCloseRoom: '' as IntlString,
     PrivateMeetingJoinHeader: '' as IntlString,
-    PrivateMeetingJoinText: '' as IntlString
+    PrivateMeetingJoinText: '' as IntlString,
+    RepeatEvery: '' as IntlString,
+    RepeatDays: '' as IntlString,
+    RepeatWeeks: '' as IntlString,
+    RepeatMonths: '' as IntlString,
+    MeetingType: '' as IntlString,
+    AllDayHint: '' as IntlString,
+    ShowInCalendar: '' as IntlString,
+    ShowInCalendarHint: '' as IntlString,
+    QuickOneHourAt: '' as IntlString,
+    RecurringMeeting: '' as IntlString,
+    OneOffMeeting: '' as IntlString,
+    MeetingName: '' as IntlString,
+    MeetingDescription: '' as IntlString,
+    AllDay: '' as IntlString,
+    TimeZone: '' as IntlString,
+    EveryDay: '' as IntlString,
+    EveryWeek: '' as IntlString,
+    EveryMonth: '' as IntlString,
+    RemindBefore: '' as IntlString,
+    MeetingReminderBody: '' as IntlString,
+    MeetingGeneralSection: '' as IntlString,
+    MeetingScheduleSection: '' as IntlString,
+    MeetingParticipantsSection: '' as IntlString,
+    MeetingAccessSection: '' as IntlString,
+    MeetingOwner: '' as IntlString,
+    OfficeNoOwnerHint: '' as IntlString,
+    MeetingOrder: '' as IntlString,
+    CopyMeetingLink: '' as IntlString,
+    MeetingCreateFailed: '' as IntlString,
+    MeetingSettings: '' as IntlString,
+    NextOccurrence: '' as IntlString,
+    RemindBeforeMinutes: '' as IntlString,
+    LinkReady: '' as IntlString,
+    LinkCopied: '' as IntlString,
+    RoomBusy: '' as IntlString,
+    RoomBusyText: '' as IntlString,
+    TakeOverRoom: '' as IntlString
   }
 })

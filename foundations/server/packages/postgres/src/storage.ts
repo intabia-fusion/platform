@@ -1571,6 +1571,10 @@ abstract class PostgresAdapterBase implements DbAdapter {
             res.push(`${tlkey} ${rangeOperators[operator]} ${vars.add(val, valType)}`)
             break
           case '$in':
+            if (Array.isArray(val) && val.length === 0) {
+              res.push('FALSE')
+              break
+            }
             switch (type) {
               case 'common':
                 if (Array.isArray(val) && val.some((it) => it == null)) {
@@ -1582,11 +1586,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
                     res.push(`${tkey} IS NULL`)
                   }
                 } else {
-                  if (val.length > 0) {
-                    res.push(`${tlkey} = ANY(${vars.addArray(val, valType)})`)
-                  } else {
-                    res.push(`${tlkey} IN ('NULL')`)
-                  }
+                  res.push(`${tlkey} = ANY(${vars.addArray(val, valType)})`)
                 }
                 break
               case 'array':
@@ -2308,7 +2308,10 @@ export class PostgresAdapter extends PostgresAdapterBase {
     // An undefined value removes the key; the bulk jsonb merge can only add keys, so such updates go row by row.
     const byOperator = groupByArray(
       txes,
-      (it) => hasOperator(it.operations) || Object.values(it.operations).includes(undefined)
+      (it) =>
+        hasOperator(it.operations) ||
+        Object.values(it.operations).includes(undefined) ||
+        Object.keys(it.operations).some((key) => key.includes('.'))
     )
 
     const withOperator = byOperator.get(true)

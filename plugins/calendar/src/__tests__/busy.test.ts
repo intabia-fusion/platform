@@ -53,3 +53,16 @@ describe('getBusyIntervals', () => {
     expect(res.get(person)).toEqual([{ date: day, dueDate: day + 30 * 60 * 1000 }])
   })
 })
+
+it('expands a recurring busy slot in the event time zone', () => {
+  const start = Date.parse('2026-03-01T15:00:00Z')
+  const busy = slot(start, start + hour, { rules: [{ freq: 'WEEKLY' }], timeZone: 'America/New_York' })
+  const from = Date.parse('2026-03-08T00:00:00Z')
+  const to = Date.parse('2026-03-09T00:00:00Z')
+  expect(getBusyIntervals([busy], from, to).get(person)).toEqual([
+    {
+      date: Date.parse('2026-03-08T14:00:00Z'),
+      dueDate: Date.parse('2026-03-08T15:00:00Z')
+    }
+  ])
+})

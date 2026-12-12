@@ -22,9 +22,14 @@ import type { StepsItem } from '../steps/types'
 export interface WizardDialogProps<Id extends string = string> {
   label: IntlString
   labelParams?: Record<string, any>
+  autocomplete?: 'on' | 'off'
   steps: ReadonlyArray<StepsItem<Id>>
   /** The current step, the first one by default; supports `bind:selected`. */
   selected?: Id
+  /** Allow direct navigation when all steps can be edited in any order. */
+  selectableSteps?: boolean
+  /** The result is final: only the closing action is available. */
+  completed?: boolean
   /** `true` by default: Next is enabled, the current step is valid. */
   canProceed?: boolean
   /** `true` by default: the submit on the last step is enabled. */

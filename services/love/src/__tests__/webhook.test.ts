@@ -72,7 +72,7 @@ describe('WebhookProcessor - Meeting Lifecycle', () => {
       findMeetingById: jest.fn(),
       upsertParticipantFromLiveKit: jest.fn(),
       removeParticipantFromLiveKit: jest.fn(),
-      activateMeeting: jest.fn(),
+      activateMeeting: jest.fn().mockResolvedValue(true),
       finishMeeting: jest.fn(),
       addActivityToMeeting: jest.fn(),
       findPersonRefById: jest.fn(),
@@ -111,6 +111,15 @@ describe('WebhookProcessor - Meeting Lifecycle', () => {
 
       expect(mockEventProducer.send).toHaveBeenCalled()
     })
+  })
+
+  it('does not send started when the meeting was already finished', async () => {
+    mockWsClient.activateMeeting.mockResolvedValue(false)
+    const event: Partial<WebhookEvent> = { event: 'room_started' }
+
+    await processor.processEvent(event as WebhookEvent, createMockRoomName())
+
+    expect(mockEventProducer.send).not.toHaveBeenCalled()
   })
 
   describe('room_finished event', () => {

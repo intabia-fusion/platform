@@ -68,3 +68,177 @@ describe.each(['UTC', 'America/Los_Angeles', 'Europe/Moscow', 'Asia/Bangkok'])('
     expect(result).toEqual(['2024-01-07 01:00', '2025-01-05 01:00', '2026-01-04 01:00'])
   })
 })
+
+describe('event time zone', () => {
+  it('keeps valid New York times during the process zone DST gap', () => {
+    const saved = env.TZ
+    env.TZ = 'Europe/Berlin'
+    try {
+      expect(
+        generateRecurringValues(
+          { freq: 'DAILY', count: 3 },
+          Date.parse('2026-03-28T06:30:00Z'),
+          Date.parse('2026-03-28T00:00:00Z'),
+          Date.parse('2026-04-02T00:00:00Z'),
+          'America/New_York'
+        )
+      ).toEqual([
+        Date.parse('2026-03-28T06:30:00Z'),
+        Date.parse('2026-03-29T06:30:00Z'),
+        Date.parse('2026-03-30T06:30:00Z')
+      ])
+    } finally {
+      if (saved === undefined) delete env.TZ
+      else env.TZ = saved
+    }
+  })
+
+  it('keeps the New York wall time across spring DST independently of the process zone', () => {
+    const result = generateRecurringValues(
+      { freq: 'WEEKLY', count: 3 },
+      Date.parse('2026-03-01T15:00:00Z'),
+      Date.parse('2026-03-01T00:00:00Z'),
+      Date.parse('2026-03-20T00:00:00Z'),
+      'America/New_York'
+    )
+    expect(result).toEqual([
+      Date.parse('2026-03-01T15:00:00Z'),
+      Date.parse('2026-03-08T14:00:00Z'),
+      Date.parse('2026-03-15T14:00:00Z')
+    ])
+  })
+})
+
+it('keeps daily wall time over both DST transitions and honours the end timestamp', () => {
+  const zone = 'America/New_York'
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', endDate: Date.parse('2026-03-09T13:59:59Z') },
+      Date.parse('2026-03-07T15:00:00Z'),
+      Date.parse('2026-03-07T00:00:00Z'),
+      Date.parse('2026-03-12T00:00:00Z'),
+      zone
+    )
+  ).toEqual([Date.parse('2026-03-07T15:00:00Z'), Date.parse('2026-03-08T14:00:00Z')])
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', count: 3 },
+      Date.parse('2026-10-31T14:00:00Z'),
+      Date.parse('2026-10-31T00:00:00Z'),
+      Date.parse('2026-11-04T00:00:00Z'),
+      zone
+    )
+  ).toEqual([
+    Date.parse('2026-10-31T14:00:00Z'),
+    Date.parse('2026-11-01T15:00:00Z'),
+    Date.parse('2026-11-02T15:00:00Z')
+  ])
+})
+
+it('skips nonexistent local times without consuming the occurrence count', () => {
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', count: 3 },
+      Date.parse('2026-03-07T07:30:00Z'),
+      Date.parse('2026-03-07T00:00:00Z'),
+      Date.parse('2026-03-12T00:00:00Z'),
+      'America/New_York'
+    )
+  ).toEqual([
+    Date.parse('2026-03-07T07:30:00Z'),
+    Date.parse('2026-03-09T06:30:00Z'),
+    Date.parse('2026-03-10T06:30:00Z')
+  ])
+})
+
+it('uses the first occurrence of an ambiguous local time', () => {
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', count: 3 },
+      Date.parse('2026-10-31T05:30:00Z'),
+      Date.parse('2026-10-31T00:00:00Z'),
+      Date.parse('2026-11-04T00:00:00Z'),
+      'America/New_York'
+    )
+  ).toEqual([
+    Date.parse('2026-10-31T05:30:00Z'),
+    Date.parse('2026-11-01T05:30:00Z'),
+    Date.parse('2026-11-02T06:30:00Z')
+  ])
+})
+
+it('keeps the existing local-zone behavior for numeric legacy time zones', () => {
+  const rule: RecurringRule = { freq: 'DAILY', count: 2 }
+  const start = Date.parse('2026-03-07T15:00:00Z')
+  const end = Date.parse('2026-03-11T00:00:00Z')
+  expect(generateRecurringValues(rule, start, start, end, 3)).toEqual(generateRecurringValues(rule, start, start, end))
+  expect(generateRecurringValues(rule, start, start, end, '3')).toEqual(
+    generateRecurringValues(rule, start, start, end)
+  )
+})
+
+it('applies count from the series start even when the window begins later', () => {
+  expect(
+    generateRecurringValues(
+      { freq: 'MONTHLY', count: 2 },
+      Date.parse('2026-01-15T15:00:00Z'),
+      Date.parse('2026-03-01T00:00:00Z'),
+      Date.parse('2026-06-01T00:00:00Z'),
+      'America/New_York'
+    )
+  ).toEqual([])
+})
+
+it('keeps the existing local-zone behavior for an unrecognized legacy time zone', () => {
+  const rule: RecurringRule = { freq: 'DAILY', count: 2 }
+  const start = Date.parse('2026-03-07T15:00:00Z')
+  const end = Date.parse('2026-03-11T00:00:00Z')
+  expect(generateRecurringValues(rule, start, start, end, 'legacy-invalid')).toEqual(
+    generateRecurringValues(rule, start, start, end)
+  )
+  expect(generateRecurringValues(rule, start, start, end, '')).toEqual(generateRecurringValues(rule, start, start, end))
+})
+
+it('keeps all-day starts at midnight in the event zone over a 23-hour day', () => {
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', count: 3 },
+      Date.parse('2026-03-08T05:00:00Z'),
+      Date.parse('2026-03-08T00:00:00Z'),
+      Date.parse('2026-03-12T00:00:00Z'),
+      'America/New_York'
+    )
+  ).toEqual([
+    Date.parse('2026-03-08T05:00:00Z'),
+    Date.parse('2026-03-09T04:00:00Z'),
+    Date.parse('2026-03-10T04:00:00Z')
+  ])
+})
+
+it('preserves the stored start when it is the second occurrence of a folded time', () => {
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', count: 2 },
+      Date.parse('2026-11-01T06:30:00Z'),
+      Date.parse('2026-11-01T00:00:00Z'),
+      Date.parse('2026-11-04T00:00:00Z'),
+      'America/New_York'
+    )
+  ).toEqual([Date.parse('2026-11-01T06:30:00Z'), Date.parse('2026-11-02T06:30:00Z')])
+})
+
+it('uses the first folded occurrence in London too', () => {
+  expect(
+    generateRecurringValues(
+      { freq: 'DAILY', count: 3 },
+      Date.parse('2026-10-24T00:30:00Z'),
+      Date.parse('2026-10-24T00:00:00Z'),
+      Date.parse('2026-10-28T00:00:00Z'),
+      'Europe/London'
+    )
+  ).toEqual([
+    Date.parse('2026-10-24T00:30:00Z'),
+    Date.parse('2026-10-25T00:30:00Z'),
+    Date.parse('2026-10-26T01:30:00Z')
+  ])
+})

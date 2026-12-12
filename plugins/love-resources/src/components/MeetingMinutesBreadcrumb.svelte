@@ -33,13 +33,10 @@
 </script>
 
 {#if room}
-  <div class="hulyHeader-titleGroup">
-    <div class="title inline-flex min-w-6">
-      <DocNavLink object={room} noUnderline>
-        <span use:tooltip={{ label: getEmbeddedLabel(roomName) }}>{roomName}</span>
-      </DocNavLink>
-    </div>
-    <div class="title disabled">/</div>
-    <div class="title not-active">{value.name}</div>
+  <div class="title inline-flex min-w-6">
+    <DocNavLink object={room} noUnderline>
+      <span use:tooltip={{ label: getEmbeddedLabel(roomName) }}>{roomName}</span>
+    </DocNavLink>
   </div>
+  <div class="title disabled">/</div>
 {/if}

@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -72,7 +73,13 @@
     <div class="antiButton ghost x-small sh-no-shape text-11px pl-1 pr-2 pt-1 pb-1 mt-1 ml-5-5 gap-3 w-min">
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div class="overflow-label cursor-pointer" on:click={() => (allDay = true)}>
+      <div
+        class="overflow-label cursor-pointer"
+        on:click={() => {
+          allDay = true
+          dispatch('allday')
+        }}
+      >
         <Label label={calendar.string.AllDay} />
       </div>
       <!-- svelte-ignore a11y-click-events-have-key-events -->

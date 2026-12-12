@@ -15,7 +15,14 @@
 
 import { expect, test, type Page } from '@playwright/test'
 import { PlatformSetting } from '../utils'
-import { loveWindow, openLove } from './meeting-helpers'
+import {
+  clickFirstAvailableRoom,
+  loveWindow,
+  openLove,
+  startOrJoin,
+  waitForActiveMeetingsToFinish,
+  waitRoomMeeting
+} from './meeting-helpers'
 
 async function clickFirstAvailableRegularRoom (page: Page): Promise<string | null> {
   const candidates = ['Meeting Room 1', 'Meeting Room 2', 'All hands', 'Voice only room']
@@ -68,29 +75,16 @@ export function registerStartTests (): void {
 
     test('owner can toggle meeting privacy back and forth (Close room / Open room)', async ({ page }) => {
       test.setTimeout(60000)
+      await waitForActiveMeetingsToFinish()
       await openLove(page)
+      const name = await clickFirstAvailableRoom(page)
+      if (name === null) throw new Error('No regular room available')
+      await startOrJoin(page)
+      const meeting = await waitRoomMeeting(name)
+      await expect.poll(() => page.url()).toContain(meeting._id)
 
-      // Open the most recent existing MeetingMinutes from the side activity (or create a new one).
-      let meetingLink = page.getByRole('link', { name: /\d{4}/ }).first()
-      // Not count(): it does not wait, an activity still loading read as "no meeting", and starting one then hit
-      // "You are already in a meeting" - this account sits in another test's meeting - whose dialog took the click.
-      const hasMeeting = await meetingLink.waitFor({ timeout: 5000 }).then(
-        () => true,
-        () => false
-      )
-      if (!hasMeeting) {
-        const name = await clickFirstAvailableRegularRoom(page)
-        test.skip(name === null, 'No regular room available')
-        const connect = page.getByRole('button', { name: /Start meeting|Join meeting/i }).first()
-        await connect.click()
-        meetingLink = page.getByRole('link', { name: /\d{4}/ }).first()
-      }
-      await expect(meetingLink).toBeVisible({ timeout: 15000 })
-      await meetingLink.click()
-
-      const toggle = page.getByRole('button', { name: /Close room|Open room/i }).first()
-      const toggleVisible = await toggle.isVisible({ timeout: 5000 }).catch(() => false)
-      test.skip(!toggleVisible, 'Privacy toggle not visible (current account is not the meeting owner)')
+      const toggle = page.locator('div.panel-instance [data-id="meeting-toggle-private"]')
+      await expect(toggle).toBeVisible()
 
       const initial = (await toggle.textContent())?.trim() ?? ''
       await toggle.click()

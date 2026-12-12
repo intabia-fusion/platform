@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -54,31 +55,31 @@
 
   const byDayItems = [
     {
-      id: 'SU',
+      id: 'MO',
       label: calendar.string.MondayShort
     },
     {
-      id: 'MO',
+      id: 'TU',
       label: calendar.string.TuesdayShort
     },
     {
-      id: 'TU',
+      id: 'WE',
       label: calendar.string.WednesdayShort
     },
     {
-      id: 'WE',
+      id: 'TH',
       label: calendar.string.ThursdayShort
     },
     {
-      id: 'TH',
+      id: 'FR',
       label: calendar.string.FridayShort
     },
     {
-      id: 'FR',
+      id: 'SA',
       label: calendar.string.SaturdayShort
     },
     {
-      id: 'SA',
+      id: 'SU',
       label: calendar.string.SundayShort
     },
     {

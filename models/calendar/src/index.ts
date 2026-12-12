@@ -24,6 +24,9 @@ import {
   type ExternalCalendar,
   type ReccuringEvent,
   type ReccuringInstance,
+  type RsvpStatus,
+  type RsvpSummary,
+  type RsvpMembers,
   type RecurringRule,
   type Schedule,
   type ScheduleAvailability,
@@ -146,6 +149,16 @@ export class TEvent extends TAttachedDoc implements Event {
   externalParticipants?: string[]
 
   access!: AccessLevel
+
+  // Lives on the participant's own copy; the master carries the summary instead, because copies
+  // sit in their owners' spaces and no client can read them all.
+  rsvp?: RsvpStatus
+
+  rsvpSummary?: RsvpSummary
+
+  // The same tally with the names behind it, mirrored into every copy by the server trigger: a
+  // participant opens their own copy, which cannot see the answers of the others on its own.
+  rsvpMembers?: RsvpMembers
 
   visibility?: Visibility
 
@@ -360,6 +373,13 @@ export function createModel (builder: Builder): void {
     domain: DOMAIN_BUSY,
     indexes: [{ keys: { person: 1, dueDate: 1 } }],
     disabled: [{ modifiedOn: 1 }, { modifiedBy: 1 }, { createdBy: 1 }, { createdOn: -1 }, { space: 1 }]
+  })
+
+  builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
+    domain: DOMAIN_EVENT,
+    // Declared here because `recurringEventId` is not a model attribute: the field is written by the
+    // calendar and read raw by the love service and the trigger.
+    indexes: [{ keys: { recurringEventId: 1 } }]
   })
 
   builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {

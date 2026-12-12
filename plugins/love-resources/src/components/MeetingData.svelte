@@ -12,29 +12,26 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 -->
+<!--
+  Meeting switch of the event form. Meetings run in the workspace service room.
+-->
 <script lang="ts">
-  import type { Ref } from '@hcengineering/core'
-  import type { Room } from '@hcengineering/love'
-  import { Button, CheckBox, Label } from '@hcengineering/ui'
+  import type { RecurringRule } from '@hcengineering/calendar'
+  import { Button, CheckBox } from '@hcengineering/ui'
   import type { Writable } from 'svelte/store'
   import love from '../plugin'
-  import RoomSelector from './RoomSelector.svelte'
-  import { myOffice, rooms } from '../stores'
 
   export let state: Writable<Record<string, any>>
+  // The repeat rule the calendar form holds. It decides only whether a room can be picked: a series
+  // of meetings lives in the workspace meeting room, so there is nothing to choose there.
+  export let rules: RecurringRule[] = []
 
-  function changeRoom (val: Ref<Room>): void {
-    $state.room = val
-  }
+  let isMeeting = $state.isMeeting === true
 
   function changeIsMeeting (val: boolean): void {
     $state.isMeeting = val
+    if (val) $state.room = undefined
   }
-
-  let isMeeting = false
-
-  $: selectedRoom = $rooms.find((r) => r._id === $state.room)
-  $: isPrivateRoom = selectedRoom?.startPrivate ?? false
 </script>
 
 <div class="flex-row-center gap-1-5 mt-1">
@@ -52,24 +49,13 @@
     justify="left"
     flex="1"
     on:click={() => {
-      isMeeting = !isMeeting
-      changeIsMeeting(isMeeting)
-      if (isMeeting && $state.room === undefined) {
-        $state.room = $myOffice?._id
+      if (isMeeting) {
+        isMeeting = false
+        changeIsMeeting(false)
+        return
       }
+      isMeeting = true
+      changeIsMeeting(true)
     }}
   />
 </div>
-{#if isMeeting}
-  <RoomSelector
-    value={$state.room}
-    on:change={(ev) => {
-      changeRoom(ev.detail)
-    }}
-  />
-  {#if isPrivateRoom}
-    <div class="text-sm mt-1 ml-4 text-content-color">
-      <Label label={love.string.Private} />
-    </div>
-  {/if}
-{/if}

@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -53,7 +54,7 @@
   export let label: IntlString
   export let createEvent: string | undefined = undefined
   export let createLabel: IntlString | undefined = undefined
-  export let createComponent: AnyComponent | undefined = undefined
+  export let createComponent: AnyComponent | AnySvelteComponent | undefined = undefined
   export let createComponentProps: Record<string, any> = {}
   export let createButton: AnyComponent | undefined = undefined
   export let isCreationDisabled = false
@@ -64,7 +65,14 @@
   export let queryBuilder: Resource<() => Promise<DocumentQuery<Doc>>> | undefined = undefined
   export let defaultViewletDescriptor: Ref<ViewletDescriptor> | undefined = undefined
   export let defaultViewOptions: ViewOptions | undefined = undefined
+  export let viewOptions: ViewOptions | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
+  // A switch of the section's own, drawn where the viewlet icons would be: the section then renders
+  // its views itself, so it needs no viewlet selector of ours.
+  export let beforeTitle: AnyComponent | AnySvelteComponent | undefined = undefined
+  export let beforeTitleProps: Record<string, any> = {}
+  /** A view the user cannot arrange hides the gear: its settings mean nothing there. */
+  export let hideCustomizeView: boolean = false
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -74,7 +82,6 @@
   let filterVisible: boolean = false
   let preference: ViewletPreference | undefined
   let viewlets: Array<WithLookup<Viewlet>> = []
-  let viewOptions: ViewOptions | undefined
 
   let isQueryLoaded = queryBuilder === undefined
 
@@ -145,7 +152,13 @@
   freezeBefore
 >
   <svelte:fragment slot="beforeTitle">
+    {#if beforeTitle !== undefined}
+      <Component is={beforeTitle} props={beforeTitleProps} />
+    {/if}
+    <!-- The selector owns the choice of the viewlet and the preference, so it keeps running with a
+         switch of our own standing beside it: hidden only means it draws no icons. -->
     <ViewletSelector
+      hidden={beforeTitle !== undefined}
       bind:viewlet
       bind:preference
       bind:viewlets
@@ -157,7 +170,13 @@
         ...(descriptors !== undefined ? { descriptor: { $in: descriptors } } : {})
       }}
     />
-    <ViewletSettingButton bind:viewOptions bind:viewlet {defaultViewOptions} {defaultConfig} />
+    <ViewletSettingButton
+      bind:viewOptions
+      bind:viewlet
+      {defaultViewOptions}
+      {defaultConfig}
+      hideCustomize={hideCustomizeView}
+    />
   </svelte:fragment>
 
   <Breadcrumb {icon} {iconProps} {label} size="large" isCurrent />

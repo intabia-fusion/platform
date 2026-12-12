@@ -863,6 +863,39 @@ describe('PostgreSQL storage.ts coverage', () => {
   })
 
   describe('mixin tx path (txMixin via createMixin/updateMixin)', () => {
+    it('preserves independent nested updates on documents and mixins', async () => {
+      const space = '' as Ref<Space>
+      const id = await operations.createDoc(test.class.ComplexClass, space, {
+        stringField: 'base',
+        numberField: 0,
+        booleanField: false,
+        arrayField: [],
+        numberArrayField: []
+      })
+      await Promise.all([
+        operations.updateDoc(test.class.ComplexClass, space, id, { 'policy.start': 'link' } as any),
+        operations.updateDoc(test.class.ComplexClass, space, id, { 'policy.guestPassword': { hash: 'hash' } } as any)
+      ])
+      let doc = (await client.findOne(test.class.ComplexClass, { _id: id })) as any
+      expect(doc.policy).toEqual({ start: 'link', guestPassword: { hash: 'hash' } })
+      expect(doc['policy.start']).toBeUndefined()
+      await operations.createMixin(id, test.class.ComplexClass, space, test.mixin.ComplexMixin, {} as any)
+      await Promise.all([
+        operations.updateMixin(id, test.class.ComplexClass, space, test.mixin.ComplexMixin, {
+          'policy.start': 'link'
+        } as any),
+        operations.updateMixin(id, test.class.ComplexClass, space, test.mixin.ComplexMixin, {
+          'policy.guestPassword': { hash: 'hash' }
+        } as any)
+      ])
+      await operations.updateMixin(id, test.class.ComplexClass, space, test.mixin.ComplexMixin, {
+        'policy.guestPassword': null
+      } as any)
+      doc = (await client.findOne(test.class.ComplexClass, { _id: id })) as any
+      expect(doc[test.mixin.ComplexMixin].policy).toEqual({ start: 'link', guestPassword: null })
+      expect(doc[test.mixin.ComplexMixin]['policy.start']).toBeUndefined()
+    })
+
     it('stores mixin data nested under the mixin id and is queryable/updatable via the mixin class', async () => {
       const spaceRef = '' as Ref<Space>
       const id = await operations.createDoc(test.class.ComplexClass, spaceRef, {

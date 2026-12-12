@@ -15,6 +15,7 @@ export class TemplatesPage extends CalendarPage {
   readonly inputNewTemplateCustomReason: Locator
   readonly sectionHighlightedTeam: Locator
   readonly inputNewTemplateCode: Locator
+  readonly inputNewTemplatePrefix: Locator
 
   constructor (page: Page) {
     super(page)
@@ -33,6 +34,7 @@ export class TemplatesPage extends CalendarPage {
     this.inputNewTemplateCustomReason = page.locator('div.popup div[id="doc-reason"] input')
     this.sectionHighlightedTeam = page.locator('div.popup div.highlighted', { hasText: 'Team' })
     this.inputNewTemplateCode = page.locator('input[placeholder="DOC-1"]')
+    this.inputNewTemplatePrefix = page.getByPlaceholder('DOC', { exact: true })
   }
 
   async createTemplate (data: NewTemplate): Promise<void> {
@@ -49,6 +51,10 @@ export class TemplatesPage extends CalendarPage {
     await this.buttonPopupNextStep.click()
     await this.inputNewTemplateTitle.fill(data.title)
     await this.inputNewTemplateDescription.fill(data.description)
+
+    if (data.prefix != null) {
+      await this.inputNewTemplatePrefix.fill(data.prefix)
+    }
 
     if (data.code != null) {
       await this.inputNewTemplateCode.fill(data.code)

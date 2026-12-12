@@ -16,6 +16,7 @@
 import { test, expect } from '@playwright/test'
 import { PlatformSetting, PlatformURI } from '../utils'
 import { OfficePage } from '../model/love/office-page'
+import { assignTestOffice } from './meeting-helpers'
 
 const meetingsWs = 'meetings-ws'
 
@@ -28,16 +29,16 @@ export function registerMeetingsTests (): void {
 
     test.beforeEach(async ({ page }) => {
       officePage = new OfficePage(page)
-      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
     })
 
     test('navigate-to-office', async ({ page }) => {
+      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/tracker`))?.finished()
       await officePage.navigateToOffice()
       await expect(page).toHaveURL(new RegExp(`/workbench/${meetingsWs}/love`))
     })
 
     test('office-floor-view-rooms-visible', async () => {
-      await officePage.navigateToOffice()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
       // Should have at least one room
       const rooms = officePage.page.locator('div.floorGrid-room')
@@ -45,21 +46,23 @@ export function registerMeetingsTests (): void {
     })
 
     test('click-office-opens-panel', async ({ page }) => {
-      await officePage.navigateToOffice()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
-      // Click first room (office)
-      const rooms = officePage.page.locator('div.floorGrid-room')
-      await rooms.first().click()
-
-      // Office panel should open with Meeting minutes section header
-      await expect(page.locator('span.antiSection-header__title', { hasText: 'Meeting minutes' })).toBeVisible({
-        timeout: 10000
-      })
+      const office = await assignTestOffice()
+      try {
+        await officePage.roomHeader(office.name).click()
+        await expect(page).toHaveURL(new RegExp(`/love/people/${office.id}(?:[?#]|$)`))
+        await expect(page.locator('.person-office .chat')).toBeVisible()
+        await page.getByRole('button', { name: 'Past meetings' }).click()
+        await expect(page.locator('.person-office .history')).toBeVisible()
+      } finally {
+        await office.restore()
+      }
     })
 
     test('click-regular-room-opens-edit-panel', async ({ page }) => {
-      await officePage.navigateToOffice()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
 
       // A regular room opens the EditRoom aside, not a popup: the popup is only rendered

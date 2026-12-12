@@ -108,9 +108,47 @@ describe('ui-kit WizardDialog', () => {
     expect(current(root)).toBe('1. Select file')
   })
 
-  it('blocks Next until the step can proceed', () => {
-    const { root } = mount({ canProceed: false })
-    expect(buttons(root, 'actions')[0].disabled).toBe(true)
+  it('blocks forward navigation in the footer and sidebar until the step can proceed', async () => {
+    const props = { label: getEmbeddedLabel('Import'), steps: STEPS, selectableSteps: true }
+    const { root, component } = mount({ ...props, canProceed: false })
+    const steps = root.querySelectorAll<HTMLButtonElement>('.steps button')
+    const next = buttons(root, 'actions')[1]
+    expect(next.disabled).toBe(true)
+    expect(steps[1].disabled).toBe(true)
+    expect(steps[2].disabled).toBe(true)
+    steps[2].click()
+    await tick()
+    expect(current(root)).toBe('1. Select file')
+    component.$set({ props: { ...props, canProceed: true } })
+    await tick()
+    expect(next.disabled).toBe(false)
+    expect(steps[1].disabled).toBe(false)
+    expect(steps[2].disabled).toBe(false)
+  })
+
+  it('lets the sidebar select any step while submission stays blocked', async () => {
+    const { root } = mount({ selectableSteps: true, canSubmit: false })
+    const steps = root.querySelectorAll<HTMLButtonElement>('.steps button')
+    steps[2].focus()
+    steps[2].click()
+    await tick()
+    expect(current(root)).toBe('3. Import')
+    expect(document.activeElement).toBe(steps[2])
+    expect(buttons(root, 'actions')[1].disabled).toBe(true)
+    steps[0].click()
+    await tick()
+    expect(current(root)).toBe('1. Select file')
+  })
+
+  it('only offers the closing action after completion', () => {
+    const { root, component } = mount({ selected: 'import', selectableSteps: true, completed: true })
+    const onSubmit = vi.fn()
+    component.$on('submit', onSubmit)
+    expect(root.querySelectorAll('.steps button')).toHaveLength(0)
+    const actions = buttons(root, 'actions')
+    expect(actions).toHaveLength(1)
+    actions[0].click()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
   it('submits by a positive button on the last step', async () => {

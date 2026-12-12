@@ -18,13 +18,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { AccountUuid, Ref, Space, TxOperations } from '@hcengineering/core'
 import calendar, { AccessLevel, generateEventId, type Event, type Calendar } from '@hcengineering/calendar'
 import contact from '@hcengineering/contact'
-import love, {
-  MeetingStatus,
-  RecordingState,
-  TranscriptionState,
-  type MeetingMinutes,
-  type Room
-} from '@hcengineering/love'
+import love, { MeetingStatus, RoomType, type MeetingMinutes, type Room } from '@hcengineering/love'
 import { generateId as generateCoreId } from '@hcengineering/core'
 
 import { connectTracker } from '../API/TrackerApi'
@@ -35,6 +29,7 @@ import {
   clickOfficeOf,
   closeMeetingContexts,
   connectedMarker,
+  getSystemRestClient,
   knockAndWaitPending,
   loveWindow,
   occupiedCells,
@@ -134,14 +129,13 @@ function countMatchingTx (frames: TxFrame[], objectId: string, opKey: string): n
   return count
 }
 
-// --- EditMeetingData setup: a calendar event linked to a MeetingMinutes via the
-// love.mixin.MeetingEventLink mixin (plugins/love-resources/src/utils.ts `createMeeting`,
-// the real post-create hook for "Schedule Meeting", read as the reference for the doc shapes). ---
+// Scheduled meeting setup: the master event, not a `MeetingMinutes` document - love creates the
+// session on the first join (FUSIO-1307).
 interface ScheduledMeetingSetup {
   client: TxOperations
   eventId: Ref<Event>
   eventTitle: string
-  meetingId: Ref<MeetingMinutes>
+  seriesEventId: string
   personSpace: Ref<Space>
 }
 
@@ -155,7 +149,7 @@ async function getUserCalendar (client: TxOperations, accountUuid: AccountUuid):
   return any._id
 }
 
-async function createScheduledMeetingEvent (roomName: string, status: MeetingStatus): Promise<ScheduledMeetingSetup> {
+async function createScheduledMeetingEvent (roomName: string): Promise<ScheduledMeetingSetup> {
   const { client, workspaceToken } = await connectTracker(MEETINGS_WS, PlatformUserSecond)
   const accountUuid = workspaceToken.info.account
   const employee = await client.findOne(contact.mixin.Employee, { personUuid: accountUuid })
@@ -172,6 +166,7 @@ async function createScheduledMeetingEvent (roomName: string, status: MeetingSta
 
   const eventTitle = `Rage click meeting ${generateTestId(8)}`
   const eventId: Ref<Event> = generateCoreId()
+  const seriesEventId = generateEventId()
   const now = Date.now()
   await client.addCollection(
     calendar.class.Event,
@@ -181,7 +176,7 @@ async function createScheduledMeetingEvent (roomName: string, status: MeetingSta
     'events',
     {
       calendar: calendarId,
-      eventId: generateEventId(),
+      eventId: seriesEventId,
       date: now,
       dueDate: now + 60 * 60 * 1000,
       description: '',
@@ -198,37 +193,16 @@ async function createScheduledMeetingEvent (roomName: string, status: MeetingSta
     eventId
   )
 
-  const meetingId: Ref<MeetingMinutes> = generateCoreId()
-  await client.createDoc(
-    love.class.MeetingMinutes,
-    meetingId as unknown as Ref<Space>,
-    {
-      name: eventTitle,
-      description: '',
-      private: room.startPrivate ?? false,
-      archived: false,
-      members: [accountUuid],
-      owners: [accountUuid],
-      descriptionRef: null,
-      summary: null,
-      roomId: room._id,
-      status,
-      language: room.language ?? 'en',
-      recordingState: RecordingState.NotStarted,
-      transcriptionState: TranscriptionState.NotStarted,
-      startWithRecording: room.startWithRecording ?? false,
-      startWithTranscription: room.startWithTranscription ?? false,
-      meetingScheduledDate: now
-    },
-    meetingId
-  )
-
   await client.createMixin(eventId, calendar.class.Event, personSpace._id, love.mixin.MeetingEventLink, {
+    type: RoomType.Video,
     room: room._id,
-    meetingId
+    private: room.startPrivate ?? false,
+    language: room.language ?? 'en',
+    startWithRecording: room.startWithRecording ?? false,
+    startWithTranscription: room.startWithTranscription ?? false
   })
 
-  return { client, eventId, eventTitle, meetingId, personSpace: personSpace._id }
+  return { client, eventId, eventTitle, seriesEventId, personSpace: personSpace._id }
 }
 
 async function cleanupScheduledMeetingEvent (setup: ScheduledMeetingSetup): Promise<void> {
@@ -244,17 +218,10 @@ async function cleanupScheduledMeetingEvent (setup: ScheduledMeetingSetup): Prom
   } catch {
     // Best-effort.
   }
-  try {
-    await setup.client.removeDoc(love.class.MeetingMinutes, setup.meetingId as unknown as Ref<Space>, setup.meetingId)
-  } catch {
-    // Best-effort.
-  }
   await setup.client.close()
 }
 
-/** Calendar's month view (Day.svelte) renders each event as a `.event` cell with its title;
- *  clicking it opens EditEvent as a `content` panel, which is where EditMeetingData mounts. */
-async function openCalendarEventPanel (page: Page, eventTitle: string): Promise<void> {
+async function openCalendar (page: Page): Promise<void> {
   // Calendar has no standalone app/URL route - it is a Fixed WidgetsBar widget
   // (models/calendar/src/index.ts `calendar.ids.CalendarWidget`), opened the same way as Love's
   // own Office widget: `AppItem`'s root button id is `'app-' + label` (packages/workbench-
@@ -264,12 +231,6 @@ async function openCalendarEventPanel (page: Page, eventTitle: string): Promise<
   }
   const calendar = page.locator('[id="app-calendar\\:string\\:Calendar"]')
   if (!(await calendar.evaluate((button) => button.classList.contains('selected')))) await calendar.click()
-  // Default view is CalendarMode.Days (DayCalendar.svelte), where events render as
-  // `.event-container` (EventElement.svelte) - Day.svelte's `.event` class belongs to the Month
-  // grid, which is not the default.
-  const cell = page.locator('.event-container', { hasText: eventTitle }).first()
-  await expect(cell).toBeVisible({ timeout: 20000 })
-  await cell.click()
 }
 
 // Registered from meetings.all.spec.ts: run serially with the other meeting tests, which share
@@ -597,9 +558,9 @@ export function registerRageClickTests (): void {
       }
     })
 
-    test('EditMeetingData "Start Meeting" joins once (rage click)', async ({ browser }) => {
+    test('Calendar meeting badge joins once (rage click)', async ({ browser }) => {
       test.setTimeout(60000)
-      const setup = await createScheduledMeetingEvent('Meeting Room 1', MeetingStatus.Scheduled)
+      const setup = await createScheduledMeetingEvent('Meeting Room 1')
       // A fresh context, not the shared `loveWindow`: that window carries a reconnect-to-meeting
       // anchor (`love.activeMeeting` in sessionStorage) from earlier meeting tests in this file,
       // and `reconnectToCurrentMeeting` (plugins/love-resources/src/meetings.ts) silently navigates
@@ -610,8 +571,11 @@ export function registerRageClickTests (): void {
       const errors = watchErrors(page)
 
       try {
-        await openCalendarEventPanel(page, setup.eventTitle)
-        const startBtn = page.getByRole('button', { name: 'Start meeting', exact: true })
+        await openCalendar(page)
+        const startBtn = page
+          .locator('.event-container', { hasText: setup.eventTitle })
+          .first()
+          .locator('[data-id="event-meeting-badge"]')
         await expect(startBtn).toBeVisible({ timeout: 15000 })
         errors.length = 0
 
@@ -627,71 +591,60 @@ export function registerRageClickTests (): void {
       }
     })
 
-    test('EditMeetingData "End Meeting" ends once (rage click)', async ({ browser }) => {
-      test.setTimeout(60000)
-      const setup = await createScheduledMeetingEvent('Meeting Room 2', MeetingStatus.Scheduled)
+    test('Scheduled meeting leave finishes once (rage click)', async ({ browser }) => {
+      test.setTimeout(120000)
+      const setup = await createScheduledMeetingEvent('Meeting Room 2')
       const ctx = await browser.newContext({ storageState: '.auth/storageSecond.json' })
       const page = await ctx.newPage()
       const errors = watchErrors(page)
 
       try {
-        await openCalendarEventPanel(page, setup.eventTitle)
-        // Setup, not the assertion: a real join is the only way to reach the Active status the
-        // End Meeting button needs - a status written directly over REST has no LiveKit room
-        // behind it, and `requestFinishMeeting` on a room that never existed is a different test.
-        const startBtn = page.getByRole('button', { name: 'Start meeting', exact: true })
+        await openCalendar(page)
+        // A real join creates the LiveKit room and the session that leaving must finish.
+        const startBtn = page
+          .locator('.event-container', { hasText: setup.eventTitle })
+          .first()
+          .locator('[data-id="event-meeting-badge"]')
         await expect(startBtn).toBeVisible({ timeout: 15000 })
         await startBtn.click()
         await expect(connectedMarker(page)).toHaveCount(1, { timeout: 30000 })
-        // The reconnect marker is written after the final navigation, which can replace the calendar panel.
+        const sys = await getSystemRestClient()
+        let meeting: MeetingMinutes | undefined
         await expect
-          .poll(() => page.evaluate(() => sessionStorage.getItem('love.activeMeeting')), { timeout: 15000 })
-          .toBe(setup.meetingId)
+          .poll(
+            async () => {
+              meeting = await sys.findOne<MeetingMinutes>(love.class.MeetingMinutes, { eventId: setup.seriesEventId })
+              return meeting?._id
+            },
+            { timeout: 15000 }
+          )
+          .toBeDefined()
 
-        await openCalendarEventPanel(page, setup.eventTitle)
-        const endBtn = page.getByRole('button', { name: 'End meeting', exact: true })
+        const mediaBtn = page.locator('.hot-controls-container .options-button')
+        await expect(mediaBtn).toBeVisible({ timeout: 15000 })
+        await mediaBtn.click()
+        const endBtn = page.locator('.antiPopup.mediaPopup').getByRole('button', { name: 'Leave', exact: true })
         await expect(endBtn).toBeVisible({ timeout: 15000 })
         errors.length = 0
 
         await rageClick(endBtn)
 
         await expect(connectedMarker(page)).toHaveCount(0, { timeout: 20000 })
+        await expect
+          .poll(
+            async () => {
+              const current = await sys.findOne<MeetingMinutes>(love.class.MeetingMinutes, { _id: meeting?._id })
+              return current?.status
+            },
+            { timeout: 60000, intervals: [1000] }
+          )
+          .toBe(MeetingStatus.Finished)
         expect(errors, `console/page errors from the rage click: ${errors.join('; ')}`).toEqual([])
       } finally {
         await page.close()
         await ctx.close()
         await cleanupScheduledMeetingEvent(setup)
         await waitForActiveMeetingsToFinish()
-      }
-    })
-
-    test('EditMeetingData reset sends one tx, not three (wire)', async ({ browser }) => {
-      test.setTimeout(60000)
-      // Reset only needs `meetingDoc.status === Finished`; written directly, no LiveKit session
-      // needed (unlike Start/End above) - the same stale-read diffUpdate shape as the privacy
-      // toggle, so "once" is only observable on the wire (see `enableJsonProtocol` above).
-      const setup = await createScheduledMeetingEvent('Meeting Room 1', MeetingStatus.Finished)
-      const ctx = await browser.newContext({ storageState: '.auth/storageSecond.json' })
-      const page = await ctx.newPage()
-      await enableJsonProtocol(page)
-      const tx = trackTxFrames(page)
-
-      try {
-        await openCalendarEventPanel(page, setup.eventTitle)
-        const resetBtn = page.locator('div.flex-col.mt-2').getByRole('button')
-        await expect(resetBtn).toBeVisible({ timeout: 15000 })
-        tx.frames.length = 0
-
-        await rageClick(resetBtn)
-
-        await expect.poll(() => countMatchingTx(tx.frames, setup.meetingId, 'status')).toBeGreaterThanOrEqual(1)
-        await page.waitForTimeout(500)
-        const txCount = countMatchingTx(tx.frames, setup.meetingId, 'status')
-        expect(txCount, `expected exactly one "status" tx, frames: ${JSON.stringify(tx.frames)}`).toBe(1)
-      } finally {
-        await page.close()
-        await ctx.close()
-        await cleanupScheduledMeetingEvent(setup)
       }
     })
   })

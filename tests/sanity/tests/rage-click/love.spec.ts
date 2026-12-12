@@ -43,7 +43,7 @@ async function sanityRestClient (): Promise<RestClient> {
 
 async function enterFloorEditMode (office: OfficePage): Promise<void> {
   const page = office.page
-  await (await page.goto(`${PlatformURI}/workbench/${SANITY_WS}/love`))?.finished()
+  await office.openMainFloor(SANITY_WS)
   await expect(office.floorGrid()).toBeVisible({ timeout: 15000 })
   await page.getByRole('button', { name: 'Edit office' }).click()
 }

@@ -77,6 +77,15 @@ export function createModel (builder: Builder): void {
     }
   })
 
+  // Keeps an owner in the member list of a permanent meeting, and ends its session when the meeting
+  // is deleted. Registered here: the function alone is never called, a trigger doc binds it.
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnPermanentMeetingUpdate,
+    txMatch: {
+      objectClass: love.class.PermanentMeeting
+    }
+  })
+
   builder.mixin(love.class.MeetingMinutes, core.class.Class, serverCore.mixin.SearchPresenter, {
     searchIcon: love.icon.MeetingMinutes,
     title: [['name']],

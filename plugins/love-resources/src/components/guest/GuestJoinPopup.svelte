@@ -15,29 +15,43 @@
   // Asks the guest for a name, exchanges a guest invite token for a LiveKit token
   // (/guestJoin), then connects and shows a minimal video UI with mute/camera toggles.
 
-  import { onMount, onDestroy } from 'svelte'
+  import { createEventDispatcher, onMount, onDestroy } from 'svelte'
   import { get } from 'svelte/store'
   import type { IntlString } from '@hcengineering/platform'
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
   import love from '../../plugin'
   import { getLiveKitEndpoint, liveKitClient, lk } from '../../utils'
   import { lkSessionConnected } from '../../liveKitClient'
-  import { closePanel, CheckBox } from '@hcengineering/ui'
+  import ui, { closePanel, CheckBox } from '@hcengineering/ui'
   import type { RemoteTrack, RemoteTrackPublication } from 'livekit-client'
   import { RoomEvent } from 'livekit-client'
-  import { AuthLikeForm, Label } from '@hcengineering/login-resources'
+  import { AuthLikeForm, FormButton, Label, StylishEdit } from '@hcengineering/login-resources'
   import { generateId } from '@hcengineering/core'
+  import { guestJoinWindow, type GuestJoinWindow } from '../../meetingClosed'
+  import GuestMeetingAvailability from './GuestMeetingAvailability.svelte'
 
   export let meetingId: string | undefined
   export let guestToken: string | undefined
+  // The short id the pointer was issued as, when the link came through the path: the love service
+  // rejects a pointer without it. A legacy `?guestToken=` link has none.
+  export let shortId: string | undefined = undefined
   export let workspaceId: string | undefined
   export let workspaceName: string | undefined
+  // Set only when /guestInfo answered `passwordRequired: true` - the field stays hidden otherwise.
+  export let passwordRequired: boolean = false
+  // Prefilled when the guest opened a link copied together with its password.
+  export let initialPassword: string | undefined = undefined
+  export let hostRequired: boolean = true
 
   const identityKey = 'platform.love_uniq_person_identity'
+  const dispatch = createEventDispatcher<{ unavailable: GuestJoinWindow }>()
+  let protectedWindow: GuestJoinWindow | undefined
 
   let firstName: string = ''
   let lastName: string = ''
+  let password: string = initialPassword ?? ''
   let error: string | null = null
+  let errorLabel: IntlString | null = null
   let videoContainer: HTMLDivElement | null = null
 
   // Local media state
@@ -93,15 +107,19 @@
     previewError = null
     try {
       const stream = await navigator.mediaDevices?.getUserMedia({ video: true, audio: false })
+      if (protectedWindow !== undefined || localVideoEl == null || !startWithVideo) {
+        stream?.getTracks().forEach((track) => {
+          track.stop()
+        })
+        return
+      }
       localStream = stream
-      if (localVideoEl != null) {
-        localVideoEl.srcObject = stream
-        localVideoEl.muted = true
-        try {
-          await localVideoEl.play()
-        } catch (e) {
-          // Ignore autoplay/play errors
-        }
+      localVideoEl.srcObject = stream
+      localVideoEl.muted = true
+      try {
+        await localVideoEl.play()
+      } catch (e) {
+        // Ignore autoplay/play errors
       }
     } catch (err: any) {
       console.error('Failed to start local preview', err)
@@ -204,7 +222,9 @@
   }
 
   async function join (firstName: string, lastName: string): Promise<void> {
-    if (guestToken == null || meetingId == null) {
+    // The token alone is enough: the love service resolves the link itself. A protected
+    // link never reveals a meetingId before the check, so requiring one blocked every guest.
+    if (guestToken == null) {
       error = 'Missing invite information'
       return
     }
@@ -214,6 +234,7 @@
     }
     if (joining) return
     error = null
+    errorLabel = null
     joining = true
 
     try {
@@ -238,18 +259,41 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token: guestToken,
+          shortId,
           firstName,
           lastName,
-          personToken
+          personToken,
+          password: passwordRequired ? password : undefined
         })
       })
 
       if (!resp.ok) {
-        const txt = await resp.text().catch(() => '')
-        throw new Error(`Join failed: ${resp.status} ${txt}`)
+        const body = await resp.json().catch(() => null)
+        if (resp.status === 401) {
+          errorLabel = body?.error === 'Wrong password' ? love.string.WrongPassword : love.string.InvalidOrExpiredLink
+          return
+        }
+        if (resp.status === 429) {
+          errorLabel = love.string.TooManyAttempts
+          return
+        }
+        const unavailable = resp.status === 403 ? guestJoinWindow(body) : undefined
+        if (unavailable !== undefined) {
+          if (passwordRequired) {
+            // Only a deliberate join checks the password; polling guestInfo would return the same password gate.
+            protectedWindow = unavailable
+            stopLocalPreview()
+          } else {
+            dispatch('unavailable', unavailable)
+          }
+          return
+        }
+        errorLabel = resp.status === 403 || resp.status === 404 ? love.string.InvalidOrExpiredLink : love.string.Error
+        return
       }
 
       const data = await resp.json()
+      hostRequired = data.hostRequired !== false
       const roomToken = data.token as string
       const personRef = data.person as string | undefined
 
@@ -380,7 +424,20 @@
   })
 </script>
 
-{#if !$lkSessionConnected}
+{#if protectedWindow !== undefined}
+  <GuestMeetingAvailability {...protectedWindow}>
+    {#if protectedWindow.mode === 'before'}
+      <FormButton
+        label={ui.string.Retry}
+        loading={joining}
+        on:click={() => {
+          protectedWindow = undefined
+          void join(firstName, lastName)
+        }}
+      />
+    {/if}
+  </GuestMeetingAvailability>
+{:else if !$lkSessionConnected}
   <AuthLikeForm
     caption={undefined}
     handleProceed={async (f, l) => {
@@ -390,20 +447,29 @@
     }}
     {firstName}
     {lastName}
-    proceedDisabled={!acceptRecording}
+    proceedDisabled={!acceptRecording || (passwordRequired && password === '')}
     proceedButton={love.string.JoinMeeting}
   >
     <svelte:fragment slot="before-form">
       <div class="actions center">
         <div class="form" data-id="guest-join-form" role="dialog" aria-label={love.string.GuestJoin}>
-          {#if error != null || previewError != null}
+          {#if error != null || errorLabel != null || previewError != null}
             <div class="error" data-id="guest-join-error">
-              {#if error != null}
+              {#if errorLabel != null}
+                <Label label={errorLabel} />
+              {:else if error != null}
                 {error}
               {/if}
               {#if previewError}
                 <Label label={previewError} />
               {/if}
+            </div>
+          {/if}
+          {#if passwordRequired}
+            <!-- The login input, not the app one: `EditBox` takes its colors from the app theme, and on
+                 a dark screen its white text sits on the white login panel of the guest page. -->
+            <div class="password-row" data-id="guest-password-row">
+              <StylishEdit password label={love.string.GuestPassword} bind:value={password} />
             </div>
           {/if}
           <div class="preview-area" aria-hidden={startWithVideo ? 'false' : 'true'}>
@@ -589,6 +655,15 @@
   .input-wrapper {
     width: 100%;
     max-width: 520px;
+  }
+
+  .password-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    max-width: 520px;
+    margin-bottom: 8px;
   }
 
   .actions {

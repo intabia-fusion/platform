@@ -14,9 +14,9 @@
 //
 
 import { expect, test } from '@playwright/test'
-import { PlatformSetting, PlatformURI } from '../utils'
+import { PlatformSetting } from '../utils'
 import { OfficePage } from '../model/love/office-page'
-import { loveWindow } from './meeting-helpers'
+import { assignTestOffice, getMeetingsUser, loveWindow } from './meeting-helpers'
 import { MeetingMinutesPage } from '../model/love/meeting-minutes-page'
 
 const meetingsWs = 'meetings-ws'
@@ -28,35 +28,32 @@ export function registerPrivacyTests (): void {
 
     test.beforeEach(async ({ page }) => {
       officePage = new OfficePage(page)
-      await (await page.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
-      await officePage.navigateToOffice()
+      await officePage.openMainFloor(meetingsWs)
       await expect(officePage.floorGrid()).toBeVisible({ timeout: 15000 })
     })
 
-    test('non-owner does not see privacy toggle on someone else office', async ({ browser, page }) => {
-      // First, capture the rooms layout from the owner side to know what to click as user2.
-      const { ctx, page: page2 } = await loveWindow(browser, 'second')
+    test('non-owner does not see privacy toggle on someone else office', async ({ browser }) => {
+      const office = await assignTestOffice()
       try {
-        await (await page2.goto(`${PlatformURI}/workbench/${meetingsWs}/love`))?.finished()
-        const office2 = new OfficePage(page2)
-        const mm2 = new MeetingMinutesPage(page2)
-        await office2.navigateToOffice()
-        await expect(office2.floorGrid()).toBeVisible({ timeout: 15000 })
-
-        const rooms = page2.locator('div.floorGrid-room')
-        const count = await rooms.count()
-        // Click each room and ensure the toggle never appears for user2.
-        for (let i = 0; i < count; i++) {
-          await rooms.nth(i).click()
-          // The panel opening is what says the click landed - asserting "hidden" before it opens
-          // passes for the wrong reason, and a fixed sleep paid for every room.
-          await expect(mm2.panelHeader()).toBeVisible({ timeout: 5000 })
-          await expect(mm2.togglePrivateButton()).toBeHidden({ timeout: 1500 })
-          await page2.keyboard.press('Escape')
+        const { account } = await getMeetingsUser()
+        expect(office.owner).not.toBe(account)
+        const { ctx, page: page2 } = await loveWindow(browser, 'second')
+        try {
+          const office2 = new OfficePage(page2)
+          const mm2 = new MeetingMinutesPage(page2)
+          await expect(office2.floorGrid()).toBeVisible({ timeout: 15000 })
+          await office2.roomHeader(office.name).click()
+          await expect(page2).toHaveURL(new RegExp(`/love/people/${office.id}(?:[?#]|$)`))
+          await expect(page2.locator('.person-office .chat')).toBeVisible()
+          await page2.getByRole('button', { name: 'Past meetings' }).click()
+          await expect(page2.locator('.person-office .history')).toBeVisible()
+          await expect(mm2.togglePrivateButton()).toBeHidden()
+        } finally {
+          await page2.close()
+          await ctx.close()
         }
       } finally {
-        await page2.close()
-        await ctx.close()
+        await office.restore()
       }
     })
   })

@@ -44,6 +44,7 @@
   export let shifts: boolean = false
   export let timeZone: string | undefined = undefined
   export let autofocus: boolean = true
+  export let initialDateForDay: ((day: number) => number) | undefined = undefined
 
   const dispatch = createEventDispatcher<{ close: DatePickerResult | null }>()
 
@@ -150,6 +151,7 @@
       close({ value: normalize(ts, false) })
     } else {
       // With time the picked day only fills the input: the time may still change.
+      if (draft === null && initialDateForDay !== undefined) ts = initialDateForDay(ts)
       draft = ts
     }
   }

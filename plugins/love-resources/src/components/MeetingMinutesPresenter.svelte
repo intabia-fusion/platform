@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -19,7 +20,8 @@
   import type { ObjectPresenterType } from '@hcengineering/view'
   import { getEmbeddedLabel } from '@hcengineering/platform'
   import { DocNavLink, ObjectMention } from '@hcengineering/view-resources'
-  import ui, { tooltip, Icon } from '@hcengineering/ui'
+  import ui, { tooltip, Icon, showPopup } from '@hcengineering/ui'
+  import view from '@hcengineering/view'
 
   export let value: WithLookup<MeetingMinutes>
   export let inline: boolean = false
@@ -28,13 +30,22 @@
   export let noUnderline: boolean = false
   export let shouldShowAvatar = true
   export let type: ObjectPresenterType = 'link'
+  export let openInPopup = false
+
+  function openMeeting (event: MouseEvent): void {
+    if ((event.metaKey || event.ctrlKey) && event.currentTarget instanceof HTMLAnchorElement) {
+      window.open(event.currentTarget.href, '_blank', 'noopener')
+      return
+    }
+    showPopup(view.component.EditDoc, { _id: value._id, _class: value._class }, 'content')
+  }
 </script>
 
 {#if value}
   {#if inline}
     <ObjectMention object={value} {disabled} />
   {:else if type === 'link'}
-    <DocNavLink object={value} {disabled} {accent} {noUnderline}>
+    <DocNavLink object={value} {disabled} {accent} {noUnderline} onClick={openInPopup ? openMeeting : undefined}>
       <div class="flex-presenter" use:tooltip={{ label: getEmbeddedLabel(value.name) }}>
         {#if shouldShowAvatar}
           <div class="icon">

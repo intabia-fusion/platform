@@ -65,6 +65,7 @@ export default mergeIds(viewId, view, {
     MarkupPresenter: '' as AnyComponent,
     BooleanPresenter: '' as AnyComponent,
     BooleanEditor: '' as AnyComponent,
+    BinaryBooleanEditor: '' as AnyComponent,
     TimestampPresenter: '' as AnyComponent,
     DateTimePresenter: '' as AnyComponent,
     TableBrowser: '' as AnyComponent,
@@ -101,7 +102,6 @@ export default mergeIds(viewId, view, {
     AddRelationPopup: '' as AnyComponent
   },
   string: {
-    Table: '' as IntlString,
     RelationshipTable: '' as IntlString,
     Role: '' as IntlString,
     // Keybaord actions

@@ -111,7 +111,9 @@
 <Scroller>
   <div class="flex-column flex-grow p-5">
     <div class="flex-row-center mb-4">
-      <TabList items={tabItems} selected={selectedTab} on:select={onTabSelect} />
+      {#if licenseLoaded}
+        <TabList items={tabItems} selected={selectedTab} on:select={onTabSelect} />
+      {/if}
       <div class="flex-row-center ml-4">
         <Button icon={ui.icon.ArrowUturnRight} label={adminRes.string.Refresh} on:click={refresh} />
         <span class="ml-2 mr-1"><Label label={adminRes.string.AutoRefresh} />:</span>

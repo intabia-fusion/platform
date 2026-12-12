@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,14 +16,17 @@
 <script lang="ts">
   import type { Contact, Person } from '@hcengineering/contact'
   import type { Ref } from '@hcengineering/core'
-  import type { Floor as FloorType, Office, Room } from '@hcengineering/love'
+  import love, { type Floor as FloorType, type Office, type Room } from '@hcengineering/love'
   import { isOffice } from '@hcengineering/love'
-  import { deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
+  import { Component, deviceOptionsStore as deviceInfo, location } from '@hcengineering/ui'
+  import view from '@hcengineering/view'
   import { onDestroy } from 'svelte'
-  import { activeFloor, ensureOfficeDetailsLoaded, floors, rooms, selectedFloor } from '../stores'
+  import { currentFloor, ensureOfficeDetailsLoaded, officeView, rooms } from '../stores'
 
   import Floor from './Floor.svelte'
   import FloorConfigure from './FloorConfigure.svelte'
+  import PersonOffice from './PersonOffice.svelte'
+  import MeetingsView from './MeetingsView.svelte'
 
   void ensureOfficeDetailsLoaded()
 
@@ -30,8 +34,7 @@
     return rooms.filter((p) => p.floor === floor)
   }
 
-  let floor = $selectedFloor ?? ($activeFloor === '' ? $floors[0]?._id : $activeFloor)
-  $: floor = $selectedFloor ?? ($activeFloor === '' ? $floors[0]?._id : $activeFloor)
+  $: floor = $currentFloor
   let configure: boolean = false
   let replacedPanel: HTMLElement
 
@@ -45,7 +48,22 @@
 </script>
 
 <div class="antiPanel-component filledNav" bind:this={replacedPanel}>
-  {#if configure}
+  {#if $officeView === 'room' || $officeView === 'meeting'}
+    {#key $location.path[4]}
+      <Component
+        is={view.component.EditDoc}
+        props={{
+          _id: $location.path[4],
+          _class: $officeView === 'room' ? love.class.Room : love.class.PermanentMeeting,
+          allowClose: false
+        }}
+      />
+    {/key}
+  {:else if $officeView === 'meetings'}
+    <MeetingsView />
+  {:else if $officeView === 'person'}
+    <PersonOffice />
+  {:else if configure}
     <FloorConfigure
       rooms={getRooms($rooms, floor)}
       {floor}

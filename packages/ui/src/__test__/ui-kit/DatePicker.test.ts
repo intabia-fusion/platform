@@ -106,6 +106,25 @@ describe('ui-kit DatePicker', () => {
     expect(closed).toEqual([{ value: new Date(2026, 9, 20, 9, 30).getTime() }])
   })
 
+  it('seeds only the first selected day and keeps a later time edit', async () => {
+    const seed = vi.fn((day: number) => new Date(day).setHours(12, 30))
+    const { root, closed } = mount({ value: null, mode: DateRangeMode.DATETIME, initialDateForDay: seed })
+    expect(root.querySelectorAll('[role="spinbutton"]')[3].textContent?.trim()).not.toBe('12')
+    day(calendars(root)[0], 20).click()
+    await tick()
+    expect(seed).toHaveBeenCalledTimes(1)
+    const parts = root.querySelectorAll<HTMLElement>('[role="spinbutton"]')
+    expect(parts[3].textContent?.trim()).toBe('12')
+    expect(parts[4].textContent?.trim()).toBe('30')
+    parts[3].focus()
+    await typeKeys('1745')
+    day(calendars(root)[0], 21).click()
+    await tick()
+    buttonByText(root, 'Save')?.click()
+    expect(seed).toHaveBeenCalledTimes(1)
+    expect(closed).toEqual([{ value: new Date(2026, 9, 21, 17, 45).getTime() }])
+  })
+
   it('Save with the date cleared closes with null, the close button closes without a result', async () => {
     const { root, closed } = mount({ value: VALUE })
     root.querySelector<HTMLButtonElement>('.date-input button')?.click()

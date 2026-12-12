@@ -15,15 +15,19 @@
 
 import { createRestClient, getWorkspaceToken, loadServerConfig, type RestClient } from '@hcengineering/api-client'
 import { type AccountUuid, type Ref, systemAccountUuid } from '@hcengineering/core'
+import contact from '@hcengineering/contact'
 import love, {
   MeetingStatus,
   type MeetingMinutes,
   type ParticipantInfo,
   type Room,
+  type Office,
+  type PermanentMeeting,
   type UserMeetingInvite
 } from '@hcengineering/love'
+import calendar, { type Event } from '@hcengineering/calendar'
 import { generateToken } from '@hcengineering/server-token'
-import { PlatformURI, PlatformUserSecond } from '../utils'
+import { PlatformURI, PlatformUser, PlatformUserSecond } from '../utils'
 import { retry, retryIntervals } from '../retry'
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { OfficePage } from '../model/love/office-page'
@@ -56,6 +60,18 @@ export async function getMeetingsUser (): Promise<{ client: RestClient, account:
   return { client: cachedRestClient, account: cachedAccount }
 }
 
+/** Workspace uuid of the meetings workspace - what a link payload carries. */
+export async function getMeetingsWorkspace (): Promise<string> {
+  const baseUrl = (PlatformURI ?? 'http://localhost:8083').replace(/\/$/, '')
+  const config = await loadServerConfig(baseUrl)
+  const token = await getWorkspaceToken(
+    baseUrl,
+    { email: PlatformUserSecond, password: '1234', workspace: MEETINGS_WS },
+    config
+  )
+  return token.workspaceId
+}
+
 /** Raw workspace JWT for PlatformUserSecond - the same Bearer the browser sends to `/_love/*`. */
 export async function getPlatformToken (): Promise<string> {
   const baseUrl = (PlatformURI ?? 'http://localhost:8083').replace(/\/$/, '')
@@ -84,6 +100,71 @@ export async function getSystemRestClient (): Promise<RestClient> {
   const systemToken = generateToken(systemAccountUuid, token.workspaceId, undefined, 'secret')
   cachedSystemRestClient = createRestClient(token.endpoint, token.workspaceId, systemToken)
   return cachedSystemRestClient
+}
+
+export async function assignTestOffice (restoredIds?: Array<Ref<Office>>): Promise<{
+  id: string
+  name: string
+  owner: AccountUuid
+  restore: () => Promise<void>
+}> {
+  const baseUrl = (PlatformURI ?? 'http://localhost:8083').replace(/\/$/, '')
+  const config = await loadServerConfig(baseUrl)
+  const token = await getWorkspaceToken(
+    baseUrl,
+    { email: PlatformUser, password: '1234', workspace: MEETINGS_WS },
+    config
+  )
+  const client = await getSystemRestClient()
+  const employee = await client.findOne(contact.mixin.Employee, { personUuid: token.info.account, active: true })
+  if (employee === undefined) throw new Error('Test user employee not found')
+  const office = await client.findOne<Office>(love.class.Office, {
+    floor: love.ids.MainFloor,
+    person: null,
+    ...(restoredIds !== undefined ? { _id: { $in: restoredIds } } : {})
+  })
+  if (office === undefined) throw new Error('No empty office on the main floor')
+  expect(office).toMatchObject({ _class: love.class.Office, floor: love.ids.MainFloor, person: null })
+  const name = 'Sanity office ' + office._id
+  await client.updateDoc(office._class, office.space, office._id, { name, person: employee._id })
+  return {
+    id: office._id,
+    name,
+    owner: token.info.account,
+    restore: async () => {
+      await client.updateDoc(office._class, office.space, office._id, { name: office.name, person: office.person })
+    }
+  }
+}
+
+/**
+ * Drops what a love spec left in `meetings-ws` in earlier runs - nothing else cleans it up.
+ * Titles and names must belong to the calling spec: another's rows are still in use.
+ */
+export async function dropStaleMeetings (opts: {
+  eventTitlePrefixes?: string[]
+  permanentMeetingNames?: string[]
+}): Promise<void> {
+  const sys = await getSystemRestClient()
+
+  for (const prefix of opts.eventTitlePrefixes ?? []) {
+    const events = await sys.findAll<Event>(calendar.class.Event, { title: { $like: `${prefix}%` } })
+    for (const event of events) {
+      for (const m of await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { eventId: event.eventId })) {
+        await sys.remove(m)
+      }
+      await sys.remove(event)
+    }
+  }
+
+  for (const name of opts.permanentMeetingNames ?? []) {
+    for (const meeting of await sys.findAll<PermanentMeeting>(love.class.PermanentMeeting, { name })) {
+      for (const m of await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: meeting._id })) {
+        await sys.remove(m)
+      }
+      await sys.remove(meeting)
+    }
+  }
 }
 
 /** Drains leftover invites past their 30s TTL. Needs a system token: invites live in
@@ -116,6 +197,18 @@ let cachedRoomClient: RoomServiceClient | undefined
  * Kills live sessions, so it belongs in teardown or in a test that means to end the meeting - never
  * in a `beforeEach`, where it drops the previous test's windows mid-setup.
  */
+/** System token for the meetings workspace - the love service skips participation checks for it. */
+export async function getSystemToken (): Promise<string> {
+  const baseUrl = (PlatformURI ?? 'http://localhost:8083').replace(/\/$/, '')
+  const config = await loadServerConfig(baseUrl)
+  const token = await getWorkspaceToken(
+    baseUrl,
+    { email: PlatformUserSecond, password: '1234', workspace: MEETINGS_WS },
+    config
+  )
+  return generateToken(systemAccountUuid, token.workspaceId, { service: 'love' }, 'secret')
+}
+
 export async function closeLiveKitRooms (): Promise<boolean> {
   try {
     const client = (cachedRoomClient ??= new RoomServiceClient(LIVEKIT_API_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET))
@@ -136,13 +229,13 @@ export async function liveKitRoomOf (meetingId: Ref<MeetingMinutes>): Promise<st
 }
 
 /** Force-finishes every non-Finished meeting through the transactor: the `room_finished`
- *  webhook is not the path tests care about, and a leftover Scheduled one hijacks Connect. */
+ *  webhook is not the path tests care about. */
 async function forceFinishAllMeetings (): Promise<number> {
   try {
     const sys = await getSystemRestClient()
     const [meetings, participants] = await Promise.all([
       sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, {
-        status: { $in: [MeetingStatus.Active, MeetingStatus.Pending, MeetingStatus.Scheduled] }
+        status: { $in: [MeetingStatus.Active, MeetingStatus.Pending] }
       }),
       sys.findAll<ParticipantInfo>(love.class.ParticipantInfo, {})
     ])
@@ -177,7 +270,7 @@ export async function waitForActiveMeetingsToFinish (timeoutMs = 20000): Promise
     const [meetings, participants, invites] = await Promise.all([
       client.findAll<MeetingMinutes>(
         love.class.MeetingMinutes,
-        { status: { $in: [MeetingStatus.Active, MeetingStatus.Pending, MeetingStatus.Scheduled] } },
+        { status: { $in: [MeetingStatus.Active, MeetingStatus.Pending] } },
         { limit: 1 }
       ),
       // A leftover row makes the office owner look "in a meeting" on the next test's floor
@@ -265,7 +358,7 @@ export async function occupiedCells (page: Page, roomName: string): Promise<numb
 
 export async function openLove (page: Page): Promise<OfficePage> {
   const office = new OfficePage(page)
-  await (await page.goto(`${PlatformURI}/workbench/${MEETINGS_WS}/love`))?.finished()
+  await (await page.goto(`${PlatformURI}/workbench/${MEETINGS_WS}/love/${love.ids.MainFloor}`))?.finished()
   await expect(office.floorGrid()).toBeVisible({ timeout: 15000 })
   return office
 }
@@ -307,7 +400,7 @@ export async function loveWindow (browser: Browser, user: LoveUser): Promise<Lov
 
 /** Back to the floor. Already there means the app is booted, which is the whole point. */
 async function ensureOffice (page: Page): Promise<void> {
-  if (onOffice(page)) {
+  if (new URL(page.url()).pathname === `/workbench/${MEETINGS_WS}/love/${love.ids.MainFloor}`) {
     await expect(new OfficePage(page).floorGrid()).toBeVisible({ timeout: 15000 })
     return
   }

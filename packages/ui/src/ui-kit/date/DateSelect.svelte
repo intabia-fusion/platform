@@ -41,6 +41,8 @@
   export let popupLabel: IntlString | undefined = undefined
   export let popupDetail: IntlString | undefined = undefined
   export let shifts: boolean = true
+  export let initialDateForDay: ((day: number) => number) | undefined = undefined
+  export let timeZone: string | undefined = undefined
   export let readonly: boolean = false
   export let disabled: boolean = false
   export let element: HTMLButtonElement | undefined = undefined
@@ -73,6 +75,8 @@
         value: value ?? null,
         mode: resolvedMode,
         shifts,
+        timeZone,
+        initialDateForDay,
         // Left out while unset: the picker picks its own title; a due date keeps the add / edit one.
         ...(label !== undefined ? { label } : {}),
         ...(popupDetail !== undefined ? { detail: popupDetail } : {})

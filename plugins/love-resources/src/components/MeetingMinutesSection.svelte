@@ -16,15 +16,9 @@
   import type { Class, Doc, DocumentQuery, FindOptions, Ref, Space } from '@hcengineering/core'
   import { AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
   import type { MeetingMinutes } from '@hcengineering/love'
-  import { Label, Section, Scroller } from '@hcengineering/ui'
-  import {
-    FilterBar,
-    getDefaults,
-    getResultOptions,
-    Table,
-    ViewletSettingButton,
-    ViewletsSettingButton
-  } from '@hcengineering/view-resources'
+  import type { IntlString } from '@hcengineering/platform'
+  import { Label, location, panelstore, Section, Scroller } from '@hcengineering/ui'
+  import { FilterBar, getDefaults, getResultOptions, Table, ViewletsSettingButton } from '@hcengineering/view-resources'
   import type { Viewlet, ViewletPreference, ViewOptions } from '@hcengineering/view'
 
   import love from '../plugin'
@@ -34,6 +28,9 @@
   export let _class: Ref<Class<Doc>>
   export let readonly: boolean = false
   export let meetings: number
+  // Sessions of a permanent meeting or a series are found by their own link, not by attachedTo.
+  export let query: DocumentQuery<MeetingMinutes> | undefined = undefined
+  export let label: IntlString = love.string.MeetingMinutes
 
   const me = getCurrentAccount()
 
@@ -52,25 +49,34 @@
   })
 
   let baseQuery: DocumentQuery<MeetingMinutes>
-  $: baseQuery = { attachedTo: objectId }
+  $: baseQuery = query ?? { attachedTo: objectId }
   let resultQuery: DocumentQuery<MeetingMinutes>
   $: resultQuery = { ...baseQuery }
 
   $: effectiveViewOptions = viewOptions ?? getDefaults(viewlet?.viewOptions)
+  $: tableConfig = (preference?.config ?? viewlet?.config ?? []).map((column) => {
+    if ($location.path[3] === 'meetings' && $location.path[4] === objectId) return column
+    if ($panelstore.panel?._class !== love.class.PermanentMeeting || $panelstore.panel._id !== objectId) return column
+    if (column === '') return { key: '', props: { openInPopup: true } }
+    if (typeof column !== 'string' && column.key === '') {
+      return { ...column, props: { ...column.props, openInPopup: true } }
+    }
+    return column
+  })
 </script>
 
 {#if canViewMinutes}
-  <Section label={love.string.MeetingMinutes} icon={love.icon.Cam}>
+  <Section {label} icon={love.icon.Cam}>
     <svelte:fragment slot="header">
-      {#if viewlet}
-        <ViewletSettingButton kind="tertiary" {viewlet} bind:viewOptions />
-      {/if}
+      <!-- One settings entry: `ViewletsSettingButton` already renders the grouping selector
+           and the "customize view" button. `viewOptions` is read back from it. -->
       <ViewletsSettingButton
         viewletQuery={{ _id: love.viewlet.TableMeetingMinutesEmbedded }}
         kind="tertiary"
         bind:viewlet
         bind:loading
         bind:preference
+        bind:viewOptions
       />
     </svelte:fragment>
 
@@ -86,7 +92,7 @@
         <Scroller horizontal>
           <Table
             _class={love.class.MeetingMinutes}
-            config={preference?.config ?? viewlet.config}
+            config={tableConfig}
             query={resultQuery}
             options={resultOptions}
             loadingProps={{ length: meetings }}

@@ -25,6 +25,7 @@ import AssociationPresenter from './components/AssociationPresenter.svelte'
 import AttachedDocPanel from './components/AttachedDocPanel.svelte'
 import BaseDocPresenter from './components/BaseDocPresenter.svelte'
 import BooleanEditor from './components/BooleanEditor.svelte'
+import BinaryBooleanEditor from './components/BinaryBooleanEditor.svelte'
 import BooleanPresenter from './components/BooleanPresenter.svelte'
 import BooleanTruePresenter from './components/BooleanTruePresenter.svelte'
 import ClassAttributeBar from './components/ClassAttributeBar.svelte'
@@ -314,6 +315,7 @@ export default async (): Promise<Resources> => ({
     NumberPresenter,
     BooleanPresenter,
     BooleanEditor,
+    BinaryBooleanEditor,
     TimestampPresenter,
     DateEditor,
     DatePresenter,

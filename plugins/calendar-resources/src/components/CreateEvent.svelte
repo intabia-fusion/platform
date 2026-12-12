@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -23,7 +24,8 @@
     createQuery,
     DocCreateExtComponent,
     DocCreateExtensionManager,
-    getClient
+    getClient,
+    type DocCreateExtension
   } from '@hcengineering/presentation'
   import { EmptyMarkup } from '@hcengineering/text'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
@@ -32,9 +34,9 @@
     EditBox,
     FocusHandler,
     Icon,
+    Label,
     createFocusManager,
     getUserTimezone,
-    showPopup,
     Scroller
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
@@ -44,11 +46,9 @@
   import CalendarSelector from './CalendarSelector.svelte'
   import EventParticipants from './EventParticipants.svelte'
   import EventReminders from './EventReminders.svelte'
-  import EventTimeEditor from './EventTimeEditor.svelte'
-  import EventTimeExtraButton from './EventTimeExtraButton.svelte'
+  import EventScheduleFields from './EventScheduleFields.svelte'
   import LocationEditor from './LocationEditor.svelte'
   import ParticipantsBusy from './ParticipantsBusy.svelte'
-  import ReccurancePopup from './ReccurancePopup.svelte'
   import VisibilityEditor from './VisibilityEditor.svelte'
 
   let busyPersons = new Set<Ref<Person>>()
@@ -66,7 +66,6 @@
 
   const now = new Date()
   const defaultDuration = 60 * 60 * 1000
-  const allDayDuration = 24 * 60 * 60 * 1000 - 1
 
   const docCreateManager = DocCreateExtensionManager.create(calendar.class.Event)
 
@@ -99,13 +98,18 @@
 
   // `_calendar` is resolved by two live queries inside CalendarSelector - until both land,
   // saveEvent bails out silently, so the button must not be clickable yet.
-  $: canSave = title !== '' && _calendar !== undefined
+  $: canSave = title !== '' && _calendar !== undefined && space !== undefined
 
   export function canClose (): boolean {
     return title?.trim().length === 0 && participants.length === 0
   }
 
   let saving = false
+  let attempted = false
+  let saved = false
+  let saveError = false
+  const eventId = generateId<Event>()
+  const completedExtensions = new Set<Ref<DocCreateExtension>>()
 
   async function saveEvent () {
     if (saving) return
@@ -115,10 +119,15 @@
     if (_calendar === undefined) return
     if (title === '') return
     saving = true
+    saveError = false
     try {
       const user = myPrimaryId
-      const _id = generateId<Event>()
-      if (rules.length > 0) {
+      const _id = eventId
+      const existing = attempted ? await client.findOne(calendar.class.Event, { _id }) : undefined
+      attempted = true
+      if (existing !== undefined) {
+        saved = true
+      } else if (rules.length > 0) {
         await client.addCollection(
           calendar.class.ReccuringEvent,
           getCurrentEmployeeSpace(),
@@ -177,31 +186,16 @@
           _id
         )
       }
-      if (space !== undefined) {
-        await docCreateManager.commit(client, _id, space, {}, 'post')
-      }
+      saved = true
+      if (space === undefined) return
+      await docCreateManager.commit(client, _id, space, {}, 'post', completedExtensions)
       dispatch('close')
+    } catch (err) {
+      console.error('Failed to create event', err)
+      saveError = true
     } finally {
       saving = false
     }
-  }
-
-  async function allDayChangeHandler () {
-    if (allDay) {
-      startDate = new Date(startDate).setHours(0, 0, 0, 0)
-      if (dueDate - startDate < allDayDuration) dueDate = allDayDuration + startDate
-      else dueDate = new Date(dueDate).setHours(23, 59, 59, 999)
-    } else {
-      dueDate = startDate + defaultDuration
-    }
-  }
-
-  function setRecurrance () {
-    showPopup(ReccurancePopup, { rules, startDate }, undefined, (res) => {
-      if (res) {
-        rules = res
-      }
-    })
   }
 
   const manager = createFocusManager()
@@ -210,77 +204,85 @@
 <FocusHandler {manager} />
 
 <div class="eventPopup-container">
-  <div class="header flex-between">
-    <EditBox
-      bind:value={title}
-      placeholder={calendar.string.EventTitlePlaceholder}
-      kind="ghost-large"
-      fullSize
-      focusable
-      autoFocus
-      focusIndex={10001}
-    />
-    <div class="flex-row-center gap-1 flex-no-shrink ml-3">
-      <Button
-        id="card-close"
-        focusIndex={10003}
-        icon={ui.icon.Cross}
-        kind="ghost"
-        size="small"
-        on:click={() => {
-          dispatch('close')
-        }}
+  <div class="event-fields" inert={attempted}>
+    <div class="header flex-between">
+      <EditBox
+        bind:value={title}
+        placeholder={calendar.string.EventTitlePlaceholder}
+        kind="ghost-large"
+        fullSize
+        focusable
+        autoFocus
+        focusIndex={10001}
       />
+      <div class="flex-row-center gap-1 flex-no-shrink ml-3">
+        <Button
+          id="card-close"
+          focusIndex={10003}
+          icon={ui.icon.Cross}
+          kind="ghost"
+          size="small"
+          on:click={() => {
+            dispatch('close')
+          }}
+        />
+      </div>
     </div>
+    <Scroller thinScrollBars>
+      <div class="block first flex-no-shrink">
+        <EventScheduleFields
+          bind:allDay
+          bind:startDate
+          bind:dueDate
+          bind:timeZone
+          bind:rules
+          removable
+          focusIndex={10004}
+        />
+      </div>
+      <div class="block rightCropPadding">
+        <LocationEditor focusIndex={10010} bind:value={location} />
+        <EventParticipants focusIndex={10011} bind:participants bind:externalParticipants {busyPersons} />
+        <ParticipantsBusy {participants} date={startDate} {dueDate} bind:busyPersons />
+      </div>
+      <div class="block">
+        <!-- The repeat rule goes to the extensions: a repeating event is a series of meetings, and the
+           meeting block turns itself on from it. -->
+        <DocCreateExtComponent manager={docCreateManager} kind="body" props={{ rules }} />
+      </div>
+      <div class="block description">
+        <div class="top-icon">
+          <Icon icon={calendar.icon.Description} size="small" />
+        </div>
+        <StyledTextBox
+          alwaysEdit={true}
+          isScrollable={false}
+          kind="indented"
+          showButtons={false}
+          focusIndex={10100}
+          placeholder={calendar.string.Description}
+          bind:content={description}
+        />
+      </div>
+      <div class="block rightCropPadding">
+        <CalendarSelector bind:value={_calendar} focusIndex={10101} />
+        <div class="flex-row-center flex-gap-1">
+          <Icon icon={calendar.icon.Hidden} size="small" />
+          <VisibilityEditor bind:value={visibility} kind="inline" size="medium" focusIndex={10102} withoutIcon />
+        </div>
+        <EventReminders bind:reminders focusIndex={10103} />
+      </div>
+    </Scroller>
   </div>
-  <Scroller thinScrollBars>
-    <div class="block first flex-no-shrink">
-      <EventTimeEditor {allDay} bind:startDate bind:dueDate {timeZone} focusIndex={10004} />
-      <EventTimeExtraButton
-        bind:allDay
-        bind:timeZone
-        bind:rules
-        on:repeat={setRecurrance}
-        on:allday={allDayChangeHandler}
-      />
-    </div>
-    <div class="block rightCropPadding">
-      <LocationEditor focusIndex={10010} bind:value={location} />
-      <EventParticipants focusIndex={10011} bind:participants bind:externalParticipants {busyPersons} />
-      <ParticipantsBusy {participants} date={startDate} {dueDate} bind:busyPersons />
-    </div>
-    <div class="block">
-      <DocCreateExtComponent manager={docCreateManager} kind="body" />
-    </div>
-    <div class="block description">
-      <div class="top-icon">
-        <Icon icon={calendar.icon.Description} size="small" />
-      </div>
-      <StyledTextBox
-        alwaysEdit={true}
-        isScrollable={false}
-        kind="indented"
-        showButtons={false}
-        focusIndex={10100}
-        placeholder={calendar.string.Description}
-        bind:content={description}
-      />
-    </div>
-    <div class="block rightCropPadding">
-      <CalendarSelector bind:value={_calendar} focusIndex={10101} />
-      <div class="flex-row-center flex-gap-1">
-        <Icon icon={calendar.icon.Hidden} size="small" />
-        <VisibilityEditor bind:value={visibility} kind="inline" size="medium" focusIndex={10102} withoutIcon />
-      </div>
-      <EventReminders bind:reminders focusIndex={10103} />
-    </div>
-  </Scroller>
   <div class="antiDivider noMargin" />
   <div class="flex-between p-5 flex-no-shrink">
-    <div />
+    <div role="status">
+      {#if saved}<Label label={presentation.string.Saved} />{/if}
+      {#if saveError}<Label label={ui.string.StatusError} />{/if}
+    </div>
     <Button
       kind="primary"
-      label={presentation.string.Create}
+      label={attempted ? ui.string.Retry : presentation.string.Create}
       focusIndex={10104}
       on:click={saveEvent}
       disabled={!canSave}
@@ -335,5 +337,11 @@
       margin-top: 1.375rem;
       margin-right: 0.125rem;
     }
+  }
+
+  .event-fields {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
 </style>
