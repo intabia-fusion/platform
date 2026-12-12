@@ -23,6 +23,7 @@ import core, {
   type Ref
 } from '@hcengineering/core'
 import love, {
+  MeetingStatus,
   type MeetingMinutes,
   type ParticipantInfo,
   type PendingRecording,
@@ -374,5 +375,26 @@ describe('WorkspaceClient.upsertParticipantFromLiveKit → room-place allocation
     expect(createDocCalls).toHaveLength(2)
     const [a, b] = createDocCalls.map((c) => ({ x: c.data.x, y: c.data.y }))
     expect(a).not.toEqual(b)
+  })
+})
+
+describe('WorkspaceClient.activateMeeting', () => {
+  it('restores Finished when cancellation wins between the read and activation', async () => {
+    const meeting = createMockMeeting({ status: MeetingStatus.Pending })
+    const current = { ...meeting }
+    const client = {
+      findOne: jest.fn(async () => ({ ...current })),
+      update: jest.fn(async (_meeting: MeetingMinutes, changes: Partial<MeetingMinutes>) => {
+        if (changes.status === MeetingStatus.Active) {
+          current.status = MeetingStatus.Finished
+          current.meetingEnd = 123
+        }
+        Object.assign(current, changes)
+      })
+    }
+
+    expect(await makeWorkspaceClient(createMockContext(), client).activateMeeting(meeting._id)).toBe(false)
+    expect(current.status).toBe(MeetingStatus.Finished)
+    expect(current.meetingEnd).toBe(123)
   })
 })

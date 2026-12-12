@@ -23,7 +23,7 @@
 
   const localNav: boolean = $deviceInfo.navigator.visible
   const savedNav = localStorage.getItem('love-visibleNav')
-  if (savedNav !== undefined) $deviceInfo.navigator.visible = savedNav === 'true'
+  if (savedNav !== null) $deviceInfo.navigator.visible = savedNav === 'true'
   $: localStorage.setItem('love-visibleNav', JSON.stringify($deviceInfo.navigator.visible))
 
   // A floor id in the URL (an opened link, a reload) picks that floor.

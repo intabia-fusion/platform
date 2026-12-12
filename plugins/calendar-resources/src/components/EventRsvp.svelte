@@ -38,15 +38,26 @@
 
   // The card is a snapshot: the local value answers at once and the query corrects it when the
   // write lands - without it the buttons kept their old state until the card was reopened.
-  let current: RsvpStatus | undefined = object.rsvp
-  let liveSummary: RsvpSummary | undefined = object.rsvpSummary
-  $: objectQuery.query(object._class, { _id: object._id }, (r) => {
-    const found = r.shift() as Event | undefined
-    // A virtual occurrence has a generated `_id` and is never found: its own answer stands.
-    if (found === undefined) return
-    current = found.rsvp
-    liveSummary = found.rsvpSummary
-  })
+  let current: RsvpStatus | undefined
+  let liveSummary: RsvpSummary | undefined
+  let target: Event | undefined
+  $: {
+    const instance = object._class === calendar.class.ReccuringInstance ? (object as ReccuringInstance) : undefined
+    const changed = objectQuery.query(
+      instance === undefined ? object._class : calendar.class.ReccuringEvent,
+      instance === undefined ? { _id: object._id } : { calendar: object.calendar, eventId: instance.recurringEventId },
+      (r) => {
+        target = r[0] as Event | undefined
+        current = target?.rsvp
+        liveSummary = target?.rsvpSummary
+      }
+    )
+    if (changed) {
+      target = undefined
+      current = instance === undefined ? object.rsvp : undefined
+      liveSummary = instance === undefined ? object.rsvpSummary : undefined
+    }
+  }
 
   // The organiser holds the master; everyone else holds their own copy and answers in it.
   $: isOrganiser = object.access === AccessLevel.Owner
@@ -58,20 +69,11 @@
   $: isInvited = object.participants.includes(me)
 
   async function answer (rsvp: RsvpStatus): Promise<void> {
+    if (target === undefined) return
     const previous = current
     current = rsvp
     try {
-      // A virtual occurrence has a generated `_id` - a plain update would go nowhere.
-      if (object._class === calendar.class.ReccuringInstance && (object as ReccuringInstance).virtual === true) {
-        const series = await client.findOne(calendar.class.ReccuringEvent, {
-          calendar: object.calendar,
-          eventId: (object as ReccuringInstance).recurringEventId
-        })
-        if (series === undefined) throw new Error('Recurring event not found')
-        await client.update(series, { rsvp })
-      } else {
-        await client.update(object, { rsvp })
-      }
+      await client.update(target, { rsvp })
     } catch (err) {
       current = previous
       setPlatformStatus(unknownError(err))
@@ -110,6 +112,7 @@
         {label}
         kind={current !== status ? 'regular' : status === 'declined' ? 'dangerous' : 'primary'}
         size="small"
+        disabled={target === undefined}
         on:click={() => {
           void answer(status)
         }}

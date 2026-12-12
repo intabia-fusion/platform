@@ -318,7 +318,8 @@ async function createMeetingEvent (
   input: ScheduledMeetingInput,
   ctx: ScheduleContext,
   planner: boolean,
-  eventRef: Ref<Event> = generateId<Event>()
+  eventRef: Ref<Event> = generateId<Event>(),
+  previous?: Event
 ): Promise<Ref<Event>> {
   const timeZone = input.timeZone ?? ctx.timeZone
   const allDay = input.allDay === true
@@ -339,10 +340,13 @@ async function createMeetingEvent (
     date: input.startDate,
     dueDate,
     title: input.name,
-    description: descriptionMarkup(input.description ?? ''),
+    description:
+      input.description !== undefined
+        ? descriptionMarkup(input.description)
+        : (previous?.description ?? descriptionMarkup('')),
     participants,
-    externalParticipants: [],
-    reminders: input.reminders ?? [input.reminderBefore],
+    externalParticipants: previous?.externalParticipants ?? [],
+    reminders: input.reminders ?? previous?.reminders ?? [input.reminderBefore],
     visibility: 'private' as const,
     blockTime: true,
     allDay,
@@ -379,16 +383,29 @@ async function createMeetingEvent (
     )
   }
 
-  await client.createMixin<Event, MeetingEventLink>(
-    eventRef,
-    calendar.class.Event,
-    ctx.space,
-    love.mixin.MeetingEventLink,
-    {
-      ...meetingLinkFields(input, ctx, planner),
-      permanentMeeting: meeting
+  try {
+    await client.createMixin<Event, MeetingEventLink>(
+      eventRef,
+      calendar.class.Event,
+      ctx.space,
+      love.mixin.MeetingEventLink,
+      {
+        ...meetingLinkFields(input, ctx, planner),
+        permanentMeeting: meeting
+      }
+    )
+  } catch (error) {
+    if (previous === undefined) throw error
+    const event = await client.findOne(calendar.class.Event, { _id: eventRef })
+    if (event !== undefined) {
+      if (client.getHierarchy().hasMixin(event, love.mixin.MeetingEventLink)) {
+        await removeMeetingEvent(client, event)
+      } else {
+        await client.removeDoc(event._class, event.space, event._id)
+      }
     }
-  )
+    throw error
+  }
 
   return eventRef
 }
@@ -601,6 +618,21 @@ export async function updatePermanentMeetingWithSchedule (
   const added = members.filter((it) => !(object.members ?? []).includes(it))
   const timeZone = input.timeZone ?? ctx.timeZone
   const allDay = input.allDay === true
+  // The reference on the meeting comes first: a query by the link mixin's nested field found
+  // nothing on some adapters, and every save built another event beside the unseen ones.
+  const fresh = await client.findOne(love.class.PermanentMeeting, { _id: object._id })
+  const eventRef = fresh === undefined ? object.event : fresh.event
+  const known = eventRef !== undefined ? await client.findOne(calendar.class.Event, { _id: eventRef }) : undefined
+  let series =
+    known !== undefined
+      ? [known]
+      : await client.findAll(calendar.class.Event, {
+        [`${love.mixin.MeetingEventLink as string}.permanentMeeting`]: object._id
+      })
+  const changingKind =
+    input.calendar !== false &&
+    series.length > 0 &&
+    (series[0]._class === calendar.class.ReccuringEvent) !== (input.period !== undefined)
 
   await client.update(object, {
     name: input.name,
@@ -610,11 +642,13 @@ export async function updatePermanentMeetingWithSchedule (
     $unset: {
       ...(input.calendar === false
         ? { startDate: 1, duration: 1, repeatEvery: 1 }
-        : input.period === undefined
-          ? { repeatEvery: 1 }
-          : { room: 1 })
+        : changingKind
+          ? {}
+          : input.period === undefined
+            ? { repeatEvery: 1 }
+            : { room: 1 })
     },
-    ...(input.calendar !== false && input.period !== undefined ? { repeatEvery: input.period } : {}),
+    ...(input.calendar !== false && !changingKind && input.period !== undefined ? { repeatEvery: input.period } : {}),
     // Kept in step with the series: a meeting without one reads its schedule from here. A save that
     // did not move the schedule leaves both fields alone.
     ...(input.calendar !== false && input.startDate !== undefined ? { startDate: input.startDate } : {}),
@@ -643,17 +677,6 @@ export async function updatePermanentMeetingWithSchedule (
   }
 
   const participants = await participantsOf(client, members)
-  // The reference on the meeting comes first: a query by the link mixin's nested field found
-  // nothing on some adapters, and every save built another event beside the unseen ones.
-  const fresh = await client.findOne(love.class.PermanentMeeting, { _id: object._id })
-  const eventRef = fresh === undefined ? object.event : fresh.event
-  const known = eventRef !== undefined ? await client.findOne(calendar.class.Event, { _id: eventRef }) : undefined
-  let series =
-    known !== undefined
-      ? [known]
-      : await client.findAll(calendar.class.Event, {
-        [`${love.mixin.MeetingEventLink as string}.permanentMeeting`]: object._id
-      })
   // A create that died before the event write left the ref on the meeting only: the retry builds
   // that event, so one meeting never ends up with two series.
   let createdSeries = false
@@ -713,19 +736,36 @@ export async function updatePermanentMeetingWithSchedule (
         eventRef
       )
     }
-    if (series.length > 0 && (object.repeatEvery !== undefined) !== (input.period !== undefined)) {
+    if (changingKind) {
       // The meeting changed its kind (one-off ↔ repeating): the old rule and new period would
       // disagree, so the calendar side is rebuilt and the old events go without the meeting.
-      await client.update(object, { $unset: { event: 1 } })
-      for (const event of series) await removeMeetingEvent(client, event)
       const created = await createMeetingEvent(
         client,
         object._id,
         rebuiltInput(input, object, members),
         ctx,
-        object.planner === true
+        object.planner === true,
+        generateId<Event>(),
+        series[0]
       )
-      await client.update(object, { event: created })
+      try {
+        await client.update(object, {
+          event: created,
+          ...(input.period !== undefined
+            ? { repeatEvery: input.period, $unset: { room: 1 } }
+            : { $unset: { repeatEvery: 1 } })
+        })
+      } catch (error) {
+        const current = await client.findOne(love.class.PermanentMeeting, { _id: object._id })
+        if (current?.event !== created) {
+          if (current?.event === series[0]._id) {
+            const replacement = await client.findOne(calendar.class.Event, { _id: created })
+            if (replacement !== undefined) await removeMeetingEvent(client, replacement)
+          }
+          throw error
+        }
+      }
+      for (const event of series) await removeMeetingEvent(client, event)
       await applySavePassword(object, input, ctx)
       return
     }

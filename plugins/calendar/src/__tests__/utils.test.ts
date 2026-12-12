@@ -1,5 +1,72 @@
-import { RecurringRule } from '..'
-import { generateRecurringValues } from '../utils'
+import { type PersonId, type Ref, type Space } from '@hcengineering/core'
+import calendar, {
+  AccessLevel,
+  type Calendar,
+  type ReccuringEvent,
+  type ReccuringInstance,
+  type RecurringRule
+} from '..'
+import { generateRecurringValues, getAllEvents } from '../utils'
+
+it('uses each calendar series RSVP for saved and virtual occurrences', () => {
+  const first: ReccuringEvent = {
+    _class: calendar.class.ReccuringEvent,
+    _id: 'first-series' as Ref<ReccuringEvent>,
+    space: 'space' as Ref<Space>,
+    modifiedOn: 0,
+    modifiedBy: 'user' as PersonId,
+    attachedTo: 'first' as Ref<Calendar>,
+    attachedToClass: calendar.class.Calendar,
+    collection: 'events',
+    calendar: 'first' as Ref<Calendar>,
+    eventId: 'series',
+    title: '',
+    description: '',
+    allDay: false,
+    participants: [],
+    access: AccessLevel.Reader,
+    user: 'user' as PersonId,
+    blockTime: true,
+    date: 10,
+    dueDate: 20,
+    originalStartTime: 10,
+    timeZone: 'UTC',
+    rules: [],
+    exdate: [],
+    rdate: [10, 30],
+    rsvp: 'accepted',
+    rsvpSummary: { accepted: 1, declined: 0, tentative: 0 }
+  }
+  const second: ReccuringEvent = {
+    ...first,
+    _id: 'second-series' as Ref<ReccuringEvent>,
+    calendar: 'second' as Ref<Calendar>,
+    rsvp: 'declined',
+    rsvpSummary: { accepted: 0, declined: 1, tentative: 0 }
+  }
+  const saved: ReccuringInstance = {
+    ...first,
+    _class: calendar.class.ReccuringInstance,
+    _id: 'saved' as Ref<ReccuringInstance>,
+    recurringEventId: 'series',
+    originalStartTime: 10,
+    date: 12,
+    dueDate: 22,
+    rsvp: 'tentative'
+  }
+
+  const events = getAllEvents([first, second, saved], 0, 40)
+  expect(events.filter((event) => event.calendar === first.calendar).map((event) => event.rsvp)).toEqual([
+    'accepted',
+    'accepted'
+  ])
+  expect(events.filter((event) => event.calendar === second.calendar).map((event) => event.rsvp)).toEqual([
+    'declined',
+    'declined'
+  ])
+  expect(events.find((event) => event.date === 12)?.rsvpSummary).toEqual(first.rsvpSummary)
+  expect(saved.rsvp).toBe('tentative')
+})
 
 describe('generateRecurringValues', () => {
   const baseDate = new Date('2024-01-01T00:00:00Z').getTime()

@@ -269,8 +269,9 @@ export class WebhookProcessor {
     roomName: ParsedRoomName
   ): Promise<void> {
     if (meetingId !== undefined) {
-      await wsClient.activateMeeting(meetingId)
-      await this.eventProducer.send(this.ctx, roomName.workspace, [queueEvents.started(roomName.meetingId)])
+      if (await wsClient.activateMeeting(meetingId)) {
+        await this.eventProducer.send(this.ctx, roomName.workspace, [queueEvents.started(roomName.meetingId)])
+      }
     } else {
       this.ctx.info('Skipping room_started: not a MeetingMinutes-identified room', { workspace, roomName })
     }

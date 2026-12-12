@@ -110,6 +110,9 @@ interface FakeDocs {
   events?: Array<Record<string, any>>
   /** The event write of a create dies: the meeting document is already there. */
   failAddCollection?: boolean
+  failCreateMixin?: boolean
+  failEventUpdate?: boolean
+  failEventUpdateCommitted?: boolean
 }
 
 function createFakeClient (docs: FakeDocs = {}): { client: TxOperations, calls: Recorded[] } {
@@ -137,10 +140,16 @@ function createFakeClient (docs: FakeDocs = {}): { client: TxOperations, calls: 
     addCollection: async (...args: any[]) => {
       calls.push({ method: 'addCollection', args })
       if (docs.failAddCollection === true) throw new Error('network is down')
+      if (docs.failCreateMixin === true || docs.failEventUpdate === true || docs.failEventUpdateCommitted === true) {
+        docs.events?.push({ ...args[5], _id: args[6], _class: args[0], space: args[1] })
+      }
       return args[6]
     },
     createMixin: async (...args: any[]) => {
       calls.push({ method: 'createMixin', args })
+      if (docs.failCreateMixin === true) throw new Error('network is down')
+      const event = docs.events?.find((item) => item._id === args[0])
+      if (event !== undefined) event[args[3]] = args[4]
       return undefined
     },
     updateMixin: async (...args: any[]) => {
@@ -153,6 +162,11 @@ function createFakeClient (docs: FakeDocs = {}): { client: TxOperations, calls: 
     },
     update: async (...args: any[]) => {
       calls.push({ method: 'update', args })
+      if (args[1].event !== undefined && docs.failEventUpdateCommitted === true) {
+        if (docs.meeting !== undefined) docs.meeting.event = args[1].event
+        throw new Error('network is down')
+      }
+      if (docs.failEventUpdate === true && args[1].event !== undefined) throw new Error('network is down')
       return undefined
     },
     // The meeting keeps the reference to its event, and the writer sets it through `updateDoc`: the
@@ -508,6 +522,154 @@ describe('withOwners', () => {
 })
 
 describe('updatePermanentMeetingWithSchedule', () => {
+  it('keeps the original and removes a replacement when its link fails', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      [love.mixin.MeetingEventLink]: { permanentMeeting: meetingId }
+    }
+    const meeting: PermanentMeeting = {
+      _id: meetingId,
+      _class: love.class.PermanentMeeting,
+      space,
+      name: 'Meeting',
+      description: '',
+      descriptionRef: null,
+      private: true,
+      archived: false,
+      members: [me],
+      type: RoomType.Video,
+      language: 'ru',
+      modifiedOn: 0,
+      modifiedBy: core.account.System,
+      event: master._id as Ref<Event>,
+      startDate,
+      duration: HOUR
+    }
+    const { client, calls } = createFakeClient({ meeting, events: [master], failCreateMixin: true })
+
+    await expect(
+      updatePermanentMeetingWithSchedule(client, meeting, input({ period: undefined }), createContext())
+    ).rejects.toThrow('network is down')
+
+    const replacement = find(calls, 'addCollection')[0].args[6]
+    expect(find(calls, 'removeDoc').map((call) => call.args[2])).toEqual([replacement])
+    expect(calls.some((call) => call.method === 'update' && call.args[1].event !== undefined)).toBe(false)
+    expect(calls.some((call) => call.method === 'update' && call.args[1].$unset?.repeatEvery === 1)).toBe(false)
+  })
+
+  it('keeps the original and removes a replacement when switching the meeting reference fails', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      [love.mixin.MeetingEventLink]: { permanentMeeting: meetingId }
+    }
+    const meeting: PermanentMeeting = {
+      _id: meetingId,
+      _class: love.class.PermanentMeeting,
+      space,
+      name: 'Meeting',
+      description: '',
+      descriptionRef: null,
+      private: true,
+      archived: false,
+      members: [me],
+      type: RoomType.Video,
+      language: 'ru',
+      modifiedOn: 0,
+      modifiedBy: core.account.System,
+      event: master._id as Ref<Event>,
+      startDate,
+      duration: HOUR
+    }
+    const { client, calls } = createFakeClient({ meeting, events: [master], failEventUpdate: true })
+
+    await expect(
+      updatePermanentMeetingWithSchedule(client, meeting, input({ period: undefined }), createContext())
+    ).rejects.toThrow('network is down')
+
+    const replacement = find(calls, 'addCollection')[0].args[6]
+    expect(find(calls, 'removeDoc').map((call) => call.args[2])).toEqual([replacement])
+    expect(calls.some((call) => call.method === 'updateMixin' && call.args[0] === replacement)).toBe(true)
+  })
+
+  it('keeps the replacement when the reference write succeeded without acknowledgement', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      [love.mixin.MeetingEventLink]: { permanentMeeting: meetingId }
+    }
+    const meeting: PermanentMeeting = {
+      _id: meetingId,
+      _class: love.class.PermanentMeeting,
+      space,
+      name: 'Meeting',
+      description: '',
+      descriptionRef: null,
+      private: true,
+      archived: false,
+      members: [me],
+      type: RoomType.Video,
+      language: 'ru',
+      modifiedOn: 0,
+      modifiedBy: core.account.System,
+      event: master._id as Ref<Event>,
+      startDate,
+      duration: HOUR
+    }
+    const { client, calls } = createFakeClient({ meeting, events: [master], failEventUpdateCommitted: true })
+
+    await updatePermanentMeetingWithSchedule(client, meeting, input({ period: undefined }), createContext())
+
+    const replacement = find(calls, 'addCollection')[0].args[6]
+    expect(find(calls, 'removeDoc').map((call) => call.args[2])).toEqual([master._id])
+    expect(meeting.event).toBe(replacement)
+  })
+
+  it('writes explicit reminders, including an empty list when disabled', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR,
+      [love.mixin.MeetingEventLink]: { permanentMeeting: meetingId }
+    }
+    const meeting: PermanentMeeting = {
+      _id: meetingId,
+      _class: love.class.PermanentMeeting,
+      space,
+      name: 'Meeting',
+      description: '',
+      descriptionRef: null,
+      private: true,
+      archived: false,
+      members: [me],
+      type: RoomType.Video,
+      language: 'ru',
+      modifiedOn: 0,
+      modifiedBy: core.account.System,
+      event: master._id as Ref<Event>,
+      repeatEvery: WEEK
+    }
+    for (const reminders of [[300000], []]) {
+      const { client, calls } = createFakeClient({ meeting, events: [master] })
+      await updatePermanentMeetingWithSchedule(client, meeting, input({ reminders }), createContext())
+      expect(calls.find((call) => call.method === 'update' && call.args[0] === master)?.args[1].reminders).toEqual(
+        reminders
+      )
+    }
+  })
+
   it('saves member additions and removals as deltas', async () => {
     const removed = 'account:removed' as AccountUuid
     const meeting: PermanentMeeting = {
@@ -1148,7 +1310,10 @@ describe('updatePermanentMeetingWithSchedule', () => {
       space,
       date: startDate,
       dueDate: startDate + HOUR,
-      rules: [{ freq: 'WEEKLY', interval: 1 }]
+      rules: [{ freq: 'WEEKLY', interval: 1 }],
+      description: 'rich description',
+      externalParticipants: ['guest@example.com'],
+      reminders: [300000, 600000]
     }
     const meeting = {
       _id: meetingId,
@@ -1166,6 +1331,17 @@ describe('updatePermanentMeetingWithSchedule', () => {
       input({ period: undefined, guestPassword: 'secret', startDate: undefined, duration: undefined }),
       createContext(setGuestPassword, setMeetingAccess)
     )
+
+    const created = calls.findIndex((call) => call.method === 'addCollection')
+    const removed = calls.findIndex((call) => call.method === 'removeDoc')
+    const linked = calls.findIndex((call) => call.method === 'update' && call.args[1].event !== undefined)
+    expect(created).toBeLessThan(linked)
+    expect(linked).toBeLessThan(removed)
+    expect(calls[created].args[5]).toMatchObject({
+      description: 'rich description',
+      externalParticipants: ['guest@example.com'],
+      reminders: [300000, 600000]
+    })
 
     // The rebuilt series must not cost the password: the kind-change branch used to return first.
     expect(setGuestPassword).toHaveBeenCalledWith(meetingId, 'secret', undefined)
@@ -1363,7 +1539,13 @@ describe('retryMeetingSave', () => {
   })
 
   it('links an event that lost its mixin on a retry', async () => {
-    const master = { _id: 'event:1', _class: calendar.class.Event, space, date: startDate, dueDate: startDate + HOUR }
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR
+    }
     const meeting = {
       _id: meetingId,
       name: 'Daily standup',

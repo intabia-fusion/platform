@@ -262,23 +262,36 @@ export class WorkspaceClient {
   }
 
   /** Activate meeting (set status to Active). */
-  async activateMeeting (ref: Ref<MeetingMinutes>): Promise<void> {
-    if (ref === undefined) return
+  async activateMeeting (ref: Ref<MeetingMinutes>): Promise<boolean> {
+    if (ref === undefined) return false
 
     const meeting = await this.client.findOne(love.class.MeetingMinutes, { _id: ref })
     if (meeting === undefined) {
       this.ctx.error('Meeting not found', { _id: ref })
-      return
+      return false
     }
 
     // Never resurrect a finished meeting - a stale client reconnecting with an old meetingId must not flip it back Active.
-    if (meeting.status === MeetingStatus.Finished) {
+    if (meeting.status === MeetingStatus.Finished || meeting.meetingEnd !== undefined) {
+      if (meeting.status !== MeetingStatus.Finished) {
+        await this.client.update(meeting, { status: MeetingStatus.Finished })
+      }
       this.ctx.warn('Refusing to re-activate finished meeting', { meeting: meeting._id })
-      return
+      return false
     }
 
     await this.client.update(meeting, { status: MeetingStatus.Active })
+    const current = await this.client.findOne(love.class.MeetingMinutes, { _id: ref })
+    if (current === undefined) return false
+    if (current.meetingEnd !== undefined) {
+      if (current.status !== MeetingStatus.Finished) {
+        await this.client.update(current, { status: MeetingStatus.Finished })
+      }
+      return false
+    }
+    if (current.status === MeetingStatus.Finished) return false
     this.ctx.info('Activated meeting', { meeting: meeting._id })
+    return true
   }
 
   /** Mark meeting as finished and clean up all ParticipantInfo entries for it. */

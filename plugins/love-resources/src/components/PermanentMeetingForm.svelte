@@ -319,6 +319,9 @@
         // reserve one for every occurrence. A one-off meeting runs in the room it was given.
         // 0 turns the reminder off, absent falls back to the default, so the value is explicit.
         reminderBefore: Math.max(0, Math.round(reminderMinutes)) * MINUTE,
+        ...(object !== undefined && reminderMinutes !== (initialSchedule?.reminderMinutes ?? 15)
+          ? { reminders: reminderMinutes > 0 ? [Math.round(reminderMinutes) * MINUTE] : [] }
+          : {}),
         guestPassword: savedGuestPassword(password),
         calendar: inCalendar,
         ...(!scheduleOnly &&

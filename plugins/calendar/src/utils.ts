@@ -451,9 +451,14 @@ export function getAllEvents (events: Event[], from: Timestamp, to: Timestamp): 
   const instances: ReccuringInstance[] = []
   const recurData: ReccuringInstance[] = []
   const instancesMap = new Map<string, ReccuringInstance[]>()
+  const seriesByCalendar = new Map<Ref<Calendar>, Map<string, ReccuringEvent>>()
   for (const event of events) {
     if (event._class === calendar.class.ReccuringEvent) {
-      recur.push(event as ReccuringEvent)
+      const series = event as ReccuringEvent
+      recur.push(series)
+      const calendarSeries = seriesByCalendar.get(series.calendar) ?? new Map<string, ReccuringEvent>()
+      calendarSeries.set(series.eventId, series)
+      seriesByCalendar.set(series.calendar, calendarSeries)
     } else if (event._class === calendar.class.ReccuringInstance) {
       const instance = event as ReccuringInstance
       instances.push(instance)
@@ -468,15 +473,21 @@ export function getAllEvents (events: Event[], from: Timestamp, to: Timestamp): 
     }
   }
   for (const rec of recur) {
-    const recEvents = getReccuringEventInstances(rec, instancesMap.get(rec.eventId) ?? [], from, to)
+    const overrides = (instancesMap.get(rec.eventId) ?? []).filter((instance) => instance.calendar === rec.calendar)
+    const recEvents = getReccuringEventInstances(rec, overrides, from, to)
     recurData.push(...recEvents)
   }
   const res = [
     ...base,
     ...recurData,
-    ...instances.filter((p) => {
-      return from <= p.dueDate && p.date <= to && p.isCancelled !== true
-    })
+    ...instances
+      .filter((p) => {
+        return from <= p.dueDate && p.date <= to && p.isCancelled !== true
+      })
+      .map((instance) => {
+        const series = seriesByCalendar.get(instance.calendar)?.get(instance.recurringEventId)
+        return { ...instance, rsvp: series?.rsvp, rsvpSummary: series?.rsvpSummary, rsvpMembers: series?.rsvpMembers }
+      })
   ].map((it) => ({ ...it, date: Math.max(from, it.date), dueDate: Math.min(to, it.dueDate) }))
   res.sort((a, b) => a.date - b.date)
   return res

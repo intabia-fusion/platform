@@ -15,13 +15,38 @@
 
 import { expect, test } from '@playwright/test'
 
-import { closeMeetingContexts, loveWindow, waitConnected, waitForActiveMeetingsToFinish } from './meeting-helpers'
+import {
+  closeMeetingContexts,
+  loveWindow,
+  openLove,
+  waitConnected,
+  waitForActiveMeetingsToFinish
+} from './meeting-helpers'
 
 /**
  * Reverse call: the caller has no meeting yet, invites from the recipient's office cell. Per
  * docs/knock.md, the caller's client creates MeetingMinutes on `accepted`, not the trigger.
  */
 export function registerClientCreateTests (): void {
+  test('office navigator respects a missing or disabled saved preference', async ({ browser }) => {
+    for (const saved of [null, 'false']) {
+      const ctx = await browser.newContext({ storageState: '.auth/storageSecond.json' })
+      try {
+        await ctx.addInitScript((value) => {
+          if (value === null) localStorage.removeItem('love-visibleNav')
+          else localStorage.setItem('love-visibleNav', value)
+        }, saved)
+        const page = await ctx.newPage()
+        await openLove(page)
+        const navigator = page.locator('.antiNav-subheader')
+        if (saved === null) await expect(navigator).toBeVisible()
+        else await expect(navigator).toBeHidden()
+      } finally {
+        await ctx.close()
+      }
+    }
+  })
+
   test.describe('meeting minutes - client-side create on accept', () => {
     test.beforeEach(async () => {
       // A leftover meeting in the caller's office breaks the auto-join sync.

@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 import core, { generateId, type Ref } from '@hcengineering/core'
+import calendar, { type Event } from '@hcengineering/calendar'
 import { loadServerConfig } from '@hcengineering/api-client'
 import love, { type MeetingMinutes, type PermanentMeeting, RoomType } from '@hcengineering/love'
 import { expect, test } from '@playwright/test'
@@ -216,6 +217,70 @@ export function registerPermanentMeetingTests (): void {
 
 export function registerPermanentMeetingUiTests (): void {
   test.describe('permanent meeting creation', () => {
+    test('schedule edits update reminders and preserve personal reminders when unchanged', async ({ browser }) => {
+      test.setTimeout(90000)
+      const name = `Sanity reminders ${Date.now()}`
+      const { ctx, page } = await loveWindow(browser, 'second')
+      const { client } = await getMeetingsUser()
+      try {
+        if (!(await page.locator('.antiNav-subheader').isVisible())) {
+          await page.locator('.topmenu-container button').click()
+        }
+        await page.getByRole('button', { name: 'Create meeting', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: 'New meeting' })
+        await dialog.getByPlaceholder('Name', { exact: true }).fill(name)
+        await dialog.getByRole('button', { name: '2. Schedule' }).click()
+        await dialog.locator('.quick-slots button').first().click()
+        await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+        await expect(dialog.getByText('Guest link is ready')).toBeVisible({ timeout: 30000 })
+        await dialog.getByRole('button', { name: 'Ok', exact: true }).click()
+
+        const meeting = await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { name })
+        expect(meeting?.event).toBeDefined()
+        if (meeting?.event === undefined) throw new Error('Meeting event was not created')
+        const event = await client.findOne<Event>(calendar.class.Event, { _id: meeting.event })
+        if (event === undefined) throw new Error('Meeting event was not found')
+        await client.updateCollection(
+          event._class,
+          event.space,
+          event._id,
+          event.attachedTo,
+          event.attachedToClass,
+          event.collection,
+          { reminders: [60 * 60 * 1000] }
+        )
+
+        const meetings = page.getByRole('button', { name: 'Meetings', exact: true })
+        const chevron = meetings.locator('.hulyNavItem-chevron')
+        await expect(chevron).toBeVisible({ timeout: 15000 })
+        if (!(await chevron.evaluate((el) => el.classList.contains('isOpen')))) await chevron.click()
+        await page.locator('.hulyNavItem-container').filter({ hasText: name }).click()
+        await page.locator('.meeting-actions .meeting-action').first().locator('button').first().click()
+        const fields = page.locator('[data-id="meeting-schedule-popup-fields"]')
+        await expect(fields).toBeVisible()
+        const reminder = fields.locator('.schedule-reminder input')
+        await expect(reminder).toHaveValue('15')
+        await fields.locator('.quick-slots button').last().click()
+        await expect
+          .poll(async () => (await client.findOne<Event>(calendar.class.Event, { _id: event._id }))?.date)
+          .not.toBe(event.date)
+        expect((await client.findOne<Event>(calendar.class.Event, { _id: event._id }))?.reminders).toEqual([
+          60 * 60 * 1000
+        ])
+        await reminder.fill('30')
+        await expect
+          .poll(async () => (await client.findOne<Event>(calendar.class.Event, { _id: event._id }))?.reminders)
+          .toEqual([30 * 60 * 1000])
+        await reminder.fill('0')
+        await expect
+          .poll(async () => (await client.findOne<Event>(calendar.class.Event, { _id: event._id }))?.reminders)
+          .toEqual([])
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        await dropStaleMeetings({ eventTitlePrefixes: [name], permanentMeetingNames: [name] })
+      }
+    })
+
     test('scheduled protected meeting appears immediately and tells a guest when it starts', async ({ browser }) => {
       test.setTimeout(90000)
       const name = `Sanity scheduled ${Date.now()}`
