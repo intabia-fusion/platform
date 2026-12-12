@@ -39,15 +39,23 @@ export async function createBucket (ctx: MeasureContext, client: S3, bucket: str
 }
 
 function isNotFound (err: any): boolean {
-  return err?.name !== 'NoSuchBucket' &&
-    (err?.$metadata?.httpStatusCode === 403 || err?.$metadata?.httpStatusCode === 404 ||
-      err?.name === 'NotFound' || err?.name === 'NoSuchKey')
+  return (
+    err?.name !== 'NoSuchBucket' &&
+    (err?.$metadata?.httpStatusCode === 403 ||
+      err?.$metadata?.httpStatusCode === 404 ||
+      err?.name === 'NotFound' ||
+      err?.name === 'NoSuchKey')
+  )
 }
 
 function isStorageUnavailable (err: any): boolean {
   const status = err?.$metadata?.httpStatusCode
-  return err?.$fault === 'server' || (typeof status === 'number' && status >= 500) ||
-    err?.name === 'TimeoutError' || ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(err?.code)
+  return (
+    err?.$fault === 'server' ||
+    (typeof status === 'number' && status >= 500) ||
+    err?.name === 'TimeoutError' ||
+    ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(err?.code)
+  )
 }
 
 class S3BucketImpl implements S3Bucket {

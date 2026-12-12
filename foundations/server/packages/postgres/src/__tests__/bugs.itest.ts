@@ -153,7 +153,12 @@ describe('postgres query bugs (real database)', () => {
 
   it('passes no rows through an empty $in on text', async () => {
     const domain = 'test-task' as Domain
-    await operations.createDoc(taskPlugin.class.Task, sp, { name: 'NULL', description: '', rate: 1 }, 'NULL' as Ref<Task>)
+    await operations.createDoc(
+      taskPlugin.class.Task,
+      sp,
+      { name: 'NULL', description: '', rate: 1 },
+      'NULL' as Ref<Task>
+    )
     if (serverStorage === undefined) throw new Error('test adapter unavailable')
     await expect(serverStorage.rawFindAll(domain, { _id: { $in: [] } })).resolves.toEqual([])
   })
@@ -186,11 +191,18 @@ describe('postgres query bugs (real database)', () => {
       ctx.id = 'association-reservation'
       release = isolated.reserveContext?.(ctx.id)
       if (release === undefined) throw new Error('context reservation unavailable')
-      const options = { unsecured: true as const, associations: [[association._id, 1]] as [[typeof association._id, 1]] }
+      const options = {
+        unsecured: true as const,
+        associations: [[association._id, 1]] as [[typeof association._id, 1]]
+      }
       const pending = isolated.findAll(ctx as any, taskPlugin.class.Task, { _id: first }, options)
       const result = await Promise.race([
         pending,
-        new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error('association lookup timed out')) }, 2000) })
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('association lookup timed out'))
+          }, 2000)
+        })
       ])
       expect(result[0].$associations?.[association._id + '_b']?.[0]?._id).toBe(second)
     } finally {

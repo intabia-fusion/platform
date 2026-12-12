@@ -363,7 +363,9 @@ class ConnectionInfo {
     }
     const prev = this.queue
     let done = (): void => {}
-    this.queue = new Promise<void>((resolve) => { done = resolve })
+    this.queue = new Promise<void>((resolve) => {
+      done = resolve
+    })
     await prev
     this.busy = true
     const scope = { connection: this, active: true }

@@ -15,7 +15,11 @@
 
 import { createBucket } from './bucket'
 
-const ctx: any = { with: async (_name: string, _args: unknown, fn: () => unknown) => await fn(), warn: jest.fn(), error: jest.fn() }
+const ctx: any = {
+  with: async (_name: string, _args: unknown, fn: () => unknown) => await fn(),
+  warn: jest.fn(),
+  error: jest.fn()
+}
 
 describe.each(['head', 'get'] as const)('S3 %s errors', (operation) => {
   const client: any = { headBucket: jest.fn(), headObject: jest.fn(), getObject: jest.fn() }
@@ -32,19 +36,27 @@ describe.each(['head', 'get'] as const)('S3 %s errors', (operation) => {
     await expect(bucket[operation](ctx, 'key')).resolves.toBeNull()
   })
 
-  it.each([
-    [{ name: 'NoSuchBucket', $metadata: { httpStatusCode: 404 } }]
-  ])('propagates storage failure: %p', async (error) => {
-    client[method].mockRejectedValueOnce(error)
-    const bucket = await createBucket(ctx, client, 'bucket')
-    await expect(bucket[operation](ctx, 'key')).rejects.toMatchObject({ code: 500, message: 'Storage request failed' })
-  })
-
-  it.each([{ name: 'ServiceUnavailable', $metadata: { httpStatusCode: 503 } }, { name: 'TimeoutError' }])(
-    'reports unavailable storage: %p', async (error) => {
+  it.each([[{ name: 'NoSuchBucket', $metadata: { httpStatusCode: 404 } }]])(
+    'propagates storage failure: %p',
+    async (error) => {
       client[method].mockRejectedValueOnce(error)
       const bucket = await createBucket(ctx, client, 'bucket')
-      await expect(bucket[operation](ctx, 'key')).rejects.toMatchObject({ code: 503, message: 'Storage temporarily unavailable' })
+      await expect(bucket[operation](ctx, 'key')).rejects.toMatchObject({
+        code: 500,
+        message: 'Storage request failed'
+      })
+    }
+  )
+
+  it.each([{ name: 'ServiceUnavailable', $metadata: { httpStatusCode: 503 } }, { name: 'TimeoutError' }])(
+    'reports unavailable storage: %p',
+    async (error) => {
+      client[method].mockRejectedValueOnce(error)
+      const bucket = await createBucket(ctx, client, 'bucket')
+      await expect(bucket[operation](ctx, 'key')).rejects.toMatchObject({
+        code: 503,
+        message: 'Storage temporarily unavailable'
+      })
     }
   )
 })
