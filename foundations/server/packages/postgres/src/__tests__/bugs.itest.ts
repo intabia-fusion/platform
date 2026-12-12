@@ -151,6 +151,62 @@ describe('postgres query bugs (real database)', () => {
 
   const sp = '' as Ref<Space>
 
+  it('passes no rows through an empty $in on text', async () => {
+    const domain = 'test-task' as Domain
+    await operations.createDoc(taskPlugin.class.Task, sp, { name: 'NULL', description: '', rate: 1 }, 'NULL' as Ref<Task>)
+    if (serverStorage === undefined) throw new Error('test adapter unavailable')
+    await expect(serverStorage.rawFindAll(domain, { _id: { $in: [] } })).resolves.toEqual([])
+  })
+
+  it('passes no rows through an empty $in on bigint', async () => {
+    if (serverStorage === undefined) throw new Error('test adapter unavailable')
+    await expect(serverStorage.rawFindAll('test-task' as Domain, { modifiedOn: { $in: [] } })).resolves.toEqual([])
+  })
+
+  it('loads associations with one reserved connection', async () => {
+    const association = await operations.findOne(core.class.Association, {})
+    if (association === undefined) throw new Error('test fixture unavailable')
+    const first = await operations.createDoc(taskPlugin.class.Task, sp, { name: 'first', description: '', rate: 1 })
+    const second = await operations.createDoc(taskPlugin.class.Task, sp, { name: 'second', description: '', rate: 2 })
+    await operations.createDoc(core.class.Relation, sp, { docA: first, docB: second, association: association._id })
+    const url = new URL(dbUri)
+    url.searchParams.set('application_name', 'association-test')
+    const isolatedUri = url.toString()
+    const previousOptions = process.env.POSTGRES_OPTIONS
+    process.env.POSTGRES_OPTIONS = JSON.stringify({ max: 1, min: 0 })
+    const ctx = new MeasureMetricsContext('association-pool', {})
+    let isolated: DbAdapter | undefined
+    let ref: PostgresClientReference | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let release: (() => void) | undefined
+    try {
+      isolated = await createPostgresAdapter(ctx, hierarchy, isolatedUri, { uuid: dbUuid, url: isolatedUri }, model)
+      await isolated.init?.(ctx, {})
+      ref = getDBClient(isolatedUri)
+      ctx.id = 'association-reservation'
+      release = isolated.reserveContext?.(ctx.id)
+      if (release === undefined) throw new Error('context reservation unavailable')
+      const options = { unsecured: true as const, associations: [[association._id, 1]] as [[typeof association._id, 1]] }
+      const pending = isolated.findAll(ctx as any, taskPlugin.class.Task, { _id: first }, options)
+      const result = await Promise.race([
+        pending,
+        new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error('association lookup timed out')) }, 2000) })
+      ])
+      expect(result[0].$associations?.[association._id + '_b']?.[0]?._id).toBe(second)
+    } finally {
+      if (previousOptions === undefined) delete process.env.POSTGRES_OPTIONS
+      else process.env.POSTGRES_OPTIONS = previousOptions
+      clearTimeout(timer)
+      release?.()
+      if (ref !== undefined) {
+        const sql = await ref.getClient()
+        await sql.end({ timeout: 0 })
+        ref.close()
+      }
+      await isolated?.close()
+    }
+  })
+
   describe('#94 sorting rules for native columns', () => {
     it('orders bigint and boolean columns with scalar and $in cases', async () => {
       for (const [name, isPrivate] of [

@@ -487,6 +487,28 @@ describe('connect function', () => {
     }
   })
 
+  it('bounds the rate limit delay and clears it after healthy responses', async () => {
+    const mockWs = new MockWebSocket('ws://localhost:3333')
+    mockWebSockets.push(mockWs)
+    const client: any = connect('ws://localhost:3333', jest.fn(), 'test-workspace' as WorkspaceUuid, 'u' as PersonUuid, {
+      socketFactory: () => mockWs
+    })
+    connections.push(client)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    const response = (remaining: number): void => client.handleMsg(1, {
+      id: 9999, rateLimit: { remaining, limit: 1500, current: 1500 - remaining, reset: 0 }
+    })
+    for (let i = 0; i < 600; i++) response(10)
+    expect(client.slowDownTimer).toBe(500)
+    expect(client.currentRateLimit).toBeDefined()
+    for (let i = 0; i < 9; i++) response(1490)
+    expect(client.slowDownTimer).toBe(0)
+    expect(client.currentRateLimit).toBeUndefined()
+    client.handleMsg(1, { id: 9999, rateLimit: { remaining: 1, limit: 30, current: 29, reset: 0 } })
+    client.handleMsg(1, { id: 9999, rateLimit: { remaining: 25, limit: 30, current: 5, reset: 0 } })
+    expect(client.slowDownTimer).toBe(25)
+  })
+
   it('reports the latest server rateLimit in connection stats', async () => {
     const mockWs = new MockWebSocket('ws://localhost:3333')
     mockWebSockets.push(mockWs)
