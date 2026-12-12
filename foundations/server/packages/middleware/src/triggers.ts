@@ -476,7 +476,9 @@ export class TriggersMiddleware extends BaseMiddleware implements Middleware {
           colTx.collection === undefined ||
           ctx.contextData.removedMap.has(colTx.attachedTo) ||
           this.context.hierarchy.getDomain(colTx.attachedToClass) === DOMAIN_MODEL
-        ) { continue }
+        ) {
+          continue
+        }
         let ids = parentIds.get(colTx.attachedToClass)
         if (ids === undefined) {
           ids = new Set()
