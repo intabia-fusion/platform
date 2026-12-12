@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -215,7 +216,8 @@ export class AnalyticsCollectorProvider implements AnalyticProvider {
     // - Error: backend only needs {error_message, error_type, error_stack}.
     // The metadata block (~1KB UA/screen/timezone/etc.) duplicates per-event
     // and is recoverable from setUser/setTag at session start.
-    const skipMeta = eventType === AnalyticEventType.Metric || eventType === AnalyticEventType.Error
+    const slowOperation = eventType === AnalyticEventType.CustomEvent && eventName === 'slow_ui_operation'
+    const skipMeta = eventType === AnalyticEventType.Metric || eventType === AnalyticEventType.Error || slowOperation
 
     try {
       eventMetadata = skipMeta ? { ...baseProperties } : { ...baseProperties, ...collectEventMetadata(baseProperties) }
@@ -225,7 +227,7 @@ export class AnalyticsCollectorProvider implements AnalyticProvider {
     if (eventType === AnalyticEventType.CustomEvent && eventName != null && eventName !== '') {
       eventMetadata.event = eventName
     }
-    if (this.data != null) {
+    if (this.data != null && !slowOperation) {
       for (const key in this.data) {
         if (Object.prototype.hasOwnProperty.call(this.data, key)) {
           const value = this.data[key]
@@ -343,6 +345,16 @@ export class AnalyticsCollectorProvider implements AnalyticProvider {
   }
 
   handleMetric (name: string, value: number, labels?: Record<string, any>): void {
+    if ((name === 'client.find.duration' || name === 'client.tx.duration') && Number.isFinite(value) && value >= 100) {
+      const properties: Record<string, any> = { metric: name, duration_ms: value }
+      if (labels?.op === 'findOne' || labels?.op === 'findAll' || labels?.op === 'tx') {
+        properties.operation = labels.op
+      }
+      if (typeof labels?._class === 'string' && /^[\w.-]+:class:[\w.-]+$/.test(labels._class)) {
+        properties._class = labels._class
+      }
+      this.addEvent(AnalyticEventType.CustomEvent, properties, 'slow_ui_operation')
+    }
     const key = `${name}\u0000${JSON.stringify(labels ?? {})}`
     const bucket = this.metricBuckets.get(key)
     if (bucket === undefined) {

@@ -14,8 +14,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IdMap, Ref, Status, StatusCategory, WithLookup } from '@hcengineering/core'
-  import core, { SortingOrder, toIdMap } from '@hcengineering/core'
+  import type { Ref, Status, WithLookup } from '@hcengineering/core'
+  import core, { SortingOrder } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import task from '@hcengineering/task'
   import type { Issue } from '@hcengineering/tracker'
@@ -102,14 +102,6 @@
 
   $: parentStatus = parentIssue ? $statusStore.byId.get(parentIssue.status) : undefined
 
-  let categories: IdMap<StatusCategory> = new Map()
-
-  void getClient()
-    .findAll(core.class.StatusCategory, {})
-    .then((res) => {
-      categories = toIdMap(res)
-    })
-
   let sortedSubIssues: WithLookup<Issue>[] = []
 
   $: {
@@ -134,7 +126,7 @@
     const color = status?.color ?? status?.$lookup?.category?.color
 
     const c = $statusStore.byId.get(iss.status)?.category
-    const category = c !== undefined ? categories.get(c) : undefined
+    const category = c !== undefined ? getClient().getModel().findObject(c) : undefined
 
     return {
       id: iss._id,

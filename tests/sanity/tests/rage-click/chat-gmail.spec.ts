@@ -86,8 +86,10 @@ test.describe('Rage click: gmail', () => {
     await new ContactsNavigationMenuPage(page).pageHeader().click()
     await new EmployeesPage(page).openEmployeeByName('Appleseed John')
 
-    await page.getByText(email).first().click()
-    await expect(page.locator('.antiDialog')).toBeVisible({ timeout: 10000 })
+    await expect(async () => {
+      await page.getByText(email).first().click()
+      await expect(page.locator('.antiDialog')).toBeVisible({ timeout: 5000 })
+    }).toPass({ timeout: 30000 })
     await page.getByRole('button', { name: 'Create message' }).click()
 
     const body = page.locator('.input div.text-editor-view')

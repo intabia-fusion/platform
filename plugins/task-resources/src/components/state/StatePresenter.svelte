@@ -15,10 +15,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IdMap, Ref, Status, StatusCategory } from '@hcengineering/core'
-  import core from '@hcengineering/core'
+  import type { IdMap, Ref, Status } from '@hcengineering/core'
   import { getEmbeddedLabel, type Asset } from '@hcengineering/platform'
-  import { IconWithEmoji, getClient, reduceCalls } from '@hcengineering/presentation'
+  import { IconWithEmoji, getClient } from '@hcengineering/presentation'
   import type { Project, ProjectType, TaskType } from '@hcengineering/task'
   import task, { getStatusIconPosition } from '@hcengineering/task'
   import type { ColorDefinition, IconSize } from '@hcengineering/ui'
@@ -62,7 +61,6 @@
 
   let type: ProjectType | undefined = undefined
   let typeRequest = 0
-  let category: StatusCategory | undefined
 
   $: taskProjectType = taskType !== undefined ? $taskTypeStore.get(taskType)?.parent : undefined
   $: void getType(
@@ -101,15 +99,7 @@
   $: colorIndex =
     resolvePaletteColor(projectState?.color, value?.color, category?.color) ?? getColorNumberByText(value?.name ?? '')
   $: color = getPlatformColorDef(colorIndex, $themeStore.dark)
-  $: void updateCategory(value)
-
-  const updateCategory = reduceCalls(async function (value: Status | undefined): Promise<void> {
-    if (value === undefined) {
-      category = undefined
-      return
-    }
-    category = await client.findOne(core.class.StatusCategory, { _id: value.category })
-  })
+  $: category = value?.category !== undefined ? client.getModel().findObject(value.category) : undefined
 
   const categoryIcons = {
     [task.statusCategory.UnStarted]: IconBacklog,

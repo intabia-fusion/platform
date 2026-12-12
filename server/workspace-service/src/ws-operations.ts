@@ -349,6 +349,16 @@ export async function upgradeWorkspaceWith (
     dataId: ws.dataId
   }
 
+  if (mode === 'create') {
+    // initModel built this workspace from the current model and updateModel already ran every create-time
+    // upgrade. The passes below would only replay legacy data migrations over empty domains.
+    ctx.info('new workspace, model passes skipped', { workspace: ws.uuid })
+    await handleWsEvent?.('upgrade-started', version, 0)
+    await handleWsEvent?.('upgrade-done', version, 100, '')
+    await sendMigrationReindex(ctx, pipeline, queue, wsIds, mode)
+    return
+  }
+
   const token = generateToken(systemAccountUuid, wsIds.uuid, { service: 'workspace' })
   let progress = 0
 

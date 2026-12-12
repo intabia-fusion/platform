@@ -35,6 +35,12 @@ const ratingTopic = 'rating'
 
 const closeTimeout = 5 * 60 * 1000
 
+function parseIntInRange (raw: string | undefined, def: number, min: number, max: number): number {
+  const n = parseInt(raw ?? '', 10)
+  if (!Number.isFinite(n) || n < min || n > max) return def
+  return n
+}
+
 export class WorkspaceManager {
   calculators = new Map<string, RatingCalculator | Promise<RatingCalculator>>()
 
@@ -118,55 +124,80 @@ export class WorkspaceManager {
       }
     )
 
-    this.ratingConsumer = this.opt.queue.createConsumer<QueueRatingMessage>(
+    this.ratingConsumer = this.opt.queue.createBatchConsumer<QueueRatingMessage>(
       this.ctx,
-      'rating',
+      ratingTopic,
       this.opt.queue.getClientId(),
-      async (ctx, msg, control) => {
-        await this.processRatingEvent(msg, control)
+      async (ctx, msgs, control) => {
+        await this.processRatingEvents(ctx, msgs, control)
+      },
+      {
+        batchBoundary: (previous, next) =>
+          previous.workspace !== next.workspace ||
+          previous.value.type !== QueueRatingEvent.Calculate ||
+          next.value.type !== QueueRatingEvent.Calculate,
+        batchSize: parseIntInRange(process.env.RATING_EVENT_BATCH_SIZE, 100, 1, 500),
+        batchTimeout: parseIntInRange(process.env.RATING_EVENT_BATCH_TIMEOUT, 100, 0, 5000)
       }
     )
 
     let txMessages: number = 0
-    this.txConsumer = this.opt.queue.createConsumer<TxCUD<Doc>>(
+    this.txConsumer = this.opt.queue.createBatchConsumer<TxCUD<Doc>>(
       this.ctx,
       QueueTopic.Tx,
       this.opt.queue.getClientId(),
-      async (ctx, msg, control) => {
+      async (ctx, msgs) => {
         clearTimeout(this.txInformer)
         this.txInformer = setTimeout(() => {
           this.ctx.info('tx message', { count: txMessages })
           txMessages = 0
         }, 5000)
 
-        txMessages += 1
+        txMessages += msgs.length
 
-        await this.processTxTransactions(msg, control)
+        await this.processTxTransactions(ctx, msgs)
+      },
+      {
+        batchBoundary: (previous, next) => previous.workspace !== next.workspace,
+        batchSize: parseIntInRange(process.env.RATING_TX_BATCH_SIZE, 100, 1, 500),
+        batchTimeout: parseIntInRange(process.env.RATING_TX_BATCH_TIMEOUT, 100, 0, 5000)
       }
     )
   }
 
-  private async processTxTransactions (m: ConsumerMessage<TxCUD<Doc>>, control: ConsumerControl): Promise<void> {
+  private async processTxTransactions (ctx: MeasureContext, msgs: ConsumerMessage<TxCUD<Doc>>[]): Promise<void> {
     try {
-      const ws = m.workspace
-
-      if (m.value.objectSpace === core.space.DerivedTx) {
-        return
-      }
-      if (TxProcessor.isExtendsCUD(m.value._class)) {
-        const cud = m.value
+      const txes: Tx[] = []
+      for (const m of msgs) {
+        const tx = m.value
+        if (tx.objectSpace === core.space.DerivedTx) {
+          continue
+        }
+        if (!TxProcessor.isExtendsCUD(tx._class)) {
+          continue
+        }
+        const cud = tx as TxCUD<Doc>
         const domain = this.sysHierarchy.findDomain(cud.objectClass)
 
         // If in ignore domains, skip
         const d = domain != null ? this.ignoreDomains.get(domain) : undefined
         if (d?.has(cud.objectClass) === true) {
-          return
+          continue
         }
 
-        await this.ratingProducer.send(this.ctx, ws, [ratingEvents.calculate(m.value)])
+        txes.push(tx)
+      }
+
+      if (txes.length > 0) {
+        await this.ratingProducer.send(
+          ctx,
+          msgs[0].workspace,
+          txes.map((tx) => ratingEvents.calculate(tx))
+        )
       }
     } catch (err: any) {
-      this.ctx.error('Could not process transactions', { err, m })
+      this.ctx.error('Could not process transactions', { err, count: msgs.length })
+      throw err
     }
   }
 
@@ -203,37 +234,60 @@ export class WorkspaceManager {
     }
   }
 
-  private async processRatingEvent (m: ConsumerMessage<QueueRatingMessage>, control: ConsumerControl): Promise<void> {
+  private async processRatingEvents (
+    ctx: MeasureContext,
+    msgs: ConsumerMessage<QueueRatingMessage>[],
+    control: ConsumerControl
+  ): Promise<void> {
+    const message = msgs[0]
+    const mm = message.value
+    ctx.info('rating event', { type: mm.type, workspace: message.workspace })
+    if (mm.type === QueueRatingEvent.Reindex) {
+      await this.processRatingEvent(ctx, message, control)
+      return
+    }
+    if (mm.type !== QueueRatingEvent.Calculate || this.restoring.has(message.workspace)) return
+    const txes = msgs.map((m) => (m.value as QueueCalculateMessage).tx)
+    await control.heartbeat()
+    await this.withRating(
+      ctx,
+      message.workspace,
+      true,
+      async (indexer) => {
+        await indexer.calculate(ctx, txes, control)
+      },
+      control
+    )
+  }
+
+  private async processRatingEvent (
+    ctx: MeasureContext,
+    m: ConsumerMessage<QueueRatingMessage>,
+    control: ConsumerControl
+  ): Promise<void> {
     const ws = m.workspace
     const mm = m.value
 
-    this.ctx.info('rating event', { type: mm.type, workspace: ws })
     if (mm.type === QueueRatingEvent.Reindex) {
-      await this.withRating(this.ctx, ws, true, async (indexer) => {
-        await indexer.dropWorkspace()
-        this.ctx.info('reranking full', { workspace: ws })
-        await this.ctx.with(
-          'reindex-workspace',
-          {},
-          async (ctx) => {
-            await indexer.recalculateAll(ctx, control)
-          },
-          { workspace: ws }
-        )
-        this.ctx.info('reindex full done', { workspace: ws })
-      })
-    } else if (mm.type === QueueRatingEvent.Calculate) {
-      const mmd = mm as QueueCalculateMessage
-      if (!this.restoring.has(ws)) {
-        await this.withRating(this.ctx, ws, true, async (indexer) => {
-          try {
-            await indexer.calculate(this.ctx, [mmd.tx], control)
-          } catch (err: any) {
-            this.ctx.error('failed to reindex domain', { workspace: ws })
-            throw err
-          }
-        })
-      }
+      await this.withRating(
+        ctx,
+        ws,
+        true,
+        async (indexer) => {
+          await indexer.dropWorkspace()
+          ctx.info('reranking full', { workspace: ws })
+          await ctx.with(
+            'reindex-workspace',
+            {},
+            async (ctx) => {
+              await indexer.recalculateAll(ctx, control)
+            },
+            { workspace: ws }
+          )
+          ctx.info('reindex full done', { workspace: ws })
+        },
+        control
+      )
     }
   }
 

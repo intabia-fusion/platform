@@ -118,9 +118,10 @@ async function createDefaultFloor (tx: TxOperations): Promise<void> {
 
 async function createRooms (client: MigrationUpgradeClient, language?: string): Promise<void> {
   const tx = new TxOperations(client, core.account.System)
+  const ops = tx.apply()
   const rooms = await client.findAll(love.class.Room, {})
   for (const room of rooms) {
-    await tx.remove(room)
+    await ops.remove(room)
   }
   const employees = await client.findAll(contact.mixin.Employee, { active: true })
 
@@ -133,8 +134,9 @@ async function createRooms (client: MigrationUpgradeClient, language?: string): 
   )
   for (const room of data) {
     const _class = isOffice(room) ? love.class.Office : love.class.Room
-    await tx.createDoc(_class, core.space.Workspace, room, room._id)
+    await ops.createDoc(_class, core.space.Workspace, room, room._id)
   }
+  await ops.commit()
 }
 
 async function createReception (client: MigrationUpgradeClient): Promise<void> {

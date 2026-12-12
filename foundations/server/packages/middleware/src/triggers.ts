@@ -35,6 +35,7 @@ import core, {
   type TxUpdateDoc,
   addOperation,
   toFindResult,
+  toIdMap,
   withContext,
   type TxCreateDoc,
   TxProcessor
@@ -462,6 +463,36 @@ export class TriggersMiddleware extends BaseMiddleware implements Middleware {
     findAll: SessionFindAll
   ): Promise<Tx[]> {
     const result: Tx[] = []
+    let parents: Map<Ref<Class<Doc>>, Map<Ref<Doc>, Doc>> | undefined
+    if (txes.length > 1) {
+      const parentIds = new Map<Ref<Class<Doc>>, Set<Ref<Doc>>>()
+      parents = new Map()
+      for (const tx of txes) {
+        const colTx = tx as TxCUD<AttachedDoc>
+        if (
+          (colTx._class !== core.class.TxCreateDoc && colTx._class !== core.class.TxRemoveDoc) ||
+          colTx.attachedTo === undefined ||
+          colTx.attachedToClass === undefined ||
+          colTx.collection === undefined ||
+          ctx.contextData.removedMap.has(colTx.attachedTo) ||
+          this.context.hierarchy.getDomain(colTx.attachedToClass) === DOMAIN_MODEL
+        ) {
+          continue
+        }
+        let ids = parentIds.get(colTx.attachedToClass)
+        if (ids === undefined) {
+          ids = new Set()
+          parentIds.set(colTx.attachedToClass, ids)
+        }
+        ids.add(colTx.attachedTo)
+      }
+      for (const [_class, ids] of parentIds) {
+        const allIds = Array.from(ids)
+        const query = allIds.length === 1 ? { _id: allIds[0] } : { _id: { $in: allIds } }
+        const found = await findAll(ctx, _class, query, { limit: allIds.length })
+        parents.set(_class, toIdMap(found))
+      }
+    }
     for (const tx of txes) {
       const colTx = tx as TxCUD<AttachedDoc>
       if (colTx.attachedTo !== undefined && colTx.attachedToClass !== undefined && colTx.collection !== undefined) {
@@ -485,7 +516,9 @@ export class TriggersMiddleware extends BaseMiddleware implements Middleware {
         if ((isCreateTx || isDeleteTx) && !ctx.contextData.removedMap.has(_id)) {
           // TODO: Why we need attachedTo to be found? It uses attachedTo._class, attachedTo.space only inside
           // We found case for Todos, we could attach a collection with
-          let attachedTo: Doc | undefined = (await findAll(ctx, _class, { _id }, { limit: 1 }))[0]
+          const docs = parents?.get(_class)
+          let attachedTo: Doc | undefined =
+            docs !== undefined ? docs.get(_id) : (await findAll(ctx, _class, { _id }, { limit: 1 }))[0]
           if (attachedTo == null) {
             // If the parent doc was created in the same batch, it isn't persisted yet.
             // Fall back to pending broadcast txes so collection counter updates aren't lost.

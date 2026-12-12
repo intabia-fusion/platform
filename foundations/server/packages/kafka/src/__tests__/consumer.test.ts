@@ -130,6 +130,30 @@ describe('kafka client', () => {
 })
 
 describe('batch consumer', () => {
+  it('retries only the failed group when the boundary splits a batch', async () => {
+    const calls: number[][] = []
+    let failed = false
+    const onMessage = jest.fn(async (_ctx: any, messages: any[]) => {
+      calls.push(messages.map((m: any) => m.value.i))
+      if (messages[0].value.i === 2 && !failed) {
+        failed = true
+        throw new Error('failed')
+      }
+    })
+    const eachBatch = await makeBatchConsumer(onMessage, {
+      batchSize: 10,
+      batchBoundary: (previous: any, next: any) => previous.value.i < 2 && next.value.i === 2
+    })
+    const c = controls()
+    await eachBatch({ batch: fakeBatch(4), ...c })
+    expect(calls).toEqual([
+      [0, 1],
+      [2, 3],
+      [2, 3]
+    ])
+    expect(c.resolveOffset.mock.calls.map((call: any[]) => call[0])).toEqual(['0', '1', '2', '3'])
+  })
+
   it('bails when the post-work heartbeat reports a rebalance', async () => {
     const onMessage = jest.fn(async () => {})
     const eachBatch = await makeBatchConsumer(onMessage)

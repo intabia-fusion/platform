@@ -123,6 +123,7 @@ export interface PlatformQueue {
       fromBegining?: boolean
       retryDelay?: number // Initial retry delay in milliseconds (default 1000)
       maxRetryDelay?: number // Maximum retry delay in seconds (default 10)
+      batchBoundary?: (previous: ConsumerMessage<T>, next: ConsumerMessage<T>) => boolean
       batchSize?: number // Number of messages to accumulate before flushing
       batchTimeout?: number // Maximum time in milliseconds to wait for batch to fill before flushing
       sessionTimeout?: number // Maximum time in milliseconds between heartbeats/processing (optional)
