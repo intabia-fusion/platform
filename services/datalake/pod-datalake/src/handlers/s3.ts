@@ -19,6 +19,7 @@ import { MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 import { type Request, type Response } from 'express'
 
 import { type Datalake } from '../datalake'
+import { ApiError } from '../error'
 import { type LimitsState } from '../limits'
 import { type RequestWithAuth, isServiceToken } from '../middleware'
 import { type TemporaryDir } from '../tempdir'
@@ -58,12 +59,15 @@ export async function handleS3CreateBlob (
 
   try {
     const head = await datalake.create(ctx, workspace, name, filename)
-    if (head != null) {
-      // etag is content-derived — stable ref for retry dedup in billing
-      limitsState?.sendStorageDelta(ctx, workspace, head.size, head.etag)
+    if (head == null) {
+      res.status(404).send('file not found')
+      return
     }
+    // etag is content-derived — stable ref for retry dedup in billing
+    limitsState?.sendStorageDelta(ctx, workspace, head.size, head.etag)
     res.status(200).send()
   } catch (err: any) {
+    if (err instanceof ApiError) throw err
     Analytics.handleError(err)
     const error = err instanceof Error ? err.message : String(err)
     ctx.error('failed to create blob', { workspace, name, error })

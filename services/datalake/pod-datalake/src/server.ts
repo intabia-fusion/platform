@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -115,6 +116,33 @@ const handleRequest = async (
     })
   } catch (err: unknown) {
     next(err)
+  }
+}
+
+export function createErrorHandler (ctx: MeasureContext): (err: any, req: any, res: any, next: any) => void {
+  const sendErrorToAnalytics = (err: any): boolean => {
+    const ignoreMessages = [
+      'Unexpected end of form', // happens when the client closes the connection before the upload is complete
+      'Premature close', // happens when the client closes the connection before the upload is complete
+      'File too large' // happens when the file exceeds the limit set by express-fileupload
+    ]
+
+    return !ignoreMessages.includes(err.message)
+  }
+
+  return (err: any, _req: any, res: any, _next: any): void => {
+    ctx.error(err.message, { code: err.code, message: err.message })
+    if (err instanceof ApiError) {
+      res.status(err.code).send({ code: err.code, message: err.message })
+      return
+    }
+
+    // do not send some errors to analytics
+    if (sendErrorToAnalytics(err)) {
+      Analytics.handleError(err)
+    }
+
+    res.status(500).json({ message: err.message?.length > 0 ? err.message : 'Internal Server Error' })
   }
 }
 
@@ -295,30 +323,7 @@ export async function createServer (
     wrapRequest(ctx, 'multipartUploadAvort', handleMultipartUploadAbort)
   )
 
-  const sendErrorToAnalytics = (err: any): boolean => {
-    const ignoreMessages = [
-      'Unexpected end of form', // happens when the client closes the connection before the upload is complete
-      'Premature close', // happens when the client closes the connection before the upload is complete
-      'File too large' // happens when the file exceeds the limit set by express-fileupload
-    ]
-
-    return !ignoreMessages.includes(err.message)
-  }
-
-  app.use((err: any, _req: any, res: any, _next: any) => {
-    ctx.error(err.message, { code: err.code, message: err.message })
-    if (err instanceof ApiError) {
-      res.status(err.code).send({ code: err.code, message: err.message })
-      return
-    }
-
-    // do not send some errors to analytics
-    if (sendErrorToAnalytics(err)) {
-      Analytics.handleError(err)
-    }
-
-    res.status(500).json({ message: err.message?.length > 0 ? err.message : 'Internal Server Error' })
-  })
+  app.use(createErrorHandler(ctx))
 
   app.get('/api/v1/statistics', (req, res) => {
     try {

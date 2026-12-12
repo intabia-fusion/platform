@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,7 +17,6 @@
 import { Analytics } from '@hcengineering/analytics'
 import { configureAnalytics, createOpenTelemetryMetricsContext, SplitLogger } from '@hcengineering/analytics-service'
 import { newMetrics } from '@hcengineering/core'
-import { getPlatformQueue } from '@hcengineering/kafka'
 import { setMetadata } from '@hcengineering/platform'
 import { initStatisticsContext, QueueTopic } from '@hcengineering/server-core'
 import { ProcessMessage } from '@hcengineering/server-process'
@@ -25,6 +25,7 @@ import { join } from 'path'
 import config from './config'
 import { prepare } from './init'
 import { messageHandler } from './main'
+import { getQueue } from './queue'
 import { SERVICE_NAME } from './utils'
 
 async function main (): Promise<void> {
@@ -48,7 +49,7 @@ async function main (): Promise<void> {
   setMetadata(serverToken.metadata.Secret, config.Secret)
   setMetadata(serverToken.metadata.Service, SERVICE_NAME)
 
-  const queue = getPlatformQueue(SERVICE_NAME, config.QueueRegion)
+  const queue = getQueue()
 
   const consumer = queue.createConsumer<ProcessMessage>(
     ctx,
@@ -62,7 +63,8 @@ async function main (): Promise<void> {
   )
 
   const shutdown = (): void => {
-    void Promise.all([consumer.close()]).then(() => {
+    void consumer.close().then(async () => {
+      await queue.shutdown()
       process.exit()
     })
   }
