@@ -68,7 +68,7 @@ export async function start (ctx: MeasureContext, config: Config, storageAdapter
      * Debounces the call of the `onStoreDocument` hook for the given amount of time in ms.
      * Otherwise every single update would be persisted.
      */
-    debounce: 10000,
+    debounce: config.StoreDebounce,
     /**
      * Makes sure to call `onStoreDocument` at least in the given amount of time (ms).
      */

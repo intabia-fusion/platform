@@ -61,6 +61,7 @@ export const nullPromise = Promise.resolve()
 export class MeasureMetricsContext implements MeasureContext {
   private readonly name: string
   private readonly params: ParamsType
+  private readonly root?: MeasureContext
 
   private readonly fullParams: FullParamsType | (() => FullParamsType) = {}
   logger: MeasureLogger
@@ -86,6 +87,13 @@ export class MeasureMetricsContext implements MeasureContext {
     this.params = params
     this.fullParams = fullParams
     this.metrics = metrics
+    if (parent instanceof MeasureMetricsContext) {
+      this.root = parent.root ?? parent
+    } else if (parent !== undefined) {
+      let root = parent
+      while (root.parent != null) root = root.parent
+      this.root = root
+    }
     // Fast path: skip Object.entries alloc when no params. ctx.with('name', {}, ...)
     // is by far the most common call site. namedParams is always pre-allocated.
     for (const k in params) {
@@ -115,10 +123,7 @@ export class MeasureMetricsContext implements MeasureContext {
     )
     c.contextData = this.contextData
     c.done(value, ov)
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    let root: MeasureContext = this
-    while (root.parent != null) root = root.parent
-    const sink = (root as MeasureMetricsContext).externalMetricSink
+    const sink = ((this.root ?? this) as MeasureMetricsContext).externalMetricSink
     sink?.(name, value, labels)
   }
 
@@ -134,11 +139,8 @@ export class MeasureMetricsContext implements MeasureContext {
     )
     c.contextData = this.contextData
     c.done(ms)
-    // Propagate to external sink (root-level registration). Traverse to root.
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    let root: MeasureContext = this
-    while (root.parent != null) root = root.parent
-    const sink = (root as MeasureMetricsContext).externalMetricSink
+    // Propagate to the root-level sink, including registrations after child creation.
+    const sink = ((this.root ?? this) as MeasureMetricsContext).externalMetricSink
     sink?.(name, ms, labels)
   }
 

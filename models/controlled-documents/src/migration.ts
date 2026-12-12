@@ -1,5 +1,6 @@
 //
 // Copyright @ 2022-2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 
 import attachment, { type Attachment } from '@hcengineering/attachment'
@@ -232,6 +233,11 @@ async function createDocumentCategories (tx: TxOperations): Promise<void> {
 }
 
 async function createTagCategories (tx: TxOperations): Promise<void> {
+  const categories = toIdMap(
+    await tx.findAll(tags.class.TagCategory, {
+      _id: { $in: [documents.category.Other, documents.category.OtherTemplate] }
+    })
+  )
   await createOrUpdate(
     tx,
     tags.class.TagCategory,
@@ -243,7 +249,8 @@ async function createTagCategories (tx: TxOperations): Promise<void> {
       tags: [],
       default: true
     },
-    documents.category.Other
+    documents.category.Other,
+    categories
   )
 
   await createOrUpdate(
@@ -257,7 +264,8 @@ async function createTagCategories (tx: TxOperations): Promise<void> {
       tags: [],
       default: true
     },
-    documents.category.OtherTemplate
+    documents.category.OtherTemplate,
+    categories
   )
 }
 

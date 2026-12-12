@@ -26,11 +26,18 @@ describe('rating queue delivery', () => {
       getProducer: () => ({ send }),
       getClientId: () => 'test',
       createConsumer: jest.fn(),
-      createBatchConsumer: (_ctx: any, topic: string, _group: string, handler: any, options: any) => consumers.set(topic, { handler, options })
+      createBatchConsumer: (_ctx: any, topic: string, _group: string, handler: any, options: any) =>
+        consumers.set(topic, { handler, options })
     }
     const ctx = { error: jest.fn(), info: jest.fn() }
     const manager = Object.create(WorkspaceManager.prototype)
-    Object.assign(manager, { ctx, opt: { queue }, calculators: new Map(), sysHierarchy: { findDomain: () => undefined }, ignoreDomains: new Map() })
+    Object.assign(manager, {
+      ctx,
+      opt: { queue },
+      calculators: new Map(),
+      sysHierarchy: { findDomain: () => undefined },
+      ignoreDomains: new Map()
+    })
     await manager.startRatingCalculator()
     clearInterval(manager.shutdownInterval)
     const tx = { _class: core.class.TxCreateDoc, objectClass: 'class', objectSpace: 'space' }
@@ -50,7 +57,8 @@ describe('rating queue delivery', () => {
       getProducer: jest.fn(),
       getClientId: () => 'test',
       createConsumer: jest.fn(),
-      createBatchConsumer: (_ctx: any, topic: string, _group: any, handler: any, options: any) => consumers.set(topic, { handler, options })
+      createBatchConsumer: (_ctx: any, topic: string, _group: any, handler: any, options: any) =>
+        consumers.set(topic, { handler, options })
     }
     const calls: string[] = []
     const manager = Object.create(WorkspaceManager.prototype)
@@ -59,11 +67,16 @@ describe('rating queue delivery', () => {
       opt: { queue },
       calculators: new Map(),
       restoring: new Set(),
-      withRating: async (_ctx: any, _ws: any, _create: any, op: any) => await op({
-        calculate: async (_ctx: any, txes: any[]) => { calls.push(`calculate ${txes.length}`) },
-        dropWorkspace: async () => { calls.push('reindex') },
-        recalculateAll: async () => {}
-      })
+      withRating: async (_ctx: any, _ws: any, _create: any, op: any) =>
+        await op({
+          calculate: async (_ctx: any, txes: any[]) => {
+            calls.push(`calculate ${txes.length}`)
+          },
+          dropWorkspace: async () => {
+            calls.push('reindex')
+          },
+          recalculateAll: async () => {}
+        })
     })
     await manager.startRatingCalculator()
     clearInterval(manager.shutdownInterval)

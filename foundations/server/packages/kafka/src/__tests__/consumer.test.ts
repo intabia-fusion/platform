@@ -141,11 +141,16 @@ describe('batch consumer', () => {
       }
     })
     const eachBatch = await makeBatchConsumer(onMessage, {
-      batchSize: 10, batchBoundary: (previous: any, next: any) => previous.value.i < 2 && next.value.i === 2
+      batchSize: 10,
+      batchBoundary: (previous: any, next: any) => previous.value.i < 2 && next.value.i === 2
     })
     const c = controls()
     await eachBatch({ batch: fakeBatch(4), ...c })
-    expect(calls).toEqual([[0, 1], [2, 3], [2, 3]])
+    expect(calls).toEqual([
+      [0, 1],
+      [2, 3],
+      [2, 3]
+    ])
     expect(c.resolveOffset.mock.calls.map((call: any[]) => call[0])).toEqual(['0', '1', '2', '3'])
   })
 

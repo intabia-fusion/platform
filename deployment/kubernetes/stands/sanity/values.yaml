@@ -61,6 +61,10 @@ secrets:
     smtpFrom: noreply@sanity.fusion.localhost
 
 services:
+  collaborator:
+    extraEnv:
+    - name: COLLABORATOR_STORE_DEBOUNCE
+      value: "250"
   # Compose has both commented out (dev/docker-compose.yaml). The worker backs up every workspace
   # the suite creates: 111k spans and 3.2k s of work in one traced run, or the largest single
   # background tenant competing with the tests for the same box.

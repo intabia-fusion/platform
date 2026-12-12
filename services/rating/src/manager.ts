@@ -132,8 +132,10 @@ export class WorkspaceManager {
         await this.processRatingEvents(ctx, msgs, control)
       },
       {
-        batchBoundary: (previous, next) => previous.workspace !== next.workspace ||
-          previous.value.type !== QueueRatingEvent.Calculate || next.value.type !== QueueRatingEvent.Calculate,
+        batchBoundary: (previous, next) =>
+          previous.workspace !== next.workspace ||
+          previous.value.type !== QueueRatingEvent.Calculate ||
+          next.value.type !== QueueRatingEvent.Calculate,
         batchSize: parseIntInRange(process.env.RATING_EVENT_BATCH_SIZE, 100, 1, 500),
         batchTimeout: parseIntInRange(process.env.RATING_EVENT_BATCH_TIMEOUT, 100, 0, 5000)
       }
@@ -187,7 +189,11 @@ export class WorkspaceManager {
       }
 
       if (txes.length > 0) {
-        await this.ratingProducer.send(ctx, msgs[0].workspace, txes.map((tx) => ratingEvents.calculate(tx)))
+        await this.ratingProducer.send(
+          ctx,
+          msgs[0].workspace,
+          txes.map((tx) => ratingEvents.calculate(tx))
+        )
       }
     } catch (err: any) {
       this.ctx.error('Could not process transactions', { err, count: msgs.length })
@@ -243,9 +249,15 @@ export class WorkspaceManager {
     if (mm.type !== QueueRatingEvent.Calculate || this.restoring.has(message.workspace)) return
     const txes = msgs.map((m) => (m.value as QueueCalculateMessage).tx)
     await control.heartbeat()
-    await this.withRating(ctx, message.workspace, true, async (indexer) => {
-      await indexer.calculate(ctx, txes, control)
-    }, control)
+    await this.withRating(
+      ctx,
+      message.workspace,
+      true,
+      async (indexer) => {
+        await indexer.calculate(ctx, txes, control)
+      },
+      control
+    )
   }
 
   private async processRatingEvent (

@@ -44,8 +44,18 @@ describe('queue delivery boundaries', () => {
   })
 
   it('consumes meeting events individually', async () => {
-    const queue = { createTopic: jest.fn(), getProducer: () => ({}), createConsumer: jest.fn(), createBatchConsumer: jest.fn() }
-    const boot: any = { ctx: {}, queue, aiControl: { setSummaryProducer: jest.fn(), setTranscriptionProducer: jest.fn() }, onClose: [] }
+    const queue = {
+      createTopic: jest.fn(),
+      getProducer: () => ({}),
+      createConsumer: jest.fn(),
+      createBatchConsumer: jest.fn()
+    }
+    const boot: any = {
+      ctx: {},
+      queue,
+      aiControl: { setSummaryProducer: jest.fn(), setTranscriptionProducer: jest.fn() },
+      onClose: []
+    }
     await startSttIngest(boot)
     expect(queue.createConsumer.mock.calls[0][1]).toBe(QueueTopic.LoveQueue)
     expect(queue.createBatchConsumer).not.toHaveBeenCalled()

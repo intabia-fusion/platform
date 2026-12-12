@@ -114,10 +114,12 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
       updateMeasure(this.metrics, this.st, this.params, fullParams, (spend) => {}, value, override)
       if (this.span !== undefined) {
         for (const [k, v] of Object.entries({ ...this.params, ...fullParams })) {
-          this.span.setAttribute(k, typeof v === 'object' ? JSON.stringify(v) : v as any)
+          this.span.setAttribute(k, typeof v === 'object' ? JSON.stringify(v) : (v as any))
         }
         if (this.failure !== undefined) {
-          this.span.recordException(this.failure instanceof Error || typeof this.failure === 'string' ? this.failure : String(this.failure))
+          this.span.recordException(
+            this.failure instanceof Error || typeof this.failure === 'string' ? this.failure : String(this.failure)
+          )
           this.span.setStatus({ code: SpanStatusCode.ERROR, message: this.failure?.message })
         }
         this.span.end(this.startTime + elapsed)
@@ -225,7 +227,12 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
     if (this.context !== undefined) {
       let activeContext = this.context
       if (this.span !== undefined) activeContext = trace.setSpan(activeContext, this.span)
-      else if (this.createSpan && !this.inheritSpan && this.parent instanceof OpenTelemetryMetricsContext && this.parent.span !== undefined) {
+      else if (
+        this.createSpan &&
+        !this.inheritSpan &&
+        this.parent instanceof OpenTelemetryMetricsContext &&
+        this.parent.span !== undefined
+      ) {
         activeContext = trace.setSpan(activeContext, this.parent.span)
       }
       propagation.inject(activeContext, headers)
@@ -262,16 +269,18 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
       throw err
     }
     if (value instanceof Promise) {
-      return value.catch((err) => {
-        if (opt?.suspendErrors !== true) child.failure = err
-        throw err
-      }).finally(() => {
-        const elapsed = finish()
-        if (opt?.log === true) this.logger.logOperation(name, elapsed, { ...params, ...fullParams })
-      })
+      return value
+        .catch((err) => {
+          if (opt?.suspendErrors !== true) child.failure = err
+          throw err
+        })
+        .finally(() => {
+          const elapsed = finish()
+          if (opt?.log === true) this.logger.logOperation(name, elapsed, { ...params, ...fullParams })
+        })
     }
     finish()
-    return value == null ? nullPromise as Promise<T> : Promise.resolve(value)
+    return value == null ? (nullPromise as Promise<T>) : Promise.resolve(value)
   }
 
   withSync<T>(
@@ -282,7 +291,10 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
     opt?: WithOptions
   ): T {
     const c = this.newChild(name, opt?.inheritParams === true ? { ...this.params, ...params } : params, {
-      fullParams, logger: this.logger, span: opt?.span ?? true, meta: opt?.meta
+      fullParams,
+      logger: this.logger,
+      span: opt?.span ?? true,
+      meta: opt?.meta
     }) as OpenTelemetryMetricsContext
     try {
       return c.context !== undefined ? context.with(c.context, () => op(c)) : op(c)

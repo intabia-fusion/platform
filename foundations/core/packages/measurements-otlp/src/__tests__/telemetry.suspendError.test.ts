@@ -46,10 +46,18 @@ describe('OpenTelemetryMetricsContext suspendErrors handling', () => {
 
     const ctx = new OpenTelemetryMetricsContext('root', mockTracer, undefined, undefined, {})
 
-    await expect(ctx.with('op', {}, (child) => {
-      ;(child as OpenTelemetryMetricsContext).st -= 101
-      return Promise.reject(new Error('boom'))
-    }, undefined, {})).rejects.toThrow('boom')
+    await expect(
+      ctx.with(
+        'op',
+        {},
+        (child) => {
+          ;(child as OpenTelemetryMetricsContext).st -= 101
+          return Promise.reject(new Error('boom'))
+        },
+        undefined,
+        {}
+      )
+    ).rejects.toThrow('boom')
 
     expect(mockSpan.recordException).toHaveBeenCalled()
     expect(mockSpan.setStatus).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }))

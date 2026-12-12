@@ -701,7 +701,11 @@ class PlatformQueueBatchConsumerImpl implements ConsumerHandle {
           for (let i = 0; i < parsed.length;) {
             if (!isRunning() || isStale()) return
             let end = i + 1
-            while (end < parsed.length && end - i < batchSize && this.options?.batchBoundary?.(parsed[end - 1], parsed[end]) !== true) {
+            while (
+              end < parsed.length &&
+              end - i < batchSize &&
+              this.options?.batchBoundary?.(parsed[end - 1], parsed[end]) !== true
+            ) {
               end++
             }
             const chunk = parsed.slice(i, end)
