@@ -87,6 +87,11 @@ if [ "${STATS:-1}" = "1" ]; then
 fi
 
 SAMPLER_PID=""
+HOST_SAMPLER_PID=""
+if [ "${HOST_SAMPLE:-${SAMPLE:-1}}" = "1" ]; then
+  node "$HERE/host-sampler.js" --out "$OUT/host.ndjson" --interval "${SAMPLE_INTERVAL:-1000}" &
+  HOST_SAMPLER_PID=$!
+fi
 if [ "${SAMPLE:-1}" = "1" ]; then
   node "$HERE/docker-sampler.js" --out "$OUT/docker.ndjson" --interval "${SAMPLE_INTERVAL:-1000}" &
   SAMPLER_PID=$!
@@ -98,7 +103,7 @@ if [ "${SAMPLE:-1}" = "1" ]; then
 fi
 
 stop_sampler () {
-  for pid in "$SAMPLER_PID" "$STATS_PID"; do
+  for pid in "$SAMPLER_PID" "$HOST_SAMPLER_PID" "$STATS_PID"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill -INT "$pid" 2>/dev/null
       wait "$pid" 2>/dev/null
@@ -112,6 +117,7 @@ STATUS=$?
 
 stop_sampler
 SAMPLER_PID=""
+HOST_SAMPLER_PID=""
 STATS_PID=""
 
 if [ "${STATS:-1}" = "1" ]; then

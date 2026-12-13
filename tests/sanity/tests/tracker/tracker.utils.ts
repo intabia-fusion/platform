@@ -2,6 +2,7 @@ import { expect, Page } from '@playwright/test'
 import { generateId, PlatformURI } from '../utils'
 import { retry } from '../retry'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
+import { MilestonesPage } from '../model/tracker/milestones-page'
 
 export interface IssueProps {
   name: string
@@ -171,7 +172,7 @@ export async function createMilestone (page: Page, milestoneName: string): Promi
   await page.getByRole('button', { name: 'Milestone', exact: true }).click()
   await page.click('[placeholder="Milestone\\ name"]')
   await page.fill('[placeholder="Milestone\\ name"]', milestoneName)
-  await page.click('button:has-text("Create")')
+  await new MilestonesPage(page).buttonNewMilestoneCreate().click()
 }
 
 export async function createSubissue (page: Page, props: IssueProps): Promise<void> {

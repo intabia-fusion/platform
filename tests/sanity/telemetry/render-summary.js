@@ -71,6 +71,19 @@ function dockerTotals (dockerPath) {
   return { cpu: stamps.map((s) => cpu.get(s)), mem: stamps.map((s) => mem.get(s) / 1073741824) }
 }
 
+function hostSamples (hostPath) {
+  if (!fs.existsSync(hostPath)) return []
+  const samples = []
+  for (const line of fs.readFileSync(hostPath, 'utf8').split('\n')) {
+    if (line.trim() === '') continue
+    try {
+      const sample = JSON.parse(line)
+      if (['ts', 'cpu', 'mem', 'load1'].every((key) => Number.isFinite(sample[key]))) samples.push(sample)
+    } catch {}
+  }
+  return samples.sort((a, b) => a.ts - b.ts)
+}
+
 function table (header, rows) {
   if (rows.length === 0) return []
   return [
@@ -149,6 +162,22 @@ function main () {
         )
       )
     }
+  }
+
+  if (run.host !== undefined) {
+    const h = run.host
+    const samples = hostSamples(path.join(dir, 'host.ndjson'))
+    const shape = (key) => samples.length > 0 ? `\`${sparkline(samples.map((s) => s[key]))}\`` : ''
+    out.push(
+      ...table(
+        ['Host load', 'Average', 'Peak', 'Shape'],
+        [
+          ['CPU, % of whole machine', `${num(h.cpuAvg)}%`, `${num(h.cpuPeak)}%`, shape('cpu')],
+          ['RAM, including cache', bytes(h.memAvg), bytes(h.memPeak), shape('mem')],
+          ['Load average, 1 minute', num(h.load1Avg), num(h.load1Peak), shape('load1')]
+        ]
+      )
+    )
   }
 
   const failed = run.failed ?? []

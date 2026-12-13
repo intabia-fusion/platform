@@ -64,17 +64,34 @@ function readSeries (dockerPath) {
   return { stamps, byTs, names: [...names], t0: stamps[0] }
 }
 
+function readHostSeries (hostPath) {
+  if (!fs.existsSync(hostPath)) return undefined
+  const byTs = new Map()
+  for (const line of fs.readFileSync(hostPath, 'utf8').split('\n')) {
+    if (line.trim() === '') continue
+    try {
+      const sample = JSON.parse(line)
+      if (['ts', 'cpu', 'mem', 'load1'].every((key) => Number.isFinite(sample[key]))) {
+        byTs.set(sample.ts, { Host: sample })
+      }
+    } catch {}
+  }
+  const stamps = [...byTs.keys()].sort((a, b) => a - b)
+  if (stamps.length === 0) return undefined
+  return { stamps, byTs, t0: stamps[0] }
+}
+
 // Stacked area over time. `pick` maps a per-container sample to the plotted value.
 function stackedChart (series, keys, pick, opts) {
-  const { width = 1040, height = 260, unit = '', scale = 1 } = opts ?? {}
+  const { width = 1040, height = 260, unit = '', scale = 1, start = series.t0, end = series.stamps[series.stamps.length - 1] } = opts ?? {}
   const padL = 56
   const padB = 24
   const padT = 12
   const plotW = width - padL - 12
   const plotH = height - padB - padT
 
-  const spanMs = series.stamps[series.stamps.length - 1] - series.t0
-  const x = (ts) => padL + (spanMs > 0 ? ((ts - series.t0) / spanMs) * plotW : 0)
+  const spanMs = end - start
+  const x = (ts) => padL + (spanMs > 0 ? ((ts - start) / spanMs) * plotW : 0)
 
   const totals = series.stamps.map((ts) => {
     const slot = series.byTs.get(ts)
@@ -114,8 +131,8 @@ function stackedChart (series, keys, pick, opts) {
   }
   let ticks = ''
   for (let i = 0; i <= 4; i++) {
-    const ts = series.t0 + (spanMs / 4) * i
-    ticks += `<text x="${x(ts).toFixed(1)}" y="${height - 6}" class="axis" text-anchor="middle">${Math.round((ts - series.t0) / 1000)}s</text>`
+    const ts = start + (spanMs / 4) * i
+    ticks += `<text x="${x(ts).toFixed(1)}" y="${height - 6}" class="axis" text-anchor="middle">${Math.round((ts - start) / 1000)}s</text>`
   }
 
   const legend = keys
@@ -185,6 +202,11 @@ function main () {
   }
   const run = JSON.parse(fs.readFileSync(runPath, 'utf8'))
   const series = readSeries(path.join(dir, 'docker.ndjson'))
+  const hostSeries = readHostSeries(path.join(dir, 'host.ndjson'))
+  const loadSeries = [series, hostSeries].filter((s) => s !== undefined)
+  const loadRange = loadSeries.length > 0
+    ? { start: Math.min(...loadSeries.map((s) => s.t0)), end: Math.max(...loadSeries.map((s) => s.stamps[s.stamps.length - 1])) }
+    : {}
   const statsSeries = readStatsSeries(path.join(dir, 'stats.ndjson'))
   const fp = run.fingerprint ?? {}
   const t = run.totals ?? {}
@@ -216,11 +238,25 @@ function main () {
       ]
     )
   }
+  if (run.host !== undefined) {
+    cards.push(
+      ['Host CPU peak', `${run.host.cpuPeak}%`, `average ${run.host.cpuAvg}% of the whole machine`],
+      ['Host memory peak', fmtBytes(run.host.memPeak), `average ${fmtBytes(run.host.memAvg)}, including cache`],
+      ['Host load peak', `${run.host.load1Peak}`, `1-minute load, average ${run.host.load1Avg}. ${run.host.samples} samples`]
+    )
+  }
 
   const workerRows = (run.workers ?? []).map((w) => ({
     ...w,
     idle: Math.max(0, (t.wallSec ?? 0) - w.busySec)
   }))
+
+  const hostCpuChart = hostSeries !== undefined
+    ? `<h2>Host CPU</h2>${stackedChart(hostSeries, ['Host'], (r) => r.cpu, { ...loadRange, unit: '%', height: 240 })}`
+    : ''
+  const hostMemoryChart = hostSeries !== undefined
+    ? `<h2>Host memory</h2><div class="sub">Total memory minus free memory, including cache.</div>${stackedChart(hostSeries, ['Host'], (r) => r.mem, { ...loadRange, unit: ' GB', scale: 1 / 1024 ** 3, height: 240 })}`
+    : ''
 
   const html = `<meta charset="utf-8">
 <title>Sanity run - ${esc(fp.branch ?? 'local')} ${esc((fp.sha ?? '').slice(0, 7))}</title>
@@ -270,10 +306,15 @@ function main () {
 ${
   series !== undefined
     ? `<h2>CPU by container</h2>
-${stackedChart(series, topNames, (r) => r.cpu, { unit: '%', height: 240 })}
+<div class="sub">Container CPU is summed per core. Host CPU is a percentage of the whole machine.</div>
+${stackedChart(series, topNames, (r) => r.cpu, { ...loadRange, unit: '%', height: 240 })}
+
+${hostCpuChart}
 
 <h2>Memory by container</h2>
-${stackedChart(series, topNames, (r) => r.mem, { unit: ' GB', scale: 1 / 1024 ** 3, height: 240 })}
+${stackedChart(series, topNames, (r) => r.mem, { ...loadRange, unit: ' GB', scale: 1 / 1024 ** 3, height: 240 })}
+
+${hostMemoryChart}
 
 <h2>Network, bytes per second</h2>
 ${stackedChart(series, topNames, (r) => r.rx + r.tx, { unit: ' MB', scale: 1 / 1024 ** 2, height: 200 })}
@@ -282,6 +323,9 @@ ${stackedChart(series, topNames, (r) => r.rx + r.tx, { unit: ' MB', scale: 1 / 1
 ${stackedChart(series, topNames, (r) => (r.dr ?? 0) + (r.dw ?? 0), { unit: ' MB', scale: 1 / 1024 ** 2, height: 200 })}`
     : '<h2>Container load</h2><p class="empty">No docker.ndjson next to run.json - the sampler never ran.</p>'
 }
+
+${series === undefined ? hostCpuChart + hostMemoryChart : ''}
+${hostSeries !== undefined ? `<h2>Host load average, 1 minute</h2>${stackedChart(hostSeries, ['Host'], (r) => r.load1, { ...loadRange, height: 200 })}` : ''}
 
 <h2>Worker packing</h2>
 <div class="sub">Busy time against wall clock: the gap is idle tail at the end of the run.</div>

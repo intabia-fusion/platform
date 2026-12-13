@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test'
-import { type Doc, type Ref } from '@hcengineering/core'
+import { RateLimiter, type Doc, type Ref } from '@hcengineering/core'
 import { expect, test, type SharedWorkspace } from '../fixtures'
 import { type ChatMember, connectOwner, joinWorkspace } from '../API/ChatApi'
 import { ChannelPage } from '../model/channel-page'
@@ -777,13 +777,16 @@ test.describe('Chat unread state tests', () => {
 
   test('A reply lifts a thread from beyond the loaded page to the top', async ({ page }) => {
     const chat = await createChat()
+    const limiter = new RateLimiter(5)
     // One more than a page holds. Rank comes from reply time, not parent creation time, so parents
     // go out concurrently; Promise.all keeps the result array in request order regardless.
     const parents = await Promise.all(
-      Array.from({ length: 101 }, async (_, i) => {
-        const text = `Thread-${String(i + 1).padStart(3, '0')}-${uniq}`
-        return { id: await chat.me.sendMessage(chat.channel, text), text }
-      })
+      Array.from({ length: 101 }, (_, i) =>
+        limiter.exec(async () => {
+          const text = `Thread-${String(i + 1).padStart(3, '0')}-${uniq}`
+          return { id: await chat.me.sendMessage(chat.channel, text), text }
+        })
+      )
     )
     const oldest = parents[0]
     const newest = parents[100]
@@ -791,7 +794,9 @@ test.describe('Chat unread state tests', () => {
     // all the ranking below depends on, so only those two are pinned; the rest can race.
     await chat.other.reply(chat.channel, oldest.id, `Reply ${uniq}`)
     await Promise.all(
-      parents.slice(1, 100).map(async (parent) => await chat.other.reply(chat.channel, parent.id, `Reply ${uniq}`))
+      parents
+        .slice(1, 100)
+        .map((parent) => limiter.exec(async () => await chat.other.reply(chat.channel, parent.id, `Reply ${uniq}`)))
     )
     await chat.other.reply(chat.channel, newest.id, `Reply ${uniq}`)
 

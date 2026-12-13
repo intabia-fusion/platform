@@ -2,6 +2,7 @@ import tracker from '@hcengineering/tracker'
 import { Page, expect, test } from '../fixtures'
 import { connectTracker } from '../API/TrackerApi'
 import { IssuesPage } from '../model/tracker/issues-page'
+import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
 import { PlatformSetting, expectToContainsOrdered, fillSearch, generateId } from '../utils'
 import {
   DEFAULT_STATUSES,
@@ -83,11 +84,6 @@ async function initIssues (prefix: string, page: Page): Promise<IssueProps[]> {
   const components = await createComponents(page)
   const milestones = await createMilestones(page)
   const issuesProps = await createIssues(prefix, page, components, milestones)
-  await page.click('text="Issues"')
-
-  const issuesPage = new IssuesPage(page)
-  await issuesPage.clickModelSelectorAll()
-
   return issuesProps
 }
 
@@ -101,6 +97,8 @@ test.describe('tracker layout tests', () => {
     await navigate(page)
     issuesPropsP ??= initIssues(id, page)
     issuesProps = await issuesPropsP
+    await new TrackerNavigationMenuPage(page).openIssuesForProject('Default')
+    await new IssuesPage(page).clickModelSelectorAll()
   })
 
   // Order by status check temporarily disable as there's a bug

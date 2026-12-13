@@ -188,6 +188,8 @@ runs:
           node $T/docker-sampler.js --out runs/ci/docker.ndjson --filter ${{ inputs.container-prefix }} &
           echo $! > /tmp/telemetry-sampler.pid
         fi
+        node $T/host-sampler.js --out runs/ci/host.ndjson --interval "${SAMPLE_INTERVAL:-1000}" &
+        echo $! > /tmp/telemetry-host.pid
         node $T/stats.js sample --out runs/ci/stats.ndjson --interval 1000 &
         echo $! > /tmp/telemetry-stats.pid
 
@@ -227,7 +229,7 @@ runs:
       run: |
         cd ./${{ inputs.test-folder }}/sanity
         T=../../tests/sanity/telemetry
-        for pid in /tmp/telemetry-sampler.pid /tmp/telemetry-stats.pid; do
+        for pid in /tmp/telemetry-sampler.pid /tmp/telemetry-host.pid /tmp/telemetry-stats.pid; do
           if [ -f "$pid" ]; then kill -INT "$(cat "$pid")" 2>/dev/null || true; fi
         done
         sleep 2
