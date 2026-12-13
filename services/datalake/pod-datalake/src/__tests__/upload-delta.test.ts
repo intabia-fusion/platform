@@ -104,3 +104,14 @@ describe('storage delta on upload', () => {
     })
   })
 })
+
+describe('missing S3 upload', () => {
+  it('returns 404 without reporting storage usage', async () => {
+    const limits = makeLimits()
+    const res = makeRes()
+    const req: any = { params: { workspace: WS, name: 'missing' }, body: { filename: 'missing' }, token: {} }
+    await handleS3CreateBlob(ctx, req, res, { create: jest.fn().mockResolvedValue(null) } as any, undefined, limits)
+    expect(res.status).toHaveBeenCalledWith(404)
+    expect(limits.sendStorageDelta).not.toHaveBeenCalled()
+  })
+})

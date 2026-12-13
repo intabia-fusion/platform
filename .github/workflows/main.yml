@@ -32,6 +32,8 @@ on:
 
 env:
   PublishTempFolder: publish_artifacts
+  # Forks publish under their own Docker Hub account: set the DOCKER_NAMESPACE repo variable.
+  DOCKER_NAMESPACE: ${{ vars.DOCKER_NAMESPACE || 'intabiafusion' }}
   INIT_SCRIPTS_BRANCH: "main"
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
@@ -95,7 +97,7 @@ jobs:
         run: |
           set -o pipefail
           if [ -n "$DOCKER_ACCESS_TOKEN" ]; then
-            echo "$DOCKER_ACCESS_TOKEN" | docker login -u intabiafusion --password-stdin
+            echo "$DOCKER_ACCESS_TOKEN" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
           fi
           ./ci_test.sh | tee /tmp/coverage.log
         env:
@@ -261,7 +263,7 @@ jobs:
           else
             if grep -qi "rate limit\|too many requests\|toomanyrequests" /tmp/docker-build.log; then
               echo "Rate limit hit, logging in to Docker Hub and retrying..."
-              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u intabiafusion --password-stdin
+              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
               pnpm docker
             else
               echo "Docker build failed (not a rate limit issue)"
@@ -317,7 +319,7 @@ jobs:
           else
             if grep -qi "rate limit\|too many requests\|toomanyrequests" /tmp/docker-build.log; then
               echo "Rate limit hit, logging in to Docker Hub and retrying..."
-              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u intabiafusion --password-stdin
+              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
               pnpm docker
             else
               echo "Docker build failed (not a rate limit issue)"
@@ -372,7 +374,7 @@ jobs:
           else
             if grep -qi "rate limit\|too many requests\|toomanyrequests" /tmp/docker-build.log; then
               echo "Rate limit hit, logging in to Docker Hub and retrying..."
-              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u intabiafusion --password-stdin
+              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
               pnpm docker
             else
               echo "Docker build failed (not a rate limit issue)"
@@ -427,7 +429,7 @@ jobs:
           else
             if grep -qi "rate limit\|too many requests\|toomanyrequests" /tmp/docker-build.log; then
               echo "Rate limit hit, logging in to Docker Hub and retrying..."
-              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u intabiafusion --password-stdin
+              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
               pnpm docker
             else
               echo "Docker build failed (not a rate limit issue)"
@@ -492,7 +494,7 @@ jobs:
           else
             if grep -qi "rate limit\|too many requests\|toomanyrequests" /tmp/docker-build.log; then
               echo "Rate limit hit, logging in to Docker Hub and retrying..."
-              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u intabiafusion --password-stdin
+              echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
               pnpm docker:build -v --esbuild-emit
             else
               echo "Docker build failed (not a rate limit issue)"
@@ -521,7 +523,7 @@ jobs:
           'refs/tags/s') }}
         run: |
           echo Pushing release of tag ${{ github.ref }}
-          echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u intabiafusion --password-stdin
+          echo "${{ secrets.DOCKER_ACCESS_TOKEN }}" | docker login -u "$DOCKER_NAMESPACE" --password-stdin
           pnpm docker:push
 
   dist-build:
@@ -772,7 +774,7 @@ jobs:
       - name: Login to Docker Hub
         uses: docker/login-action@v4
         with:
-          username: intabiafusion
+          username: ${{ env.DOCKER_NAMESPACE }}
           password: ${{ secrets.DOCKER_ACCESS_TOKEN }}
 
       - name: Build and push Docker image (via package script)

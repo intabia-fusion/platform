@@ -469,18 +469,17 @@ class Connection implements ClientConnection {
 
     if (resp.rateLimit !== undefined) {
       this.lastRateLimit = resp.rateLimit
+      const { remaining, limit } = resp.rateLimit
+      if (remaining < Math.min(50, limit / 3)) {
+        if (this.slowDownTimer < 50) this.slowDownTimer += 50
+        this.slowDownTimer = Math.min(this.slowDownTimer + 1, 500)
+      } else if (this.slowDownTimer > 0) {
+        this.slowDownTimer = remaining >= limit / 3 ? Math.floor(this.slowDownTimer / 2) : this.slowDownTimer - 1
+      }
     }
 
     if (resp.rateLimit !== undefined && resp.rateLimit.remaining < 50) {
       this.currentRateLimit = resp.rateLimit
-      if (this.currentRateLimit.remaining < this.currentRateLimit.limit / 3) {
-        if (this.slowDownTimer < 50) {
-          this.slowDownTimer += 50
-        }
-        this.slowDownTimer++
-      } else if (this.slowDownTimer > 0) {
-        this.slowDownTimer--
-      }
       void broadcastEvent(RateLimitUpdatedEvent, this.currentRateLimit)
     } else if (resp.rateLimit !== undefined && this.currentRateLimit !== undefined) {
       // Server reports healthy budget again - clear the indicator.

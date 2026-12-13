@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -29,7 +30,6 @@ import core, {
   TxUpdateDoc,
   WorkspaceUuid
 } from '@hcengineering/core'
-import { getPlatformQueue } from '@hcengineering/kafka'
 import { getResource } from '@hcengineering/platform'
 import process, {
   Execution,
@@ -61,8 +61,8 @@ import serverProcess, {
 import { getContextValue } from '@hcengineering/server-process-resources'
 import { createCollaboratorClient } from './collaborator'
 import { isError } from './errors'
-import { getClient, releaseClient, SERVICE_NAME } from './utils'
-import config from './config'
+import { getClient, releaseClient } from './utils'
+import { getQueue } from './queue'
 
 const activeExecutions = new Set<Ref<Execution>>()
 const processedMessages = new Map<string, number>()
@@ -622,7 +622,7 @@ async function setNextTimers (control: ProcessControl, execution: Execution): Pr
 
 async function cleanTimers (control: ProcessControl, execution: Execution): Promise<void> {
   try {
-    const queue = getPlatformQueue(SERVICE_NAME, config.QueueRegion)
+    const queue = getQueue()
     const producer = queue.getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
     await producer.send(control.ctx, control.workspace, [
       {
@@ -640,7 +640,7 @@ async function setTimer (control: ProcessControl, execution: Execution, transiti
   const targetDate: number = filled.value
   if (targetDate === undefined || typeof targetDate !== 'number' || targetDate === 0 || Number.isNaN(targetDate)) return
   try {
-    const queue = getPlatformQueue(SERVICE_NAME, config.QueueRegion)
+    const queue = getQueue()
     const producer = queue.getProducer<TimeMachineMessage>(control.ctx, QueueTopic.TimeMachine)
 
     const data: ProcessMessage = {

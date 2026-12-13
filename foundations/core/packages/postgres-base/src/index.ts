@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,6 +14,7 @@
 // limitations under the License.
 //
 
+import { AsyncLocalStorage } from 'async_hooks'
 import postgres, { type Options, type ParameterOrJSON } from 'postgres'
 
 const clientRefs = new Map<number, ClientRef>()
@@ -288,13 +290,29 @@ export function getDBClient (
   return new ClientRef(existing, existing.mgr)
 }
 
+interface ManagedAction {
+  connection: ConnectionInfo
+  active: boolean
+}
+
+const activeContext = new AsyncLocalStorage<ManagedAction>()
+
+function isActiveConnection (connection: ConnectionInfo): boolean {
+  const current = activeContext.getStore()
+  return current?.connection === connection && current.active
+}
+
 class ConnectionInfo {
   // It should preserve at least one available connection in pool, other connection should be closed
   available: DBClient[] = []
 
   released: boolean = false
 
+  private queue: Promise<void> = Promise.resolve()
+  private busy = false
+
   constructor (
+    readonly manager: ConnectionMgr,
     readonly connectionId: string,
     protected readonly client: DBClient,
     readonly managed: boolean,
@@ -302,11 +320,14 @@ class ConnectionInfo {
   ) {}
 
   async withReserve (action: (reservedClient: DBClient) => Promise<any>, forced: boolean = false): Promise<any> {
+    if (this.managed) {
+      return await this.withHeld(action)
+    }
     let reserved: DBClient | undefined
 
     // Check if we have at least one available connection and reserve one more if required.
     if (this.available.length === 0) {
-      if (this.managed || forced) {
+      if (forced) {
         reserved = await this.client.reserve()
       }
     } else {
@@ -336,7 +357,39 @@ class ConnectionInfo {
     }
   }
 
+  private async withHeld (action: (reservedClient: DBClient) => Promise<any>): Promise<any> {
+    if (isActiveConnection(this)) {
+      return await action(this.available[0])
+    }
+    const prev = this.queue
+    let done = (): void => {}
+    this.queue = new Promise<void>((resolve) => {
+      done = resolve
+    })
+    await prev
+    this.busy = true
+    const scope = { connection: this, active: true }
+    try {
+      if (this.available.length === 0) {
+        this.available.push(await this.client.reserve())
+      }
+      return await activeContext.run(scope, async () => await action(this.available[0]))
+    } catch (err: any) {
+      console.error(err)
+      throw err
+    } finally {
+      scope.active = false
+      this.busy = false
+      try {
+        if (this.released) this.release()
+      } finally {
+        done()
+      }
+    }
+  }
+
   release (): void {
+    if (this.busy) return
     for (const c of [...this.available]) {
       c.release()
     }
@@ -356,6 +409,9 @@ export class ConnectionMgr {
     const realId = id ?? `${++clId}`
 
     const connection = this.getConnection(realId, mgrId, false)
+    if (isActiveConnection(connection)) {
+      throw new Error('Nested writes are not supported in a managed PostgreSQL context')
+    }
 
     try {
       while (true) {
@@ -405,6 +461,9 @@ export class ConnectionMgr {
     const realId = id ?? `${++clId}`
     // Will reuse reserved if had and use new one if not
     const connection = this.getConnection(realId, mgrId, false)
+    if (isActiveConnection(connection)) {
+      return await connection.withReserve(fn)
+    }
 
     try {
       while (true) {
@@ -457,9 +516,8 @@ export class ConnectionMgr {
       if (mgrId !== undefined && conn.mgrId !== mgrId) {
         continue
       }
-      cnts.delete(k)
       try {
-        conn.release()
+        this.release(k)
       } catch (err: any) {
         console.error('failed to release connection')
       }
@@ -467,8 +525,15 @@ export class ConnectionMgr {
   }
 
   getConnection (id: string, mgrId: string, managed: boolean = true): ConnectionInfo {
+    const scope = activeContext.getStore()
+    if (!managed && scope?.active === true) {
+      const conn = scope.connection
+      if (conn.released && conn.manager === this && conn.connectionId === id) {
+        throw new Error('PostgreSQL context has been released')
+      }
+    }
     let conn = this.connections.get(id)
-    conn ??= new ConnectionInfo(id, this.client, managed, mgrId)
+    conn ??= new ConnectionInfo(this, id, this.client, managed, mgrId)
     if (managed) {
       this.connections.set(id, conn)
     }
