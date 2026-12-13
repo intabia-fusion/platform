@@ -641,6 +641,18 @@ test.describe('Tracker Projects tests', () => {
       await projectSettingsPage.openSection('general')
       await expect(projectSettingsPage.inputTitle()).toHaveValue(data.title)
       await projectSettingsPage.setDescription('Archived project description')
+      const { client } = await connectTracker()
+      try {
+        await expect
+          .poll(async () => {
+            return (
+              await client.findOne(tracker.class.Project, { identifier: data.identifier }, { showArchived: true })
+            )?.description
+          })
+          .toBe('Archived project description')
+      } finally {
+        await client.close()
+      }
       await page.reload()
       await expect(projectSettingsPage.inputDescription()).toHaveValue('Archived project description')
     })
