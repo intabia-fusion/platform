@@ -14,8 +14,15 @@
 //
 
 import { type AccountDB } from '@hcengineering/account'
-import { MeasureMetricsContext, newMetrics, type WorkspaceIds, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  MeasureMetricsContext,
+  newMetrics,
+  type Domain,
+  type WorkspaceIds,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import { type Pipeline } from '@hcengineering/server-core'
+import { Writable } from 'node:stream'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
 import { backup } from '../backup'
@@ -77,6 +84,19 @@ function memoryStorage (
   let infoLoads = 0
 
   const storage = {
+    async write (name: string) {
+      const chunks: Buffer[] = []
+      return new Writable({
+        write (chunk, _encoding, callback) {
+          chunks.push(Buffer.from(chunk))
+          callback()
+        },
+        final (callback) {
+          content.set(name, Buffer.concat(chunks))
+          callback()
+        }
+      })
+    },
     async exists (name: string) {
       return content.has(name)
     },
@@ -119,6 +139,96 @@ function fakePipeline (): Pipeline {
 }
 
 describe('backup() index revision guard', () => {
+  it('updates an order-dependent domain hash without adding a snapshot, then records a deletion', async () => {
+    const domain = 'test-domain' as Domain
+    const snapshot = {
+      date: 1,
+      stIndex: 0,
+      domains: { [domain]: { snapshot: 'seed.gz', storage: [], added: 2, updated: 0, removed: 0 } }
+    }
+    const initial = freshIndex({
+      snapshots: [snapshot],
+      snapshotsIndex: 1,
+      domainHashes: { [domain]: 'old-hash' },
+      lastTxId: 'previous',
+      dataSize: 10,
+      blobsSize: 20,
+      backupSize: 30
+    })
+    const { storage, content } = memoryStorage({
+      [infoFile]: encode(initial),
+      'seed.gz': gzipSync(JSON.stringify({ added: { a: 'ha', b: 'hb' }, updated: {}, removed: [] }))
+    })
+    let docs = [
+      { id: 'b', hash: 'hb' },
+      { id: 'a', hash: 'ha' }
+    ]
+    let hash = 'reordered-hash'
+    const pipeline = fakePipeline()
+    pipeline.context.hierarchy = { domains: () => [domain] } as any
+    pipeline.context.lowLevelStorage = {
+      find: () => {
+        let read = false
+        return {
+          next: async () => {
+            if (read) {
+              return []
+            }
+            read = true
+            return docs
+          },
+          close: async () => {}
+        }
+      },
+      getDomainHash: async () => hash
+    } as any
+    const options = { ...baseOptions, include: new Set([domain]) }
+
+    expect((await backup(ctx, pipeline, wsIds, storage, accountDb, options)).result).toBe(true)
+    let saved = decode(content.get(infoFile) as Buffer)
+    expect(saved.snapshots).toHaveLength(1)
+    expect(saved.snapshotsIndex).toBe(1)
+    expect(saved.domainHashes[domain]).toBe('reordered-hash')
+    expect(saved.revision).toBeDefined()
+    expect([saved.lastTxId, saved.dataSize, saved.blobsSize, saved.backupSize]).toEqual(['previous', 10, 20, 30])
+    const revision = saved.revision
+    expect((await backup(ctx, pipeline, wsIds, storage, accountDb, options)).result).toBe(true)
+    expect(decode(content.get(infoFile) as Buffer).revision).toBe(revision)
+
+    docs = [{ id: 'a', hash: 'ha' }]
+    hash = 'deleted-hash'
+    expect((await backup(ctx, pipeline, wsIds, storage, accountDb, options)).result).toBe(true)
+    saved = decode(content.get(infoFile) as Buffer)
+    expect(saved.snapshots).toHaveLength(2)
+    expect(saved.snapshotsIndex).toBe(2)
+    expect(saved.snapshots[1].domains[domain].removed).toBe(1)
+    expect(saved.domainHashes[domain]).toBe('deleted-hash')
+  })
+
+  it('creates a baseline snapshot for a new empty archive', async () => {
+    const { storage, content } = memoryStorage({})
+    expect((await backup(ctx, fakePipeline(), wsIds, storage, accountDb, baseOptions)).result).toBe(true)
+    const saved = decode(content.get(infoFile) as Buffer)
+    expect(saved.snapshots).toHaveLength(1)
+    expect(saved.snapshots[0].domains).toEqual({})
+    expect(saved.snapshotsIndex).toBe(1)
+  })
+
+  it('persists forced full check completion without creating an empty snapshot', async () => {
+    const snapshot = { date: 1, stIndex: 0, domains: {} }
+    const initial = freshIndex({
+      snapshots: [snapshot],
+      snapshotsIndex: 1,
+      migrations: { zeroCheckSize: true, forcedCompact: '1', forcedFullCheck: '4' }
+    })
+    const { storage, content } = memoryStorage({ [infoFile]: encode(initial) })
+    expect((await backup(ctx, fakePipeline(), wsIds, storage, accountDb, baseOptions)).result).toBe(true)
+    const saved = decode(content.get(infoFile) as Buffer)
+    expect(saved.snapshots).toHaveLength(1)
+    expect(saved.snapshotsIndex).toBe(1)
+    expect(saved.migrations.forcedFullCheck).toBe('5')
+  })
+
   it('accepts a legacy index without a revision and gives it one', async () => {
     const { storage, content } = memoryStorage({ [infoFile]: encode(freshIndex()) })
 
@@ -160,20 +270,38 @@ describe('backup() index revision guard', () => {
 
   it('leaves blob-info.json.gz untouched when a foreign revision appears at the final index write', async () => {
     const originalBlobInfo = Buffer.from('original-blob-info')
-    // callIndex 4 is the final block's writeBackupInfo() (calls 2-3 are the DOMAIN_MODEL_TX/
-    // DOMAIN_TX writes inside the domain loop; call 1 is the initial read).
+    const domain = 'test-domain' as Domain
+    const snapshot = {
+      date: 1,
+      stIndex: 0,
+      domains: { [domain]: { snapshot: 'seed.gz', storage: [], added: 1, updated: 0, removed: 0 } }
+    }
+    const initial = freshIndex({ snapshots: [snapshot], snapshotsIndex: 1 })
+    let intermediate: BackupInfo | undefined
     const { storage, content } = memoryStorage(
-      { [infoFile]: encode(freshIndex()), [blobInfoFile]: originalBlobInfo },
+      {
+        [infoFile]: encode(initial),
+        [blobInfoFile]: originalBlobInfo,
+        'seed.gz': gzipSync(JSON.stringify({ added: { a: 'ha' }, updated: {}, removed: [] }))
+      },
       (callIndex) => {
-        if (callIndex === 4) {
+        if (callIndex === 3) {
+          intermediate = decode(content.get(infoFile) as Buffer)
           content.set(infoFile, encode(freshIndex({ revision: 'run-b-revision' })))
         }
       }
     )
 
-    const result = await backup(ctx, fakePipeline(), wsIds, storage, accountDb, baseOptions)
+    const pipeline = fakePipeline()
+    pipeline.context.hierarchy = { domains: () => [domain] } as any
+    const result = await backup(ctx, pipeline, wsIds, storage, accountDb, {
+      ...baseOptions,
+      include: new Set([domain])
+    })
 
     expect(result.result).toBe(false)
+    expect(intermediate?.snapshots).toHaveLength(2)
+    expect(intermediate?.snapshots[1].domains[domain].removed).toBe(1)
     expect(content.get(blobInfoFile)).toEqual(originalBlobInfo)
   })
 })

@@ -797,8 +797,14 @@ describe('PostgreSQL storage.ts coverage', () => {
 
       expect(await serverStorage.getDomainHash(ctx, domain)).toBe('')
 
-      await serverStorage.upload(ctx, domain, [backupDoc1, backupDoc2])
+      await serverStorage.upload(ctx, domain, [backupDoc2, backupDoc1])
 
+      const dbRef = getDBClient(dbUri)
+      const db = await dbRef.getClient()
+      await db.unsafe('CREATE INDEX backup_order_test ON test_task (_id DESC)')
+      await db.unsafe('CLUSTER test_task USING backup_order_test')
+      await db.unsafe('DROP INDEX backup_order_test')
+      dbRef.close()
       const hashes = new Map<string, string>()
       const it = serverStorage.find(ctx, domain)
       try {
@@ -810,7 +816,7 @@ describe('PostgreSQL storage.ts coverage', () => {
       } finally {
         await it.close(ctx)
       }
-      expect(new Set(hashes.keys())).toEqual(new Set([id1, id2]))
+      expect([...hashes.keys()]).toEqual([id1, id2])
       expect(hashes.get(id1)).toBeTruthy()
 
       const loaded = await serverStorage.load(ctx, domain, [id1, id2])

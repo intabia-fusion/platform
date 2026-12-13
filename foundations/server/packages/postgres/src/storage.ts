@@ -1883,6 +1883,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
         SELECT ${projection}
         FROM ${tdomain}
         WHERE "workspaceId" = '${workspaceId}'
+        ORDER BY _id
       `
 
       return createCursorGenerator(client.raw(), sql, undefined, schema, limit, true)
