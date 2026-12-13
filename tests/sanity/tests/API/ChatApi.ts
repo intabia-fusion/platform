@@ -511,9 +511,15 @@ async function openMember (
   return { page, context }
 }
 
-// ensureEmployee only times its steps with the context.
-const noMetrics = {
-  with: async (_name: string, _params: unknown, op: (ctx: MeasureContext) => unknown) => await op(noMetrics)
+const employeeMetrics = {
+  with: async (name: string, _params: unknown, op: (ctx: MeasureContext) => unknown) => {
+    const started = Date.now()
+    try {
+      return await op(employeeMetrics)
+    } finally {
+      recordEmployeePhase(name, started)
+    }
+  }
 } as unknown as MeasureContext
 
 /**
@@ -530,7 +536,9 @@ export async function createEmployee (member: ChatMember, ws: WorkspaceLoginInfo
   for (let attempt = 1; ; attempt++) {
     const started = Date.now()
     try {
-      await ensureEmployee(noMetrics, account, member.client, socialIds, async () => await accountClient.getPerson())
+      await ensureEmployee(employeeMetrics, account, member.client, socialIds, async () => {
+        return await employeeMetrics.with('get-global-person', {}, async () => await accountClient.getPerson())
+      })
       recordEmployeeAttempt(attempt, started)
       return
     } catch (err) {
@@ -541,10 +549,38 @@ export async function createEmployee (member: ChatMember, ws: WorkspaceLoginInfo
   }
 }
 
+function recordEmployeePhase (name: string, started: number): void {
+  recordEmployeeMeasurement(started, {
+    status: 'done',
+    depth: 2,
+    category: 'measurement',
+    title: `ChatApi.ensureEmployee ${name}`
+  })
+}
+
 // A retried first write is invisible in the trace and in the step time: the failed attempt leaves
 // no step behind, only a gap. One row per attempt turns "createEmployee took 1.8s" into "7 attempts,
 // 6 x Forbidden" without adding steps to the report.
 function recordEmployeeAttempt (attempt: number, started: number, err?: unknown): void {
+  recordEmployeeMeasurement(started, {
+    status: err === undefined ? 'ok' : 'retry',
+    depth: 1,
+    category: 'retry',
+    title: `ChatApi.createEmployee attempt ${attempt}`,
+    error: err === undefined ? undefined : describeError(err)
+  })
+}
+
+function recordEmployeeMeasurement (
+  started: number,
+  measurement: {
+    status: string
+    depth: number
+    category: string
+    title: string
+    error?: string
+  }
+): void {
   const info = test.info()
   appendFileSync(
     process.env.STEP_REPORT ?? 'step-report.ndjson',
@@ -552,13 +588,9 @@ function recordEmployeeAttempt (attempt: number, started: number, err?: unknown)
       file: info.file.split('/tests/').pop(),
       test: info.title,
       retry: info.retry,
-      status: err === undefined ? 'ok' : 'retry',
-      depth: 1,
-      category: 'retry',
-      title: `ChatApi.createEmployee attempt ${attempt}`,
+      ...measurement,
       ms: Date.now() - started,
-      t: started,
-      error: err === undefined ? undefined : describeError(err)
+      t: started
     }) + '\n'
   )
 }

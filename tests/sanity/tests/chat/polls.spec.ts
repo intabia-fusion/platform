@@ -14,11 +14,11 @@
 //
 
 import { expect, test, type SharedWorkspace } from '../fixtures'
-import { type ChatMember, connectOwner, joinWorkspace } from '../API/ChatApi'
+import { type ChatMember, connectOwner } from '../API/ChatApi'
 import { findPollAnswers, getPoll, sendPoll, vote, waitForVotes } from '../API/PollApi'
 import { ChannelPage } from '../model/channel-page'
 import { PollPage } from '../model/poll-page'
-import { generateUser, loginByToken } from '../utils'
+import { loginByToken } from '../utils'
 
 type Channel = Awaited<ReturnType<ChatMember['findChannel']>>
 
@@ -30,21 +30,16 @@ interface Chat {
 
 test.describe.configure({ mode: 'parallel' })
 
-const others = new Map<string, ChatMember>()
-
 /** Polls in a channel: I use the browser, the other member votes over REST and the activity service counts. */
 test.describe('Poll tests', () => {
   let shared: SharedWorkspace
+  let getOther: () => Promise<ChatMember>
   let uniq: string
   let polls: PollPage
   let channelPage: ChannelPage
 
-  test.beforeEach(async ({ page, sharedWorkspace }, testInfo) => {
-    // The REST member takes a seat like an invited one, once per workspace.
-    shared = await sharedWorkspace(0)
-    if (!others.has(shared.ws.workspace)) {
-      shared = await sharedWorkspace(1)
-    }
+  test.beforeEach(async ({ page, sharedChatMember }, testInfo) => {
+    ;({ shared, getOther } = await sharedChatMember())
     uniq = `${testInfo.testId}${testInfo.retry}`
     polls = new PollPage(page)
     channelPage = new ChannelPage(page)
@@ -53,8 +48,7 @@ test.describe('Poll tests', () => {
 
   async function openChat (): Promise<Chat> {
     const me = await connectOwner(shared.ws, `${shared.data.lastName} ${shared.data.firstName}`)
-    const other = others.get(shared.ws.workspace) ?? (await joinWorkspace(shared.ws, generateUser()))
-    others.set(shared.ws.workspace, other)
+    const other = await getOther()
     const channel = await me.createChannel(`poll-${uniq}`, [other.account])
     await channelPage.clickChannel(channel.name)
     return { channel, me, other }

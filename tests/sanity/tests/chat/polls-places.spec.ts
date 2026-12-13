@@ -25,7 +25,7 @@ import {
 import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import { type Locator, type Page } from '@playwright/test'
 import { expect, test, type SharedWorkspace } from '../fixtures'
-import { type ChatMember, connectOwner, joinWorkspace, openMemberPage } from '../API/ChatApi'
+import { type ChatMember, connectOwner, openMemberPage } from '../API/ChatApi'
 import { addPoll, getPoll, sendPoll, vote, waitForVotes, type PollDoc } from '../API/PollApi'
 import { createIssue, getProjectContext } from '../API/TrackerApi'
 import { ChannelPage } from '../model/channel-page'
@@ -34,7 +34,7 @@ import { PollPage } from '../model/poll-page'
 import { LeftSideMenuPage } from '../model/left-side-menu-page'
 import { IssuesDetailsPage } from '../model/tracker/issues-details-page'
 import { ThreadsListPage } from '../model/threads-list-page'
-import { generateUser, loginByToken, PlatformURI } from '../utils'
+import { loginByToken, PlatformURI } from '../utils'
 
 type Channel = Awaited<ReturnType<ChatMember['findChannel']>>
 
@@ -50,21 +50,16 @@ const spaceSpace = 'core:space:Space' as Ref<Space>
 
 test.describe.configure({ mode: 'parallel' })
 
-const others = new Map<string, ChatMember>()
-
 /** Polls outside a plain channel message: threads, forwards, quotes, inbox, edit, delete, task comments. */
 test.describe('Poll placement tests', () => {
   let shared: SharedWorkspace
+  let getOther: () => Promise<ChatMember>
   let uniq: string
   let polls: PollPage
   let channelPage: ChannelPage
 
-  test.beforeEach(async ({ page, sharedWorkspace }, testInfo) => {
-    // The REST member takes a seat like an invited one, once per workspace.
-    shared = await sharedWorkspace(0)
-    if (!others.has(shared.ws.workspace)) {
-      shared = await sharedWorkspace(1)
-    }
+  test.beforeEach(async ({ page, sharedChatMember }, testInfo) => {
+    ;({ shared, getOther } = await sharedChatMember())
     uniq = `${testInfo.testId}${testInfo.retry}`
     polls = new PollPage(page)
     channelPage = new ChannelPage(page)
@@ -73,8 +68,7 @@ test.describe('Poll placement tests', () => {
 
   async function members (): Promise<{ me: ChatMember, other: ChatMember }> {
     const me = await connectOwner(shared.ws, `${shared.data.lastName} ${shared.data.firstName}`)
-    const other = others.get(shared.ws.workspace) ?? (await joinWorkspace(shared.ws, generateUser()))
-    others.set(shared.ws.workspace, other)
+    const other = await getOther()
     return { me, other }
   }
 

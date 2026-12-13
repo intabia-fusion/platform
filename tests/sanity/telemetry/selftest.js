@@ -37,11 +37,11 @@ function spec (title, statuses) {
   }
 }
 
-function collect (dir, specs) {
+function collect (dir, specs, steps = []) {
   fs.mkdirSync(dir, { recursive: true })
   const report = { suites: [{ file: 'a.spec.ts', specs }] }
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report))
-  fs.writeFileSync(path.join(dir, 'steps.ndjson'), '')
+  fs.writeFileSync(path.join(dir, 'steps.ndjson'), steps.map((step) => JSON.stringify(step)).join('\n'))
   execFileSync(
     process.execPath,
     [path.join(HERE, 'collect-run.js'), '--dir', dir, '--report', path.join(dir, 'report.json'), '--steps', path.join(dir, 'steps.ndjson')],
@@ -52,6 +52,14 @@ function collect (dir, specs) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'telemetry-selftest-'))
 try {
+  const accounting = collect(path.join(tmp, 'runs', 'accounting'), [spec('accounting', ['passed'])], [
+    { file: 'a.spec.ts', depth: 0, category: 'test.step', ms: 1000 },
+    { file: 'a.spec.ts', depth: 0, category: 'network', ms: 700 },
+    { file: 'a.spec.ts', depth: 1, category: 'pw:api', ms: 400 }
+  ])
+  assert.strictEqual(accounting.totals.workSec, 1, 'network is not additional work')
+  assert.strictEqual(accounting.files[0].seconds, 1, 'file time excludes network')
+
   const stopped = collect(path.join(tmp, 'runs', 'stopped'), [
     spec('finished before the stop', ['passed']),
     spec('still running at the stop', ['interrupted']),

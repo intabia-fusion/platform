@@ -266,9 +266,11 @@ function main () {
   }
 
   const files = new Map()
+  let stepWork = 0
   for (const s of steps) {
-    if (s.depth !== 0) continue
+    if (s.depth !== 0 || s.category === 'network') continue
     files.set(s.file, (files.get(s.file) ?? 0) + s.ms)
+    stepWork += s.ms
   }
 
   const projects = new Map()
@@ -305,7 +307,6 @@ function main () {
     .filter((t) => !t.statuses.includes('passed') && !t.statuses.includes('skipped') && !isInterrupted(t))
     .map((t) => ({ file: t.file, title: t.title, attempts: t.statuses.length }))
 
-  const stepWork = steps.filter((s) => s.depth === 0).reduce((a, s) => a + s.ms, 0)
   const retryTime = runs.filter((r) => r.retry > 0).reduce((a, r) => a + r.duration, 0)
 
   const run = {

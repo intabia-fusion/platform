@@ -134,7 +134,7 @@ async function main () {
     return
   }
   if (cmd === 'fetch') {
-    const limit = arg('limit', '200')
+    const limit = arg('limit', '1000')
     const data = await call(`/api/v1/analytics?limit=${limit}&sort=time&source=all`, 'GET')
     const entries = data?.entries ?? []
     // client.* metrics come from the browser through analytics-collector; they are the only
