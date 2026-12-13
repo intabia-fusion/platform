@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,8 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IdMap, Ref, Status, StatusCategory } from '@hcengineering/core'
-  import core from '@hcengineering/core'
+  import type { IdMap, Ref, Status } from '@hcengineering/core'
   import { getClient, reduceCalls } from '@hcengineering/presentation'
   import type { Project, ProjectType } from '@hcengineering/task'
   import task from '@hcengineering/task'
@@ -36,29 +36,20 @@
   const client = getClient()
   const dispatch = createEventDispatcher()
 
-  let category: StatusCategory | undefined
   let type: ProjectType | undefined = undefined
 
-  const update = reduceCalls(async function (
-    value: Status | undefined,
-    space: Ref<Project>,
-    typeStore: IdMap<ProjectType>
-  ) {
-    await updateCategory(value)
+  const update = reduceCalls(async function (space: Ref<Project>, typeStore: IdMap<ProjectType>) {
     await getType(space, typeStore)
   })
 
-  $: void update(value, space, $typeStore)
+  $: void update(space, $typeStore)
 
   $: projectColor = type?.statuses?.find((p) => p._id === value?._id)?.color
   $: colorIndex =
     value && (resolvePaletteColor(projectColor, value.color, category?.color) ?? getColorNumberByText(value.name))
   $: color = colorIndex !== undefined ? getPlatformColorDef(colorIndex, $themeStore.dark) : undefined
 
-  async function updateCategory (value: Status | undefined): Promise<void> {
-    if (value === undefined) return
-    category = await client.findOne(core.class.StatusCategory, { _id: value.category })
-  }
+  $: category = value?.category !== undefined ? client.getModel().findObject(value.category) : undefined
 
   async function getType (space: Ref<Project>, types: IdMap<ProjectType>): Promise<ProjectType | undefined> {
     const _space = await client.findOne(task.class.Project, { _id: space })

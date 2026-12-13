@@ -178,6 +178,9 @@ test.describe('Workspace tests', () => {
     await leftSideMenuPage.inviteToWorkspace()
     const button = leftSideMenuPage.getInviteLinkButton()
     await expect(button).toBeVisible()
+    // The button is disabled until the invite-link request fills it; under load this can
+    // exceed the default expect timeout.
+    await expect(button).toBeEnabled({ timeout: 30000 })
     let requests = 0
     page.on('request', (sent) => {
       if (sent.method() === 'POST' && new URL(sent.url()).pathname.startsWith('/_account')) {

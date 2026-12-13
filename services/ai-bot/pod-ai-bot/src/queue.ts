@@ -289,7 +289,7 @@ function startWorkspaceConsumer (boot: Boot): void {
 }
 
 /** event-router role: read ai-queue, route each event to the provider topic `llm-<id>`. */
-async function startEventRouter (boot: Boot): Promise<void> {
+export async function startEventRouter (boot: Boot): Promise<void> {
   const { ctx, queue } = boot
 
   const topics = providerTopics(config.AIProviders)
@@ -411,7 +411,7 @@ async function startLlmRouter (boot: Boot): Promise<void> {
 }
 
 /** stt-ingest: runs in EVERY role; wires the TranscriptionQueue producer and love queue consumer. */
-async function startSttIngest (boot: Boot): Promise<void> {
+export async function startSttIngest (boot: Boot): Promise<void> {
   const { ctx, queue, aiControl } = boot
 
   await queue.createTopic(SUMMARY_TOPIC, 1)

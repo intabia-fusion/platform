@@ -122,9 +122,10 @@ async function createDefaultProject (tx: TxOperations): Promise<void> {
 }
 
 async function createDefaults (tx: TxOperations): Promise<void> {
-  await createDefaultProject(tx)
+  const ops = tx.apply()
+  await createDefaultProject(ops)
   await createOrUpdate(
-    tx,
+    ops,
     tags.class.TagCategory,
     core.space.Workspace,
     {
@@ -136,6 +137,7 @@ async function createDefaults (tx: TxOperations): Promise<void> {
     },
     tracker.category.Other
   )
+  await ops.commit()
 }
 
 async function passIdentifierToParentInfo (client: MigrationClient): Promise<void> {

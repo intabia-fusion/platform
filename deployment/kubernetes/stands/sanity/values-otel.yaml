@@ -8,8 +8,10 @@
 # kept or dropped together) at a quarter of the volume.
 otel:
   OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-otel-collector.monitoring.svc.cluster.local:4318
-  OTEL_EXPORTER_OTLP_COMPRESSION: gzip
+  # Local test stands: the collector is on the same node, so skipping gzip trades a little
+  # network for less CPU in every service. Prod/demo keep gzip.
+  OTEL_EXPORTER_OTLP_COMPRESSION: none
   OTEL_TRACES_SAMPLER: parentbased_traceidratio
-  OTEL_TRACES_SAMPLER_ARG: "0.25"
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
   # Stand label on every span, log and metric; the Environments dashboard groups by it.
   OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=sanity"

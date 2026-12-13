@@ -221,8 +221,9 @@ async function migrateApplicationTaskTypes (client: MigrationClient): Promise<vo
 }
 
 async function createDefaults (client: MigrationUpgradeClient, tx: TxOperations): Promise<void> {
+  const ops = tx.apply()
   await createOrUpdate(
-    tx,
+    ops,
     tags.class.TagCategory,
     core.space.Workspace,
     {
@@ -234,7 +235,6 @@ async function createDefaults (client: MigrationUpgradeClient, tx: TxOperations)
     },
     recruit.category.Other
   )
-  const ops = tx.apply()
 
   const cats = getCategories().filter((it, idx, arr) => arr.findIndex((qt) => qt.id === it.id) === idx)
 
@@ -257,10 +257,10 @@ async function createDefaults (client: MigrationUpgradeClient, tx: TxOperations)
       existingCategories
     )
   }
-  await ops.commit()
 
-  await createSequence(tx, recruit.class.Review)
-  await createSequence(tx, recruit.class.Opinion)
-  await createSequence(tx, recruit.class.Applicant)
-  await createSequence(tx, recruit.class.Vacancy)
+  await createSequence(ops, recruit.class.Review)
+  await createSequence(ops, recruit.class.Opinion)
+  await createSequence(ops, recruit.class.Applicant)
+  await createSequence(ops, recruit.class.Vacancy)
+  await ops.commit()
 }

@@ -400,6 +400,54 @@ describe('TriggersMiddleware collection counters', () => {
     expect(result).toEqual([])
     expect(issue.relations).toEqual([{ _id: 'related-issue', _class: 'issue' }])
   })
+
+  it('loads parents of a read state batch once per class and preserves counter order', async () => {
+    const parents = [parent, { ...parent, _id: 'msg-2' }]
+    const findParents = jest.fn(async (_ctx: any, _class: string, query: any) => {
+      const ids: string[] = typeof query._id === 'string' ? [query._id] : query._id.$in
+      return parents.filter((doc) => ids.includes(doc._id))
+    })
+    const batch = ['msg-1', 'msg-2', 'msg-1'].map((id) => ({
+      ...removal('applets'),
+      _class: core.class.TxCreateDoc,
+      attachedTo: id,
+      objectClass: 'notification:class:ReadState',
+      collection: 'readStates'
+    }))
+
+    const result = await (middleware as any).processCollection(ctx, batch, findParents)
+
+    expect(findParents).toHaveBeenCalledTimes(1)
+    expect(result.map((tx: any) => tx.objectId)).toEqual(['msg-1', 'msg-2', 'msg-1'])
+    expect(result.map((tx: any) => tx.operations)).toEqual(batch.map(() => ({ $inc: { readStates: 1 } })))
+  })
+
+  it('uses the single parent lookup when removed parents are excluded', async () => {
+    const findParents = jest.fn(async (_ctx: any, _class: string, _query: any, _options: any) => [parent])
+    const removedCtx = { contextData: { removedMap: new Map([['msg-2', parent]]), broadcast: { txes: [] } } }
+    const batch = ['msg-1', 'msg-2'].map((id) => ({
+      ...removal('applets'),
+      _class: core.class.TxCreateDoc,
+      attachedTo: id,
+      collection: 'readStates'
+    }))
+
+    const result = await (middleware as any).processCollection(removedCtx, batch, findParents)
+
+    expect(findParents).toHaveBeenCalledTimes(1)
+    expect(findParents.mock.calls[0][2]).toEqual({ _id: 'msg-1' })
+    expect(result.map((tx: any) => tx.objectId)).toEqual(['msg-1'])
+  })
+
+  it('loads a repeated parent only once', async () => {
+    const findParents = jest.fn(async () => [parent])
+    const tx = { ...removal('applets'), _class: core.class.TxCreateDoc, collection: 'readStates' }
+
+    const result = await (middleware as any).processCollection(ctx, [tx, tx], findParents)
+
+    expect(findParents).toHaveBeenCalledTimes(1)
+    expect(result).toHaveLength(2)
+  })
 })
 
 describe('TriggersMiddleware counters of a moved document', () => {

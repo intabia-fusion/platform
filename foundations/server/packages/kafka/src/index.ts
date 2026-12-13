@@ -272,6 +272,7 @@ class PlatformQueueImpl implements PlatformQueue {
       fromBegining?: boolean
       retryDelay?: number
       maxRetryDelay?: number
+      batchBoundary?: (previous: ConsumerMessage<T>, next: ConsumerMessage<T>) => boolean
       batchSize?: number
       batchTimeout?: number
     }
@@ -619,6 +620,7 @@ class PlatformQueueBatchConsumerImpl implements ConsumerHandle {
       fromBegining?: boolean
       retryDelay?: number // Initial retry delay in milliseconds (default 1000)
       maxRetryDelay?: number // Maximum retry delay in seconds (default 10)
+      batchBoundary?: (previous: ConsumerMessage<any>, next: ConsumerMessage<any>) => boolean
       batchSize?: number
       batchTimeout?: number
       sessionTimeout?: number // Optional session timeout in milliseconds
@@ -696,9 +698,18 @@ class PlatformQueueBatchConsumerImpl implements ConsumerHandle {
         const stopPump = startHeartbeatPump(this.ctx, heartbeat)
         try {
           // Process in chunks of batchSize, retry whole chunk on error
-          for (let i = 0; i < parsed.length; i += batchSize) {
+          for (let i = 0; i < parsed.length;) {
             if (!isRunning() || isStale()) return
-            const chunk = parsed.slice(i, i + batchSize)
+            let end = i + 1
+            while (
+              end < parsed.length &&
+              end - i < batchSize &&
+              this.options?.batchBoundary?.(parsed[end - 1], parsed[end]) !== true
+            ) {
+              end++
+            }
+            const chunk = parsed.slice(i, end)
+            i = end
             const msgs = chunk.map((m) => ({ workspace: m.workspace, value: m.value }))
 
             let to = 1

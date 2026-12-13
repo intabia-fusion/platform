@@ -374,6 +374,7 @@ services:
       - transactor0
     environment:
       - COLLABORATOR_PORT=3079
+      - COLLABORATOR_STORE_DEBOUNCE=250
       - SECRET=secret
       - ACCOUNTS_URL=http://account:3003
       - STORAGE_CONFIG=${STORAGE_CONFIG}

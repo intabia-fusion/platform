@@ -27,6 +27,7 @@ describe('config', () => {
     delete process.env.INTERVAL
     delete process.env.STORAGE_RETRY_COUNT
     delete process.env.STORAGE_RETRY_INTERVAL
+    delete process.env.COLLABORATOR_STORE_DEBOUNCE
     jest.resetModules()
   })
 
@@ -53,6 +54,7 @@ describe('config', () => {
     expect(config.Interval).toBe(30000)
     expect(config.StorageRetryCount).toBe(5)
     expect(config.StorageRetryInterval).toBe(50)
+    expect(config.StoreDebounce).toBe(10000)
   })
 
   it('should use default values for optional env variables', () => {
@@ -133,6 +135,7 @@ describe('config', () => {
     process.env.INTERVAL = '60000'
     process.env.STORAGE_RETRY_COUNT = '10'
     process.env.STORAGE_RETRY_INTERVAL = '100'
+    process.env.COLLABORATOR_STORE_DEBOUNCE = '250'
 
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const config: Config = require('../config').default
@@ -141,6 +144,7 @@ describe('config', () => {
     expect(config.Interval).toBe(60000)
     expect(config.StorageRetryCount).toBe(10)
     expect(config.StorageRetryInterval).toBe(100)
+    expect(config.StoreDebounce).toBe(250)
   })
 
   it('should handle custom ServiceID', () => {
@@ -153,5 +157,13 @@ describe('config', () => {
     const config: Config = require('../config').default
 
     expect(config.ServiceID).toBe('custom-service')
+  })
+
+  it.each(['abc', '-1', '0.5', '12ms', ''])('rejects invalid store debounce %j', (value) => {
+    process.env.SECRET = 'test-secret'
+    process.env.ACCOUNTS_URL = 'http://localhost:3000'
+    process.env.COLLABORATOR_STORE_DEBOUNCE = value
+
+    expect(() => require('../config')).toThrow('Invalid COLLABORATOR_STORE_DEBOUNCE')
   })
 })

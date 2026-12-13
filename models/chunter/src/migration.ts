@@ -143,18 +143,20 @@ export async function createRandom (client: MigrationUpgradeClient, tx: TxOperat
 // The default channels are created here, past the trigger that gives any other doc its read state,
 // and a channel without one cannot be read.
 async function createDefaultReadStates (tx: TxOperations): Promise<void> {
+  const ops = tx.apply()
   for (const _id of [chunter.space.General, chunter.space.Random]) {
-    const channel = await tx.findOne(chunter.class.Channel, { _id })
+    const channel = await ops.findOne(chunter.class.Channel, { _id })
     if (channel === undefined) continue
-    const state = await tx.findOne(notification.class.ReadState, { attachedTo: _id })
+    const state = await ops.findOne(notification.class.ReadState, { attachedTo: _id })
     if (state !== undefined) continue
-    await tx.createDoc(notification.class.ReadState, _id, {
+    await ops.createDoc(notification.class.ReadState, _id, {
       attachedTo: _id,
       attachedToClass: channel._class,
       collection: 'readStates',
       latestMessageTimestamp: 0
     })
   }
+  await ops.commit()
 }
 
 async function convertCommentsToChatMessages (client: MigrationClient): Promise<void> {
@@ -703,8 +705,10 @@ export const chunterOperation: MigrateOperation = {
         state: 'create-defaults-v2',
         func: async (client) => {
           const tx = new TxOperations(client, core.account.System)
-          await createGeneral(client, tx)
-          await createRandom(client, tx)
+          const ops = tx.apply()
+          await createGeneral(client, ops)
+          await createRandom(client, ops)
+          await ops.commit()
         }
       },
       {

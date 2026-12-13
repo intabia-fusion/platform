@@ -25,6 +25,7 @@ export interface Config {
   StorageRetryCount: number
   StorageRetryInterval: number
   ActivityAggregationDelay: number
+  StoreDebounce: number
 
   Port: number
 
@@ -39,12 +40,18 @@ const envMap: { [key in keyof Config]: string } = {
   AccountsUrl: 'ACCOUNTS_URL',
   StorageRetryCount: 'STORAGE_RETRY_COUNT',
   StorageRetryInterval: 'STORAGE_RETRY_INTERVAL',
-  ActivityAggregationDelay: 'ACTIVITY_AGGREGATION_DELAY'
+  ActivityAggregationDelay: 'ACTIVITY_AGGREGATION_DELAY',
+  StoreDebounce: 'COLLABORATOR_STORE_DEBOUNCE'
 }
 
 const required: Array<keyof Config> = ['Secret', 'ServiceID', 'Port', 'AccountsUrl']
 
 const config: Config = (() => {
+  const storeDebounce = process.env[envMap.StoreDebounce] ?? '10000'
+  if (!/^\d+$/.test(storeDebounce) || !Number.isSafeInteger(Number(storeDebounce))) {
+    throw Error(`Invalid ${envMap.StoreDebounce}: ${storeDebounce}`)
+  }
+
   const params: Partial<Config> = {
     Secret: process.env[envMap.Secret],
     ServiceID: process.env[envMap.ServiceID] ?? 'collaborator-service',
@@ -53,7 +60,8 @@ const config: Config = (() => {
     AccountsUrl: process.env[envMap.AccountsUrl],
     StorageRetryCount: parseInt(process.env[envMap.StorageRetryCount] ?? '5'),
     StorageRetryInterval: parseInt(process.env[envMap.StorageRetryInterval] ?? '50'),
-    ActivityAggregationDelay: parseInt(process.env[envMap.ActivityAggregationDelay] ?? '300000')
+    ActivityAggregationDelay: parseInt(process.env[envMap.ActivityAggregationDelay] ?? '300000'),
+    StoreDebounce: Number(storeDebounce)
   }
 
   const missingEnv = required.filter((key) => params[key] === undefined).map((key) => envMap[key])

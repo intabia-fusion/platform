@@ -108,6 +108,11 @@ branding самого стенда; его порт можно сменить ч
 
 Smoke-проверка входа: `cd tests/sanity && pnpm run uitest:k8s tests/login.spec.ts --workers=1`.
 
+Для Compose: `cd tests && STAND_MONITORING=1 ./dotest.sh`. ClickStack работает в проекте
+`sanity`, UI доступен на `http://127.0.0.1:18082`. Дополнительно `STAND_MONITORING_LOGS=1`
+включает экспорт логов. Bootstrap создает пользователя `monitoring@fusion.localhost` с паролем
+`Monitoring1!`. Данные мониторинга удаляются при следующей чистой подготовке стенда.
+
 Отладка по спанам: `STAND_MONITORING=1 ./dotest-k3d.sh` (или `STAND_MONITORING=1
 deployment/kubernetes/scripts/prepare-test-stand.sh sanity`) ставит ClickStack в namespace
 `monitoring` - ClickHouse, HyperDX и OTel collector. Платформа шлет OTLP в этот коллектор

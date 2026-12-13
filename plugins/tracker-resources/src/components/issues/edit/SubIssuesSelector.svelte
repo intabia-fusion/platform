@@ -14,9 +14,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IdMap, Ref, StatusCategory, WithLookup } from '@hcengineering/core'
+  import type { Ref, WithLookup } from '@hcengineering/core'
   import type { Asset } from '@hcengineering/platform'
-  import core, { SortingOrder, toIdMap } from '@hcengineering/core'
+  import { SortingOrder } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import task, { getStates } from '@hcengineering/task'
   import { typeStore } from '@hcengineering/task-resources'
@@ -64,14 +64,6 @@
   const query = createQuery()
 
   $: update(value)
-
-  let categories: IdMap<StatusCategory> = new Map()
-
-  void getClient()
-    .findAll(core.class.StatusCategory, {})
-    .then((res) => {
-      categories = toIdMap(res)
-    })
 
   function update (value: WithLookup<Issue>): void {
     if (value.$lookup?.subIssues !== undefined) {
@@ -128,7 +120,7 @@
   $: subIssuesValue = _subIssues.map((iss) => {
     const text = `${iss.identifier} ${iss.title}`
     const c = $statusStore.byId.get(iss.status)?.category
-    const category = c !== undefined ? categories.get(c) : undefined
+    const category = c !== undefined ? getClient().getModel().findObject(c) : undefined
     return {
       id: iss._id,
       text,

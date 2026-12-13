@@ -1,6 +1,6 @@
 import { newMetrics, type MeasureLogger } from '@hcengineering/measurements'
 import { context, trace } from '@opentelemetry/api'
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node'
+import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-node'
 import { OpenTelemetryMetricsContext } from '../telemetry'
 
 describe('telemetry', () => {
@@ -607,5 +607,72 @@ describe('telemetry', () => {
       expect(child).toBeDefined()
       expect(child.parent).toBe(ctx)
     })
+  })
+})
+
+describe('duration based spans', () => {
+  it('creates spans only for operations lasting at least 100ms and retains statistics', () => {
+    const span = { setAttribute: jest.fn(), end: jest.fn(), recordException: jest.fn(), setStatus: jest.fn() }
+    const tracer = { startSpan: jest.fn(() => span) } as any
+    const root = new OpenTelemetryMetricsContext('root', tracer, undefined, undefined, {})
+    const short = root.newChild('short', {}, { span: true }) as OpenTelemetryMetricsContext
+    short.end()
+    expect(tracer.startSpan).not.toHaveBeenCalled()
+    expect(root.metrics.measurements.short).toBeDefined()
+    const slow = root.newChild('slow', {}, { span: true }) as OpenTelemetryMetricsContext
+    slow.st -= 101
+    slow.end()
+    expect(tracer.startSpan).toHaveBeenCalledTimes(1)
+    expect(root.metrics.measurements.slow).toBeDefined()
+  })
+})
+
+describe('deferred span details', () => {
+  it('retains full parameters for short operation statistics', () => {
+    const tracer = { startSpan: jest.fn() } as any
+    const root = new OpenTelemetryMetricsContext('root', tracer, undefined, undefined, {})
+    const fullParams = jest.fn(() => ({ query: 'example' }))
+    root.withSync('short', {}, () => {}, fullParams)
+    expect(fullParams).toHaveBeenCalledTimes(1)
+    expect(root.metrics.measurements.short.topResult?.[0].params).toEqual({ query: 'example' })
+    expect(tracer.startSpan).not.toHaveBeenCalled()
+  })
+
+  it('does not create a completed short parent when a background child finishes', () => {
+    const span = { setAttribute: jest.fn(), end: jest.fn() }
+    const tracer = { startSpan: jest.fn(() => span) } as any
+    const root = new OpenTelemetryMetricsContext('root', tracer, undefined, undefined, {})
+    const parent = root.newChild('parent', {}, { span: true }) as OpenTelemetryMetricsContext
+    const child = parent.newChild('child', {}, { span: true }) as OpenTelemetryMetricsContext
+    parent.end()
+    child.st -= 101
+    child.end()
+    expect(tracer.startSpan).toHaveBeenCalledTimes(1)
+    expect(tracer.startSpan.mock.calls[0][0]).toBe('child')
+  })
+})
+
+describe('exported span timing and hierarchy', () => {
+  it('exports the child at exactly 100ms with its slow parent', () => {
+    jest.useFakeTimers()
+    try {
+      const exporter = new InMemorySpanExporter()
+      const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] })
+      const root = new OpenTelemetryMetricsContext('root', provider.getTracer('test'), undefined, undefined, {})
+      const parent = root.newChild('parent', {}, { span: true }) as OpenTelemetryMetricsContext
+      const child = parent.newChild('child', {}, { span: true }) as OpenTelemetryMetricsContext
+      jest.advanceTimersByTime(100)
+      child.end()
+      parent.end()
+      const spans = exporter.getFinishedSpans()
+      expect(spans).toHaveLength(2)
+      const childSpan = spans.find((span) => span.name === 'child')
+      const parentSpan = spans.find((span) => span.name === 'parent')
+      expect(childSpan?.parentSpanContext?.spanId).toBe(parentSpan?.spanContext().spanId)
+      expect((childSpan?.duration[0] ?? 0) * 1000 + (childSpan?.duration[1] ?? 0) / 1e6).toBe(100)
+      void provider.shutdown()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 })

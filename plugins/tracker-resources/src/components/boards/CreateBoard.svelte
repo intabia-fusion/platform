@@ -68,10 +68,19 @@
   let filter = ''
   let isSaving = false
 
-  // The project of the current page, otherwise the first one
-  const current = $resolvedLocationStore.path[3] as Ref<Project>
-  const first = $activeProjects.has(current) ? current : $activeProjects.keys().next().value
-  let selected: Array<Ref<Project>> = first !== undefined ? [first] : []
+  // activeProjects loads asynchronously and the wizard can open before the store has the project.
+  // Pick the page project (or the first one) once the store is ready, but never re-add a project
+  // the user removed on purpose.
+  let selected: Array<Ref<Project>> = []
+  let projectsInitialized = false
+  $: if (!projectsInitialized && $activeProjects.size > 0) {
+    const current = $resolvedLocationStore.path[3] as Ref<Project>
+    const first = $activeProjects.has(current) ? current : $activeProjects.keys().next().value
+    if (first !== undefined) {
+      selected = [first]
+      projectsInitialized = true
+    }
+  }
 
   $: shown = selected.map((id) => $activeProjects.get(id)).filter(notEmpty)
 

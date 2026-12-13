@@ -1,5 +1,6 @@
 //
 // Copyright @ 2022-2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 
 import attachment, { type Attachment } from '@hcengineering/attachment'
@@ -229,10 +230,14 @@ async function createDocumentCategories (tx: TxOperations): Promise<void> {
       catsCache
     )
   }
-  await ops.commit()
 }
 
 async function createTagCategories (tx: TxOperations): Promise<void> {
+  const categories = toIdMap(
+    await tx.findAll(tags.class.TagCategory, {
+      _id: { $in: [documents.category.Other, documents.category.OtherTemplate] }
+    })
+  )
   await createOrUpdate(
     tx,
     tags.class.TagCategory,
@@ -244,7 +249,8 @@ async function createTagCategories (tx: TxOperations): Promise<void> {
       tags: [],
       default: true
     },
-    documents.category.Other
+    documents.category.Other,
+    categories
   )
 
   await createOrUpdate(
@@ -258,7 +264,8 @@ async function createTagCategories (tx: TxOperations): Promise<void> {
       tags: [],
       default: true
     },
-    documents.category.OtherTemplate
+    documents.category.OtherTemplate,
+    categories
   )
 }
 
@@ -575,11 +582,15 @@ export const documentsOperation: MigrateOperation = {
         func: async (client) => {
           const tx = new TxOperations(client, core.account.System)
           await createDefaultSpace(client, documents.space.Documents, { name: 'Documents', description: 'Documents' })
-          await createQualityDocumentsSpace(tx, client)
-          await createTemplatesSpace(tx, client)
-          await createTemplateSequence(tx)
-          await createTagCategories(tx)
-          await createDocumentCategories(tx)
+          // Quality/templates spaces, the template sequence, labels and all categories go in one
+          // apply transaction; the change-control template below needs the sequence committed first.
+          const ops = tx.apply()
+          await createQualityDocumentsSpace(ops, client)
+          await createTemplatesSpace(ops, client)
+          await createTemplateSequence(ops)
+          await createTagCategories(ops)
+          await createDocumentCategories(ops)
+          await ops.commit()
           await createProductChangeControlTemplate(tx)
         }
       }

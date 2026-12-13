@@ -60,6 +60,16 @@ describe('OnDocCreated (notification)', () => {
     })
   })
 
+  it('gives every document in a batch a read state', async () => {
+    const txes = ['issue-1', 'issue-2', 'issue-3'].map((id) =>
+      txFactory.createTxCreateDoc(activityClass, 'space-1' as Ref<Space>, {} as any, id as Ref<Doc>)
+    )
+    const res = await trigger(txes)
+
+    expect(res).toHaveLength(3)
+    expect(res.map((it) => it.attributes.attachedTo)).toEqual(['issue-1', 'issue-2', 'issue-3'])
+  })
+
   it('keeps the read state of a space in the space itself', async () => {
     const tx = txFactory.createTxCreateDoc(spaceClass, core.space.Space, {} as any, 'channel-1' as Ref<Space>)
     const [res] = await trigger([tx])

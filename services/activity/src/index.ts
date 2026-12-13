@@ -73,17 +73,25 @@ async function main (): Promise<void> {
   const model = JSON.parse(readFileSync(process.env.MODEL_JSON ?? 'model.json').toString()) as Tx[]
   const worker = new Worker(ctx, model)
 
-  const consumer = queue.createConsumer<Tx>(ctx, QueueTopic.Tx, queue.getClientId(), async (ctx, queueMessage) => {
-    try {
-      const ws = queueMessage.workspace
-      const tx = queueMessage.value
+  const consumer = queue.createBatchConsumer<Tx>(
+    ctx,
+    QueueTopic.Tx,
+    queue.getClientId(),
+    async (ctx, messages) => {
+      for (const queueMessage of messages) {
+        try {
+          const ws = queueMessage.workspace
+          const tx = queueMessage.value
 
-      await worker.tx(ctx, ws, tx)
-    } catch (e) {
-      console.error(e)
-      throw e
-    }
-  })
+          await worker.tx(ctx, ws, tx)
+        } catch (e) {
+          console.error(e)
+          throw e
+        }
+      }
+    },
+    { batchSize: 100, batchTimeout: 100 }
+  )
 
   // Own group per process, like the transactor: every replica holds its own workspace cache.
   const wsConsumer = queue.createConsumer<QueueWorkspaceMessage>(

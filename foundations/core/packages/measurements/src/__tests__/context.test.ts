@@ -327,6 +327,27 @@ describe('context', () => {
   })
 
   describe('with metric option', () => {
+    it('uses the root sink without repeatedly walking mixed parent chains', () => {
+      class DerivedContext extends MeasureMetricsContext {}
+      const root = new DerivedContext('root', {})
+      const intermediate = new NoMetricsContext()
+      const parentGetter = jest.fn(() => root)
+      Object.defineProperty(intermediate, 'parent', { get: parentGetter })
+      const parent = new MeasureMetricsContext('parent', {}, {}, newMetrics(), undefined, intermediate)
+      const child = parent.newChild('child', {})
+      parentGetter.mockClear()
+      const firstSink = jest.fn()
+      root.externalMetricSink = firstSink
+      child.measure('count', 2, { kind: 'test' })
+      expect(firstSink).toHaveBeenCalledWith('count', 2, { kind: 'test' })
+      const secondSink = jest.fn()
+      root.externalMetricSink = secondSink
+      child.recordDuration('duration', 3)
+      expect(secondSink).toHaveBeenCalledWith('duration', 3, undefined)
+      expect(parentGetter).not.toHaveBeenCalled()
+      expect(() => JSON.stringify(root)).not.toThrow()
+    })
+
     it('records duration histogram for async op', async () => {
       const metrics = newMetrics()
       const ctx = new MeasureMetricsContext('root', {}, {}, metrics)

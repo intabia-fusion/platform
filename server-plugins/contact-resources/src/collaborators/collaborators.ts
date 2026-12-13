@@ -1,4 +1,5 @@
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -229,6 +230,11 @@ export async function ManageCollaboratorsTrigger (txes: TxCUD<Doc>[], control: T
 
   for (const tx of txes) {
     if (!TxProcessor.isExtendsCUD(tx._class)) continue
+    if (tx._class === core.class.TxUpdateDoc || tx._class === core.class.TxMixin) {
+      const ops =
+        tx._class === core.class.TxMixin ? (tx as TxMixin<Doc, Doc>).attributes : (tx as TxUpdateDoc<Doc>).operations
+      if (ops.$inc !== undefined && Object.keys(ops).length === 1) continue
+    }
     const txes = await control.ctx.with(
       'setup-collaborators',
       { domain: control.hierarchy.findDomain(tx.objectClass) },
