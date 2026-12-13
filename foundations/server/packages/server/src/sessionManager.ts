@@ -1771,7 +1771,7 @@ export class TSessionManager implements SessionManager {
           workspace.with(async (pipeline) => {
             await requestCtx.with(
               '🧨 ' + request.method,
-              { source, mode: 'websocket' },
+              request.method === 'tx' ? { operation: 'tx', source, mode: 'websocket' } : { source, mode: 'websocket' },
               (callTx) =>
                 f.apply(service, [
                   this.createOpContext(callTx, requestCtx, pipeline, request.id, service, ws, rateLimit),
@@ -1835,11 +1835,12 @@ export class TSessionManager implements SessionManager {
       })
 
       try {
+        const isWrite = method.startsWith('v1-')
         await this.counters.withCounter('request', 1, () =>
           workspace.with(async (pipeline) => {
             await requestCtx.with(
-              '🧨 ' + method,
-              { source, mode: 'rpc' },
+              '🧨 ' + (isWrite ? 'tx' : method),
+              isWrite ? { operation: method, source, mode: 'rpc' } : { source, mode: 'rpc' },
               (callTx) =>
                 operation(
                   this.createOpContext(callTx, requestCtx, pipeline, reqId, service, ws, rateLimitStatus),

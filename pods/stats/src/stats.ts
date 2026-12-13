@@ -384,8 +384,10 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
         // Otherwise the more granular breakdown lives deeper in the tree
         // (e.g. findAll has params.source AND measurements.client-find-all,
         // where client-find-all/findAll/domain=X is the actually useful leaf).
-        if (!hasChildMeasurements && hasParams) {
+        // The tx operation identifies the request even when its measurements have children.
+        if (hasParams) {
           for (const [pk, pvals] of Object.entries(m.params)) {
+            if (hasChildMeasurements && (path[path.length - 1] !== '🧨 tx' || pk !== 'operation')) continue
             for (const [pv, pdata] of Object.entries(pvals)) {
               if (pdata.operations < minOps) continue
               path.push(`${pk}=${pv}`)

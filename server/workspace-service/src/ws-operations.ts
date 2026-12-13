@@ -60,6 +60,12 @@ export async function createWorkspace (
   language?: string
 ): Promise<void> {
   const childLogger = ctx.newChild('createWorkspace', ctx.getParams())
+  let lastProgress: number | undefined
+  const reportProgress = async (value: number, eventVersion: Data<Version>): Promise<void> => {
+    if (value === lastProgress) return
+    await handleWsEvent?.('progress', eventVersion, value)
+    lastProgress = value
+  }
   const ctxModellogger: ModelLogger = {
     log: (msg, data) => {
       childLogger.info(msg, data)
@@ -85,6 +91,7 @@ export async function createWorkspace (
     const wsId = workspaceInfo.uuid
 
     await handleWsEvent?.('create-started', version, 10)
+    lastProgress = 10
 
     const fp = { workspace: wsId }
     const { dbUrl } = prepareTools([])
@@ -135,7 +142,7 @@ export async function createWorkspace (
             pipeline,
             ctxModellogger,
             async (value) => {
-              await handleWsEvent?.('progress', version, 10 + Math.round((Math.min(value, 100) / 100) * 10))
+              await reportProgress(10 + Math.round((Math.min(value, 100) / 100) * 10), version)
             },
             'create',
             language
@@ -169,7 +176,7 @@ export async function createWorkspace (
                 ctxModellogger,
                 async (value) => {
                   ctx.info('Init script progress', { value })
-                  await handleWsEvent?.('progress', version, 20 + Math.round((Math.min(value, 100) / 100) * 60))
+                  await reportProgress(20 + Math.round((Math.min(value, 100) / 100) * 60), version)
                 }
               ),
             fp,
@@ -200,7 +207,7 @@ export async function createWorkspace (
             ctxModellogger,
             async (event, version, value) => {
               ctx.info('upgrade workspace', { event, value })
-              await handleWsEvent?.('progress', version, 80 + Math.round((Math.min(value, 100) / 100) * 20))
+              await reportProgress(80 + Math.round((Math.min(value, 100) / 100) * 20), version)
             },
             false,
             'disable',

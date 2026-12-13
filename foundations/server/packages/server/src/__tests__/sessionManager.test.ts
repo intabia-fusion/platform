@@ -18,6 +18,7 @@ import core, {
   AccountRole,
   generateId,
   MeasureMetricsContext,
+  metricsAggregate,
   systemAccountUuid,
   type AccountUuid,
   type MeasureContext,
@@ -1866,6 +1867,67 @@ describe('TSessionManager', () => {
       // Should return early without broadcasting
       expect(mockSession.socket.send).not.toHaveBeenCalled()
     })
+  })
+
+  it('exports write operations under the shared tx metric', async () => {
+    const workspaceId = 'ws-1' as WorkspaceUuid
+    const workspace = { wsId: { uuid: workspaceId }, sessions: new Map(), with: async (fn: any) => await fn({}) }
+    sessionManager.workspaces.set(workspaceId, workspace as any)
+    const session = {
+      token: { extra: { service: 'test-service' } },
+      workspace: { uuid: workspaceId },
+      requests: new Map(),
+      getUser: () => 'user',
+      getUserSocialIds: () => [],
+      getRawAccount: () => ({ primarySocialId: 'social' }),
+      tx: async (ctx: any) => await ctx.ctx.with('pipeline', {}, async () => {})
+    }
+    const socket = { isBackpressure: () => false, send: jest.fn(), sendPong: jest.fn() }
+    for (const method of [
+      'v1-create',
+      'v1-update',
+      'v1-remove',
+      'v1-createMixin',
+      'v1-updateMixin',
+      'v1-addCollection',
+      'v1-tx',
+      'v1-ops',
+      'v1-ensurePerson'
+    ]) {
+      await sessionManager.handleRPC(mockContext, session as any, method, socket as any, async (ctx) => {
+        await ctx.ctx.with('pipeline', {}, async () => {})
+      })
+    }
+    await sessionManager.handleRequest(
+      mockContext,
+      session as any,
+      socket as any,
+      { id: 1, method: 'tx', params: [{}] } as any,
+      workspaceId
+    )
+    const metrics = metricsAggregate((mockContext as MeasureMetricsContext).metrics, 50).measurements['🧨 tx']
+    expect(metrics.operations).toBe(10)
+    for (const operation of [
+      'v1-create',
+      'v1-update',
+      'v1-remove',
+      'v1-createMixin',
+      'v1-updateMixin',
+      'v1-addCollection',
+      'v1-tx',
+      'v1-ops',
+      'v1-ensurePerson',
+      'tx'
+    ]) {
+      expect(metrics.params.operation[operation].operations).toBe(1)
+    }
+    expect(metrics.measurements.pipeline).toBeDefined()
+    expect(metrics.params.operation.tx.topResult).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ params: { 'test-service': true } }),
+        expect.objectContaining({ params: { websocket: true } })
+      ])
+    )
   })
 
   describe('createOpContext', () => {

@@ -72,8 +72,6 @@ export function createModel (builder: Builder): void {
     match: { message: chunter.string.ContentReport },
     presenter: chunter.component.ContentReportPresenter
   })
-  // The action lives in memory only until the trigger has read it.
-  builder.mixin(chunter.class.ContentReportAction, core.class.Class, core.mixin.TransientTTL, { ttl: 60 })
 
   builder.createModel(
     TChunterSpace,
@@ -87,6 +85,9 @@ export function createModel (builder: Builder): void {
     TChat,
     TChatNavSortPreference
   )
+
+  // The action lives in memory only until the trigger has read it.
+  builder.mixin(chunter.class.ContentReportAction, core.class.Class, core.mixin.TransientTTL, { ttl: 60 })
 
   createAttributeApplier(builder, core.class.Doc, 'comments', chunter.function.CommentsApplier)
 

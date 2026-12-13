@@ -170,6 +170,8 @@ export interface Migrations {
 export interface UpgradeOperations {
   state: string
   mode?: MigrateMode // If set only applied to specified mode
+  // Only for steps safe to rerun after process termination before the state is recorded.
+  repeatableOnCreate?: boolean
   func: (client: MigrationUpgradeClient, mode: MigrateMode) => Promise<void>
 }
 
@@ -225,17 +227,41 @@ export async function tryUpgrade (
   migrations: UpgradeOperations[]
 ): Promise<void> {
   const states = state.get(plugin) ?? new Set()
+  const pending: string[] = []
+  let pendingClient: MigrationUpgradeClient | undefined
+  const flush = async (): Promise<void> => {
+    if (pendingClient === undefined) return
+    const tx = new TxOperations(pendingClient, core.account.System).apply()
+    for (const state of pending) {
+      await tx.createDoc(core.class.MigrationState, core.space.Configuration, { plugin, state })
+    }
+    const result = await tx.commit()
+    if (!result.result) throw new Error('Failed to commit migration states')
+    pending.length = 0
+    pendingClient = undefined
+  }
   for (const upgrades of migrations) {
     if (states.has(upgrades.state)) continue
     if (upgrades.mode != null && upgrades.mode !== mode) {
       continue
     }
+    const batch = mode === 'create' && upgrades.repeatableOnCreate === true
+    if (!batch && pendingClient !== undefined) await flush()
     const _client = await client()
     try {
       await upgrades.func(_client, mode)
     } catch (err: any) {
       console.error(err)
       Analytics.handleError(err)
+      if (batch) {
+        if (pendingClient !== undefined) await flush()
+        throw err
+      }
+      continue
+    }
+    if (batch) {
+      pending.push(upgrades.state)
+      pendingClient = _client
       continue
     }
     const st: Data<MigrationState> = {
@@ -245,6 +271,7 @@ export async function tryUpgrade (
     const tx = new TxOperations(_client, core.account.System)
     await tx.createDoc(core.class.MigrationState, core.space.Configuration, st)
   }
+  if (pendingClient !== undefined) await flush()
 }
 
 type DefaultSpaceData<T extends Space> = Pick<T, 'description' | 'private' | 'archived' | 'members'>

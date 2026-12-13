@@ -13,7 +13,13 @@
 // limitations under the License.
 //
 
-import { type AccountUuid, readOnlyGuestAccountUuid, systemAccountUuid, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  type AccountUuid,
+  type Metrics,
+  readOnlyGuestAccountUuid,
+  systemAccountUuid,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import type { Token } from '@hcengineering/server-token'
 import { isServiceReporter } from '../stats'
 
@@ -36,5 +42,75 @@ describe('isServiceReporter', () => {
 
     expect(isServiceReporter(publicLink)).toBe(false)
     expect(isServiceReporter(oldLoveLink)).toBe(false)
+  })
+})
+
+describe('analytics', () => {
+  it('includes only operation parameters for tx with child measurements', async () => {
+    const Router = (await import('koa-router')).default
+    const Koa = (await import('koa')).default
+    const { MeasureMetricsContext } = await import('@hcengineering/core')
+    const { generateToken } = await import('@hcengineering/server-token')
+    const { serveStats } = await import('../stats')
+    const routes: Record<string, any> = {}
+    const get = jest.spyOn(Router.prototype, 'get').mockImplementation(function (this: any, path: any, handler: any) {
+      routes[`GET ${path}`] = handler
+      return this
+    })
+    const put = jest.spyOn(Router.prototype, 'put').mockImplementation(function (this: any, path: any, handler: any) {
+      routes[`PUT ${path}`] = handler
+      return this
+    })
+    const listen = jest.spyOn(Koa.prototype, 'listen').mockReturnValue({ close: jest.fn() } as any)
+    let close: (() => void) | undefined
+    const on = jest.spyOn(process, 'on').mockImplementation(((event: string, listener: () => void) => {
+      if (event === 'SIGTERM') close = listener
+      return process
+    }) as typeof process.on)
+    const previousSecret = process.env.SERVER_SECRET
+    process.env.SERVER_SECRET = 'test-secret'
+    try {
+      serveStats(new MeasureMetricsContext('test', {}))
+      on.mockRestore()
+      const token = generateToken(systemAccountUuid, workspace, { service: 'tool' })
+      const metric = (params: any = {}, measurements: any = {}): Metrics => ({
+        operations: 12,
+        value: 24,
+        namedParams: {},
+        params,
+        measurements
+      })
+      const value = { operations: 12, value: 24 }
+      const response = { writeHead: jest.fn(), end: jest.fn(), setHeader: jest.fn() }
+      await routes['PUT /api/v1/statistics']({
+        headers: { authorization: `Bearer ${token}` },
+        query: { name: 'test' },
+        res: response,
+        request: {
+          body: {
+            stats: metric(
+              {},
+              {
+                '🧨 tx': metric({ operation: { 'v1-create': value }, source: { user: value } }, { child: metric() }),
+                other: metric({ operation: { hidden: value } }, { child: metric() })
+              }
+            )
+          }
+        }
+      })
+      const request: any = { headers: { authorization: `Bearer ${token}` }, query: {}, res: response }
+      routes['GET /api/v1/analytics'](request)
+      expect(request.body.entries.map((entry: any) => entry.path).sort()).toEqual(
+        ['other/child', '🧨 tx/child', '🧨 tx/operation=v1-create'].sort()
+      )
+    } finally {
+      close?.()
+      on.mockRestore()
+      if (previousSecret === undefined) delete process.env.SERVER_SECRET
+      else process.env.SERVER_SECRET = previousSecret
+      get.mockRestore()
+      put.mockRestore()
+      listen.mockRestore()
+    }
   })
 })

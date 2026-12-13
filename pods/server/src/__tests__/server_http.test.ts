@@ -108,6 +108,31 @@ describe('http handlers', () => {
   })
 
   describe('rpc', () => {
+    it('identifies each write route with its own operation', async () => {
+      sessions.addSession.mockResolvedValue({ session: {}, workspaceId: workspace, context: ctx })
+      sessions.handleRPC.mockImplementation(async () => {
+        throw new Error('test')
+      })
+      for (const [path, method] of [
+        ['tx', 'v1-tx'],
+        ['create', 'v1-create'],
+        ['update', 'v1-update'],
+        ['remove', 'v1-remove'],
+        ['createMixin', 'v1-createMixin'],
+        ['updateMixin', 'v1-updateMixin'],
+        ['addCollection', 'v1-addCollection'],
+        ['ensure-person', 'v1-ensurePerson'],
+        ['ops/createIssue', 'v1-ops']
+      ]) {
+        await fetch(url(`/api/v1/${path}/${workspace}`), {
+          method: 'POST',
+          headers: auth(generateToken(systemAccountUuid, workspace, { service: 'write-route-test' })),
+          body: '{}'
+        })
+        expect(sessions.handleRPC.mock.calls.at(-1)?.[2]).toBe(method)
+      }
+    })
+
     it('answers 401 without an Authorization header', async () => {
       const res = await fetch(url(`/api/v1/ping/${workspace}`))
       expect(res.status).toBe(401)
