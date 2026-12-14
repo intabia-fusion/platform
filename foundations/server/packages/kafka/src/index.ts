@@ -360,6 +360,7 @@ class PlatformQueueImpl implements PlatformQueue {
       sessionTimeout?: number
       regions?: string[]
       deleteGroupOnClose?: boolean
+      deadTimeout?: number
     }
   ): ConsumerHandle {
     const sub = this.resolveSubscription(topic, groupId, options?.regions)
@@ -561,10 +562,10 @@ class PlatformQueueConsumerImpl implements ConsumerHandle {
       retryDelay?: number // Initial retry delay in milliseconds (default 1000)
       maxRetryDelay?: number // Maximum retry delay in seconds (default 10)
       sessionTimeout?: number // Optional session timeout in milliseconds
-      // internal/test-only knobs, prod tunes deadTimeout via QUEUE_DEAD_TIMEOUT
-      crashRestartDelay?: number
       deleteGroupOnClose?: boolean
-      deadTimeout?: number
+      deadTimeout?: number // Defaults to QUEUE_DEAD_TIMEOUT
+      // internal/test-only knobs
+      crashRestartDelay?: number
       onDead?: () => void
     }
   ) {

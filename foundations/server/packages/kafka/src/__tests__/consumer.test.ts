@@ -398,6 +398,20 @@ describe('dead queue watchdog', () => {
     expect(onDead).not.toHaveBeenCalled()
   })
 
+  it('keeps reconnecting without a watchdog for an optional single consumer', async () => {
+    const onDead = jest.fn()
+    const handle = await makeConsumer('single', jest.fn(), {
+      deadTimeout: 0,
+      onDead,
+      crashRestartDelay: 5
+    })
+    emit('consumer.crash', { error: new Error('Broker not connected'), restart: false })
+    await sleep(60)
+    expect(onDead).not.toHaveBeenCalled()
+    expect(mockConsumer.run.mock.calls.length).toBeGreaterThan(1)
+    await handle.close()
+  })
+
   it('is disabled with deadTimeout 0', async () => {
     const onDead = jest.fn()
     await makeConsumer(

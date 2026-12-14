@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { AccountRole, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
+import { AccountRole, systemAccountUuid, type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { decodeTokenVerbose } from '@hcengineering/server-token'
 
@@ -28,7 +28,7 @@ import {
   performWorkspaceOperation,
   updateWorkspaceInfo
 } from '../serviceOperations'
-import { deleteWorkspace, getWorkspaceInfo } from '../operations'
+import { deleteWorkspace, getWorkspaceInfo, getLoginWithWorkspaceInfo, updateLastVisit } from '../operations'
 import { sweepScheduledDeletions } from '../deletion'
 
 jest.mock('@hcengineering/platform', () => {
@@ -55,7 +55,9 @@ jest.mock('../utils', () => ({
   verifyAdminOtp: jest.fn(),
   notifyWorkspaceDeleted: jest.fn(),
   notifyWorkspaceDeletionScheduled: jest.fn(),
-  logAdminAction: jest.fn()
+  logAdminAction: jest.fn(),
+  getEndpointInfo: jest.fn().mockReturnValue(new Map()),
+  getWorkspaceCollaboratorEndpoint: jest.fn()
 }))
 
 jest.mock('../adminOp', () => ({ ...jest.requireActual('../adminOp'), requireAdminOp: jest.fn() }))
@@ -121,6 +123,20 @@ describe('publishWorkspaceWakeup', () => {
 
     expect(mockQueue.getProducer).toHaveBeenCalledWith(mockCtx, 'workspace-wakeup', 'x')
     expect(mockProducer.send).toHaveBeenCalledWith(mockCtx, workspaceUuid, [{ region: 'x' }])
+  })
+
+  test('does not wait for queue delivery', async () => {
+    mockRegionalQueue()
+    mockProducer.send.mockReturnValue(new Promise(() => {}))
+    const result = await Promise.race([
+      publishWorkspaceWakeup(mockCtx, mockDb, workspaceUuid, 'x').then(() => 'done'),
+      new Promise((resolve) => {
+        setTimeout(() => {
+          resolve('blocked')
+        }, 30)
+      })
+    ])
+    expect(result).toBe('done')
   })
 
   test('empty region goes to the bare topic', async () => {
@@ -212,6 +228,19 @@ describe('updateWorkspaceInfo wakeup', () => {
     expect(mockDb.workspace.findOne).toHaveBeenCalledWith({ uuid: workspaceUuid })
     expect(mockQueue.getProducer).toHaveBeenCalledWith(mockCtx, 'workspace-wakeup', 'us')
     expect(mockProducer.send).toHaveBeenCalledWith(mockCtx, workspaceUuid, [{ region: 'us' }])
+  })
+
+  test('region lookup failure does not fail committed handoff', async () => {
+    ;(mockDb.workspace.findOne as jest.Mock).mockRejectedValueOnce(new Error('database unavailable'))
+    await expect(
+      updateWorkspaceInfo(mockCtx, mockDb, null, 'token', {
+        workspaceUuid,
+        event: 'migrate-backup-done',
+        version: { major: 1, minor: 0, patch: 0 },
+        progress: 50
+      })
+    ).resolves.toBeUndefined()
+    expect(mockCtx.error).toHaveBeenCalled()
   })
 
   test('progress event does not trigger wakeup', async () => {
@@ -468,5 +497,65 @@ describe('getWorkspaceInfo dormant wakeup', () => {
     await getWorkspaceInfo(mockCtx, mockDb, null, 'token', { updateLastVisit: true })
 
     expect(mockProducer.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('last visit wakeups', () => {
+  const ctx = { warn: jest.fn(), error: jest.fn(), info: jest.fn() } as unknown as MeasureContext
+  const old = Date.now() - 10 * 24 * 60 * 60 * 1000
+  const db = {
+    workspaceStatus: { find: jest.fn(), update: jest.fn() },
+    workspace: { find: jest.fn() },
+    getAccountWorkspaces: jest.fn(),
+    getWorkspaceRoles: jest.fn(),
+    socialId: { find: jest.fn() },
+    person: { findOne: jest.fn() }
+  } as unknown as AccountDB
+
+  beforeEach(() => {
+    mockRegionalQueue((key) => (key === accountPlugin.metadata.WsLivenessDays ? 7 : undefined))
+    ;(db.workspaceStatus.find as jest.Mock).mockResolvedValue([{ workspaceUuid, mode: null, lastVisit: old }])
+    ;(db.workspace.find as jest.Mock).mockResolvedValue([{ uuid: workspaceUuid, region: 'us' }])
+    ;(db.getAccountWorkspaces as jest.Mock).mockResolvedValue([
+      { uuid: workspaceUuid, region: 'us', status: { mode: 'active', lastVisit: old } }
+    ])
+    ;(db.getWorkspaceRoles as jest.Mock).mockResolvedValue(new Map())
+    ;(db.socialId.find as jest.Mock).mockResolvedValue([{ _id: 'social' }])
+    ;(db.person.findOne as jest.Mock).mockResolvedValue({ uuid: 'user', firstName: 'A', lastName: 'B' })
+  })
+
+  test('system update wakes dormant null-mode workspaces', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: systemAccountUuid })
+    await updateLastVisit(ctx, db, null, 'token', { ids: [workspaceUuid] })
+    expect(mockProducer.send).toHaveBeenCalledWith(ctx, workspaceUuid, [{ region: 'us' }])
+  })
+
+  test('system update does not query workspaces when liveness is disabled', async () => {
+    mockRegionalQueue()
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: systemAccountUuid })
+    ;(db.workspaceStatus.find as jest.Mock).mockClear()
+    await updateLastVisit(ctx, db, null, 'token', { ids: [workspaceUuid] })
+    expect(db.workspaceStatus.find).not.toHaveBeenCalled()
+  })
+
+  test('fresh and disabled workspaces do not trigger region lookup', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: systemAccountUuid })
+    ;(db.workspaceStatus.find as jest.Mock).mockResolvedValue([
+      { workspaceUuid, mode: 'active', lastVisit: Date.now() },
+      { workspaceUuid: 'disabled', mode: 'active', lastVisit: old, isDisabled: true }
+    ])
+    await updateLastVisit(ctx, db, null, 'token', { ids: [workspaceUuid] })
+    expect(db.workspace.find).not.toHaveBeenCalled()
+    expect(mockProducer.send).not.toHaveBeenCalled()
+  })
+
+  test('login wakes the selected dormant workspace', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+      account: 'user',
+      workspace: workspaceUuid,
+      extra: { service: 'test' }
+    })
+    await getLoginWithWorkspaceInfo(ctx, db, null, 'token')
+    expect(mockProducer.send).toHaveBeenCalledWith(ctx, workspaceUuid, [{ region: 'us' }])
   })
 })

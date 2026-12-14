@@ -279,6 +279,13 @@ describe('workspace service shutdown', () => {
       const { serveWorkspaceAccount } = jest.requireActual('../index')
       const serveCtx = { ...ctx, newChild: jest.fn(() => ctx) }
       serveWorkspaceAccount(serveCtx, queue, { major: 0, minor: 7, patch: 0 }, [], [], {}, onClose)
+      expect(queue.createConsumer).toHaveBeenCalledWith(
+        expect.anything(),
+        'workspace-wakeup',
+        expect.any(String),
+        expect.any(Function),
+        { deleteGroupOnClose: true, deadTimeout: 0 }
+      )
       const close = process
         .listeners('SIGTERM')
         .find((listener) => previousListeners.get('SIGTERM')?.has(listener) !== true)

@@ -162,7 +162,7 @@ export function serveWorkspaceAccount (
     async (_ctx, _msg) => {
       worker.wakeup()
     },
-    { deleteGroupOnClose: true }
+    { deleteGroupOnClose: true, deadTimeout: 0 }
   )
 
   void worker

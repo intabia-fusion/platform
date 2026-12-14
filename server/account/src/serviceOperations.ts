@@ -1594,8 +1594,7 @@ export async function updateWorkspaceInfo (
   if (event === 'migrate-clean-done') {
     await publishWorkspaceWakeup(ctx, db, workspaceUuid, wsStatus?.targetRegion ?? '')
   } else if (event === 'migrate-backup-done' || event === 'archiving-backup-done') {
-    const ws = await getWorkspaceById(db, workspaceUuid)
-    await publishWorkspaceWakeup(ctx, db, workspaceUuid, ws?.region ?? '')
+    await publishWorkspaceWakeup(ctx, db, workspaceUuid, undefined)
   }
 }
 

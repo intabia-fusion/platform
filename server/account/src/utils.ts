@@ -2126,7 +2126,7 @@ export async function publishWorkspaceWakeup (
     ctx.error('Failed to resolve workspace region for wakeup', { workspaceUuid, err })
     return
   }
-  await publishToWorkspaceRegion(ctx, db, workspaceUuid, QueueTopic.WorkspaceWakeup, [{ region: r }], r)
+  void publishToWorkspaceRegion(ctx, db, workspaceUuid, QueueTopic.WorkspaceWakeup, [{ region: r }], r)
 }
 
 /** Signal that workspace membership changed so seat-count consumers (transactor/billing) refresh now. */

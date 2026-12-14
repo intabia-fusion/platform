@@ -2314,6 +2314,18 @@ export async function getWorkspacesInfo (
   return workspaces
 }
 
+// Dormant workspace is excluded from upgrade selection by last_visit; this visit makes it
+// eligible again, so wake the workers to upgrade it right away.
+function isDormantWorkspace (status: WorkspaceInfoWithStatus['status'], now: number): boolean {
+  const days = getMetadata(accountPlugin.metadata.WsLivenessDays)
+  return (
+    days !== undefined &&
+    !status.isDisabled &&
+    (status.mode === 'active' || status.mode == null) &&
+    (status.lastVisit ?? 0) <= now - days * 24 * 60 * 60 * 1000
+  )
+}
+
 /**
  * @public
  */
@@ -2337,7 +2349,17 @@ export async function updateLastVisit (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
-  await db.workspaceStatus.update({ workspaceUuid: { $in: ids } }, { lastVisit: Date.now() })
+  const now = Date.now()
+  const statuses =
+    getMetadata(accountPlugin.metadata.WsLivenessDays) === undefined || ids.length === 0
+      ? []
+      : await db.workspaceStatus.find({ workspaceUuid: { $in: ids } })
+  const dormantIds = statuses.filter((status) => isDormantWorkspace(status, now)).map((status) => status.workspaceUuid)
+  const workspaces = dormantIds.length === 0 ? [] : await db.workspace.find({ uuid: { $in: dormantIds } })
+  await db.workspaceStatus.update({ workspaceUuid: { $in: ids } }, { lastVisit: now })
+  for (const ws of workspaces) {
+    await publishWorkspaceWakeup(ctx, db, ws.uuid, ws.region ?? '')
+  }
 }
 
 export async function getWorkspaceInfo (
@@ -2377,14 +2399,7 @@ export async function getWorkspaceInfo (
   }
 
   if (!isGuest && updateLastVisit && !isAdmin) {
-    const wsLivenessDays = getMetadata(accountPlugin.metadata.WsLivenessDays)
-    const wsLivenessMs = wsLivenessDays !== undefined ? wsLivenessDays * 24 * 60 * 60 * 1000 : undefined
-    // Dormant workspace is excluded from upgrade selection by last_visit; this visit makes it
-    // eligible again, so wake the workers to upgrade it right away.
-    const wasDormant =
-      wsLivenessMs !== undefined &&
-      workspace.status.mode === 'active' &&
-      (workspace.status.lastVisit ?? 0) < Date.now() - wsLivenessMs
+    const wasDormant = isDormantWorkspace(workspace.status, Date.now())
 
     await db.workspaceStatus.update({ workspaceUuid }, { lastVisit: Date.now() })
 
@@ -2710,7 +2725,11 @@ export async function getLoginWithWorkspaceInfo (
 
   for (const ws of userWorkspaces) {
     if (ws.uuid === workspace) {
+      const wasDormant = isDormantWorkspace(ws.status, Date.now())
       await db.workspaceStatus.update({ workspaceUuid: workspace }, { lastVisit: Date.now() })
+      if (wasDormant) {
+        await publishWorkspaceWakeup(ctx, db, ws.uuid, ws.region ?? '')
+      }
       break
     }
   }

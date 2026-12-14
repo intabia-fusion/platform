@@ -114,6 +114,7 @@ export interface PlatformQueue {
       regions?: string[] // Subscribe to this topic of the given regions (one consumer) instead of the own region
       // For a per-instance group (random group id per start): drop the group on close, not after offset retention
       deleteGroupOnClose?: boolean
+      deadTimeout?: number // Milliseconds without Kafka before exit; 0 disables the watchdog
     }
   ) => ConsumerHandle
 
