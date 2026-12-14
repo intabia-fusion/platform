@@ -954,6 +954,32 @@ export async function isOtpValid (db: AccountDB, socialId: PersonId, code: strin
 
 // ===== Admin-operation OTP (destructive admin actions) =====
 
+/**
+ * Append an authentication or account security event with the caller address. Never throws: a failed
+ * log must not roll back a sign in or an operation that already happened.
+ */
+export async function recordAccountAccess (
+  ctx: MeasureContext,
+  db: AccountDB,
+  account: AccountUuid,
+  meta?: Meta,
+  operation?: string,
+  createdOn?: number
+): Promise<void> {
+  if (meta?.clientIp === undefined || meta.clientIp === '') return
+  try {
+    await db.recordAccountAccess({
+      accountUuid: account,
+      ip: meta.clientIp,
+      userAgent: meta.userAgent,
+      operation: operation ?? meta.method ?? 'unknown',
+      createdOn: createdOn ?? Date.now()
+    })
+  } catch (err) {
+    ctx.warn('Failed to record account access', { account, err })
+  }
+}
+
 // OTP for destructive admin ops is emailed to the admin; login TTL (60s) is too short, use 5 min.
 /**
  * Append an entry to the admin audit trail. Never throws: a failed log must not roll back

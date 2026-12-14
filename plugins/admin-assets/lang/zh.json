@@ -284,6 +284,11 @@
     "StorageCanFree": "可释放",
     "StorageObjects": "对象",
     "StorageEmpty": "没有可清理的对象。",
-    "StorageCalculate": "计算清理空间"
+    "StorageCalculate": "计算清理空间",
+    "AccessHistory": "访问历史",
+    "AccessHistoryError": "无法加载访问历史",
+    "NoAccessHistory": "无访问事件",
+    "IpAddress": "IP 地址",
+    "Device": "设备"
   }
 }

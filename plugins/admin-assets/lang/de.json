@@ -284,6 +284,11 @@
     "StorageCanFree": "Freigebbar",
     "StorageObjects": "Objekte",
     "StorageEmpty": "Keine Objekte zur Bereinigung.",
-    "StorageCalculate": "Bereinigung berechnen"
+    "StorageCalculate": "Bereinigung berechnen",
+    "AccessHistory": "Zugriffsverlauf",
+    "AccessHistoryError": "Zugriffsverlauf konnte nicht geladen werden",
+    "NoAccessHistory": "Keine Zugriffsereignisse",
+    "IpAddress": "IP-Adresse",
+    "Device": "Gerät"
   }
 }

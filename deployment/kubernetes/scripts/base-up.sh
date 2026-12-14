@@ -130,6 +130,31 @@ esac
 
 ensure_livekit_ports
 ensure_traefik_https_port "$(published_https_port)"
+
+# The platform chart publishes mailpit from platform-base under each stand's host. Traefik's
+# Kubernetes CRD provider refuses a service in another namespace unless this is enabled; the local
+# k3s Traefik is configured through its HelmChartConfig. kind gets the same flag in
+# stands/kind/traefik.values.yaml.
+ensure_traefik_cross_namespace() {
+  [ "$STAND_RUNTIME" = k3d ] || return 0
+  log "allowing cross-namespace IngressRoute services in Traefik"
+  kc apply -f - <<'EOF'
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      - "--providers.kubernetescrd.allowCrossNamespace=true"
+EOF
+  # The k3s Helm controller upgrades Traefik asynchronously; the stand route is created later.
+  kc -n "$TRAEFIK_NS" rollout status deployment/traefik --timeout=180s >/dev/null 2>&1 || \
+    warn "Traefik did not roll out after the cross-namespace setting; /_mailpit may fall through to the front"
+}
+ensure_traefik_cross_namespace
+
 kc get nodes >/dev/null
 log "cluster nodes:"
 kc get nodes -o wide | sed 's/^/   /'

@@ -95,6 +95,7 @@ import {
 import {
   type Account,
   type AccountDB,
+  type AccountAccess,
   type EmailOtpState,
   type AccountMethodHandler,
   type LoginInfo,
@@ -179,6 +180,7 @@ import {
   publishMembersChanged,
   parseEnvInt,
   publishWorkspaceWakeup,
+  recordAccountAccess,
   recordFailedLoginAttempt,
   resetFailedLoginAttempts,
   resetLoginOtpMisses,
@@ -281,7 +283,8 @@ export async function login (
   params: {
     email: string
     password: string
-  }
+  },
+  meta?: Meta
 ): Promise<LoginInfo> {
   const { email, password } = params
 
@@ -324,6 +327,7 @@ export async function login (
     }
 
     if (!verifyPassword(password, existingAccount.hash, existingAccount.salt)) {
+      await recordAccountAccess(ctx, db, existingAccount.uuid, meta, `${meta?.method ?? 'login'}.failed`)
       try {
         await recordFailedLoginAttempt(db, existingAccount.uuid)
       } catch (err) {
@@ -345,6 +349,7 @@ export async function login (
         ? { billingAdmin: 'true', authMethod: 'password' }
         : { authMethod: 'password' }
     ctx.info('Login succeeded', { email, normalizedEmail, isConfirmed, emailSocialId, ...extraToken })
+    await recordAccountAccess(ctx, db, existingAccount.uuid, meta)
 
     return {
       account: existingAccount.uuid,
@@ -371,9 +376,10 @@ export async function loginOtp (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { email: string }
+  params: { email: string },
+  meta?: Meta
 ): Promise<OtpInfo> {
-  return await requestEmailOtp(ctx, db, branding, token, params)
+  return await requestEmailOtp(ctx, db, branding, token, params, true, meta)
 }
 
 export async function requestEmailOtp (
@@ -385,7 +391,8 @@ export async function requestEmailOtp (
     email: string
     consent?: { personalData: unknown, rules: unknown }
   },
-  allowSignUp: boolean = true
+  allowSignUp: boolean = true,
+  meta?: Meta
 ): Promise<OtpInfo> {
   if (typeof params.email !== 'string' || params.email === '') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
@@ -397,12 +404,16 @@ export async function requestEmailOtp (
   checkFieldLength(ctx, 'email', email, MAX_EMAIL_LENGTH)
   checkEmailFormat(email)
   ensureNotAiBot(email)
+  const emailSocialId = await getEmailSocialId(db, email)
+  const existingAccount =
+    emailSocialId === null ? null : await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
   if (!allowSignUp || isLicenseExpired()) {
-    const socialId = await getEmailSocialId(db, email)
-    const account = socialId === null ? null : await db.account.findOne({ uuid: socialId.personUuid as AccountUuid })
-    if (account === null) {
+    if (existingAccount === null) {
       return { sent: true, retryOn: Date.now() + getOtpRetryDelayMs() }
     }
+  }
+  if (existingAccount !== null && emailSocialId?.verifiedOn != null) {
+    await recordAccountAccess(ctx, db, existingAccount.uuid, meta)
   }
   const code = randomInt(0, 1000000).toString().padStart(6, '0')
   const now = Date.now()
@@ -421,6 +432,10 @@ export async function requestEmailOtp (
     state.createdOn = now
     state.expiresOn = now + ttl
     state.attempts = 0
+    state.source =
+      (existingAccount === null || emailSocialId?.verifiedOn == null) && meta?.clientIp != null && meta.clientIp !== ''
+        ? { clientIp: meta.clientIp, userAgent: meta.userAgent, method: meta.method }
+        : null
     return { retryOn: now + delay, locked: false, issued: true }
   })
   if (issued.locked) {
@@ -475,7 +490,8 @@ export async function confirmEmailOtp (
     consent?: { personalData: unknown, rules: unknown }
   },
   allowSignUp: boolean = true,
-  markOnboarding: boolean = true
+  markOnboarding: boolean = true,
+  meta?: Meta
 ): Promise<LoginInfo> {
   if (
     typeof params.email !== 'string' ||
@@ -539,16 +555,29 @@ export async function confirmEmailOtp (
       return { kind: 'invalid' as const }
     }
     ensureNotBlocked(identity.account)
+    const source = state.source
+    const issuedOn = state.createdOn
     state.code = null
     state.misses = 0
     state.missedOn = 0
-    return { kind: 'success' as const, identity }
+    return { kind: 'success' as const, identity, source, issuedOn }
   })
   if (result.kind === 'consent') {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, { consentRequired: true }))
   }
   if (result.kind === 'invalid') {
-    if (before !== null) await notifyLoginLock(ctx, db, branding, before)
+    if (before !== null) {
+      if (before.verifiedOn != null) {
+        await recordAccountAccess(
+          ctx,
+          db,
+          before.personUuid as AccountUuid,
+          meta,
+          `${meta?.method ?? 'confirmEmailOtp'}.failed`
+        )
+      }
+      await notifyLoginLock(ctx, db, branding, before)
+    }
     throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
   }
   const { identity } = result
@@ -561,6 +590,10 @@ export async function confirmEmailOtp (
     (isAdminEmail(email) || isBillingAdminEmail(email))
   const login = await finishOtpLogin(db, identity.socialId, email, identity.account, adminOtp)
   if (adminOtp && login.token !== undefined) await logAdminAction(ctx, db, login.token, 'admin_session')
+  if (result.source != null) {
+    await recordAccountAccess(ctx, db, identity.account.uuid, result.source, undefined, result.issuedOn)
+  }
+  await recordAccountAccess(ctx, db, identity.account.uuid, meta)
   return markOnboarding ? { ...login, created: identity.created } : login
 }
 
@@ -569,7 +602,8 @@ async function verifyEmailOtp (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { email: string, code: string }
+  params: { email: string, code: string },
+  meta?: Meta
 ): Promise<LoginInfo> {
   if (
     typeof params.email !== 'string' ||
@@ -591,16 +625,24 @@ async function verifyEmailOtp (
     if (!checkEmailOtp(state, params.code, Date.now())) return null
     const identity = await verify(accountUuid)
     if (identity === null) return null
+    const source = state.source
+    const issuedOn = state.createdOn
     state.code = null
     state.misses = 0
     state.missedOn = 0
-    return identity
+    return { identity, source, issuedOn }
   })
   if (result === null) {
+    await recordAccountAccess(ctx, db, accountUuid, meta, `${meta?.method ?? 'validateOtp'}.failed`)
     if (before !== null) await notifyLoginLock(ctx, db, branding, before)
     throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
   }
-  return await finishOtpLogin(db, result.socialId, email, result.account)
+  const login = await finishOtpLogin(db, result.identity.socialId, email, result.identity.account)
+  if (result.source != null) {
+    await recordAccountAccess(ctx, db, result.identity.account.uuid, result.source, undefined, result.issuedOn)
+  }
+  await recordAccountAccess(ctx, db, result.identity.account.uuid, meta)
+  return login
 }
 
 /**
@@ -732,15 +774,16 @@ export async function validateOtp (
     code: string
     password?: string
     action?: 'verify'
-  }
+  },
+  meta?: Meta
 ): Promise<LoginInfo> {
   const { email, code, action } = params
 
   if (action !== 'verify') {
-    return await confirmEmailOtp(ctx, db, branding, token, { email, code }, false, false)
+    return await confirmEmailOtp(ctx, db, branding, token, { email, code }, false, false, meta)
   }
 
-  return await verifyEmailOtp(ctx, db, branding, token, { email, code })
+  return await verifyEmailOtp(ctx, db, branding, token, { email, code }, meta)
 }
 
 /** The login result after a proven email: a code or a one-time link. */
@@ -785,7 +828,8 @@ export async function loginByLink (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { token: string }
+  params: { token: string },
+  meta?: Meta
 ): Promise<LoginInfo> {
   const invalid = new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
   if (params.token == null || params.token === '') {
@@ -807,7 +851,9 @@ export async function loginByLink (
   await confirmHulyIds(ctx, db, targetAccount.uuid)
   ctx.info('Link login success', { socialId: emailSocialId._id })
 
-  return await finishOtpLogin(db, emailSocialId, emailSocialId.value, targetAccount)
+  const login = await finishOtpLogin(db, emailSocialId, emailSocialId.value, targetAccount)
+  await recordAccountAccess(ctx, db, login.account, meta)
+  return login
 }
 
 export async function createWorkspace (
@@ -1356,7 +1402,7 @@ export async function join (
     ...workspaceJoinInfo.invite
   })
 
-  const { token, account } = await login(ctx, db, branding, _token, { email: workspaceJoinInfo.email, password })
+  const { token, account } = await login(ctx, db, branding, _token, { email: workspaceJoinInfo.email, password }, meta)
 
   if (token == null) {
     return {
@@ -1823,7 +1869,8 @@ export async function changePassword (
   params: {
     oldPassword: string
     newPassword: string
-  }
+  },
+  meta?: Meta
 ): Promise<void> {
   const { oldPassword, newPassword } = params
 
@@ -1848,6 +1895,7 @@ export async function changePassword (
   assertPasswordPolicy(newPassword)
 
   await setPassword(ctx, db, branding, accountUuid, newPassword)
+  await recordAccountAccess(ctx, db, accountUuid, meta)
 
   ctx.info('Password changed', { accountUuid })
 }
@@ -1857,7 +1905,8 @@ export async function requestPasswordReset (
   db: AccountDB,
   branding: Branding | null,
   _token: string,
-  params: { email: string }
+  params: { email: string },
+  meta?: Meta
 ): Promise<void> {
   const { email } = params
 
@@ -1880,6 +1929,8 @@ export async function requestPasswordReset (
     await sendNoAccountEmail(ctx, branding, normalizedEmail)
     return
   }
+
+  await recordAccountAccess(ctx, db, account.uuid, meta)
 
   const mailQueue = getMetadata(accountPlugin.metadata.MailQueue)
   const front = getFrontUrl(branding)
@@ -1919,7 +1970,8 @@ export async function restorePassword (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { password: string }
+  params: { password: string },
+  meta?: Meta
 ): Promise<LoginInfo> {
   const { password } = params
 
@@ -1958,7 +2010,7 @@ export async function restorePassword (
     await db.socialId.update({ key: emailSocialId.key }, { verifiedOn: Date.now() })
   }
 
-  return await login(ctx, db, branding, token, { email, password })
+  return await login(ctx, db, branding, token, { email, password }, meta)
 }
 
 export async function leaveWorkspace (
@@ -2176,9 +2228,13 @@ export async function requestOperationOtp (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  _params: Record<string, unknown>
+  _params: Record<string, unknown>,
+  meta?: Meta
 ): Promise<OtpInfo> {
-  return await sendOperationOtp(ctx, db, branding, token)
+  const result = await sendOperationOtp(ctx, db, branding, token)
+  const { account } = decodeTokenVerbose(ctx, token)
+  await recordAccountAccess(ctx, db, account, meta)
+  return result
 }
 
 export async function deleteWorkspace (
@@ -2932,6 +2988,34 @@ export async function getAccountInfo (
   }
 }
 
+/** The caller's last ten authentication and account security events with the country of each address. */
+export async function getAccessHistory (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string
+): Promise<AccountAccess[]> {
+  const { account, extra, grant } = decodeTokenVerbose(ctx, token)
+  if (
+    extra?.apikey != null ||
+    grant != null ||
+    extra?.guest === 'true' ||
+    account === systemAccountUuid ||
+    account === readOnlyGuestAccountUuid ||
+    account === GUEST_ACCOUNT
+  ) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  }
+  const rows = await db.accountAccess.find({ accountUuid: account }, { createdOn: 'descending' }, 10)
+  return rows.map(({ accountUuid, ip, userAgent, operation, createdOn }) => ({
+    accountUuid,
+    ip,
+    userAgent,
+    operation,
+    createdOn
+  }))
+}
+
 export async function ensurePerson (
   ctx: MeasureContext,
   db: AccountDB,
@@ -3128,7 +3212,8 @@ async function addEmailSocialId (
   token: string,
   params: {
     email: string
-  }
+  },
+  meta?: Meta
 ): Promise<OtpInfo> {
   const { email } = params
   const { account } = decodeTokenVerbose(ctx, token)
@@ -3166,7 +3251,8 @@ async function addEmailSocialId (
     targetSocialId = { ...newSocialId, _id, key: buildSocialIdString(newSocialId) }
   }
 
-  return await requestEmailOtp(ctx, db, branding, token, { email: targetSocialId.value })
+  await recordAccountAccess(ctx, db, account, meta)
+  return await requestEmailOtp(ctx, db, branding, token, { email: targetSocialId.value }, true)
 }
 
 async function addHulyAssistantSocialId (
@@ -3321,7 +3407,8 @@ export async function deleteAccount (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { uuid?: AccountUuid, otpCode?: string, force?: boolean }
+  params: { uuid?: AccountUuid, otpCode?: string, force?: boolean },
+  meta?: Meta
 ): Promise<void> {
   const { account, extra } = decodeAdminToken(token)
   if (extra?.adminSession === 'true' && (params.uuid == null || params.uuid === account)) {
@@ -3375,6 +3462,7 @@ export async function deleteAccount (
 
   const deleteOn = deletionDeadline()
   await db.account.update({ uuid }, { deleteOn })
+  await recordAccountAccess(ctx, db, uuid, meta)
   await notifyAccountDeletion(ctx, db, branding, uuid, deleteOn)
   await logAdminAction(ctx, db, token, 'account_delete_scheduled', uuid, label)
 }
@@ -3384,7 +3472,9 @@ export async function cancelAccountDeletion (
   ctx: MeasureContext,
   db: AccountDB,
   branding: Branding | null,
-  token: string
+  token: string,
+  _params?: Record<string, unknown>,
+  meta?: Meta
 ): Promise<void> {
   const { account } = decodeTokenVerbose(ctx, token)
 
@@ -3392,6 +3482,7 @@ export async function cancelAccountDeletion (
   if ((await db.account.findOne({ uuid: account }))?.deleteOn == null) return
 
   await db.account.update({ uuid: account }, { deleteOn: undefined })
+  await recordAccountAccess(ctx, db, account, meta)
   ctx.info('Account deletion cancelled', { account })
   await notifyAccountDeletionCancelled(ctx, db, branding, account)
 }
@@ -4329,7 +4420,8 @@ export async function loginWithApiKey (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { key: string }
+  params: { key: string },
+  meta?: Meta
 ): Promise<WorkspaceLoginInfo> {
   const { key } = params
   if (key == null || key === '') {
@@ -4388,7 +4480,9 @@ export async function loginWithApiKey (
     exp: Math.floor((now + (secret.tokenTtlMs ?? defaultApiKeyTokenTtlMs)) / 1000)
   })
 
-  return await selectWorkspace(ctx, db, branding, interimToken, { workspaceUrl: '', kind: 'external' })
+  const login = await selectWorkspace(ctx, db, branding, interimToken, { workspaceUrl: '', kind: 'external' })
+  await recordAccountAccess(ctx, db, login.account, meta)
+  return login
 }
 
 export type AccountMethods =
@@ -4453,6 +4547,7 @@ export type AccountMethods =
   | 'getMailboxSecret'
   | 'deleteMailbox'
   | 'getAccountInfo'
+  | 'getAccessHistory'
   | 'isReadOnlyGuest'
   | 'addEmailSocialId'
   | 'addHulyAssistantSocialId'
@@ -4498,7 +4593,8 @@ export function getMethods (
 ): Partial<Record<AccountMethods, AccountMethodHandler>> {
   const passwordLogin = wrap(login)
   const emailOtpHandler = wrap(
-    async (ctx, db, branding, token, params) => await requestEmailOtp(ctx, db, branding, token, params, hasSignUp)
+    async (ctx, db, branding, token, params, meta) =>
+      await requestEmailOtp(ctx, db, branding, token, params, hasSignUp, meta)
   )
   const adminOtp = wrap(
     async (ctx, db, branding, _token, params) => await sendAdminLoginCode(ctx, db, branding, params.email)
@@ -4514,7 +4610,8 @@ export function getMethods (
     return await emailOtpHandler(ctx, db, branding, request, token, meta)
   }
   const confirmOtp = wrap(
-    async (ctx, db, branding, token, params) => await confirmEmailOtp(ctx, db, branding, token, params, hasSignUp)
+    async (ctx, db, branding, token, params, meta) =>
+      await confirmEmailOtp(ctx, db, branding, token, params, hasSignUp, true, meta)
   )
   const adminConfirm = wrap(
     async (_ctx, db, _branding, _token, params) => await createAdminSessionWithCode(db, params.email, params.code)
@@ -4539,11 +4636,11 @@ export function getMethods (
     },
     loginAsGuest: wrap(loginAsGuest),
     ...(hasSignUp ? { signUp: wrap(signUp) } : {}),
-    validateOtp: wrap(async (ctx, db, branding, token, params) => {
+    validateOtp: wrap(async (ctx, db, branding, token, params, meta) => {
       if (!useOtp && params.action !== 'verify') {
         throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
       }
-      return await validateOtp(ctx, db, branding, token, params)
+      return await validateOtp(ctx, db, branding, token, params, meta)
     }),
     loginByLink: wrap(loginByLink),
     createWorkspace: wrap(createWorkspace),
@@ -4625,6 +4722,7 @@ export function getMethods (
     getMailboxOptions: wrap(getMailboxOptions),
     getMailboxSecret: wrap(getMailboxSecret),
     getAccountInfo: wrap(getAccountInfo),
+    getAccessHistory: wrap(getAccessHistory),
     isReadOnlyGuest: wrap(isReadOnlyGuest),
 
     /* SERVICE METHODS */

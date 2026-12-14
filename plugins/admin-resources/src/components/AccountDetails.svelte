@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { AccountAggregatedInfo, AccountActivityStats } from '@hcengineering/account-client'
+  import type { AccountAggregatedInfo, AccountActivityStats, AccountAccessInfo } from '@hcengineering/account-client'
   import type { SocialIdType } from '@hcengineering/core'
   import { getEmbeddedLabel } from '@hcengineering/platform'
   import { copyTextToClipboard, isAdminUser, isBillingAdminUser, MessageBox } from '@hcengineering/presentation'
@@ -169,13 +169,21 @@
   const ACTIVITY_WEEKS = 12
 
   let stats: AccountActivityStats | null = null
+  let accessHistory: AccountAccessInfo[] = []
+  let accessHistoryError = false
   let loading = true
 
   async function load (): Promise<void> {
     loading = true
     try {
       const from = Date.now() - ACTIVITY_WEEKS * 7 * 24 * 3600 * 1000
-      stats = await accountClient.getAccountActivityStats(account.uuid, from).catch(() => null)
+      const [statsResult, history] = await Promise.all([
+        accountClient.getAccountActivityStats(account.uuid, from).catch(() => null),
+        accountClient.getAccountAccessHistory(account.uuid).catch(() => null)
+      ])
+      stats = statsResult
+      accessHistoryError = history === null
+      accessHistory = history ?? []
     } finally {
       loading = false
     }
@@ -367,6 +375,36 @@
         </table>
       </div>
     {/if}
+
+    <div class="fs-title mt-3 mb-1"><Label label={adminRes.string.AccessHistory} /></div>
+    {#if accessHistoryError}
+      <div class="error-color"><Label label={adminRes.string.AccessHistoryError} /></div>
+    {:else if accessHistory.length === 0}
+      <div class="content-dark-color"><Label label={adminRes.string.NoAccessHistory} /></div>
+    {:else}
+      <div class="scroll-list">
+        <table class="info-table">
+          <thead>
+            <tr>
+              <th><Label label={adminRes.string.LastActivity} /></th>
+              <th><Label label={adminRes.string.Operation} /></th>
+              <th><Label label={adminRes.string.IpAddress} /></th>
+              <th><Label label={adminRes.string.Device} /></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each accessHistory as entry}
+              <tr>
+                <td>{fmtDate(entry.createdOn)}</td>
+                <td>{entry.operation}</td>
+                <td>{entry.ip}</td>
+                <td class="device-cell" title={entry.userAgent ?? ''}>{entry.userAgent ?? '-'}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
   {/if}
 </Dialog>
 
@@ -406,5 +444,11 @@
   }
   .edit-inline {
     width: 5rem;
+  }
+  .device-cell {
+    max-width: 18rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

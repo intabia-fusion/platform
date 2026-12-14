@@ -284,6 +284,11 @@
     "StorageCanFree": "Peut être libéré",
     "StorageObjects": "Objets",
     "StorageEmpty": "Aucun objet à nettoyer.",
-    "StorageCalculate": "Calculer le nettoyage"
+    "StorageCalculate": "Calculer le nettoyage",
+    "AccessHistory": "Historique d'accès",
+    "AccessHistoryError": "Impossible de charger l'historique d'accès",
+    "NoAccessHistory": "Aucun événement d'accès",
+    "IpAddress": "Adresse IP",
+    "Device": "Appareil"
   }
 }

@@ -284,6 +284,11 @@
     "StorageCanFree": "Can be freed",
     "StorageObjects": "Objects",
     "StorageEmpty": "There are no objects to clean up.",
-    "StorageCalculate": "Calculate cleanup"
+    "StorageCalculate": "Calculate cleanup",
+    "AccessHistory": "Access history",
+    "AccessHistoryError": "Failed to load access history",
+    "NoAccessHistory": "No access events",
+    "IpAddress": "IP address",
+    "Device": "Device"
   }
 }

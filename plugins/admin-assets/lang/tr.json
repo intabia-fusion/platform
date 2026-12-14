@@ -284,6 +284,11 @@
     "StorageCanFree": "Boşaltılabilir",
     "StorageObjects": "Nesneler",
     "StorageEmpty": "Temizlenecek nesne yok.",
-    "StorageCalculate": "Temizlemeyi hesapla"
+    "StorageCalculate": "Temizlemeyi hesapla",
+    "AccessHistory": "Erişim geçmişi",
+    "AccessHistoryError": "Erişim geçmişi yüklenemedi",
+    "NoAccessHistory": "Erişim olayı yok",
+    "IpAddress": "IP adresi",
+    "Device": "Cihaz"
   }
 }

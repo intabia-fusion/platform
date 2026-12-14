@@ -284,6 +284,11 @@
     "StorageCanFree": "Lze uvolnit",
     "StorageObjects": "Objekty",
     "StorageEmpty": "Žádné objekty k vyčištění.",
-    "StorageCalculate": "Vypočítat čištění"
+    "StorageCalculate": "Vypočítat čištění",
+    "AccessHistory": "Historie přístupů",
+    "AccessHistoryError": "Historii přístupů se nepodařilo načíst",
+    "NoAccessHistory": "Žádné události přístupu",
+    "IpAddress": "IP adresa",
+    "Device": "Zařízení"
   }
 }

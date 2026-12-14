@@ -14,6 +14,7 @@
 // limitations under the License.
 //
 import { type Sql, type TransactionSql } from 'postgres'
+import { isDeepStrictEqual } from 'node:util'
 import { grantsPlan, type OnboardingState } from '@hcengineering/account-client'
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 
@@ -55,6 +56,7 @@ import type {
   OtpPurpose,
   WorkspaceInvite,
   AccountEvent,
+  AccountAccess,
   SocialId,
   WorkspaceData,
   WorkspaceStatus,
@@ -597,6 +599,7 @@ export class PostgresAccountDB implements AccountDB {
   workspace: PostgresDbCollection<Workspace, 'uuid'>
   workspaceStatus: PostgresDbCollection<WorkspaceStatus>
   accountEvent: PostgresDbCollection<AccountEvent>
+  accountAccess: PostgresDbCollection<AccountAccess>
   otp: PostgresDbCollection<OTP>
   invite: PostgresDbCollection<WorkspaceInvite, 'id'>
   shortLink: PostgresDbCollection<ShortLink, 'id'>
@@ -641,6 +644,11 @@ export class PostgresAccountDB implements AccountDB {
     this.accountEvent = new PostgresDbCollection<AccountEvent>('account_events', client, {
       ns,
       timestampFields: ['time'],
+      withRetryClient
+    })
+    this.accountAccess = new PostgresDbCollection<AccountAccess>('account_access', client, {
+      ns,
+      timestampFields: ['createdOn'],
       withRetryClient
     })
     this.otp = new PostgresDbCollection<OTP>('otp', client, { ns, timestampFields: ['expiresOn', 'createdOn'] })
@@ -1680,6 +1688,7 @@ export class PostgresAccountDB implements AccountDB {
 
   async deleteAccount (accountUuid: AccountUuid): Promise<void> {
     await this.withRetry(async (rTx) => {
+      await rTx.unsafe(`SELECT uuid FROM ${this.account.getTableName()} WHERE uuid = $1 FOR UPDATE`, [accountUuid])
       const socialIds = await this.socialId.find({ personUuid: accountUuid }, undefined, undefined, rTx)
 
       for (const socialIdObj of socialIds) {
@@ -1716,6 +1725,7 @@ export class PostgresAccountDB implements AccountDB {
       await this.workspacePermission.deleteMany({ accountUuid }, rTx)
 
       await this.userProfile.deleteMany({ personUuid: accountUuid }, rTx)
+      await this.accountAccess.deleteMany({ accountUuid }, rTx)
 
       // This removes the account along with the password if any
       await this.account.deleteMany({ uuid: accountUuid }, rTx)
@@ -2246,6 +2256,29 @@ export class PostgresAccountDB implements AccountDB {
     })
   }
 
+  async recordAccountAccess (access: AccountAccess): Promise<void> {
+    const table = this.accountAccess.getTableName()
+    // The log is a rolling tail: a busy account keeps its last 20 events, the API returns 10.
+    // Insert and trim in one transaction so a concurrent request cannot leave an extra row behind.
+    await this.withRetry(async (tx) => {
+      const [account] = await tx.unsafe(`SELECT uuid FROM ${this.account.getTableName()} WHERE uuid = $1 FOR UPDATE`, [
+        access.accountUuid
+      ])
+      if (account === undefined) return
+      await this.accountAccess.insertOne(access, tx)
+      await tx.unsafe(
+        `DELETE FROM ${table}
+         WHERE account_uuid = $1 AND id NOT IN (
+           SELECT id FROM ${table}
+           WHERE account_uuid = $1
+           ORDER BY created_on DESC, id DESC
+           LIMIT 20
+         )`,
+        [access.accountUuid]
+      )
+    })
+  }
+
   async withEmailOtp<T>(
     email: string,
     fn: (
@@ -2271,14 +2304,14 @@ export class PostgresAccountDB implements AccountDB {
       const [row] = await tx.unsafe(`SELECT * FROM ${this.ns}.email_otp WHERE email = $1 FOR UPDATE`, [email])
       const state: EmailOtpState = {
         code: row.code,
+        source: row.source,
         createdOn: Number(row.created_on),
         expiresOn: Number(row.expires_on),
         attempts: Number(row.attempts),
         misses: Number(row.misses),
         missedOn: Number(row.missed_on)
       }
-      const previousMisses = state.misses
-      const previousMissedOn = state.missedOn
+      const previousState = { ...state }
       const resolve = async (
         allowSignUp: boolean,
         onboarding?: OnboardingState,
@@ -2381,12 +2414,22 @@ export class PostgresAccountDB implements AccountDB {
         return { socialId: { ...socialId, personUuid: accountUuid, verifiedOn }, account }
       }
       const result = await fn(state, resolve, verify)
+      if (isDeepStrictEqual(state, previousState)) return result
       await tx.unsafe(
         `UPDATE ${this.ns}.email_otp SET code = $2, created_on = $3, expires_on = $4,
-          attempts = $5, misses = $6, missed_on = $7 WHERE email = $1`,
-        [email, state.code, state.createdOn, state.expiresOn, state.attempts, state.misses, state.missedOn]
+          attempts = $5, misses = $6, missed_on = $7, source = $8::jsonb WHERE email = $1`,
+        [
+          email,
+          state.code,
+          state.createdOn,
+          state.expiresOn,
+          state.attempts,
+          state.misses,
+          state.missedOn,
+          state.code === null || state.source == null ? null : state.source
+        ]
       )
-      if (state.misses !== previousMisses || state.missedOn !== previousMissedOn) {
+      if (state.misses !== previousState.misses || state.missedOn !== previousState.missedOn) {
         await tx.unsafe(
           `UPDATE ${this.ns}.social_id SET login_otp_misses = $2, login_otp_missed_on = $3
            WHERE type = 'email' AND value = $1`,

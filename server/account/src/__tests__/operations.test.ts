@@ -58,6 +58,7 @@ import {
   getPerson,
   getSocialIds,
   getAccountInfo,
+  getAccessHistory,
   createAccessLink,
   getSubscriptions,
   getLicenseInfo,
@@ -178,6 +179,9 @@ describe('account operations', () => {
     person: {
       findOne: jest.fn()
     },
+    accountAccess: {
+      find: jest.fn()
+    },
     socialId: {
       findOne: jest.fn(),
       find: jest.fn().mockResolvedValue([])
@@ -202,6 +206,35 @@ describe('account operations', () => {
       workspace: mockWorkspace.uuid,
       extra: {}
     })
+  })
+
+  test('getAccessHistory returns the caller rows without internal fields', async () => {
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: mockAccount.uuid, extra: {} })
+    ;(mockDb.accountAccess.find as jest.Mock).mockResolvedValue([
+      {
+        id: '7',
+        accountUuid: mockAccount.uuid,
+        ip: '203.0.113.9',
+        userAgent: 'test-agent',
+        operation: 'login',
+        createdOn: 42
+      }
+    ])
+
+    await expect(getAccessHistory(mockCtx, mockDb, mockBranding, mockToken)).resolves.toEqual([
+      {
+        accountUuid: mockAccount.uuid,
+        ip: '203.0.113.9',
+        userAgent: 'test-agent',
+        operation: 'login',
+        createdOn: 42
+      }
+    ])
+    expect(mockDb.accountAccess.find).toHaveBeenCalledWith(
+      { accountUuid: mockAccount.uuid },
+      { createdOn: 'descending' },
+      10
+    )
   })
 
   test.each([
@@ -2163,6 +2196,7 @@ describe('account operations', () => {
     })
     const mockDb = {
       resetEmailOtpMisses: jest.fn(),
+      recordAccountAccess: jest.fn(),
       withEmailOtp: async (_email: string, fn: any) =>
         await fn(
           otpState,
@@ -2640,6 +2674,38 @@ describe('account operations', () => {
         const methods = getMethods(false)
         expect(methods.loginOtp).toBeDefined()
         expect(methods.requestEmailOtp).toBeDefined()
+      })
+
+      test('records the request address only for an existing account', async () => {
+        const socialId: SocialId = {
+          _id: 'id' as PersonId,
+          personUuid: mockPersonId,
+          type: SocialIdType.EMAIL,
+          value: mockEmail,
+          verifiedOn: 1,
+          key: `email:${mockEmail}`
+        }
+        jest.spyOn(utils, 'getEmailSocialId').mockResolvedValue(socialId)
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue({ uuid: mockPersonId })
+
+        await requestEmailOtp(mockCtx, mockDb, mockBranding, mockToken, { email: mockEmail }, true, {
+          clientIp: '203.0.113.7',
+          method: 'loginOtp'
+        })
+        expect(mockDb.recordAccountAccess).toHaveBeenCalledWith({
+          accountUuid: mockPersonId,
+          ip: '203.0.113.7',
+          userAgent: undefined,
+          operation: 'loginOtp',
+          createdOn: expect.any(Number)
+        })
+        ;(mockDb.recordAccountAccess as jest.Mock).mockClear()
+        ;(mockDb.account.findOne as jest.Mock).mockResolvedValue(null)
+        await requestEmailOtp(mockCtx, mockDb, mockBranding, mockToken, { email: mockEmail }, true, {
+          clientIp: '203.0.113.8',
+          method: 'loginOtp'
+        })
+        expect(mockDb.recordAccountAccess).not.toHaveBeenCalled()
       })
 
       test('disables public OTP methods when configured', async () => {

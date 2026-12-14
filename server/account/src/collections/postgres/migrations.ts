@@ -136,7 +136,35 @@ export function getMigrations (ns: string, flavor: DBFlavor): [string, string][]
     getV63Migration(ns, flavor),
     getV64Migration(ns),
     getV65Migration(ns, flavor),
-    getV66Migration(ns)
+    getV66Migration(ns),
+    getV67Migration(ns, flavor),
+    getV68Migration(ns)
+  ]
+}
+
+function getV68Migration (ns: string): [string, string] {
+  return ['account_db_v68_email_otp_source', `ALTER TABLE ${ns}.email_otp ADD COLUMN IF NOT EXISTS source JSONB;`]
+}
+
+function getV67Migration (ns: string, flavor: DBFlavor): [string, string] {
+  const types = dbTypes[flavor]
+  return [
+    'account_db_v67_account_access',
+    /* Authentication and account security events with the address they came from. No FK on purpose:
+       the log must not block account or person deletion. */
+    `
+    CREATE TABLE IF NOT EXISTS ${ns}.account_access (
+        id ${types.autoIncrementInt8(ns)} PRIMARY KEY,
+        account_uuid UUID NOT NULL,
+        ip ${types.string} NOT NULL,
+        user_agent ${types.string},
+        operation ${types.string} NOT NULL,
+        created_on ${types.int8} NOT NULL DEFAULT current_epoch_ms()
+    );
+
+    CREATE INDEX IF NOT EXISTS account_access_account_idx
+    ON ${ns}.account_access (account_uuid, created_on DESC);
+    `
   ]
 }
 

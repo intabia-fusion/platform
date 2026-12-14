@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { parseEnvInt } from '@hcengineering/account'
+import { clientAddress, parseEnvInt } from '@hcengineering/account'
 import { type RateLimitInfo, SlidingWindowRateLimitter } from '@hcengineering/rpc'
 import { type IncomingHttpHeaders } from 'http'
 import { isIPv6 } from 'net'
@@ -49,15 +49,16 @@ const trustedProxyHops = parseEnvInt(process.env.TRUSTED_PROXY_HOPS, 1)
 
 /**
  * Trusted proxies append to x-forwarded-for on the right; the left entries are whatever the
- * client sent. The key is the entry the outermost trusted proxy appended, counted from the
- * right. The koa app has no `app.proxy`, so without the header the key is the ingress address.
+ * client sent. Returns the entry the outermost trusted proxy appended, counted from the right.
+ * The koa app has no `app.proxy`, so without the header this is the ingress address.
  */
+export function trustedClientAddress (headers: IncomingHttpHeaders, ip: string): string {
+  return clientAddress(headers, ip, trustedProxyHops)
+}
+
+/** The rate limit key of the client: the trusted address, IPv6 collapsed to its /64. */
 export function clientKey (headers: IncomingHttpHeaders, ip: string): string {
-  if (trustedProxyHops <= 0) return addressKey(ip)
-  const fwd = headers['x-forwarded-for']
-  const entries = ((Array.isArray(fwd) ? fwd.join(',') : fwd) ?? '').split(',')
-  const parts = entries.map((h) => h.trim()).filter((h) => h !== '')
-  return addressKey(parts.length === 0 ? ip : parts[Math.max(parts.length - trustedProxyHops, 0)])
+  return addressKey(trustedClientAddress(headers, ip))
 }
 
 // An IPv6 client owns a whole /64 and could walk it past the limit, so the prefix is the key.

@@ -15,6 +15,8 @@
 
 import {
   AccountRole,
+  readOnlyGuestAccountUuid,
+  systemAccountUuid,
   type AccountUuid,
   type Branding,
   type BrandingMap,
@@ -22,7 +24,7 @@ import {
   type WorkspaceMode,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { PlatformError } from '@hcengineering/platform'
+import platform, { PlatformError } from '@hcengineering/platform'
 import { decodeTokenVerbose, isLicenseExpired } from '@hcengineering/server-token'
 
 import {
@@ -34,8 +36,9 @@ import {
   purgeAccount,
   sweepScheduledDeletions
 } from '../deletion'
-import { requireAdminOp } from '../adminOp'
-import { cancelAccountDeletion, deleteAccount, deleteWorkspace } from '../operations'
+import { isHumanAdminLogin, requireAdminOp, requireAdminSession } from '../adminOp'
+import * as adminLogin from '../adminLogin'
+import { cancelAccountDeletion, deleteAccount, deleteWorkspace, getMethods } from '../operations'
 import { performWorkspaceOperation } from '../serviceOperations'
 import * as serviceOperations from '../serviceOperations'
 import * as utils from '../utils'
@@ -49,12 +52,14 @@ jest.mock('@hcengineering/server-token', () => ({
   isHumanAdmin: jest.requireActual('@hcengineering/server-token').isHumanAdmin,
   decodeTokenVerbose: jest.fn(),
   decodeAdminToken: jest.fn((token) => (decodeTokenVerbose as jest.Mock)(undefined, token)),
+  TokenError: jest.requireActual('@hcengineering/server-token').TokenError,
   generateToken: jest.fn()
 }))
 
 jest.mock('../adminOp', () => ({
   requireAdminOp: jest.fn(),
   requireAdminSession: jest.fn(),
+  checkAdminIdentity: jest.fn(),
   isHumanAdminLogin: jest.fn(),
   verifyAdminOtpLimited: jest.fn()
 }))
@@ -636,5 +641,177 @@ describe('cancelAccountDeletion', () => {
     await cancelAccountDeletion(ctx, fake.db, null, 'token')
 
     expect(notify).not.toHaveBeenCalled()
+  })
+
+  test('RPC records server metadata instead of caller parameters', async () => {
+    const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid, deleteOn: Date.now() + DAY }])
+    const record = jest.fn().mockResolvedValue(undefined)
+    ;(fake.db as any).recordAccountAccess = record
+    jest.spyOn(utils, 'notifyAccountDeletionCancelled').mockResolvedValue(undefined)
+
+    const response = await getMethods(false, false).cancelAccountDeletion?.(
+      ctx,
+      fake.db,
+      null,
+      { id: 1, params: { clientIp: '192.0.2.1', method: 'forged' } },
+      'token',
+      { clientIp: '198.51.100.1', userAgent: 'test', method: 'cancelAccountDeletion' }
+    )
+
+    expect(response.error).toBeUndefined()
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountUuid: 'p1',
+        ip: '198.51.100.1',
+        userAgent: 'test',
+        operation: 'cancelAccountDeletion'
+      })
+    )
+  })
+})
+
+describe('access history RPC', () => {
+  beforeEach(() => {
+    jest.restoreAllMocks()
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'p1' as AccountUuid, extra: {} })
+  })
+
+  test('RPC refuses personal API key access to account history', async () => {
+    const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid }])
+    const find = jest.fn().mockResolvedValue([])
+    ;(fake.db as any).accountAccess = { find }
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'p1', extra: { apikey: 'key' } })
+
+    const response = await getMethods(false, false).getAccessHistory?.(
+      ctx,
+      fake.db,
+      null,
+      { id: 1, params: {} },
+      'token'
+    )
+
+    expect(response.error.code).toBe(platform.status.Forbidden)
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['grant', { account: 'p1', extra: {}, grant: { workspace: 'ws' } }],
+    ['system service', { account: systemAccountUuid, extra: { service: 'workspace' } }],
+    ['read-only guest', { account: readOnlyGuestAccountUuid, extra: {} }],
+    ['document guest', { account: utils.GUEST_ACCOUNT, extra: { guest: 'true' } }]
+  ])('RPC refuses %s access to account history', async (_label, payload) => {
+    const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid }])
+    const find = jest.fn().mockResolvedValue([])
+    ;(fake.db as any).accountAccess = { find }
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue(payload)
+    const response = await getMethods(false, false).getAccessHistory?.(
+      ctx,
+      fake.db,
+      null,
+      { id: 1, params: {} },
+      'token'
+    )
+    expect(response.error?.code).toBe(platform.status.Forbidden)
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  test('RPC allows a user token carrying its issuing service', async () => {
+    const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid }])
+    const find = jest.fn().mockResolvedValue([])
+    ;(fake.db as any).accountAccess = { find }
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+      account: 'p1',
+      extra: { service: 'account', authMethod: 'otp' }
+    })
+    const response = await getMethods(false, false).getAccessHistory?.(
+      ctx,
+      fake.db,
+      null,
+      { id: 1, params: {} },
+      'token'
+    )
+    expect(response.error).toBeUndefined()
+    expect(find).toHaveBeenCalledWith({ accountUuid: 'p1' }, { createdOn: 'descending' }, 10)
+  })
+
+  test.each([undefined, null, '', [], ['p1', 'p2'], { $ne: null }, 'not-a-uuid'])(
+    'RPC refuses invalid account %p before reading history',
+    async (account) => {
+      const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid }])
+      const find = jest.fn().mockResolvedValue([])
+      ;(fake.db as any).accountAccess = { find }
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'p1', extra: {} })
+
+      const response = await getMethods(false, false).getAccountAccessHistory?.(
+        ctx,
+        fake.db,
+        null,
+        { id: 1, params: { account } },
+        'token'
+      )
+
+      expect(response.error.code).toBe(platform.status.BadRequest)
+      expect(find).not.toHaveBeenCalled()
+    }
+  )
+})
+
+describe('OTP access history RPC', () => {
+  beforeEach(() => {
+    jest.restoreAllMocks()
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: 'p1', extra: {} })
+    ;(isHumanAdminLogin as jest.Mock).mockReturnValue(true)
+    jest.spyOn(utils, 'sendOperationOtp').mockResolvedValue({ sent: true, retryOn: 1 })
+    jest.spyOn(utils, 'logAdminAction').mockResolvedValue(undefined)
+  })
+
+  test.each(['requestOperationOtp', 'requestAdminOperationOtp', 'verifyAdminSession'] as const)(
+    '%s records the existing account and server metadata',
+    async (method) => {
+      const fake = fakeDb([], [{ uuid: 'p1' as AccountUuid }])
+      const record = jest.fn().mockResolvedValue(undefined)
+      ;(fake.db as any).recordAccountAccess = record
+      const response = await getMethods(false, false)[method]?.(
+        ctx,
+        fake.db,
+        null,
+        { id: 1, params: { otpCode: '123456' } },
+        'token',
+        { clientIp: '198.51.100.1', userAgent: 'test', method }
+      )
+      expect(response.error).toBeUndefined()
+      expect(record).toHaveBeenCalledTimes(1)
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountUuid: 'p1',
+          ip: '198.51.100.1',
+          userAgent: 'test',
+          operation: method
+        })
+      )
+    }
+  )
+
+  test('admin-only session does not record access for a nonexistent account', async () => {
+    const fake = fakeDb()
+    const record = jest.fn().mockResolvedValue(undefined)
+    ;(fake.db as any).recordAccountAccess = record
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({
+      account: 'admin',
+      extra: { adminSession: 'true', adminEmail: 'admin@example.com' }
+    })
+    const send = jest.spyOn(adminLogin, 'sendAdminOtp').mockResolvedValue({ sent: true, retryOn: 1 })
+    const response = await getMethods(false, false).requestAdminOperationOtp?.(
+      ctx,
+      fake.db,
+      null,
+      { id: 1, params: { otpCode: '123456' } },
+      'token',
+      { clientIp: '198.51.100.1', method: 'requestAdminOperationOtp' }
+    )
+    expect(response.error).toBeUndefined()
+    expect(requireAdminSession).toHaveBeenCalledWith(ctx, 'token')
+    expect(send).toHaveBeenCalledWith(ctx, fake.db, null, 'admin@example.com', 'operation')
+    expect(record).not.toHaveBeenCalled()
   })
 })

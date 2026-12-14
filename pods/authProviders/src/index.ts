@@ -101,7 +101,7 @@ export function registerProviders (
       pending.last,
       pending.socialKey,
       signUpDisabled,
-      undefined,
+      request,
       undefined,
       true
     )

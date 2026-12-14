@@ -40,6 +40,14 @@ config:
 dbInit:
   enabled: true   # host/user/password берутся из контракта platform-base
 
+# The dev stand publishes the mailbox UI under its own host. Auth is mandatory for a published
+# Traefik route; these are dev-only credentials, not a secret (local stand, localhost TLS).
+mailpit:
+  path: /_mailpit
+  auth:
+    enabled: true
+    users: "admin:$2y$05$JlkUMCiFFREt.YCiZOdmv.aaDiodXKetATqQBa7avZNJAMrYkkFU."
+
 secrets:
   loveSecret:
     apiKey: "dev-love-api-key"
@@ -76,6 +84,10 @@ services:
   account:
     memRequired: 96
     memLimits: 192
+    # The chart default "pg|PostgreSQL" adds a region that the single-region dev config does not
+    # serve: the create-workspace form sends region "pg" and the workspace stays pending forever.
+    # Empty = region names come from /var/cfg/region-config.yaml only (single '' region).
+    regionInfo: ""
   rekoni:
     memRequired: 96
     memLimits: 192
