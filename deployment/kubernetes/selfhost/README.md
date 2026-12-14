@@ -117,6 +117,21 @@ otel:
 Если проверка нужна, передай заголовок сервисам через `secrets.platform.uptraceDsn`:
 `authorization=Bearer <team api key>`.
 
+## Внешний OpenObserve
+
+Для отправки телеметрии во внешний OpenObserve добавь в values platform-base следующие настройки.
+
+```yaml
+monitoring-openobserve:
+  endpoint: https://observe.example.com/api/default
+  authSecret: openobserve-otlp
+  authSecretKey: OTLP_AUTHORIZATION
+```
+
+Заранее создай в namespace platform-base Secret `openobserve-otlp` с ключом `OTLP_AUTHORIZATION`.
+Значение ключа - полный заголовок `Basic <base64(email:password)>` без завершающего перевода строки.
+Обнови релиз platform-base. Удали `otel.OTEL_EXPORTER_OTLP_ENDPOINT` из values platform и обнови релиз platform.
+
 ## Частичный external
 
 Если снаружи только часть сервисов, не бери `base-external.yaml` (он выключает всё):

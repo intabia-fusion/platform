@@ -1,9 +1,10 @@
 {{- /*
 Shared metrics path for the local stands: services export OTLP (metrics, traces, logs) to this
-collector, and Prometheus scrapes the collector's Prometheus endpoint. Metrics only - the stand
-traffic is tiny, traces/logs are dropped so they do not fill the VM.
+collector, and Prometheus scrapes the collector when metrics are enabled. An optional external
+OTLP backend receives metrics, traces and logs.
 */}}
-{{- if .Values.metrics.enabled }}
+{{- $openobserve := index .Values "monitoring-openobserve" }}
+{{- if or .Values.metrics.enabled $openobserve.endpoint }}
 {{- $m := .Values.metrics.otelCollector }}
 ---
 apiVersion: v1
@@ -47,13 +48,23 @@ spec:
         image: '{{ $m.image }}'
         imagePullPolicy: IfNotPresent
         args: ["--config=/etc/otel/config.yaml"]
+{{- if $openobserve.endpoint }}
+        env:
+        - name: OPENOBSERVE_AUTHORIZATION
+          valueFrom:
+            secretKeyRef:
+              name: {{ required "monitoring-openobserve.authSecret is required when endpoint is set" $openobserve.authSecret | quote }}
+              key: {{ required "monitoring-openobserve.authSecretKey is required when endpoint is set" $openobserve.authSecretKey | quote }}
+{{- end }}
         ports:
         - name: otlp-grpc
           containerPort: 4317
         - name: otlp-http
           containerPort: 4318
+{{- if .Values.metrics.enabled }}
         - name: prometheus
           containerPort: 8889
+{{- end }}
         resources:
           requests:
             memory: '{{ $m.memRequired }}Mi'
@@ -92,8 +103,10 @@ spec:
   - name: otlp-http
     port: 4318
     targetPort: 4318
+{{- if .Values.metrics.enabled }}
   - name: prometheus
     port: 8889
     targetPort: 8889
+{{- end }}
 
 {{- end }}

@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,7 +14,7 @@
 // limitations under the License.
 //
 
-import { type ClientSocketFactory } from '@hcengineering/client'
+import { type ClientSocketFactory, type ClientFactoryOptions } from '@hcengineering/client'
 import {
   CollaborativeDoc,
   type Account,
@@ -226,6 +227,9 @@ export interface ConnectSocketOptions {
    * If not provided, a default WebSocket implementation will be used
    */
   socketFactory?: ClientSocketFactory
+
+  /** Observe the client connection and reconnection events. */
+  onConnect?: ClientFactoryOptions['onConnect']
 
   /**
    * Optional timeout duration for the connection attempt in milliseconds

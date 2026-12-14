@@ -46,6 +46,7 @@
     "docker-love": "./common/scripts/docker-love.sh && pnpm docker:up:love",
     "docker:up": "docker compose -f ./dev/docker-compose.yaml up -d --force-recreate",
     "docker:selfhost": "bash ./common/scripts/docker-selfhost.sh",
+    "stand:help": "node ./common/scripts/stand-help.mjs",
     "stand:base:up": "bash ./deployment/kubernetes/scripts/base-up.sh",
     "stand:configure": "bash ./deployment/kubernetes/scripts/configure.sh",
     "stand:base:down": "bash ./deployment/kubernetes/scripts/base-down.sh",

@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -106,12 +107,13 @@ async function createClient (
     return import(/* webpackChunkName: "client" */ '@hcengineering/client-resources')
   })
 
-  const { socketFactory, connectionTimeout } = options
+  const { socketFactory, connectionTimeout, onConnect } = options
 
   const clientFactory = await getResource(client.function.GetClient)
   const connection = await clientFactory(token, endpoint, {
     socketFactory,
-    connectionTimeout
+    connectionTimeout,
+    onConnect
   })
 
   return new PlatformClientImpl(url, workspaceUuid, token, config, connection, account, collaboratorEndpoint)

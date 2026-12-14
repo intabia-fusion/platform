@@ -110,6 +110,9 @@ if [ "${STAND_MONITORING:-0}" = 1 ]; then
       -q "truncate table if exists default.$t" >/dev/null
   done
   log "trace tables truncated for this run"
+elif [ "${STAND_MONITORING:-0}" = openobserve ]; then
+  kc apply -f "$K8S_DIR/stands/$STAND_NAME/openobserve.yaml"
+  kc -n monitoring rollout status deploy/openobserve --timeout=180s
 fi
 
 # Claim the stand before the destructive steps below. deploy.sh acquires again once the stand is

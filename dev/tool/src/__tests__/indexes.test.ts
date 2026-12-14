@@ -16,7 +16,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as yaml from 'js-yaml'
-import { safeIndexRe, type IndexesFile } from '../indexes'
+import { getDBClient } from '@hcengineering/postgres'
+import { applyIndexes, safeIndexRe, type IndexesFile } from '../indexes'
+
+jest.mock('@hcengineering/postgres', () => ({
+  ...jest.requireActual('@hcengineering/postgres'),
+  getDBClient: jest.fn()
+}))
 
 describe('safeIndexRe', () => {
   // Dumped from production by dump-indexes; sync-indexes must accept every definition it produces.
@@ -42,4 +48,15 @@ describe('safeIndexRe', () => {
   ])('rejects %s', (def) => {
     expect(safeIndexRe.test(def)).toBe(false)
   })
+})
+
+it('reports failed index creation after attempting restoration', async () => {
+  const close = jest.fn()
+  const unsafe = jest.fn().mockRejectedValue(new Error('database error'))
+  jest.mocked(getDBClient).mockReturnValue({ getClient: async () => ({ unsafe }), close } as any)
+  const ctx = { info: jest.fn(), error: jest.fn() } as any
+  const file = join(__dirname, '../../../../tests/indexes.yaml')
+  await expect(applyIndexes(ctx, 'postgres://test', file, true)).rejects.toThrow('failed to apply')
+  expect(unsafe).toHaveBeenCalled()
+  expect(close).toHaveBeenCalled()
 })

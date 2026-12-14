@@ -28,7 +28,7 @@ data:
   S3_BACKUP_REGION: {{ include "platformBase.s3BackupRegion" . | quote }}
   S3_BACKUP_LOCATION: {{ include "platformBase.s3BackupLocation" . | quote }}
   REDIS_HOST: {{ include "platformBase.redisHost" . | quote }}
-  {{- if .Values.metrics.enabled }}
+  {{- if or .Values.metrics.enabled (index .Values "monitoring-openobserve" "endpoint") }}
   OTEL_EXPORTER_OTLP_ENDPOINT: {{ printf "http://otel-collector.%s.svc.cluster.local:4318" .Release.Namespace | quote }}
   {{- end }}
   SMTP_HOST: {{ printf "mailpit.%s.svc.cluster.local" .Release.Namespace | quote }}

@@ -9,6 +9,12 @@
 # checked without running the tool.
 tool_backend() {
     local lib
+    case "${STAND_BACKEND:-}" in
+        k3s) echo k8s; return ;;
+        compose) echo compose; return ;;
+        '') ;;
+        *) echo "unknown STAND_BACKEND: $STAND_BACKEND" >&2; return 1 ;;
+    esac
     lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../deployment/kubernetes/scripts/lib.sh"
     command -v kubectl >/dev/null 2>&1 || { echo compose; return 0; }
     [ -f "$lib" ] || { echo compose; return 0; }
@@ -29,7 +35,20 @@ tool_backend() {
     fi
 }
 
-if [ "$(tool_backend)" = k8s ]; then
+BACKEND="$(tool_backend)" || exit 1
+if [ "${TOOL_FROM_NODE:-0}" != 1 ]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if [ "$BACKEND" = k8s ]; then
+        export STAND_BACKEND=k3s
+    else
+        export STAND_BACKEND=compose
+    fi
+    if [ "${PG_DIRECT:-0}" = 1 ]; then
+        exec node "$SCRIPT_DIR/tool-pg.mjs" --direct "$@"
+    fi
+    exec node "$SCRIPT_DIR/tool-pg.mjs" "$@"
+fi
+if [ "$BACKEND" = k8s ]; then
     set -euo pipefail
 
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -42,6 +61,10 @@ if [ "$(tool_backend)" = k8s ]; then
     SANITY_NS="$(stand_namespace sanity)"
     SANITY_HOST="$(stand_host sanity)"
     SANITY_DATA="$(stand_data sanity)"
+    [ -n "$SANITY_NS" ] && [ -n "$SANITY_HOST" ] && [ -n "$SANITY_DATA" ] || {
+        echo "incomplete Kubernetes sanity stand configuration" >&2
+        exit 1
+    }
     STAND_PORT="$(published_https_port)"
     STAND_URL="https://${SANITY_HOST}:${STAND_PORT}"
     WS_URL="wss://${SANITY_HOST}:${STAND_PORT}"
@@ -55,7 +78,32 @@ if [ "$(tool_backend)" = k8s ]; then
     fi
 
     ARGS=("$@")
-    ARGS=("${ARGS[@]/indexes.yaml//workspace/tests/indexes.yaml}")
+    INDEX_FILE=""
+    POD_INDEX_FILE=""
+    case "${ARGS[0]:-}" in
+        dump-indexes|apply-indexes)
+            INDEX_FILE="${ARGS[1]:?index file required}"
+            POD_INDEX_FILE="/tmp/stand-indexes-$$.yaml"
+            if [ "${ARGS[0]}" = apply-indexes ]; then
+                kc -n "$SANITY_NS" exec -i stand-tool -- sh -c 'cat > "$1"' _ "$POD_INDEX_FILE"
+            fi
+            ARGS[1]="$POD_INDEX_FILE"
+            ;;
+    esac
+    cleanup_index_file() {
+        [ -z "$POD_INDEX_FILE" ] || kc -n "$SANITY_NS" exec stand-tool -- rm -f "$POD_INDEX_FILE" || true
+    }
+    trap cleanup_index_file EXIT
+    for i in "${!ARGS[@]}"; do
+        case "${ARGS[$i]}" in
+            indexes.yaml) ARGS[$i]=/workspace/tests/indexes.yaml ;;
+            "$REPO_ROOT"/*) ARGS[$i]="/workspace/${ARGS[$i]#"$REPO_ROOT"/}" ;;
+        esac
+    done
+    if [ "${ARGS[0]:-}" = dump-indexes ]; then
+        exec 3>&1
+        exec 1>&2
+    fi
     kc -n "$SANITY_NS" exec stand-tool -- env \
         MODEL_VERSION="$MODEL_VERSION" \
         STORAGE_CONFIG="datalake|${STAND_URL}/_datalake" \
@@ -68,21 +116,10 @@ if [ "$(tool_backend)" = k8s ]; then
         QUEUE_CONFIG="$(base_kafka_bootstrap);-${SANITY_DATA}" \
         ELASTIC_URL="http://elastic.${BASE_NAMESPACE}.svc.cluster.local:9200" \
         node ${TOOL_OPTIONS:-} /workspace/dev/tool/bundle/bundle.js "${ARGS[@]}"
+    if [ "${ARGS[0]:-}" = dump-indexes ]; then
+        kc -n "$SANITY_NS" exec stand-tool -- cat "$POD_INDEX_FILE" >&3
+    fi
     exit 0
 fi
-
-export MODEL_VERSION=$(node ../common/scripts/show_version.js)
-export STORAGE_CONFIG="datalake|http://localhost:8083/_datalake"
-export ACCOUNTS_URL=http://localhost:8083/_account
-export PLATFORM_URL=http://localhost:8083
-export REGION_CONFIG_JSON='{"regions":{"":{"transactors":[{"external":"ws://localhost:8083/_tr0","internal":"ws://localhost:8083/_tr0"}],"collaborators":[{"external":"ws://localhost:8083/_cl0","internal":"ws://localhost:8083/_cl0"}]}}}'
-export ACCOUNT_DB_URL=postgresql://postgres:postgres@localhost:6433/postgres
-export SERVER_SECRET=secret
-export DB_URL=postgresql://postgres:postgres@localhost:6433/postgres
-export QUEUE_CONFIG='localhost:19093;-staging'
-
-BUNDLE_PATH="../dev/tool/bundle/bundle.js"
-if [ -f "./bundle.js" ]; then
-  BUNDLE_PATH="./bundle.js"
-fi
-node ${TOOL_OPTIONS} ${BUNDLE_PATH} "$@"
+echo "invalid tool backend" >&2
+exit 1

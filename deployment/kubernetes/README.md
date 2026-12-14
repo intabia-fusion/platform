@@ -14,6 +14,13 @@
   Сервисы шлют OTLP в `monitoring-otel-collector`, UI открывается port-forward'ом;
   наружу чарт пока не публикуется.
 
+Для sanity: `STAND_MONITORING=1 ./tests/dotest-k3d.sh` включает ClickStack,
+`STAND_MONITORING=openobserve ./tests/dotest-k3d.sh` - OpenObserve. Дополнительно
+`STAND_MONITORING_LOGS=1` включает экспорт логов. UI OpenObserve доступен через
+`kubectl -n monitoring port-forward svc/openobserve 5080:5080` на
+`http://127.0.0.1:5080`: `root@example.com` / `Monitoring1!`. Его данные хранятся
+в `emptyDir` и удаляются при пересоздании пода.
+
 Команды (pnpm из корня репозитория):
 
 | Команда | Что делает |

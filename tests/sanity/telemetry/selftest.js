@@ -60,6 +60,53 @@ try {
   assert.strictEqual(accounting.totals.workSec, 1, 'network is not additional work')
   assert.strictEqual(accounting.files[0].seconds, 1, 'file time excludes network')
 
+  const metricsDir = path.join(tmp, 'runs', 'metrics')
+  fs.mkdirSync(metricsDir, { recursive: true })
+  const entries = [
+    { service: 'server', path: 'slow', operations: 10, total: 500, avg: 50 },
+    { service: 'server', path: 'frequent', operations: 100, total: 1000, avg: 10 },
+    { service: 'collector', path: 'client/client.ws.received_bytes', operations: 20, total: 10000000, avg: 500000 }
+  ]
+  fs.writeFileSync(path.join(metricsDir, 'stats.json'), JSON.stringify({ entries, totals: { operations: 130, timeMs: 10001500 }, client: [{ metric: 'client.ws.received_bytes', operations: 20, total: 10000000, avg: 500000 }] }))
+  const dockerRows = [
+    { ts: 1, name: 'sanity-server-1', cpu: 1, mem: 100, rx: 1, tx: 2, dr: 3, dw: 4 },
+    { ts: 1, name: 'sanity-clickstack-1', cpu: 1, mem: 10, rx: 1, tx: 2, dr: 3, dw: 4 },
+    { ts: 2, name: 'sanity-server-1', cpu: 1, mem: 20, rx: 1, tx: 2, dr: 3, dw: 4 },
+    { ts: 2, name: 'sanity-clickstack-1', cpu: 1, mem: 80, rx: 1, tx: 2, dr: 3, dw: 4 }
+  ]
+  fs.writeFileSync(path.join(metricsDir, 'docker.ndjson'), dockerRows.map((r) => JSON.stringify(r)).join('\n'))
+  const metrics = collect(metricsDir, [spec('metrics', ['passed'])])
+  assert.deepStrictEqual(metrics.stats.serverTotals, { operations: 110, timeMs: 1500 })
+  assert.strictEqual(metrics.stats.totals.operations, 130, 'historical totals retain their meaning')
+  assert.strictEqual(metrics.stats.topByAvg[0].path, 'slow')
+  assert.strictEqual(metrics.stats.topByOps[0].path, 'frequent')
+  assert.strictEqual(metrics.stats.services.length, 1, 'client metrics are excluded from services')
+  assert.strictEqual(metrics.docker.totals.memPeak, 180, 'legacy sum remains comparable')
+  assert.strictEqual(metrics.docker.totals.memPeakConcurrent, 110, 'peak is the maximum concurrent sum')
+  const metricsSummary = execFileSync(process.execPath, [path.join(HERE, 'render-summary.js'), '--dir', metricsDir], { encoding: 'utf8' })
+  assert.match(metricsSummary, /1000 entries sorted by total/)
+  assert.match(metricsSummary, /Monitoring containers/)
+  assert.match(metricsSummary, /Longest average/)
+  assert.doesNotMatch(metricsSummary, /\| collector \| client\/client\.ws/)
+  execFileSync(process.execPath, [path.join(HERE, 'render-report.js'), '--dir', metricsDir])
+  const metricsHtml = fs.readFileSync(path.join(metricsDir, 'report.html'), 'utf8')
+  assert.match(metricsHtml, /110 sampled server operations/)
+  assert.match(metricsHtml, /Longest average time/)
+  assert.match(metricsHtml, /Monitoring containers/)
+  const historical = structuredClone(metrics)
+  delete historical.stats.version
+  delete historical.stats.serverTotals
+  historical.stats.top.unshift(entries[2])
+  historical.stats.topByOps.unshift(entries[2])
+  fs.writeFileSync(path.join(metricsDir, 'run.json'), JSON.stringify(historical))
+  execFileSync(process.execPath, [path.join(HERE, 'render-report.js'), '--dir', metricsDir])
+  const historicalHtml = fs.readFileSync(path.join(metricsDir, 'report.html'), 'utf8')
+  assert.match(historicalHtml, /Server totals unavailable for this historical report/)
+  assert.doesNotMatch(historicalHtml, /<td>collector<\/td><td>client\/client\.ws/)
+  fs.unlinkSync(path.join(metricsDir, 'stats.json'))
+  const unavailable = collect(metricsDir, [spec('metrics', ['passed'])])
+  assert.strictEqual(unavailable.stats, undefined, 'failed fetch does not reuse stale stats')
+
   const stopped = collect(path.join(tmp, 'runs', 'stopped'), [
     spec('finished before the stop', ['passed']),
     spec('still running at the stop', ['interrupted']),
@@ -105,7 +152,7 @@ try {
   ].join('\n'))
   const html = render()
   assert.match(html, /Host CPU peak<\/span><b>40%<\/b>/)
-  assert.match(html, /Host memory peak<\/span><b>3.00 GB<\/b>/)
+  assert.match(html, /Host memory peak<\/span><b>3.00 GiB<\/b>/)
   assert.match(html, /Host load peak<\/span><b>2<\/b>/)
   assert.match(html, /<h2>Host CPU<\/h2>/)
   assert.match(html, /<h2>Host memory<\/h2>/)
@@ -113,7 +160,7 @@ try {
   assert.match(html, />10s<\/text>/, 'host and container charts share a time range')
   const hostSummary = summary()
   assert.match(hostSummary, /\| CPU, % of whole machine \| 30% \| 40% \| `[^`]+` \|/)
-  assert.match(hostSummary, /\| RAM, including cache \| 2.0 GB \| 3.0 GB \| `[^`]+` \|/)
+  assert.match(hostSummary, /\| RAM, including cache \| 2.0 GiB \| 3.0 GiB \| `[^`]+` \|/)
   assert.match(hostSummary, /\| Load average, 1 minute \| 1.5 \| 2 \| `[^`]+` \|/)
   fs.unlinkSync(path.join(wholeDir, 'docker.ndjson'))
   delete whole.docker
