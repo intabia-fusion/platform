@@ -41,7 +41,10 @@ jest.mock('@hcengineering/login', () => ({
   __esModule: true,
   default: { metadata: { AccountsUrl: {} } }
 }))
-jest.mock('@hcengineering/platform', () => ({ getMetadata: jest.fn(() => 'test') }))
+jest.mock('@hcengineering/platform', () => ({
+  ...jest.requireActual('@hcengineering/platform'),
+  getMetadata: jest.fn(() => 'test')
+}))
 jest.mock('@hcengineering/presentation', () => ({
   __esModule: true,
   default: { metadata: { WorkspaceUuid: {}, Token: {}, PaymentUrl: {} } },
