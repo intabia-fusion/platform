@@ -111,4 +111,24 @@ for tpl in metrics-node metrics-database; do
     fail "$tpl ConfigMap leaked the Secret name or key"
 done
 
+# Exercise the same values selection as prepare-test-stand.sh for all monitoring modes.
+source "$chart/../../scripts/lib.sh"
+for mode in 0 1 openobserve; do
+  export STAND_MONITORING="$mode"
+  args=()
+  while IFS= read -r value; do args+=(-f "$value"); done < <(stand_values_files sanity)
+  helm template platform "$K8S_DIR/charts/platform" "${args[@]}" \
+    -f "$K8S_DIR/stands/ci/render-check.yaml" > "$tmp/$mode.yaml"
+  case "$mode" in
+    0) if grep -q 'OTEL_EXPORTER_OTLP_ENDPOINT: http://.*monitoring' "$tmp/$mode.yaml"; then fail 'monitoring endpoint present when disabled'; fi ;;
+    1) grep -q 'OTEL_EXPORTER_OTLP_ENDPOINT: http://monitoring-otel-collector.monitoring.svc.cluster.local:4318' "$tmp/$mode.yaml"
+       if grep -q 'openobserve.monitoring.svc.cluster.local' "$tmp/$mode.yaml"; then fail 'OpenObserve endpoint present with ClickStack'; fi ;;
+    openobserve) grep -q 'OTEL_EXPORTER_OTLP_ENDPOINT: http://openobserve.monitoring.svc.cluster.local:5080/api/default' "$tmp/$mode.yaml"
+       grep -q 'uptraceDsn: "authorization=Basic%20cm9vdEBleGFtcGxlLmNvbTpNb25pdG9yaW5nMSE%3D"' "$tmp/$mode.yaml"
+       grep -q 'uptraceDsn: "YXV0aG9yaXphdGlvbj1CYXNpYyUyMGNtOXZkRUJsZUdGdGNHeGxMbU52YlRwTmIyNXBkRzl5YVc1bk1TRSUzRA=="' "$tmp/$mode.yaml"
+       if grep -q 'monitoring-otel-collector.monitoring.svc.cluster.local' "$tmp/$mode.yaml"; then fail 'ClickStack endpoint present with OpenObserve'; fi ;;
+  esac
+done
+grep -A4 'readinessProbe:' "$K8S_DIR/stands/sanity/openobserve.yaml" | grep -q 'path: /healthz'
+grep -A4 'readinessProbe:' "$K8S_DIR/stands/sanity/openobserve.yaml" | grep -q 'port: 5080'
 echo 'monitoring render checks passed'

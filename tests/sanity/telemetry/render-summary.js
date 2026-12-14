@@ -27,7 +27,7 @@ function arg (name, fallback) {
 const sec = (v) => (v == null ? 'n/a' : v >= 60 ? `${Math.floor(v / 60)}m ${Math.round(v % 60)}s` : `${Math.round(v)}s`)
 const bytes = (v) => {
   if (v == null) return 'n/a'
-  const u = ['B', 'KB', 'MB', 'GB', 'TB']
+  const u = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
   let i = 0
   while (v >= 1024 && i < u.length - 1) {
     v /= 1024
@@ -110,6 +110,8 @@ function main () {
   const t = run.totals ?? {}
   const fp = run.fingerprint ?? {}
   const d = run.docker?.totals
+  const isServer = (e) => e.path !== 'client' && !String(e.path ?? '').startsWith('client/')
+  const monitor = (c) => /clickstack|openobserve|hyperdx|clickhouse|otel|monitoring/i.test(c.name)
   const out = []
 
   const title = arg('title', 'Run telemetry')
@@ -144,7 +146,7 @@ function main () {
         [
           [
             sec(d.cpuSeconds),
-            bytes(d.memPeak),
+            d.memPeakConcurrent === undefined ? `${bytes(d.memPeak)} (sum of container peaks)` : `${bytes(d.memPeakConcurrent)} (concurrent)`,
             bytes((d.rx ?? 0) + (d.tx ?? 0)),
             `${bytes(d.diskRead ?? 0)} read / ${bytes(d.diskWrite ?? 0)} write`
           ]
@@ -157,7 +159,7 @@ function main () {
           ['Over the run', 'Shape', 'Peak'],
           [
             ['CPU, % of a core', `\`${sparkline(load.cpu)}\``, `${Math.round(Math.max(...load.cpu))}%`],
-            ['Memory', `\`${sparkline(load.mem)}\``, `${Math.max(...load.mem).toFixed(1)} GB`]
+            ['Memory', `\`${sparkline(load.mem)}\``, `${Math.max(...load.mem).toFixed(1)} GiB`]
           ]
         )
       )
@@ -215,31 +217,46 @@ function main () {
     ...details(
       `Container load (${(run.docker?.containers ?? []).length} pods)`,
       table(
-        ['Container', 'CPU', 'Peak memory', 'Net rx/tx'],
-        (run.docker?.containers ?? []).map((c) => [
+        ['Container', 'CPU', 'Peak memory', 'Net rx/tx', 'Disk read/write'],
+        (run.docker?.containers ?? []).filter((c) => !monitor(c)).slice(0, TOP).map((c) => [
           c.name,
           sec(c.cpuSeconds),
           bytes(c.memPeak),
-          `${bytes(c.rx)} / ${bytes(c.tx)}`
+          `${bytes(c.rx)} / ${bytes(c.tx)}`,
+          `${bytes(c.diskRead)} / ${bytes(c.diskWrite)}`
         ])
       )
     )
   )
 
+  const monitors = (run.docker?.containers ?? []).filter(monitor)
+  if (monitors.length > 0) {
+    out.push(...details('Monitoring containers', table(
+      ['Container', 'CPU', 'Peak memory', 'Net rx/tx', 'Disk read/write'],
+      monitors.map((c) => [c.name, sec(c.cpuSeconds), bytes(c.memPeak), `${bytes(c.rx)} / ${bytes(c.tx)}`, `${bytes(c.diskRead)} / ${bytes(c.diskWrite)}`])
+    )))
+  }
+
   const stats = run.stats
   if (stats !== undefined) {
+    const server = stats.serverTotals
+    const rows = (items) => (items ?? []).filter(isServer).slice(0, TOP).map((e) => [e.service, e.path, num(e.operations), `${num(e.avg)} ms`, sec(e.total / 1000)])
+    out.push('Analytics: up to 1000 entries sorted by total, at least 10 calls per entry. This is a slice, not all traffic; nested measurements may overlap.', '')
+    out.push(...table(['Sampled server operations', 'Operations/s', 'Summed time'], [[
+      num(server?.operations), t.wallSec > 0 && server ? num(Math.round(server.operations / t.wallSec * 10) / 10) : 'n/a',
+      server ? sec(server.timeMs / 1000) : 'n/a'
+    ]]))
     out.push(
       ...details(
-        `Service requests (${num(stats.totals?.operations)} operations)`,
+        'Sampled server operations',
         [
           ...table(
             ['Service', 'Operations', 'Time'],
-            (stats.services ?? []).slice(0, TOP).map((s) => [s.service, num(s.operations), sec(s.timeMs / 1000)])
+            (stats.version === 2 ? stats.services ?? [] : []).slice(0, TOP).map((s) => [s.service, num(s.operations), sec(s.timeMs / 1000)])
           ),
-          ...table(
-            ['Busiest path', 'Operations', 'Avg'],
-            (stats.topByOps ?? []).slice(0, TOP).map((s) => [`${s.service} ${s.path}`, num(s.operations), `${s.avg} ms`])
-          )
+          'Most called:', '', ...table(['Service', 'Path', 'Calls', 'Average', 'Total'], rows(stats.topByOps)),
+          'Longest average:', '', ...table(['Service', 'Path', 'Calls', 'Average', 'Total'], rows(stats.topByAvg ?? [...(stats.top ?? [])].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0)))),
+          'Largest total:', '', ...table(['Service', 'Path', 'Calls', 'Average', 'Total'], rows(stats.top))
         ]
       )
     )
@@ -253,6 +270,7 @@ function main () {
       )
     )
   }
+  else out.push('Service statistics: unavailable.', '')
 
   console.log(out.join('\n'))
 }

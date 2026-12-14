@@ -17,6 +17,7 @@ import { prepareStand, restoreStand, seedStand } from './stand'
 import { k8sStand } from './k8s'
 import { stands } from './stands'
 import { type StandConfig } from './stand'
+import { monitoringOverlay } from './monitoring'
 
 const name = process.argv[2]
 const mode = process.argv[3] ?? 'prepare'
@@ -40,6 +41,12 @@ const extra = (process.env.STAND_EXTRA_COMPOSE ?? '')
   .map((it) => it.trim())
   .filter((it) => it.length > 0)
 
+const monitoring = monitoringOverlay(name, process.env.STAND_BACKEND, process.env.STAND_MONITORING)
+if (monitoring !== undefined) {
+  extra.push(monitoring)
+  process.env.STAND_OTEL_LOGGER_ENABLED = process.env.STAND_MONITORING_LOGS === '1' ? 'true' : 'false'
+  console.log('Monitoring UI: http://127.0.0.1:18082')
+}
 const withOverlays = { ...cfg, composeFiles: [...cfg.composeFiles, ...extra] }
 const k8s = process.env.STAND_BACKEND === 'k3s'
 const target = k8s ? k8sStand(withOverlays) : withOverlays

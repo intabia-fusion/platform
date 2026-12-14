@@ -135,3 +135,5 @@ dev/pen/.state.json
 deployment/kubernetes/.stand/
 # Per-developer stand settings (STAND_MODE, budget); see .env.example
 deployment/kubernetes/.env
+
+/.pnpm-store/

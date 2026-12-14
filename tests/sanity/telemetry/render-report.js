@@ -25,9 +25,9 @@ const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 const fmtBytes = (b) => {
-  if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(2)} GB`
-  if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(0)} MB`
-  return `${(b / 1024).toFixed(0)} KB`
+  if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(2)} GiB`
+  if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(0)} MiB`
+  return `${(b / 1024).toFixed(0)} KiB`
 }
 const fmtSec = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : `${s}s`)
 
@@ -158,6 +158,7 @@ function readStatsSeries (statsPath) {
     } catch {
       continue
     }
+    if (r.path === 'client' || String(r.path ?? '').startsWith('client/')) continue
     const svc = String(r.service ?? '').replace(/^[0-9a-f]{12}-/, '')
     let slot = byTs.get(r.ts)
     if (slot === undefined) {
@@ -210,6 +211,9 @@ function main () {
   const statsSeries = readStatsSeries(path.join(dir, 'stats.ndjson'))
   const fp = run.fingerprint ?? {}
   const t = run.totals ?? {}
+  const isServer = (e) => e.path !== 'client' && !String(e.path ?? '').startsWith('client/')
+  const monitor = (c) => /clickstack|openobserve|hyperdx|clickhouse|otel|monitoring/i.test(c.name)
+  const statsRows = (rows) => (rows ?? []).filter(isServer).map((e) => `<tr><td>${esc(e.service)}</td><td>${esc(e.path)}</td><td class="num">${e.operations}</td><td class="num">${Math.round(e.total / 1000)}s</td><td class="num">${e.avg} ms</td></tr>`).join('')
 
   // Every pod, not a top slice: the charts are stacked, so a quiet container costs a thin band
   // and the sum stays honest.
@@ -229,7 +233,7 @@ function main () {
   if (run.docker !== undefined) {
     cards.push(
       ['CPU', `${fmtSec(run.docker.totals.cpuSeconds)}`, 'summed over containers'],
-      ['Memory', fmtBytes(run.docker.totals.memPeak), 'peaks summed over containers'],
+      ['Memory', fmtBytes(run.docker.totals.memPeakConcurrent ?? run.docker.totals.memPeak), run.docker.totals.memPeakConcurrent === undefined ? 'historical sum of separate container peaks' : 'peak simultaneous total across containers'],
       ['Network', fmtBytes(run.docker.totals.rx + run.docker.totals.tx), 'rx+tx over the run'],
       [
         'Disk',
@@ -255,7 +259,7 @@ function main () {
     ? `<h2>Host CPU</h2>${stackedChart(hostSeries, ['Host'], (r) => r.cpu, { ...loadRange, unit: '%', height: 240 })}`
     : ''
   const hostMemoryChart = hostSeries !== undefined
-    ? `<h2>Host memory</h2><div class="sub">Total memory minus free memory, including cache.</div>${stackedChart(hostSeries, ['Host'], (r) => r.mem, { ...loadRange, unit: ' GB', scale: 1 / 1024 ** 3, height: 240 })}`
+    ? `<h2>Host memory</h2><div class="sub">Total memory minus free memory, including cache.</div>${stackedChart(hostSeries, ['Host'], (r) => r.mem, { ...loadRange, unit: ' GiB', scale: 1 / 1024 ** 3, height: 240 })}`
     : ''
 
   const html = `<meta charset="utf-8">
@@ -312,15 +316,15 @@ ${stackedChart(series, topNames, (r) => r.cpu, { ...loadRange, unit: '%', height
 ${hostCpuChart}
 
 <h2>Memory by container</h2>
-${stackedChart(series, topNames, (r) => r.mem, { ...loadRange, unit: ' GB', scale: 1 / 1024 ** 3, height: 240 })}
+${stackedChart(series, topNames, (r) => r.mem, { ...loadRange, unit: ' GiB', scale: 1 / 1024 ** 3, height: 240 })}
 
 ${hostMemoryChart}
 
 <h2>Network, bytes per second</h2>
-${stackedChart(series, topNames, (r) => r.rx + r.tx, { unit: ' MB', scale: 1 / 1024 ** 2, height: 200 })}
+${stackedChart(series, topNames, (r) => r.rx + r.tx, { unit: ' MiB', scale: 1 / 1024 ** 2, height: 200 })}
 
 <h2>Disk, bytes per second</h2>
-${stackedChart(series, topNames, (r) => (r.dr ?? 0) + (r.dw ?? 0), { unit: ' MB', scale: 1 / 1024 ** 2, height: 200 })}`
+${stackedChart(series, topNames, (r) => (r.dr ?? 0) + (r.dw ?? 0), { unit: ' MiB', scale: 1 / 1024 ** 2, height: 200 })}`
     : '<h2>Container load</h2><p class="empty">No docker.ndjson next to run.json - the sampler never ran.</p>'
 }
 
@@ -365,13 +369,14 @@ ${run.stats.client.map((c) => `<tr><td>${esc(c.metric)}</td><td class="num">${c.
 }
 
 <h2>Services: requests and time</h2>
-<div class="sub">${esc(run.stats.totals?.operations ?? 0)} operations, ${esc(Math.round((run.stats.totals?.timeMs ?? 0) / 1000))}s in total.</div>
-${barList((run.stats.services ?? []).slice(0, 15), (x) => x.operations, (x) => x.service, (x) => `${x.operations} / ${Math.round(x.timeMs / 1000)}s`)}
+<div class="sub">Analytics returns up to 1000 entries sorted by total, with at least 10 calls each. This is a slice, not all traffic; nested measurements may overlap.</div>
+<div class="sub">${run.stats.serverTotals === undefined ? 'Server totals unavailable for this historical report.' : `${esc(run.stats.serverTotals.operations)} sampled server operations, ${t.wallSec > 0 ? (run.stats.serverTotals.operations / t.wallSec).toFixed(1) : 'n/a'} operations/s, ${Math.round(run.stats.serverTotals.timeMs / 1000)}s summed time.`}</div>
+${barList((run.stats.version === 2 ? run.stats.services ?? [] : []).slice(0, 15), (x) => x.operations, (x) => x.service, (x) => `${x.operations} / ${Math.round(x.timeMs / 1000)}s`)}
 
 ${
   statsSeries !== undefined
-    ? `<h2>Requests per second, by service</h2>
-<div class="sub">The series is no finer than the stats push interval (10s by default, 1s under test) -
+    ? `<h2>Sampled operations per second, by service</h2>
+<div class="sub">Per-tick analytics returns up to 500 server entries sorted by total. The series is no finer than the stats push interval (10s by default, 1s under test) -
 spikes shorter than that are invisible.</div>
 ${stackedChart(statsSeries.series, statsSeries.top, (r) => r.ops, { unit: '/s', height: 220 })}`
     : ''
@@ -380,14 +385,18 @@ ${stackedChart(statsSeries.series, statsSeries.top, (r) => r.ops, { unit: '/s', 
 <h2>Most called</h2>
 <div class="sub">Sorted by call count: an N+1 shows up here before it shows up in latency.</div>
 <div class="wrap"><table><tr><th>Service</th><th>Path</th><th class="num">Calls</th><th class="num">Time</th><th class="num">Average</th></tr>
-${(run.stats.topByOps ?? []).map((e) => `<tr><td>${esc(e.service)}</td><td>${esc(e.path)}</td><td class="num">${e.operations}</td><td class="num">${Math.round(e.total / 1000)}s</td><td class="num">${e.avg}</td></tr>`).join('')}
+${statsRows(run.stats.topByOps)}
 </table></div>
 
 <h2>Most expensive paths</h2>
 <div class="wrap"><table><tr><th>Service</th><th>Path</th><th class="num">Calls</th><th class="num">Time</th><th class="num">Average</th></tr>
-${(run.stats.top ?? []).map((e) => `<tr><td>${esc(e.service)}</td><td>${esc(e.path)}</td><td class="num">${e.operations}</td><td class="num">${Math.round(e.total / 1000)}s</td><td class="num">${e.avg}</td></tr>`).join('')}
+${statsRows(run.stats.top)}
+</table></div>
+<h2>Longest average time</h2>
+<div class="wrap"><table><tr><th>Service</th><th>Path</th><th class="num">Calls</th><th class="num">Time</th><th class="num">Average</th></tr>
+${statsRows(run.stats.topByAvg ?? [...(run.stats.top ?? [])].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0)))}
 </table></div>`
-    : ''
+    : '<h2>Service statistics</h2><p class="empty">Unavailable.</p>'
 }
 
 ${
@@ -395,14 +404,15 @@ ${
     ? `<h2>Containers</h2>
 <div class="wrap"><table>
 <tr><th>Container</th><th class="num">CPU, s</th><th class="num">CPU avg</th><th class="num">CPU peak</th><th class="num">Mem avg</th><th class="num">Mem peak</th><th class="num">Net rx</th><th class="num">Net tx</th><th class="num">Disk read</th><th class="num">Disk write</th></tr>
-${run.docker.containers
+${run.docker.containers.filter((c) => !monitor(c))
   .map(
     (c) =>
       `<tr><td>${esc(c.name)}</td><td class="num">${c.cpuSeconds}</td><td class="num">${c.cpuAvg}%</td><td class="num">${c.cpuPeak}%</td><td class="num">${fmtBytes(c.memAvg)}</td><td class="num">${fmtBytes(c.memPeak)}</td><td class="num">${fmtBytes(c.rx)}</td><td class="num">${fmtBytes(c.tx)}</td>` +
       `<td class="num">${fmtBytes(c.diskRead ?? 0)}</td><td class="num">${fmtBytes(c.diskWrite ?? 0)}</td></tr>`
   )
   .join('')}
-</table></div>`
+</table></div>
+${run.docker.containers.some(monitor) ? `<h2>Monitoring containers</h2><div class="wrap"><table><tr><th>Container</th><th>CPU, s</th><th>Memory peak</th><th>Network rx / tx</th><th>Disk read / write</th></tr>${run.docker.containers.filter(monitor).map((c) => `<tr><td>${esc(c.name)}</td><td>${c.cpuSeconds}</td><td>${fmtBytes(c.memPeak)}</td><td>${fmtBytes(c.rx)} / ${fmtBytes(c.tx)}</td><td>${fmtBytes(c.diskRead ?? 0)} / ${fmtBytes(c.diskWrite ?? 0)}</td></tr>`).join('')}</table></div>` : ''}`
     : ''
 }
 `

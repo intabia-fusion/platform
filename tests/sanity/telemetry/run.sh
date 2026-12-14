@@ -66,7 +66,8 @@ fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="runs/${STAMP}"
-mkdir -p "$OUT"
+mkdir -p runs
+mkdir "$OUT" || { echo "[telemetry] run directory already exists: $OUT" >&2; exit 1; }
 # series.sh reads this to tell "the run produced nothing" from "the run failed a test".
 [ -n "${RUN_DIR_FILE:-}" ] && printf '%s' "$OUT" > "$RUN_DIR_FILE"
 

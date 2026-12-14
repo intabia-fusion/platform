@@ -397,6 +397,12 @@ stand_values_files() {
       files+=("$K8S_DIR/stands/$stand/values-otel-logs.yaml")
     fi
   fi
+  if [ "${STAND_MONITORING:-0}" = openobserve ] && [ -f "$K8S_DIR/stands/$stand/values-openobserve.yaml" ]; then
+    files+=("$K8S_DIR/stands/$stand/values-openobserve.yaml")
+    if [ "${STAND_MONITORING_LOGS:-0}" = 1 ]; then
+      files+=("$K8S_DIR/stands/$stand/values-otel-logs.yaml")
+    fi
+  fi
   # STAND_OTEL_DISABLED=1 turns the SDK off even when the base contract exports an endpoint.
   # Applied after values-otel so it also wins over a monitored run.
   if [ "${STAND_OTEL_DISABLED:-0}" = 1 ] && [ -f "$K8S_DIR/stands/$stand/values-otel-off.yaml" ]; then

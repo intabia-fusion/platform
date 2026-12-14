@@ -18,8 +18,9 @@ cd "$(dirname "$0")"
 files=(-f docker-compose.yaml -f docker-compose.purepg.yaml -f docker-compose.pgbouncer.yaml)
 base=$(docker compose "${files[@]}" config --format json 2>/dev/null)
 monitored=$(STAND_OTEL_LOGGER_ENABLED=true docker compose "${files[@]}" -f docker-compose.monitoring.yaml config --format json 2>/dev/null)
-jq -e '.services.clickstack == null' <<< "$base" >/dev/null
+jq -e '.services.clickstack == null and .services.openobserve == null' <<< "$base" >/dev/null
 jq -e '
+  .services.openobserve == null and
   .services.clickstack.image == "clickhouse/clickstack-all-in-one:2.8.0" and
   .services.clickstack.environment.FRONTEND_URL == "http://127.0.0.1:18082" and
   any(.services.clickstack.ports[]; .host_ip == "127.0.0.1" and .published == "18082" and .target == 8080) and
@@ -31,6 +32,17 @@ jq -e '
   .services.account.environment.OTEL_LOGGER_ENABLED == "true" and
   .services.account.environment.DB_URL != null
 ' <<< "$monitored" >/dev/null
+openobserve=$(STAND_OTEL_LOGGER_ENABLED=true docker compose "${files[@]}" -f docker-compose.openobserve.yaml config --format json 2>/dev/null)
+jq -e '
+  .services.clickstack == null and .services["clickstack-bootstrap"] == null and
+  .services.openobserve.image == "public.ecr.aws/zinclabs/openobserve:v1.2.0" and
+  any(.services.openobserve.ports[]; .host_ip == "127.0.0.1" and .published == "18082" and .target == 5080) and
+  .services.account.depends_on.openobserve.condition == "service_started" and
+  .services.account.environment.OTEL_EXPORTER_OTLP_ENDPOINT == "http://openobserve:5080/api/default" and
+  .services.account.environment.OTEL_EXPORTER_OTLP_HEADERS == "authorization=Basic%20cm9vdEBleGFtcGxlLmNvbTpNb25pdG9yaW5nMSE%3D" and
+  .services.account.environment.OTEL_LOGGER_ENABLED == "true" and
+  .services.account.environment.DB_URL != null
+' <<< "$openobserve" >/dev/null
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/curl" <<'EOF'

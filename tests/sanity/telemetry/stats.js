@@ -69,19 +69,20 @@ async function sampleLoop (outPath, intervalMs) {
     if (stopping) return
     let data
     try {
-      data = await call('/api/v1/analytics?limit=500&sort=time&source=all', 'GET')
+      data = await call('/api/v1/analytics?limit=500&sort=time&source=server', 'GET')
     } catch {
       return
     }
     const ts = Date.now()
     let lines = ''
     for (const e of data?.entries ?? []) {
+      if (e.path === 'client' || String(e.path ?? '').startsWith('client/')) continue
       const key = `${e.service}|${e.path}`
       const prev = previous.get(key) ?? { operations: 0, total: 0 }
       const ops = (e.operations ?? 0) - prev.operations
       const ms = (e.total ?? 0) - prev.total
       previous.set(key, { operations: e.operations ?? 0, total: e.total ?? 0 })
-          if (ops > 0 && !baseline) {
+      if (ops > 0 && !baseline) {
         lines += JSON.stringify({ ts, service: e.service, path: e.path, ops, ms: Math.round(ms) }) + '\n'
       }
     }
@@ -135,11 +136,13 @@ async function main () {
   }
   if (cmd === 'fetch') {
     const limit = arg('limit', '1000')
+    const outPath = arg('out', 'stats.json')
     const data = await call(`/api/v1/analytics?limit=${limit}&sort=time&source=all`, 'GET')
-    const entries = data?.entries ?? []
+    if (!Array.isArray(data?.entries)) throw new Error('analytics response has no entries')
+    const entries = data.entries
     // client.* metrics come from the browser through analytics-collector; they are the only
     // rows that describe what the client actually sent over the wire.
-    const client = entries.filter((e) => (e.path ?? '').includes('client/client.'))
+    const client = entries.filter((e) => e.path === 'client' || String(e.path ?? '').startsWith('client/'))
     const out = {
       fetchedAt: new Date().toISOString(),
       totals: {
@@ -154,7 +157,6 @@ async function main () {
       })),
       entries
     }
-    const outPath = arg('out', 'stats.json')
     fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true })
     fs.writeFileSync(outPath, JSON.stringify(out, null, 2))
     console.error(

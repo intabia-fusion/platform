@@ -26,7 +26,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/tests/sanity/runs" "$tmp/common/scripts" "$tmp/deployment/kubernetes/scripts" \
     "$tmp/dev/test-base" "$tmp/bin"
-cp "$here/dotest.sh" "$here/restore-pg.sh" "$tmp/tests/"
+cp "$here/dotest.sh" "$here/dotest-k3d.sh" "$here/restore-pg.sh" "$tmp/tests/"
 touch "$tmp/tests/sanity/runs/run-file"
 
 stub() {
@@ -36,9 +36,20 @@ stub() {
     chmod +x "$path"
 }
 
-stub "$tmp/bin/pnpm" 'printf "pnpm %s\n" "$*" >> "$CALLS"'
+stub "$tmp/bin/pnpm" '
+printf "pnpm %s\n" "$*" >> "$CALLS"
+if [ "$*" = "run uitest:telemetry --workers 5" ]; then
+    printf "monitoring %s\n" "$STAND_MONITORING" >> "$CALLS"
+    n=0; [ ! -f "$STATE/n" ] || n="$(cat "$STATE/n")"; n=$((n + 1)); printf "%s" "$n" > "$STATE/n"
+    if [ "${STUB_NO_REPORT:-0}" != 1 ]; then
+        printf "runs/run-%s" "$n" > "$RUN_DIR_FILE"
+        mkdir -p "runs/run-$n"
+        if [ "${STUB_NO_JSON:-0}" != 1 ]; then touch "runs/run-$n/run.json"; fi
+    fi
+    exit "${STUB_SUITE_RC:-0}"
+fi'
 stub "$tmp/bin/node" 'printf "node %s\n" "$*" >> "$CALLS"'
-stub "$tmp/tests/prepare-pg.sh" 'printf "prepare-pg %s\n" "$*" >> "$CALLS"; exit "${STUB_PREPARE_RC:-0}"'
+stub "$tmp/tests/prepare-pg.sh" 'printf "prepare-pg %s\nprepare-monitoring %s\n" "$*" "$STAND_MONITORING" >> "$CALLS"; exit "${STUB_PREPARE_RC:-0}"'
 stub "$tmp/dev/test-base/run.sh" '
 printf "test-base %s backend=%s runtime=%s wrapped=%s\n" "$*" "${STAND_BACKEND:-unset}" "${STAND_RUNTIME:-unset}" "${STAND_ENV_WRAPPED:-0}" >> "$CALLS"'
 stub "$tmp/deployment/kubernetes/scripts/prepare-test-stand.sh" \
@@ -78,9 +89,10 @@ run_dotest() {
     calls="$state/calls"
     rm -rf "$state"
     mkdir -p "$state"
-    (cd "$tmp/tests" && env -u CLEAN -u STAND_BACKEND -u STAND_RUNTIME -u STAND_REUSE \
+    rm -rf "$tmp/tests/sanity/runs/run-"*
+    (cd "$tmp/tests" && env -u CLEAN -u STAND_BACKEND -u STAND_RUNTIME -u STAND_REUSE -u STAND_MONITORING \
         PATH="$tmp/bin:$PATH" STATE="$state" CALLS="$calls" "$@" \
-        bash ./dotest.sh "$iterations") > "$state/out" 2>&1 || rc=$?
+        bash -c 'exec bash ./dotest.sh "$1" "${STUB_MINIFIERS:-}"' _ "$iterations") > "$state/out" 2>&1 || rc=$?
     LAST_RC=$rc
 }
 
@@ -89,6 +101,9 @@ run_dotest compose-reuse 1
 [ "$LAST_RC" = 0 ] || fail "exit $LAST_RC"
 has "lock acquire compose dotest"
 has "prepare-pg "
+has "monitoring openobserve"
+has "prepare-monitoring openobserve"
+has "node telemetry/render-summary.js --dir runs/run-1"
 nomatch '^test-base '
 hasnt "prepare-test-stand "
 has "lock release compose dotest"
@@ -152,6 +167,36 @@ run_last="$(lastpos "with-stand-env sanity pnpm run uitest:telemetry --workers 5
 [ "$restore" -lt "$run_last" ] || fail "restore after the second run"
 hasnt "push-images sanity"
 has "lock release k3s dotest"
+
+# Explicit monitoring values are passed through to the stand and suite.
+for mode in 0 1 openobserve; do
+    run_dotest "monitoring-$mode" 1 STAND_MONITORING="$mode"
+    [ "$LAST_RC" = 0 ] || fail "exit $LAST_RC"
+    has "monitoring $mode"
+    has "prepare-monitoring $mode"
+done
+
+# A missing marker must never reuse an old run, and a failed suite retains its status.
+run_dotest no-report 1 STUB_NO_REPORT=1 STUB_SUITE_RC=3
+[ "$LAST_RC" != 0 ] || fail "missing report exited 0"
+nomatch '^node telemetry/render-summary.js'
+run_dotest no-json 2 STUB_NO_JSON=1
+[ "$LAST_RC" != 0 ] || fail "missing run.json exited 0"
+nomatch '^node telemetry/render-summary.js'
+nomatch '^node telemetry/stability.js'
+run_dotest failed-report 1 STUB_SUITE_RC=3
+[ "$LAST_RC" = 1 ] || fail "suite failure exit $LAST_RC"
+has "node telemetry/render-summary.js --dir runs/run-1"
+
+# Every iteration of every minifier renders its own marker.
+run_dotest minifiers 2 STUB_MINIFIERS=esbuild,terser
+[ "$LAST_RC" = 0 ] || fail "exit $LAST_RC"
+for n in 1 2 3 4; do has "node telemetry/render-summary.js --dir runs/run-$n"; done
+
+# The k3d wrapper inherits the default monitoring selection.
+state="$tmp/k3d-wrapper"; calls="$state/calls"; mkdir -p "$state"
+(cd "$tmp/tests" && env -u STAND_MONITORING PATH="$tmp/bin:$PATH" STATE="$state" CALLS="$calls" bash ./dotest-k3d.sh) > "$state/out" 2>&1 || fail "k3d wrapper failed"
+grep -qxF 'monitoring openobserve' "$calls" || fail "k3d wrapper lost monitoring default"
 
 # A direct k3s restore goes through with-stand-env and reaches the tool with backend=k3s.
 state="$tmp/k3s-restore"

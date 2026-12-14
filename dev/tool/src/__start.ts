@@ -1,5 +1,6 @@
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -18,4 +19,7 @@ import { prepareTools, registerToolLocations } from './setup'
 
 registerToolLocations()
 
-devTool(prepareTools)
+devTool(prepareTools).catch((err) => {
+  console.error(err)
+  process.exitCode = 1
+})

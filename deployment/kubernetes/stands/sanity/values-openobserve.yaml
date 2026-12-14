@@ -1,0 +1,9 @@
+otel:
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://openobserve.monitoring.svc.cluster.local:5080/api/default
+  OTEL_EXPORTER_OTLP_COMPRESSION: none
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "0.1"
+  OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=sanity"
+secrets:
+  platform:
+    uptraceDsn: "authorization=Basic%20cm9vdEBleGFtcGxlLmNvbTpNb25pdG9yaW5nMSE%3D"

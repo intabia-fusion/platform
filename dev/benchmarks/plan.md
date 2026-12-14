@@ -60,6 +60,9 @@ npx ts-node src/run.ts --url http://localhost:8087 --scenario multi-workspace \
 
 ## Scenarios
 
+Sections 4-8 below are the original plan; what actually shipped (read-perf,
+connect-storm, recover-storm, refresh-probe) is documented in `README.md`.
+
 ### 1. Workspace Setup (`01-workspace-setup.ts`)
 
 Prepare test data. Create N workspaces with M projects each.

@@ -2,7 +2,7 @@
 
 # Build, prepare the stand, run the sanity suite with telemetry against the stand's own front
 # (no dev front). Usage: ./dotest.sh [iterations] [minifier,...]; workspaces restore between runs.
-# STAND_MONITORING=1 enables ClickStack on the Compose stand; STAND_MONITORING_LOGS=1 also exports logs.
+# OpenObserve is the default; STAND_MONITORING=1 selects ClickStack and 0 disables monitoring.
 
 set -euo pipefail
 
@@ -24,6 +24,7 @@ LOCK_BACKEND="$([ "$STAND_BACKEND" = k3s ] && echo k3s || echo compose)"
 # Children pick the stand by these: dev/test-base/run.sh chooses compose unless STAND_BACKEND says
 # k3s (the host restore is Compose only), and with-stand-env.sh forwards to the runtime it is given.
 export STAND_BACKEND
+export STAND_MONITORING="${STAND_MONITORING:-openobserve}"
 [ -z "${STAND_RUNTIME:-}" ] || export STAND_RUNTIME
 
 # The claim covers the whole run and is dropped on any exit, so a failed build or suite does not
@@ -64,7 +65,7 @@ prepare_stand() {
     fi
 }
 run_suite() {
-    local label="$1" failed=0
+    local label="$1" failed=0 marker run_dir run_failed
     local stamps=()
     prepare_stand
     for ((i = 1; i <= ITERATIONS; i++)); do
@@ -78,17 +79,33 @@ run_suite() {
         # A red run is data, not a reason to stop: collect several in a row. A k3d stand needs
         # with-stand-env.sh for PLATFORM_URI/BILLING_URL and the Kafka forward; a compose stand
         # already listens on :8083 and telemetry/run.sh defaults to it.
+        marker="$(mktemp)"
+        run_failed=0
         if [ "$STAND_BACKEND" = k3s ]; then
             # The .auth files hold cookies for one origin: a state saved against the compose stand
             # silently logs the browser out on the stand's own HTTPS host.
             rm -rf sanity/.auth
-            (cd sanity && bash ../../deployment/kubernetes/scripts/with-stand-env.sh sanity pnpm run uitest:telemetry --workers 5) || failed=$((failed + 1))
+            (cd sanity && RUN_DIR_FILE="$marker" bash ../../deployment/kubernetes/scripts/with-stand-env.sh sanity pnpm run uitest:telemetry --workers 5) || run_failed=1
         else
-            (cd sanity && pnpm run uitest:telemetry --workers 5) || failed=$((failed + 1))
+            (cd sanity && RUN_DIR_FILE="$marker" pnpm run uitest:telemetry --workers 5) || run_failed=1
         fi
-        stamps+=("$(ls -1t sanity/runs | head -1)")
+        run_dir="$(cat "$marker")"
+        rm -f "$marker"
+        if [ -n "$run_dir" ] && [ -f "sanity/$run_dir/run.json" ]; then
+            stamps+=("${run_dir#runs/}")
+            if (cd sanity && node telemetry/render-summary.js --dir "$run_dir" > "$run_dir/summary.md"); then
+                echo "[telemetry] summary: sanity/$run_dir/summary.md"
+            else
+                rm -f "sanity/$run_dir/summary.md"
+                run_failed=1
+            fi
+        else
+            echo "[telemetry] run produced no report" >&2
+            run_failed=1
+        fi
+        failed=$((failed + run_failed))
     done
-    if [ "$ITERATIONS" -gt 1 ]; then
+    if [ "${#stamps[@]}" -gt 1 ]; then
         echo
         (cd sanity && node telemetry/stability.js "${stamps[@]}")
     fi

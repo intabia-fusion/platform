@@ -106,6 +106,7 @@ function readSteps (stepsPath) {
 function summariseDocker (dockerPath) {
   if (!fs.existsSync(dockerPath)) return undefined
   const byName = new Map()
+  const memoryByTime = new Map()
   let ticks = 0
   let firstTs
   let lastTs
@@ -119,6 +120,7 @@ function summariseDocker (dockerPath) {
     }
     if (firstTs === undefined || row.ts < firstTs) firstTs = row.ts
     if (lastTs === undefined || row.ts > lastTs) lastTs = row.ts
+    memoryByTime.set(row.ts, (memoryByTime.get(row.ts) ?? 0) + (row.mem ?? 0))
     let c = byName.get(row.name)
     if (c === undefined) {
       c = { name: row.name, samples: 0, cpuSum: 0, cpuPeak: 0, memSum: 0, memPeak: 0, rx: 0, tx: 0, dr: 0, dw: 0 }
@@ -158,6 +160,7 @@ function summariseDocker (dockerPath) {
     totals: {
       cpuSeconds: round(containers.reduce((a, c) => a + c.cpuSeconds, 0)),
       memPeak: containers.reduce((a, c) => a + c.memPeak, 0),
+      memPeakConcurrent: Math.max(...memoryByTime.values(), 0),
       rx: containers.reduce((a, c) => a + c.rx, 0),
       tx: containers.reduce((a, c) => a + c.tx, 0),
       diskRead: containers.reduce((a, c) => a + c.diskRead, 0),
@@ -200,7 +203,8 @@ function summariseStats (statsPath) {
   } catch {
     return undefined
   }
-  const entries = data.entries ?? []
+  if (!Array.isArray(data.entries)) return undefined
+  const entries = data.entries.filter((e) => e.path !== 'client' && !String(e.path ?? '').startsWith('client/'))
   const pick = (e) => ({
     service: e.service,
     path: e.path,
@@ -212,13 +216,16 @@ function summariseStats (statsPath) {
   for (const e of entries) {
     const svc = byService.get(e.service) ?? { service: e.service, operations: 0, timeMs: 0 }
     svc.operations += e.operations ?? 0
-    // `client/*` carries browser-reported values, not server time - summing it made the collector
-    // look like it spent an hour of a six-minute run.
-    if (!String(e.path ?? '').startsWith('client/')) svc.timeMs += e.total ?? 0
+    svc.timeMs += e.total ?? 0
     byService.set(e.service, svc)
   }
   return {
+    version: 2,
     totals: data.totals,
+    serverTotals: {
+      operations: entries.reduce((sum, e) => sum + (e.operations ?? 0), 0),
+      timeMs: Math.round(entries.reduce((sum, e) => sum + (e.total ?? 0), 0))
+    },
     client: data.client ?? [],
     services: [...byService.values()]
       .map((s) => ({ ...s, timeMs: Math.round(s.timeMs) }))
@@ -234,7 +241,8 @@ function summariseStats (statsPath) {
       .slice()
       .sort((a, b) => (b.operations ?? 0) - (a.operations ?? 0))
       .slice(0, 25)
-      .map(pick)
+      .map(pick),
+    topByAvg: entries.slice().sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0)).slice(0, 25).map(pick)
   }
 }
 
@@ -364,15 +372,23 @@ function main () {
       (run.partial === true ? `  (STOPPED: ${run.totals.interrupted} interrupted)\n` : '\n') +
       (d !== undefined
         ? `  docker ${d.containers.length} containers  cpu ${d.totals.cpuSeconds}s  ` +
-          `peak mem ${(d.totals.memPeak / 1024 ** 3).toFixed(1)}GB  net ${(
+          `peak mem ${(d.totals.memPeakConcurrent / 1024 ** 3).toFixed(1)} GiB  net ${(
             (d.totals.rx + d.totals.tx) /
             1024 ** 3
-          ).toFixed(2)}GB`
+          ).toFixed(2)} GiB`
+          + `  disk ${((d.totals.diskRead + d.totals.diskWrite) / 1024 ** 3).toFixed(2)} GiB` +
+          (d.containers.some((c) => /clickstack|openobserve|hyperdx|clickhouse|otel|monitoring/i.test(c.name))
+            ? `\n  monitoring: ${d.containers.filter((c) => /clickstack|openobserve|hyperdx|clickhouse|otel|monitoring/i.test(c.name)).map((c) => `${c.name} ${c.cpuSeconds}s CPU`).join(', ')}`
+            : '')
         : '  docker: no samples') +
       (run.host !== undefined
         ? `\n  host cpu ${run.host.cpuAvg}% avg / ${run.host.cpuPeak}% peak  ` +
-          `mem ${(run.host.memPeak / 1024 ** 3).toFixed(1)}GB peak (includes cache)  load1 ${run.host.load1Avg} avg`
-        : '')
+          `mem ${(run.host.memPeak / 1024 ** 3).toFixed(1)} GiB peak (includes cache)  load1 ${run.host.load1Avg} avg`
+        : '') +
+      (run.stats !== undefined
+        ? `\n  stats ${run.stats.serverTotals.operations} sampled server operations (${run.totals.wallSec > 0 ? (run.stats.serverTotals.operations / run.totals.wallSec).toFixed(1) : 'n/a'}/s), ${run.stats.client.length} client metrics (top 1000 by total, >=10 calls)` +
+          run.stats.topByAvg.slice(0, 3).map((e) => `\n    ${e.service} ${e.path}: ${e.operations} calls, ${e.avg} ms avg, ${e.total} ms total`).join('')
+        : '\n  stats: unavailable')
   )
 }
 

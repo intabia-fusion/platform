@@ -118,10 +118,33 @@ branding самого стенда; его порт можно сменить ч
 
 Smoke-проверка входа: `cd tests/sanity && pnpm run uitest:k8s tests/login.spec.ts --workers=1`.
 
-Для Compose: `cd tests && STAND_MONITORING=1 ./dotest.sh`. ClickStack работает в проекте
+Состояние локальных стендов и тестовые учетные данные показывает `pnpm -w stand:help`.
+
+По умолчанию `cd tests && ./dotest.sh` и `./dotest-k3d.sh` запускают OpenObserve.
+`STAND_MONITORING=0` отключает мониторинг, `STAND_MONITORING=1` выбирает ClickStack,
+`STAND_MONITORING=openobserve` явно выбирает OpenObserve. Каждый прогон сохраняет краткий
+отчет в `tests/sanity/runs/<timestamp>/summary.md` и выводит путь к нему.
+
+Для Compose с ClickStack: `cd tests && STAND_MONITORING=1 ./dotest.sh`. ClickStack работает в проекте
 `sanity`, UI доступен на `http://127.0.0.1:18082`. Дополнительно `STAND_MONITORING_LOGS=1`
 включает экспорт логов. Bootstrap создает пользователя `monitoring@fusion.localhost` с паролем
 `Monitoring1!`. Данные мониторинга удаляются при следующей чистой подготовке стенда.
+
+Для OpenObserve в Compose UI доступен на
+`http://127.0.0.1:18082`. В k3d выполните
+`kubectl -n monitoring port-forward svc/openobserve 5080:5080` и откройте
+`http://127.0.0.1:5080`. Логин `root@example.com`, пароль `Monitoring1!`.
+Трейсы и метрики поступают напрямую по OTLP HTTP. `STAND_MONITORING_LOGS=1`
+включает экспорт логов. Данные локальные и удаляются при пересоздании контейнера или пода.
+
+Синтетическое сравнение на Docker Desktop (arm64, 10 vCPU, 11.62 GiB). Два отдельных
+контейнера ClickStack all-in-one 2.8.0 и OpenObserve v1.2.0 работали одновременно.
+`telemetrygen traces --traces 30000 --child-spans 1 --rate 1000 --batch-size 100` отправил
+OTLP HTTP в каждый. Проверено по 60000 спанов. За окно 75.03 секунды с завершением
+экспорта ClickStack использовал 31.32, OpenObserve - 2.00 CPU-секунды (дельта
+`cpu_usage.total_usage`). Память в конце окна (`usage - inactive_file`, не пик)
+составила 1318 и 290 МиБ соответственно. Это один синтетический прогон без вычета
+фона. Сравнивать его с полным sanity на ~2.5 млн спанов нельзя.
 
 Отладка по спанам: `STAND_MONITORING=1 ./dotest-k3d.sh` (или `STAND_MONITORING=1
 deployment/kubernetes/scripts/prepare-test-stand.sh sanity`) ставит ClickStack в namespace
