@@ -207,6 +207,7 @@ ConfigMap carries: the collector reads its file only at startup, and a values-on
 leave a running pod on stale config.
 */ -}}
 {{- define "platformBase.otelCollectorConfig" -}}
+{{- $openobserve := index .Values "monitoring-openobserve" -}}
 receivers:
   otlp:
     protocols:
@@ -220,6 +221,7 @@ processors:
     limit_mib: {{ .Values.metrics.otelCollector.memLimits }}
     spike_limit_mib: {{ div (int .Values.metrics.otelCollector.memLimits) 4 }}
   batch: {}
+{{- if not $openobserve.endpoint }}
   # The SDK exports all three signals from one endpoint; only metrics are kept here.
   filter/traces:
     error_mode: ignore
@@ -231,11 +233,21 @@ processors:
     logs:
       log_record:
         - 'true'
+{{- end }}
 exporters:
+{{- if .Values.metrics.enabled }}
   prometheus:
     endpoint: 0.0.0.0:8889
+{{- end }}
+{{- if $openobserve.endpoint }}
+  otlp_http/openobserve:
+    endpoint: {{ $openobserve.endpoint | quote }}
+    headers:
+      Authorization: "${env:OPENOBSERVE_AUTHORIZATION}"
+{{- else }}
   debug:
     verbosity: basic
+{{- end }}
 service:
   telemetry:
     logs:
@@ -244,15 +256,31 @@ service:
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
+{{- if and .Values.metrics.enabled $openobserve.endpoint }}
+      exporters: [prometheus, otlp_http/openobserve]
+{{- else if .Values.metrics.enabled }}
       exporters: [prometheus]
+{{- else }}
+      exporters: [otlp_http/openobserve]
+{{- end }}
     traces:
       receivers: [otlp]
+{{- if $openobserve.endpoint }}
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/openobserve]
+{{- else }}
       processors: [filter/traces]
       exporters: [debug]
+{{- end }}
     logs:
       receivers: [otlp]
+{{- if $openobserve.endpoint }}
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/openobserve]
+{{- else }}
       processors: [filter/logs]
       exporters: [debug]
+{{- end }}
 {{- end -}}
 
 {{- define "platformBase.prometheusConfig" -}}

@@ -13,8 +13,9 @@
   по умолчанию подставляет `OTEL_EXPORTER_OTLP_ENDPOINT` из контракта platform-base
   (`http://otel-collector.platform-base.svc.cluster.local:4318`), поэтому новый стенд ничего
   не настраивает.
-- SDK отправляет метрики, трейсы и логи на один endpoint. Коллектор оставляет только метрики:
-  трейсы и логи отбрасываются фильтрами, чтобы не занимать диск и память VM.
+- SDK отправляет метрики, трейсы и логи на один endpoint. По умолчанию коллектор оставляет
+  только метрики и отбрасывает трейсы и логи, чтобы не занимать диск и память VM. При настройке
+  внешнего OpenObserve коллектор дополнительно экспортирует все три сигнала туда.
 - Prometheus скрейпит `otel-collector:8889` с `honor_labels: true`, поэтому `job` — это имя
   сервиса (`account`, `love`, `workspace`, ...), а не имя скрейп-задачи.
 
@@ -65,6 +66,40 @@
    curl -sk https://prometheus.fusion.localhost:8443/api/v1/targets   # оба target'а up
    curl -sk https://prometheus.fusion.localhost:8443/api/v1/label/job/values
    ```
+
+## Внешний OpenObserve
+
+OpenObserve может работать в другом кластере. Настрой на его стороне HTTPS ingress с TLS и
+доступный из platform-base OTLP endpoint. Укажи полный базовый URL организации, без суффиксов
+`/v1/traces`, `/v1/metrics` и `/v1/logs`. Коллектор добавляет их сам.
+
+В namespace platform-base заранее создай Secret с ключом `OTLP_AUTHORIZATION`, содержащим
+полный заголовок `Basic <base64(email:password)>` без завершающего перевода строки. Передай
+его из защищенного файла.
+
+```bash
+kubectl -n platform-base create secret generic openobserve-otlp \
+  --from-file=OTLP_AUTHORIZATION="$HOME/.config/openobserve/authorization"
+```
+
+Добавь в values релиза platform-base следующие настройки.
+
+```yaml
+monitoring-openobserve:
+  endpoint: https://observe.example.com/api/default
+  authSecret: openobserve-otlp
+  authSecretKey: OTLP_AUTHORIZATION
+```
+
+Обнови platform-base с этим файлом values. Коллектор отправляет трейсы, метрики и логи в
+OpenObserve. При включенных локальных метриках Prometheus продолжает получать метрики.
+`metrics.enabled=true` для экспорта в OpenObserve не требуется.
+
+Явный `otel.OTEL_EXPORTER_OTLP_ENDPOINT` в values platform имеет приоритет и направляет
+сервисы напрямую. Удали этот override и обнови релиз platform с его обычными values, чтобы
+сервисы использовали endpoint из контракта platform-base. При изменении переменных окружения
+перезапусти затронутые поды. После ротации Secret перезапусти collector, чтобы он прочитал
+новое значение.
 
 ## Полезные запросы
 

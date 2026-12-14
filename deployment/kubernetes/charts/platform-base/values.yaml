@@ -256,6 +256,12 @@ metrics:
     memRequired: 128
     memLimits: 512
 
+# External OTLP/HTTP backend. The Secret contains the full Authorization header value.
+monitoring-openobserve:
+  endpoint: ""
+  authSecret: ""
+  authSecretKey: OTLP_AUTHORIZATION
+
 sealedSecrets:
   # For clusters with the sealed-secrets controller: base credentials (postgres, S3) are applied
   # as SealedSecret instead of the plain platform-base Secret. `stand:seal base` writes the overlay.

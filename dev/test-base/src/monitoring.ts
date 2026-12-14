@@ -23,7 +23,9 @@ export function monitoringOverlay (
     !['sanity', 'full', 'docs'].includes(stand) ||
     monitoring === undefined ||
     monitoring === '0'
-  ) { return undefined }
+  ) {
+    return undefined
+  }
   if (monitoring === '1') return 'docker-compose.monitoring.yaml'
   if (monitoring === 'openobserve') return 'docker-compose.openobserve.yaml'
   throw new Error(`Unknown STAND_MONITORING: ${monitoring}`)
