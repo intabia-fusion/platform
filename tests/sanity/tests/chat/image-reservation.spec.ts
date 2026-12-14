@@ -85,7 +85,7 @@ test.describe('Chat image container space reservation tests', () => {
       const previewHeld = new Promise<void>((resolve) => {
         releasePreview = resolve
       })
-      await page.route('**/_preview/image/**', async (route) => {
+      await page.route('**/_preview/*/image/**', async (route) => {
         await previewHeld
         await route.continue()
       })

@@ -44,8 +44,6 @@ spec:
             secretKeyRef:
               name: platform-secret
               key: serverSecret
-        - name: ACCOUNTS_URL
-          value: http://account
         - name: STORAGE_CONFIG
           valueFrom:
             secretKeyRef:

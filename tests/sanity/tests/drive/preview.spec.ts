@@ -16,11 +16,9 @@ import { randomUUID } from 'crypto'
 import { readFileSync } from 'fs'
 import path from 'path'
 
-import type { WorkspaceUuid } from '@hcengineering/core'
-
 import { uploadBlob } from '../API/Datalake'
-import { expect, test } from '../fixtures'
-import { PlatformSetting, PlatformURI } from '../utils'
+import { enterWorkspace, expect, test } from '../fixtures'
+import { PlatformURI } from '../utils'
 
 // These exercise external tools baked into preview-base (ffmpeg, libreoffice+poppler) - a
 // base-image bump that breaks one shows up here, not as a blank UI thumbnail.
@@ -37,10 +35,9 @@ const WIDTH = 320
 
 // Overridable to point at a side-by-side preview pod, e.g. when trying a new preview-base without
 // recreating the stand other tests are running against.
-const previewUrl = process.env.PREVIEW_URL ?? `${PlatformURI}/_preview`
+const previewUrl = (process.env.PREVIEW_URL ?? `${PlatformURI}/_preview`).replace(/\/+$/, '')
 
-// The workspace uuid is a suffix of the cookie name, so only the prefix is fixed.
-const SESSION_COOKIE_PREFIX = 'presentation-metadata-Token'
+const SESSION_COOKIE_NAME = 'presentation-metadata-Token'
 
 /** Width from the PNG IHDR chunk - proves a real resized image came back, not an error body. */
 function pngWidth (body: Buffer): number {
@@ -49,27 +46,21 @@ function pngWidth (body: Buffer): number {
   return body.readUInt32BE(16)
 }
 
-/** The workspace claim of the session token the app itself wrote as a cookie. */
-function workspaceOf (jwt: string): WorkspaceUuid {
-  const payload = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')) as { workspace?: string }
-  if (payload.workspace === undefined) throw new Error('the session token names no workspace')
-  return payload.workspace as WorkspaceUuid
-}
-
 test.describe('Preview service thumbnails', () => {
   // A cold libreoffice start alone can take ~10s.
   test.setTimeout(120000)
 
   for (const c of cases) {
     test(`renders a thumbnail for ${c.file} via ${c.tool}`, async ({ sharedWorkspace }) => {
-      const { ws, token } = await sharedWorkspace()
+      const { ws } = await sharedWorkspace()
+      if (ws.token == null || ws.token === '') throw new Error('No workspace token')
       const name = randomUUID()
       const data = readFileSync(path.join(__dirname, '../files', c.file))
 
       await uploadBlob(ws.workspace, name, data, c.contentType)
 
-      const response = await fetch(`${previewUrl}/image/width=${WIDTH}/${ws.workspace}/${name}`, {
-        headers: { Accept: 'image/png', Authorization: `Bearer ${token}` }
+      const response = await fetch(`${previewUrl}/${ws.workspace}/image/width=${WIDTH}/${name}`, {
+        headers: { Accept: 'image/png', Authorization: `Bearer ${ws.token}` }
       })
       const body = Buffer.from(await response.arrayBuffer())
 
@@ -82,8 +73,16 @@ test.describe('Preview service thumbnails', () => {
   test('refuses a thumbnail request without a token', async ({ sharedWorkspace }) => {
     const { ws } = await sharedWorkspace()
 
-    const response = await fetch(`${previewUrl}/image/width=${WIDTH}/${ws.workspace}/${randomUUID()}`)
+    const response = await fetch(`${previewUrl}/${ws.workspace}/image/width=${WIDTH}/${randomUUID()}`)
 
+    expect(response.status).toBe(401)
+  })
+
+  test('refuses a thumbnail request with an account-only token', async ({ sharedWorkspace }) => {
+    const { ws, token } = await sharedWorkspace()
+    const response = await fetch(`${previewUrl}/${ws.workspace}/image/width=${WIDTH}/${randomUUID()}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
     expect(response.status).toBe(401)
   })
 })
@@ -93,21 +92,25 @@ test.describe('Preview service thumbnails', () => {
 // path, the browser sending it for an <img>, preview accepting it - is exercised only here: the API
 // cases above set the header, the unit tests set the cookie by hand.
 test.describe('Preview service thumbnails in a browser', () => {
-  test.use({ storageState: PlatformSetting })
   test.setTimeout(120000)
 
-  test('serves a thumbnail to a request that carries only the cookie', async ({ page, context }) => {
-    await page.goto(`${PlatformURI}/workbench/sanity-ws/drive`)
+  test('serves a thumbnail to a request that carries only the cookie', async ({ page, context, sharedWorkspace }) => {
+    const shared = await sharedWorkspace()
+    const workspace = shared.ws.workspace
+    await enterWorkspace(page, shared, 'drive')
 
-    // The cookie is set for the preview path, invisible to `document.cookie` here: ask the preview url
-    const sessionCookie = async (): Promise<{ name: string, value: string } | undefined> =>
-      (await context.cookies(previewUrl)).find((it) => it.name.startsWith(SESSION_COOKIE_PREFIX))
-
-    await expect.poll(async () => (await sessionCookie()) !== undefined, { timeout: 30000 }).toBe(true)
-
-    const cookie = await sessionCookie()
-    expect(cookie, 'the app must write the session token as a cookie').toBeDefined()
-    const workspace = workspaceOf(decodeURIComponent(cookie?.value ?? ''))
+    // The workspace-specific cookie is invisible to document.cookie on the workbench path.
+    const previewPath = new URL(previewUrl).pathname.replace(/\/+$/, '')
+    const imageUrl = `${previewUrl}/${workspace}/image/width=16`
+    await expect
+      .poll(
+        async () =>
+          (await context.cookies(imageUrl)).some(
+            (it) => it.name === SESSION_COOKIE_NAME && it.path === `${previewPath}/${workspace}`
+          ),
+        { timeout: 30000 }
+      )
+      .toBe(true)
 
     const name = randomUUID()
     await uploadBlob(
@@ -117,12 +120,18 @@ test.describe('Preview service thumbnails in a browser', () => {
       'image/png'
     )
 
-    const answer = await page.evaluate(async (url) => {
-      const response = await fetch(url, { credentials: 'include' })
-      return { status: response.status, type: response.headers.get('content-type') }
-    }, `${previewUrl}/image/width=${WIDTH}/${workspace}/${name}`)
+    const width = await page.evaluate(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return image.naturalWidth
+    }, `${imageUrl}/${name}`)
 
-    expect(answer.status).toBe(200)
-    expect(answer.type).toBe('image/png')
+    expect(width).toBe(16)
+    const metadataStatus = await page.evaluate(async (url) => {
+      const response = await fetch(url, { credentials: 'include' })
+      return response.status
+    }, `${previewUrl}/${workspace}/metadata/${name}`)
+    expect(metadataStatus).toBe(200)
   })
 })

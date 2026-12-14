@@ -14,8 +14,7 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { getClient } from '@hcengineering/account-client'
-import { MeasureMetricsContext, type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
+import { MeasureMetricsContext, systemAccountUuid, type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { buildStorageFromConfig } from '@hcengineering/server-storage'
 import { generateToken } from '@hcengineering/server-token'
 import { spawn } from 'child_process'
@@ -27,7 +26,6 @@ import { Readable } from 'stream'
 import { createServer } from '../server'
 
 jest.mock('child_process', () => ({ ...jest.requireActual('child_process'), spawn: jest.fn() }))
-jest.mock('@hcengineering/account-client', () => ({ getClient: jest.fn() }))
 jest.mock('@hcengineering/server-storage', () => ({
   storageConfigFromEnv: jest.fn(() => ({})),
   buildStorageFromConfig: jest.fn()
@@ -52,9 +50,6 @@ const config = {
   Port: 0,
   Secret: 'secret',
   ServiceID: 'preview',
-  AccountsUrl: 'http://account',
-  AuthAllowCacheMs: 60_000,
-  AuthDenyCacheMs: 1_000,
   Cache: { enabled: false, cachePath: undefined, cacheSize: undefined, gcInterval: undefined },
   MaxBlobSize: 1024 * 1024,
   Video: { concurrency: 2, timeout: 60 * 1000, headTailSize: 5 * 1024 * 1024 },
@@ -98,7 +93,6 @@ describe('preview routes', () => {
     stat.mockImplementation(async () => ({ contentType: 'application/octet-stream', size: 4, etag: 'etag' }))
     get.mockImplementation(async () => Readable.from([Buffer.from('blob')]))
     ;(buildStorageFromConfig as jest.Mock).mockReturnValue({ stat, get, partial: get })
-    ;(getClient as jest.Mock).mockReset()
 
     const created = await createServer(ctx, config)
     close = created.close
@@ -122,8 +116,8 @@ describe('preview routes', () => {
     ['a name instead of a uuid', 'workspace'],
     ['an upper case uuid', WS.toUpperCase()]
   ])('refuses %s', async (_what, workspace) => {
-    const metadata = await request(server, `/metadata/${workspace}/blob`)
-    const image = await request(server, `/image/width=64/${workspace}/blob`)
+    const metadata = await request(server, `/${workspace}/metadata/blob`)
+    const image = await request(server, `/${workspace}/image/width=64/blob`)
 
     expect(metadata.status).toBe(400)
     expect(image.status).toBe(400)
@@ -133,8 +127,8 @@ describe('preview routes', () => {
   // encodeURIComponent leaves "." and ".." alone, and the storage client turns them into the
   // workspace listing or its parent
   it.each([['.'], ['..'], ['%2e'], ['%2E%2E'], ['.%2e']])('refuses the blob name %s', async (name) => {
-    const metadata = await request(server, `/metadata/${WS}/${name}`)
-    const image = await request(server, `/image/width=64/${WS}/${name}`)
+    const metadata = await request(server, `/${WS}/metadata/${name}`)
+    const image = await request(server, `/${WS}/image/width=64/${name}`)
 
     expect(metadata.status).toBe(400)
     expect(image.status).toBe(400)
@@ -142,17 +136,28 @@ describe('preview routes', () => {
   })
 
   it('serves a metadata request for a workspace uuid and a blob name', async () => {
-    const response = await request(server, `/metadata/${WS}/e0b1c9f2-blob_master.m3u8`)
+    const response = await request(server, `/${WS}/metadata/e0b1c9f2-blob_master.m3u8`)
 
     expect(response.status).toBe(200)
     expect(JSON.parse(response.body)).toEqual({})
     expect(stat).toHaveBeenCalledWith(expect.anything(), { uuid: WS }, 'e0b1c9f2-blob_master.m3u8')
   })
 
+  it('serves a workspace token in the standard presentation cookie', async () => {
+    const response = await request(server, `/${WS}/metadata/blob`, null, `presentation-metadata-Token=${TOKEN}`)
+
+    expect(response.status).toBe(200)
+  })
+
+  it('does not serve the old routes', async () => {
+    expect((await request(server, `/metadata/${WS}/blob`)).status).toBe(404)
+    expect((await request(server, `/image/width=64/${WS}/blob`)).status).toBe(404)
+  })
+
   it('serves an image request for a workspace uuid and a blob name', async () => {
     stat.mockImplementation(async () => ({ contentType: 'image/png', size: 4, etag: 'etag' }))
 
-    const response = await request(server, `/image/width=64/${WS}/blob`)
+    const response = await request(server, `/${WS}/image/width=64/blob`)
 
     expect(response.status).toBe(200)
     expect(response.body).toBe('thumbnail')
@@ -160,51 +165,46 @@ describe('preview routes', () => {
   })
 
   it('keeps a name with a percent escape that is not a dot', async () => {
-    const response = await request(server, `/metadata/${WS}/%252e`)
+    const response = await request(server, `/${WS}/metadata/%252e`)
 
     expect(response.status).toBe(200)
     expect(stat).toHaveBeenCalledWith(expect.anything(), { uuid: WS }, '%2e')
   })
 
-  it('refuses a request without a token', async () => {
-    const metadata = await request(server, `/metadata/${WS}/blob`, null)
-    const image = await request(server, `/image/width=64/${WS}/blob`, null)
-
-    expect(metadata.status).toBe(401)
-    expect(image.status).toBe(401)
+  it.each([
+    ['no token', null, undefined],
+    ['account-only Bearer', generateToken(ACCOUNT, undefined), undefined],
+    ['account-only cookie', null, `account-metadata-Token=${generateToken(ACCOUNT, undefined)}`],
+    ['foreign workspace', generateToken(ACCOUNT, OTHER_WS), undefined],
+    ['foreign API key', generateToken(ACCOUNT, OTHER_WS, { apikey: 'key-id-123' }), undefined],
+    [
+      'foreign API key cookie',
+      null,
+      `account-metadata-Token=${generateToken(ACCOUNT, OTHER_WS, { apikey: 'key-id-123' })}`
+    ],
+    ['foreign workspace cookie', null, `presentation-metadata-Token=${generateToken(ACCOUNT, OTHER_WS)}`],
+    ['foreign guest', generateToken(ACCOUNT, OTHER_WS, { guest: 'true' }), undefined],
+    ['admin without workspace', generateToken(ACCOUNT, undefined, { admin: 'true' }), undefined]
+  ])('refuses %s on both routes', async (_name, token, cookie) => {
+    expect((await request(server, `/${WS}/metadata/blob`, token, cookie)).status).toBe(401)
+    expect((await request(server, `/${WS}/image/width=64/blob`, token, cookie)).status).toBe(401)
     expect(stat).not.toHaveBeenCalled()
   })
 
-  it('refuses a token of another workspace', async () => {
-    ;(getClient as jest.Mock).mockReturnValue({
-      getUserWorkspaces: jest.fn(async () => [{ uuid: OTHER_WS }])
-    })
-    const foreign = generateToken(ACCOUNT, OTHER_WS)
-
-    const metadata = await request(server, `/metadata/${WS}/blob`, foreign)
-    const image = await request(server, `/image/width=64/${WS}/blob`, foreign)
-
-    expect(metadata.status).toBe(401)
-    expect(image.status).toBe(401)
-    expect(stat).not.toHaveBeenCalled()
-  })
-
-  it('refuses a guest token of another workspace', async () => {
-    const workspaces = jest.fn()
-    ;(getClient as jest.Mock).mockReturnValue({ getUserWorkspaces: workspaces })
-    const guest = generateToken(ACCOUNT, OTHER_WS, { guest: 'true' })
-
-    const metadata = await request(server, `/metadata/${WS}/blob`, guest)
-
-    expect(metadata.status).toBe(401)
-    expect(workspaces).not.toHaveBeenCalled()
+  it.each([
+    ['system', generateToken(systemAccountUuid, OTHER_WS)],
+    ['readonly', generateToken(ACCOUNT, WS, { readonly: 'true' })]
+  ])('accepts %s on both routes', async (_name, token) => {
+    expect((await request(server, `/${WS}/metadata/blob`, token)).status).toBe(200)
+    stat.mockImplementation(async () => ({ contentType: 'image/png', size: 4, etag: 'etag' }))
+    expect((await request(server, `/${WS}/image/width=64/blob`, token)).status).toBe(200)
   })
 
   // a reader of a public link has a workspace token and nothing else
   it('serves a guest token of the workspace', async () => {
     const guest = generateToken(ACCOUNT, WS, { guest: 'true' })
 
-    const metadata = await request(server, `/metadata/${WS}/blob`, guest)
+    const metadata = await request(server, `/${WS}/metadata/blob`, guest)
 
     expect(metadata.status).toBe(200)
   })
@@ -214,7 +214,7 @@ describe('preview routes', () => {
     stat.mockImplementation(async () => ({ contentType: 'image/png', size: 4, etag: 'etag' }))
     const guest = generateToken(ACCOUNT, WS, { guest: 'true' })
 
-    const response = await request(server, `/image/width=64/${WS}/blob`, null, `account-metadata-Token=${guest}`)
+    const response = await request(server, `/${WS}/image/width=64/blob`, null, `account-metadata-Token=${guest}`)
 
     expect(response.status).toBe(200)
     expect(response.body).toBe('thumbnail')
@@ -224,7 +224,7 @@ describe('preview routes', () => {
   it('keeps a thumbnail out of a shared cache', async () => {
     stat.mockImplementation(async () => ({ contentType: 'image/png', size: 4, etag: 'etag' }))
 
-    const response = await request(server, `/image/width=64/${WS}/blob`)
+    const response = await request(server, `/${WS}/image/width=64/blob`)
 
     expect(response.headers['cache-control']).toBe('private, max-age=31536000, immutable')
   })
@@ -250,7 +250,7 @@ describe('preview routes', () => {
       const handleError = jest.spyOn(Analytics, 'handleError').mockImplementation(() => undefined)
 
       for (let i = 0; i < 3; i++) {
-        const response = await request(server, `/metadata/${WS}/bad`)
+        const response = await request(server, `/${WS}/metadata/bad`)
         expect(response.status).toBe(500)
       }
 
