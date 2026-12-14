@@ -198,6 +198,7 @@ services:
     disabledFeatures: []
   workspace:
     replicas: 1
+    parallel: 5
     # Compose parity: no heap ceiling, and a CPU request so the pod does not run at weight 1.
     memRequired: 384
     memLimits: 512
