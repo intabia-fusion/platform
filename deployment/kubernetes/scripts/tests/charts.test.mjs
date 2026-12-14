@@ -26,8 +26,10 @@ test('chart CLI validates versions and packages all charts with distinct app ver
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const bin = join(dir, 'bin'); mkdirSync(bin)
   const log = join(dir, 'calls')
-  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nrequire('fs').appendFileSync(process.env.LOG, JSON.stringify(process.argv.slice(2)) + '\\n')\n`, { mode: 0o755 })
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, LOG: log }
+  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const a = process.argv.slice(2); fs.appendFileSync(process.env.LOG, JSON.stringify(a) + '\\n'); if (a[0] === 'repo' && a[1] === 'add') { fs.writeFileSync(process.env.HELM_REPOSITORY_CONFIG, 'isolated'); fs.writeFileSync(process.env.CONFIG_LOG, process.env.HELM_REPOSITORY_CONFIG) } if (a[0] === 'dependency' && (!process.env.HELM_REPOSITORY_CONFIG || !fs.existsSync(process.env.HELM_REPOSITORY_CONFIG) || !process.env.HELM_REPOSITORY_CACHE)) process.exit(1)\n`, { mode: 0o755 })
+  const config = join(dir, 'user-repositories.yaml'); writeFileSync(config, 'user repositories')
+  const configLog = join(dir, 'config-log')
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, LOG: log, CONFIG_LOG: configLog, HELM_REPOSITORY_CONFIG: config }
   const cli = (...args) => spawnSync(process.execPath, [join(scripts, 'package-charts.mjs'), ...args], { env, encoding: 'utf8' })
   for (const version of ['s1.2.3', 'v1.2.3+build', '1.2']) assert.equal(cli(version, dir).status, 2)
   const alias = join(dir, 'package alias.mjs')
@@ -37,7 +39,10 @@ test('chart CLI validates versions and packages all charts with distinct app ver
   const result = cli('v1.2.3-rc.1', dir)
   assert.equal(result.status, 0, result.stderr)
   const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse)
-  assert.equal(calls.length, 7)
+  assert.equal(calls.length, 8)
+  assert.deepEqual(calls.find(call => call[0] === 'repo'), ['repo', 'add', 'hyperdx', 'https://hyperdxio.github.io/helm-charts'])
+  assert.equal(readFileSync(config, 'utf8'), 'user repositories')
+  assert.throws(() => readFileSync(readFileSync(configLog, 'utf8')), { code: 'ENOENT' })
   const packages = calls.filter(call => call[0] === 'package')
   assert.equal(packages.length, 3)
   assert.ok(packages.every(call => call[call.indexOf('--version') + 1] === '1.2.3-rc.1'))
@@ -55,7 +60,7 @@ test('publish --init --no-push seeds a separate repository and prunes old charts
   for (const version of ['1.0.0', '1.1.0', '1.2.0-rc.1']) writeFileSync(join(docs, `platform-${version}.tgz`), '')
   const log = join(dir, 'calls')
   writeFileSync(join(bin, 'git'), `#!${process.execPath}\nrequire('fs').appendFileSync(process.env.LOG, JSON.stringify(['git', ...process.argv.slice(2)]) + '\\n')\nprocess.exit(process.argv.includes('rev-parse') ? 1 : 0)\n`, { mode: 0o755 })
-  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const path = require('path'); const a = process.argv.slice(2); fs.appendFileSync(process.env.LOG, JSON.stringify(['helm', ...a]) + '\\n'); if (a[0] === 'package') fs.writeFileSync(path.join(a[a.indexOf('--destination') + 1], path.basename(a.at(-1)) + '-' + a[a.indexOf('--version') + 1] + '.tgz'), ''); if (a[0] === 'repo') fs.writeFileSync(path.join(a[2], 'index.yaml'), 'version: 1.2.0\\n')\n`, { mode: 0o755 })
+  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const path = require('path'); const a = process.argv.slice(2); fs.appendFileSync(process.env.LOG, JSON.stringify(['helm', ...a]) + '\\n'); if (a[0] === 'package') fs.writeFileSync(path.join(a[a.indexOf('--destination') + 1], path.basename(a.at(-1)) + '-' + a[a.indexOf('--version') + 1] + '.tgz'), ''); if (a[0] === 'repo' && a[1] === 'index') fs.writeFileSync(path.join(a[2], 'index.yaml'), 'version: 1.2.0\\n')\n`, { mode: 0o755 })
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, LOG: log, CHARTS_DIR: target }
   const invalid = spawnSync(process.execPath, [join(scripts, 'publish-charts.mjs'), 'v1.2.0', '--keep', '1e0'], { env, encoding: 'utf8' })
   assert.equal(invalid.status, 2)
@@ -70,7 +75,7 @@ test('publish --init --no-push seeds a separate repository and prunes old charts
   assert.equal(readFileSync(join(docs, 'platform-1.2.0-rc.1.tgz'), 'utf8'), '')
   assert.throws(() => readFileSync(join(docs, 'platform-1.1.0.tgz')))
   const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse)
-  assert.equal(calls.filter(call => call[0] === 'helm' && call[1] === 'repo').length, 2)
+  assert.equal(calls.filter(call => call[0] === 'helm' && call[1] === 'repo' && call[2] === 'index').length, 2)
   assert.ok(!calls.some(call => call[0] === 'git' && call.includes('push')))
 })
 
@@ -105,7 +110,7 @@ test('ordinary publish preserves legacy entry points and user files', t => {
   writeFileSync(join(target, 'README.md'), 'custom readme')
   writeFileSync(join(target, 'values/base-bundled.yaml'), 'custom values')
   writeFileSync(join(bin, 'git'), `#!${process.execPath}\nprocess.exit(1)\n`, { mode: 0o755 })
-  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const path = require('path'); const a = process.argv.slice(2); if (a[0] === 'repo') fs.writeFileSync(path.join(a[2], 'index.yaml'), 'version: 1.2.0\\n')\n`, { mode: 0o755 })
+  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const path = require('path'); const a = process.argv.slice(2); if (a[0] === 'repo' && a[1] === 'index') fs.writeFileSync(path.join(a[2], 'index.yaml'), 'version: 1.2.0\\n')\n`, { mode: 0o755 })
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CHARTS_DIR: target }
   const cli = (...args) => spawnSync(process.execPath, [join(scripts, 'publish-charts.mjs'), 'v1.2.0', '--no-push', ...args], { env, encoding: 'utf8' })
   assert.equal(cli().status, 0)
@@ -124,7 +129,7 @@ test('token clone uses the fixed repository and adds a scoped Git config entry',
   const bin = join(dir, 'bin'); mkdirSync(bin)
   const target = join(dir, 'repo'); const log = join(dir, 'git.json')
   writeFileSync(join(bin, 'git'), `#!${process.execPath}\nconst fs = require('fs'); const a = process.argv.slice(2); fs.writeFileSync(process.env.LOG, JSON.stringify({a, count: process.env.GIT_CONFIG_COUNT, first: process.env.GIT_CONFIG_KEY_0, second: process.env.GIT_CONFIG_KEY_1})); if (a[0] === 'clone') fs.mkdirSync(a.at(-1), {recursive:true});\n`, { mode: 0o755 })
-  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const path = require('path'); const a = process.argv.slice(2); if (a[0] === 'repo') fs.writeFileSync(path.join(a[2], 'index.yaml'), 'version: 1.2.0\\n')\n`, { mode: 0o755 })
+  writeFileSync(join(bin, 'helm'), `#!${process.execPath}\nconst fs = require('fs'); const path = require('path'); const a = process.argv.slice(2); if (a[0] === 'repo' && a[1] === 'index') fs.writeFileSync(path.join(a[2], 'index.yaml'), 'version: 1.2.0\\n')\n`, { mode: 0o755 })
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CHARTS_DIR: target, CHARTS_TOKEN: 'secret', CHARTS_REPO_URL: 'https://example.com/other.git', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'test.key', GIT_CONFIG_VALUE_0: 'value', LOG: log }
   const result = spawnSync(process.execPath, [join(scripts, 'publish-charts.mjs'), 'v1.2.0', '--no-push'], { env, encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)

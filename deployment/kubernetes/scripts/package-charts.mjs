@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +27,14 @@ export function packageCharts (version, out = join(repoRoot, 'dist/charts')) {
   const chart = name => join(k8sDir, 'charts', name)
   run('helm', ['lint', chart('platform-base')])
   run('helm', ['lint', chart('platform'), '-f', join(k8sDir, 'stands/ci/render-check.yaml')])
-  run('helm', ['dependency', 'build', chart('monitoring')])
+  const helmDir = mkdtempSync(join(tmpdir(), 'chart-helm-'))
+  try {
+    const env = { ...process.env, HELM_REPOSITORY_CONFIG: join(helmDir, 'repositories.yaml'), HELM_REPOSITORY_CACHE: join(helmDir, 'cache') }
+    run('helm', ['repo', 'add', 'hyperdx', 'https://hyperdxio.github.io/helm-charts'], { env })
+    run('helm', ['dependency', 'build', chart('monitoring'), '--skip-refresh'], { env })
+  } finally {
+    rmSync(helmDir, { recursive: true, force: true })
+  }
   run('helm', ['lint', chart('monitoring')])
   for (const name of ['platform-base', 'platform', 'monitoring']) {
     const args = ['package', '--version', version]
