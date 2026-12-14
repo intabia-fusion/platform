@@ -15,9 +15,9 @@
 
 import { type Doc, type Ref } from '@hcengineering/core'
 import { expect, test, type SharedWorkspace } from '../fixtures'
-import { type ChatMember, connectOwner, joinWorkspace } from '../API/ChatApi'
+import { type ChatMember, connectOwner } from '../API/ChatApi'
 import { ThreadsListPage } from '../model/threads-list-page'
-import { generateUser, loginByToken } from '../utils'
+import { loginByToken } from '../utils'
 
 type Channel = Awaited<ReturnType<ChatMember['findChannel']>>
 
@@ -34,8 +34,6 @@ interface Thread {
 
 test.describe.configure({ mode: 'parallel' })
 
-const others = new Map<string, ChatMember>()
-
 /**
  * The Threads list goes by the time of the last reply: a thread somebody answers goes to the top,
  * and nothing else moves it. The other user is REST-only; threads are mine, so they are on my list.
@@ -43,14 +41,11 @@ const others = new Map<string, ChatMember>()
 test.describe('Threads list order tests', () => {
   let threads: ThreadsListPage
   let shared: SharedWorkspace
+  let getOther: () => Promise<ChatMember>
   let uniq: string
 
-  test.beforeEach(async ({ page, sharedWorkspace }, testInfo) => {
-    // The REST member takes a seat like an invited one, once per workspace.
-    shared = await sharedWorkspace(0)
-    if (!others.has(shared.ws.workspace)) {
-      shared = await sharedWorkspace(1)
-    }
+  test.beforeEach(async ({ page, sharedChatMember }, testInfo) => {
+    ;({ shared, getOther } = await sharedChatMember())
     uniq = `${testInfo.testId}${testInfo.retry}`
     threads = new ThreadsListPage(page)
     await loginByToken(page, shared.token, shared.ws, 'chunter')
@@ -58,8 +53,7 @@ test.describe('Threads list order tests', () => {
 
   async function createChat (): Promise<Chat> {
     const me = await connectOwner(shared.ws, `${shared.data.lastName} ${shared.data.firstName}`)
-    const other = others.get(shared.ws.workspace) ?? (await joinWorkspace(shared.ws, generateUser()))
-    others.set(shared.ws.workspace, other)
+    const other = await getOther()
     const channel = await me.createChannel(`order-${uniq}`, [other.account])
     return { channel, me, other }
   }
@@ -186,13 +180,13 @@ test.describe('Threads list order tests', () => {
     // Enough rows to read the middle of the list with more of it below the viewport.
     const list = await createThreads(
       chat,
-      Array.from({ length: 30 }, (_, i) => `T${String(i + 1).padStart(2, '0')}`)
+      Array.from({ length: 20 }, (_, i) => `T${String(i + 1).padStart(2, '0')}`)
     )
     const oldest = list[0]
-    const middle = list[20]
+    const middle = list[12]
 
     await threads.open()
-    await threads.checkOrder(texts([list[29], list[28]]))
+    await threads.checkOrder(texts([list[19], list[18]]))
     // At the very top the browser lets a new row push the content down on purpose: that is how a
     // lifted thread shows up there. Here the reader is further down, and the lifted thread comes from
     // below the viewport, so nothing on screen has a reason to move.

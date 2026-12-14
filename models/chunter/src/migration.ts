@@ -156,7 +156,7 @@ async function createDefaultReadStates (tx: TxOperations): Promise<void> {
       latestMessageTimestamp: 0
     })
   }
-  await ops.commit()
+  if (!(await ops.commit()).result) throw new Error('Failed to create default channel read states')
 }
 
 async function convertCommentsToChatMessages (client: MigrationClient): Promise<void> {
@@ -703,16 +703,18 @@ export const chunterOperation: MigrateOperation = {
     await tryUpgrade(mode, state, client, chunterId, [
       {
         state: 'create-defaults-v2',
+        repeatableOnCreate: true,
         func: async (client) => {
           const tx = new TxOperations(client, core.account.System)
           const ops = tx.apply()
           await createGeneral(client, ops)
           await createRandom(client, ops)
-          await ops.commit()
+          if (!(await ops.commit()).result) throw new Error('Failed to create default channels')
         }
       },
       {
         state: 'default-channels-read-states-v1',
+        repeatableOnCreate: true,
         func: async (client) => {
           await createDefaultReadStates(new TxOperations(client, core.account.System))
         }

@@ -250,6 +250,7 @@ services:
       - ./branding-test.json:/var/cfg/branding.json
       - ./region-config.yaml:/var/cfg/region-config.yaml
     environment:
+      - PARALLEL=5
       - WAIT_TIMEOUT=100
       - SERVER_SECRET=secret
       - DB_URL=${DB_PG_URL}

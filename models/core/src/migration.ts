@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -884,7 +885,7 @@ async function createDefaultSpaces (
   }
   // A tx applies its removes after its creates, so a space recreated under a new class must be
   // removed in its own transaction first.
-  await removes.commit()
+  if (!(await removes.commit()).result) throw new Error('Failed to remove default spaces')
 
   const ops = tx.apply()
   for (const { _id, props, _class } of creates) {
@@ -895,7 +896,7 @@ async function createDefaultSpaces (
       _id
     )
   }
-  await ops.commit()
+  if (!(await ops.commit()).result) throw new Error('Failed to create default spaces')
 }
 
 export const coreOperation: MigrateOperation = {
@@ -1034,6 +1035,7 @@ export const coreOperation: MigrateOperation = {
     await tryUpgrade(mode, state, client, coreId, [
       {
         state: 'create-defaults-v2',
+        repeatableOnCreate: true,
         func: async (client) => {
           await createDefaultSpace(
             client,
@@ -1045,6 +1047,7 @@ export const coreOperation: MigrateOperation = {
       },
       {
         state: 'default-space',
+        repeatableOnCreate: true,
         func: async (client) => {
           await createDefaultSpaces(client, [
             { _id: core.space.Tx as Ref<Space>, props: { name: 'Space for all txes' } },

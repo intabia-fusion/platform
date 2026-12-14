@@ -37,11 +37,11 @@ function spec (title, statuses) {
   }
 }
 
-function collect (dir, specs) {
+function collect (dir, specs, steps = []) {
   fs.mkdirSync(dir, { recursive: true })
   const report = { suites: [{ file: 'a.spec.ts', specs }] }
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report))
-  fs.writeFileSync(path.join(dir, 'steps.ndjson'), '')
+  fs.writeFileSync(path.join(dir, 'steps.ndjson'), steps.map((step) => JSON.stringify(step)).join('\n'))
   execFileSync(
     process.execPath,
     [path.join(HERE, 'collect-run.js'), '--dir', dir, '--report', path.join(dir, 'report.json'), '--steps', path.join(dir, 'steps.ndjson')],
@@ -52,6 +52,14 @@ function collect (dir, specs) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'telemetry-selftest-'))
 try {
+  const accounting = collect(path.join(tmp, 'runs', 'accounting'), [spec('accounting', ['passed'])], [
+    { file: 'a.spec.ts', depth: 0, category: 'test.step', ms: 1000 },
+    { file: 'a.spec.ts', depth: 0, category: 'network', ms: 700 },
+    { file: 'a.spec.ts', depth: 1, category: 'pw:api', ms: 400 }
+  ])
+  assert.strictEqual(accounting.totals.workSec, 1, 'network is not additional work')
+  assert.strictEqual(accounting.files[0].seconds, 1, 'file time excludes network')
+
   const stopped = collect(path.join(tmp, 'runs', 'stopped'), [
     spec('finished before the stop', ['passed']),
     spec('still running at the stop', ['interrupted']),
@@ -78,6 +86,47 @@ try {
   assert.strictEqual(whole.totals.skipped, 1)
   assert.strictEqual(whole.totals.flaky, 1)
   assert.strictEqual(whole.failed.length, 0)
+
+  const wholeDir = path.join(tmp, 'runs', 'whole')
+  const render = () => {
+    execFileSync(process.execPath, [path.join(HERE, 'render-report.js'), '--dir', wholeDir])
+    return fs.readFileSync(path.join(wholeDir, 'report.html'), 'utf8')
+  }
+  const summary = () => execFileSync(process.execPath, [path.join(HERE, 'render-summary.js'), '--dir', wholeDir], { encoding: 'utf8' })
+  assert.doesNotMatch(render(), /<h2>Host CPU<\/h2>/, 'old reports do not require host samples')
+  assert.doesNotMatch(summary(), /Host load/, 'old summaries do not require host samples')
+  whole.host = { samples: 2, cpuAvg: 30, cpuPeak: 40, memAvg: 2 * 1024 ** 3, memPeak: 3 * 1024 ** 3, load1Avg: 1.5, load1Peak: 2 }
+  whole.docker = { totals: { cpuSeconds: 1, memPeak: 1024, rx: 0, tx: 0 }, containers: [{ name: 'test', cpuSeconds: 1, cpuAvg: 1, cpuPeak: 1, memAvg: 1024, memPeak: 1024, rx: 0, tx: 0 }] }
+  fs.writeFileSync(path.join(wholeDir, 'run.json'), JSON.stringify(whole))
+  fs.writeFileSync(path.join(wholeDir, 'docker.ndjson'), `${JSON.stringify({ ts: 1000, name: 'test', cpu: 1, mem: 1024, rx: 0, tx: 0 })}\n`)
+  fs.writeFileSync(path.join(wholeDir, 'host.ndjson'), [
+    JSON.stringify({ ts: 2000, cpu: 20, mem: 1024 ** 3, load1: 1 }),
+    JSON.stringify({ ts: 11000, cpu: 40, mem: 3 * 1024 ** 3, load1: 2 })
+  ].join('\n'))
+  const html = render()
+  assert.match(html, /Host CPU peak<\/span><b>40%<\/b>/)
+  assert.match(html, /Host memory peak<\/span><b>3.00 GB<\/b>/)
+  assert.match(html, /Host load peak<\/span><b>2<\/b>/)
+  assert.match(html, /<h2>Host CPU<\/h2>/)
+  assert.match(html, /<h2>Host memory<\/h2>/)
+  assert.match(html, /<h2>Host load average, 1 minute<\/h2>/)
+  assert.match(html, />10s<\/text>/, 'host and container charts share a time range')
+  const hostSummary = summary()
+  assert.match(hostSummary, /\| CPU, % of whole machine \| 30% \| 40% \| `[^`]+` \|/)
+  assert.match(hostSummary, /\| RAM, including cache \| 2.0 GB \| 3.0 GB \| `[^`]+` \|/)
+  assert.match(hostSummary, /\| Load average, 1 minute \| 1.5 \| 2 \| `[^`]+` \|/)
+  fs.unlinkSync(path.join(wholeDir, 'docker.ndjson'))
+  delete whole.docker
+  fs.writeFileSync(path.join(wholeDir, 'run.json'), JSON.stringify(whole))
+  assert.match(summary(), /\| Host load \| Average \| Peak \| Shape \|/, 'host summary does not require Docker')
+  const hostOnly = render()
+  assert.match(hostOnly, /No docker.ndjson/)
+  for (const heading of ['Host CPU', 'Host memory', 'Host load average, 1 minute']) {
+    assert.strictEqual(hostOnly.split(`<h2>${heading}</h2>`).length - 1, 1)
+  }
+  assert.strictEqual((hostOnly.match(/class="chart"/g) ?? []).length, 3)
+  fs.unlinkSync(path.join(wholeDir, 'host.ndjson'))
+  assert.match(summary(), /\| CPU, % of whole machine \| 30% \| 40% \|  \|/, 'host summary works without samples')
 
   const out = execFileSync(process.execPath, [path.join(HERE, 'stability.js'), 'stopped'], {
     cwd: tmp,

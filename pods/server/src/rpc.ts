@@ -343,7 +343,7 @@ export function registerRPC (
   })
 
   app.post('/api/v1/tx/:workspaceId', (req, res) => {
-    void withSession(req, res, 'tx', async (ctx, session, rateLimit) => {
+    void withSession(req, res, 'v1-tx', async (ctx, session, rateLimit) => {
       const tx: any = (await retrieveJson(req)) ?? {}
 
       if (tx._class === core.class.TxDomainEvent) {
@@ -483,7 +483,7 @@ export function registerRPC (
   })
 
   app.post('/api/v1/createMixin/:workspaceId', (req, res) => {
-    void withSession(req, res, 'v1-create', async (ctx, session, rateLimit) => {
+    void withSession(req, res, 'v1-createMixin', async (ctx, session, rateLimit) => {
       const request: {
         objectId: Ref<Doc>
         objectClass: Ref<Class<Doc>>
@@ -515,7 +515,7 @@ export function registerRPC (
     })
   })
   app.post('/api/v1/updateMixin/:workspaceId', (req, res) => {
-    void withSession(req, res, 'v1-create', async (ctx, session, rateLimit) => {
+    void withSession(req, res, 'v1-updateMixin', async (ctx, session, rateLimit) => {
       const request: {
         objectId: Ref<Doc>
         objectClass: Ref<Class<Doc>>
@@ -548,7 +548,7 @@ export function registerRPC (
   })
 
   app.post('/api/v1/remove/:workspaceId', (req, res) => {
-    void withSession(req, res, 'v1-create', async (ctx, session, rateLimit) => {
+    void withSession(req, res, 'v1-remove', async (ctx, session, rateLimit) => {
       const request: {
         _class: Ref<Class<any>>
         _id: Ref<any>
@@ -724,7 +724,7 @@ export function registerRPC (
   }
 
   app.post('/api/v1/ensure-person/:workspaceId', (req, res) => {
-    void withSession(req, res, 'ensurePerson', async (ctx, session, rateLimit, token) => {
+    void withSession(req, res, 'v1-ensurePerson', async (ctx, session, rateLimit, token) => {
       const {
         socialType,
         socialValue,

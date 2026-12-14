@@ -178,6 +178,7 @@ import {
   normalizeValue,
   publishMembersChanged,
   parseEnvInt,
+  publishWorkspaceWakeup,
   recordFailedLoginAttempt,
   resetFailedLoginAttempts,
   resetLoginOtpMisses,
@@ -1417,7 +1418,7 @@ export async function checkJoin (
       throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
     }
     await db.updateWorkspaceRole(accountUuid, workspaceUuid, invite.role)
-    await publishMembersChanged(ctx, workspaceUuid)
+    await publishMembersChanged(ctx, db, workspaceUuid)
   }
 
   return {
@@ -1631,13 +1632,13 @@ export async function checkAutoJoin (
       if (targetRole == null) {
         if (invite.role !== AccountRole.Guest) await assertSeatAvailable(ctx, db, workspace.uuid, invite.role)
         await db.assignWorkspace(targetAccount.uuid, workspace.uuid, invite.role)
-        await publishMembersChanged(ctx, workspace.uuid)
+        await publishMembersChanged(ctx, db, workspace.uuid)
       } else if (getRolePower(targetRole) < getRolePower(invite.role)) {
         if ([AccountRole.Guest, AccountRole.DocGuest, AccountRole.ReadOnlyGuest].includes(targetRole)) {
           await assertSeatAvailable(ctx, db, workspace.uuid, invite.role)
         }
         await db.updateWorkspaceRole(targetAccount.uuid, workspace.uuid, invite.role)
-        await publishMembersChanged(ctx, workspace.uuid)
+        await publishMembersChanged(ctx, db, workspace.uuid)
       }
 
       token ??= generateToken(targetAccount.uuid)
@@ -2027,7 +2028,7 @@ export async function leaveWorkspace (
 
   await db.unassignWorkspace(targetAccount, workspace)
   ctx.info('Account removed from workspace', { targetAccount, workspace })
-  await publishMembersChanged(ctx, workspace)
+  await publishMembersChanged(ctx, db, workspace)
 
   if (account === targetAccount) {
     const person = await db.person.findOne({ uuid: account })
@@ -2107,7 +2108,7 @@ export async function completeOnboardingInvite (
   }
   const workspace = await db.workspace.findOne({ uuid: result.workspace })
   if (workspace == null) throw new PlatformError(new Status(Severity.ERROR, platform.status.WorkspaceNotFound, {}))
-  if (result.changed === true) await publishMembersChanged(ctx, workspace.uuid)
+  if (result.changed === true) await publishMembersChanged(ctx, db, workspace.uuid)
   return await selectWorkspace(ctx, db, branding, token, { workspaceUrl: workspace.url, kind: 'external' })
 }
 
@@ -2313,6 +2314,18 @@ export async function getWorkspacesInfo (
   return workspaces
 }
 
+// Dormant workspace is excluded from upgrade selection by last_visit; this visit makes it
+// eligible again, so wake the workers to upgrade it right away.
+function isDormantWorkspace (status: WorkspaceInfoWithStatus['status'], now: number): boolean {
+  const days = getMetadata(accountPlugin.metadata.WsLivenessDays)
+  return (
+    days !== undefined &&
+    !status.isDisabled &&
+    (status.mode === 'active' || status.mode == null) &&
+    (status.lastVisit ?? 0) <= now - days * 24 * 60 * 60 * 1000
+  )
+}
+
 /**
  * @public
  */
@@ -2336,7 +2349,17 @@ export async function updateLastVisit (
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
 
-  await db.workspaceStatus.update({ workspaceUuid: { $in: ids } }, { lastVisit: Date.now() })
+  const now = Date.now()
+  const statuses =
+    getMetadata(accountPlugin.metadata.WsLivenessDays) === undefined || ids.length === 0
+      ? []
+      : await db.workspaceStatus.find({ workspaceUuid: { $in: ids } })
+  const dormantIds = statuses.filter((status) => isDormantWorkspace(status, now)).map((status) => status.workspaceUuid)
+  const workspaces = dormantIds.length === 0 ? [] : await db.workspace.find({ uuid: { $in: dormantIds } })
+  await db.workspaceStatus.update({ workspaceUuid: { $in: ids } }, { lastVisit: now })
+  for (const ws of workspaces) {
+    await publishWorkspaceWakeup(ctx, db, ws.uuid, ws.region ?? '')
+  }
 }
 
 export async function getWorkspaceInfo (
@@ -2376,7 +2399,13 @@ export async function getWorkspaceInfo (
   }
 
   if (!isGuest && updateLastVisit && !isAdmin) {
+    const wasDormant = isDormantWorkspace(workspace.status, Date.now())
+
     await db.workspaceStatus.update({ workspaceUuid }, { lastVisit: Date.now() })
+
+    if (wasDormant) {
+      await publishWorkspaceWakeup(ctx, db, workspaceUuid, workspace.region ?? '')
+    }
   }
 
   return workspace
@@ -2475,7 +2504,7 @@ export async function getLoginInfoByToken (
       await assertSeatAvailable(ctx, db, workspaceUuid, grant.role)
       await signUpByGrant(ctx, db, branding, accountUuid, grant, params)
       await db.assignWorkspace(accountUuid, workspaceUuid, grant.role)
-      await publishMembersChanged(ctx, workspaceUuid)
+      await publishMembersChanged(ctx, db, workspaceUuid)
     } else {
       if (grantAccount.automatic == null || !grantAccount.automatic) {
         // If grant is for existing non-automatic account we need it to be signed in using the regular approach
@@ -2487,13 +2516,13 @@ export async function getLoginInfoByToken (
         if (existingRole == null) {
           await assertSeatAvailable(ctx, db, workspaceUuid, grant.role)
           await db.assignWorkspace(accountUuid, workspaceUuid, grant.role)
-          await publishMembersChanged(ctx, workspaceUuid)
+          await publishMembersChanged(ctx, db, workspaceUuid)
         } else if (getRolePower(existingRole) < getRolePower(grant.role)) {
           if ([AccountRole.Guest, AccountRole.DocGuest, AccountRole.ReadOnlyGuest].includes(existingRole)) {
             await assertSeatAvailable(ctx, db, workspaceUuid, grant.role)
           }
           await db.updateWorkspaceRole(accountUuid, workspaceUuid, grant.role)
-          await publishMembersChanged(ctx, workspaceUuid)
+          await publishMembersChanged(ctx, db, workspaceUuid)
         }
       }
     }
@@ -2696,7 +2725,11 @@ export async function getLoginWithWorkspaceInfo (
 
   for (const ws of userWorkspaces) {
     if (ws.uuid === workspace) {
+      const wasDormant = isDormantWorkspace(ws.status, Date.now())
       await db.workspaceStatus.update({ workspaceUuid: workspace }, { lastVisit: Date.now() })
+      if (wasDormant) {
+        await publishWorkspaceWakeup(ctx, db, ws.uuid, ws.region ?? '')
+      }
       break
     }
   }
@@ -3923,7 +3956,7 @@ async function rollbackApiKey (
     const sid = await db.socialId.findOne({ _id: socialId })
     if (sid != null) {
       await db.unassignWorkspace(sid.personUuid as AccountUuid, workspace)
-      await publishMembersChanged(ctx, workspace)
+      await publishMembersChanged(ctx, db, workspace)
     }
   }
 }
@@ -4135,7 +4168,7 @@ export async function createApiKey (
     await createAccount(db, ensured.uuid, false, false, Date.now(), false, undefined, true)
     await db.assignWorkspace(ensured.uuid as AccountUuid, workspace, AccountRole.User)
     // Seat enforcement rebuilds its sets on a members-version bump; without this the new key stays unknown.
-    await publishMembersChanged(ctx, workspace)
+    await publishMembersChanged(ctx, db, workspace)
   }
 
   const secret: ApiKeySecret = {
@@ -4252,7 +4285,7 @@ export async function revokeApiKey (
     const socialId = await db.socialId.findOne({ _id: found.socialId })
     if (socialId != null) {
       await db.unassignWorkspace(socialId.personUuid as AccountUuid, workspace)
-      await publishMembersChanged(ctx, workspace)
+      await publishMembersChanged(ctx, db, workspace)
     }
   }
 

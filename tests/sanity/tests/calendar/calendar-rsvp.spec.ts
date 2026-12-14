@@ -46,6 +46,16 @@ test.describe('Calendar RSVP', () => {
     const calendarPage = await openCalendarWidget(page)
     using _page2 = await getSecondPage(browser)
     const page2 = _page2.page
+    async function openEvent (calendar: CalendarPage): Promise<void> {
+      await retry(async () => {
+        await calendar.eventInCalendarWidget(title).first().click()
+        const openedTitle = await calendar.inputEventTitle().inputValue()
+        if (openedTitle !== title) {
+          await calendar.closeEventPopup()
+          throw new Error(`expected event "${title}", opened "${openedTitle}"`)
+        }
+      })
+    }
 
     await test.step('Invite the second account', async () => {
       await calendarPage.clickFreeCellInWidget(4)
@@ -56,7 +66,7 @@ test.describe('Calendar RSVP', () => {
     })
 
     await test.step('The organiser is not asked to answer their own invitation', async () => {
-      await calendarPage.eventInCalendarWidget(title).first().click()
+      await openEvent(calendarPage)
       // `toHaveCount(0)` returns on the first zero it samples, so without waiting for the popup
       // it passes because nothing rendered yet, not because the button is absent.
       await expect(calendarPage.cardCloseButton()).toBeVisible({ timeout: 15000 })
@@ -67,29 +77,17 @@ test.describe('Calendar RSVP', () => {
     await test.step('The participant answers in their copy', async () => {
       const calendarPage2 = await openCalendarWidget(page2)
       await expect(calendarPage2.eventInCalendarWidget(title)).toBeVisible({ timeout: 15000 })
-      await calendarPage2.eventInCalendarWidget(title).first().click()
+      await openEvent(calendarPage2)
 
-      const going = page2.getByRole('button', { name: 'Going', exact: true })
+      const going = calendarPage2.createEventPopup().getByRole('button', { name: 'Going', exact: true })
       await expect(going).toBeVisible({ timeout: 10000 })
       await going.click()
       await calendarPage2.closeEventPopup()
     })
 
     await test.step('The organiser sees the answer, gathered by the server', async () => {
-      // The popup reads the master's summary when it opens and never refreshes - reopen it
-      // until the tally is there.
-      await retry(async () => {
-        await calendarPage.eventInCalendarWidget(title).first().click({ timeout: 5000 })
-        const landed = await page
-          .getByText('1 going')
-          .waitFor({ state: 'visible', timeout: 5000 })
-          .then(() => true)
-          .catch(() => false)
-        if (!landed) {
-          await calendarPage.closeEventPopup()
-          throw new Error('organiser popup shows no "1 going" tally yet')
-        }
-      }, 60000)
+      await openEvent(calendarPage)
+      await expect(calendarPage.createEventPopup().getByText('1 going')).toBeVisible()
     })
   })
 })

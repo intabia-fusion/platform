@@ -18,8 +18,9 @@ import {
 } from '@playwright/test'
 import { appendFileSync } from 'node:fs'
 import type { TestData } from './chat/types'
+import type { ChatMember } from './API/ChatApi'
 import { SidebarPage } from './model/sidebar-page'
-import { createAccountWithWorkspace, flushTelemetry, generateTestData, loginByToken } from './utils'
+import { createAccountWithWorkspace, flushTelemetry, generateTestData, generateUser, loginByToken } from './utils'
 
 export { expect } from '@playwright/test'
 export type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test'
@@ -77,8 +78,13 @@ const SEATS_PER_WORKSPACE = 3
 
 // @playwright/test's `test`, plus a flush of client counters before a context closes.
 // Overriding `context` and not `page` keeps request-only tests browser-free.
+interface SharedWorkerFixtures {
+  sharedWorkspace: (invites?: number) => Promise<SharedWorkspace>
+  sharedChatMember: () => Promise<{ shared: SharedWorkspace, getOther: () => Promise<ChatMember> }>
+}
+
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export const test = base.extend<{}, { sharedWorkspace: (invites?: number) => Promise<SharedWorkspace> }>({
+export const test = base.extend<{}, SharedWorkerFixtures>({
   context: async ({ context }, use, testInfo) => {
     recordNetwork(context, testInfo)
     await use(context)
@@ -103,6 +109,30 @@ export const test = base.extend<{}, { sharedWorkspace: (invites?: number) => Pro
         return current
       })
       await request.dispose()
+    },
+    { scope: 'worker' }
+  ],
+
+  sharedChatMember: [
+    async ({ sharedWorkspace }, use) => {
+      let member: { workspace: string, other: ChatMember } | undefined
+      await use(async () => {
+        let shared = await sharedWorkspace(0)
+        if (member?.workspace !== shared.ws.workspace) {
+          shared = await sharedWorkspace(1)
+        }
+        return {
+          shared,
+          getOther: async () => {
+            if (member?.workspace !== shared.ws.workspace) {
+              const { joinWorkspace } = await import('./API/ChatApi')
+              const other = await joinWorkspace(shared.ws, generateUser())
+              member = { workspace: shared.ws.workspace, other }
+            }
+            return member.other
+          }
+        }
+      })
     },
     { scope: 'worker' }
   ]

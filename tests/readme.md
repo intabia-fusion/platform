@@ -77,6 +77,16 @@ pnpm run uitest # for docker setup
 pnpm run dev-uitest # for dev setup
 ```
 
+### Telemetry
+
+Run `pnpm run uitest:telemetry` from `tests/sanity` to collect a report under `runs/`.
+For Kubernetes, use `bash ../../deployment/kubernetes/scripts/with-stand-env.sh sanity pnpm run uitest:telemetry`.
+Compose and Kubernetes runs both record whole-host CPU, memory and load in `host.ndjson` by default.
+CPU is the busy percentage across all host cores. Memory is total minus free memory and includes cache.
+`SAMPLE_INTERVAL` sets the sampling interval in milliseconds for host and Docker metrics.
+Set `HOST_SAMPLE=0` to disable host sampling, or `SAMPLE=0 HOST_SAMPLE=1` to collect host metrics without Docker.
+The host summary is stored in `run.json`; older reports without host samples remain supported.
+
 ### Sanity на Kubernetes
 
 ```bash

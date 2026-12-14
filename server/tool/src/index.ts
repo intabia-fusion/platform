@@ -1,5 +1,6 @@
 //
 // Copyright © 2022-2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -91,6 +92,15 @@ export class FileModelLogger implements ModelLogger {
   }
 }
 
+function getDbUrl (): string {
+  const dbUrl = process.env.DB_URL
+  if (dbUrl === undefined) {
+    console.error('please provide db url.')
+    process.exit(1)
+  }
+  return dbUrl
+}
+
 /**
  * @public
  */
@@ -98,14 +108,8 @@ export function prepareTools (rawTxes: Tx[]): {
   dbUrl: string
   txes: Tx[]
 } {
-  const dbUrl = process.env.DB_URL
-  if (dbUrl === undefined) {
-    console.error('please provide db url.')
-    process.exit(1)
-  }
-
   return {
-    dbUrl,
+    dbUrl: getDbUrl(),
     txes: JSON.parse(JSON.stringify(rawTxes)) as Tx[]
   }
 }
@@ -122,8 +126,8 @@ export async function initModel (
   logger: ModelLogger = consoleModelLogger,
   progress: (value: number) => Promise<void>
 ): Promise<void> {
-  const { txes } = prepareTools(rawTxes)
-  if (txes.some((tx) => tx.objectSpace !== core.space.Model)) {
+  getDbUrl()
+  if (rawTxes.some((tx) => tx.objectSpace !== core.space.Model)) {
     throw Error('Model txes must target only core.space.Model')
   }
 

@@ -168,6 +168,29 @@ function summariseDocker (dockerPath) {
 
 const round = (v) => Math.round(v * 10) / 10
 
+function summariseHost (hostPath) {
+  if (!fs.existsSync(hostPath)) return undefined
+  const rows = []
+  for (const line of fs.readFileSync(hostPath, 'utf8').split('\n')) {
+    try {
+      const row = JSON.parse(line)
+      if ([row.ts, row.cpu, row.mem, row.load1].every(Number.isFinite)) rows.push(row)
+    } catch {}
+  }
+  if (rows.length === 0) return undefined
+  const avg = (key) => rows.reduce((sum, row) => sum + row[key], 0) / rows.length
+  const peak = (key) => rows.reduce((max, row) => Math.max(max, row[key]), 0)
+  return {
+    samples: rows.length,
+    cpuAvg: round(avg('cpu')),
+    cpuPeak: round(peak('cpu')),
+    memAvg: Math.round(avg('mem')),
+    memPeak: peak('mem'),
+    load1Avg: round(avg('load1')),
+    load1Peak: round(peak('load1'))
+  }
+}
+
 // `client/client.*` rows are browser-side, forwarded by analytics-collector.
 function summariseStats (statsPath) {
   if (!fs.existsSync(statsPath)) return undefined
@@ -243,9 +266,11 @@ function main () {
   }
 
   const files = new Map()
+  let stepWork = 0
   for (const s of steps) {
-    if (s.depth !== 0) continue
+    if (s.depth !== 0 || s.category === 'network') continue
     files.set(s.file, (files.get(s.file) ?? 0) + s.ms)
+    stepWork += s.ms
   }
 
   const projects = new Map()
@@ -282,7 +307,6 @@ function main () {
     .filter((t) => !t.statuses.includes('passed') && !t.statuses.includes('skipped') && !isInterrupted(t))
     .map((t) => ({ file: t.file, title: t.title, attempts: t.statuses.length }))
 
-  const stepWork = steps.filter((s) => s.depth === 0).reduce((a, s) => a + s.ms, 0)
   const retryTime = runs.filter((r) => r.retry > 0).reduce((a, r) => a + r.duration, 0)
 
   const run = {
@@ -323,6 +347,7 @@ function main () {
     flaky,
     failed,
     docker: summariseDocker(dockerPath),
+    host: summariseHost(path.join(dir ?? '.', 'host.ndjson')),
     stats: summariseStats(path.join(dir ?? '.', 'stats.json'))
   }
 
@@ -343,7 +368,11 @@ function main () {
             (d.totals.rx + d.totals.tx) /
             1024 ** 3
           ).toFixed(2)}GB`
-        : '  docker: no samples')
+        : '  docker: no samples') +
+      (run.host !== undefined
+        ? `\n  host cpu ${run.host.cpuAvg}% avg / ${run.host.cpuPeak}% peak  ` +
+          `mem ${(run.host.memPeak / 1024 ** 3).toFixed(1)}GB peak (includes cache)  load1 ${run.host.load1Avg} avg`
+        : '')
   )
 }
 

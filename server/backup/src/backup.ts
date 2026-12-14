@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -324,6 +325,7 @@ export async function backup (
 
     ctx.info('domains for dump', { domains: domains.length, workspace: workspaceId, url: wsIds.url })
 
+    const previousLastTxId = backupInfo.lastTxId
     if (!skipWorkspaceDomains) {
       backupInfo.lastTxId = '' // Clear until full backup will be complete
     }
@@ -335,11 +337,16 @@ export async function backup (
       domains: {},
       stIndex: 0
     }
-
-    // Increment snapshot index
-    backupInfo.snapshotsIndex = (backupInfo.snapshotsIndex ?? backupInfo.snapshots.length) + 1
-    let backupIndex = `${backupInfo.snapshotsIndex}`
-    backupInfo.snapshots.push(snapshot)
+    const nextSnapshotIndex = (backupInfo.snapshotsIndex ?? backupInfo.snapshots.length) + 1
+    const addSnapshot = (): void => {
+      if (backupInfo.snapshotsIndex === nextSnapshotIndex) {
+        return
+      }
+      // Increment snapshot index
+      backupInfo.snapshotsIndex = nextSnapshotIndex
+      backupInfo.snapshots.push(snapshot)
+    }
+    let backupIndex = `${nextSnapshotIndex}`
     while (backupIndex.length < 6) {
       backupIndex = '0' + backupIndex
     }
@@ -519,6 +526,7 @@ export async function backup (
     }
 
     let domainChanges = 0
+    let hashesChanged = false
     async function processDomain (
       ctx: MeasureContext,
       domain: Domain,
@@ -752,6 +760,7 @@ export async function backup (
                 global.gc?.()
               } catch (err) {}
               snapshot.domains[domain] = domainInfo
+              addSnapshot()
               domainInfo.added += processedChanges.added.size
               domainInfo.updated += processedChanges.updated.size
               domainInfo.removed += processedChanges.removed.length
@@ -949,15 +958,19 @@ export async function backup (
         changed++
       }
 
-      if (changed > 0 || (domain !== DOMAIN_BLOB && backupInfo.domainHashes[domain] !== dHash)) {
+      if (domain !== DOMAIN_BLOB || changed > 0) {
         // Store domain hash, to be used on next time.
+        hashesChanged ||= backupInfo.domainHashes[domain] !== dHash
         backupInfo.domainHashes[domain] = dHash
+      }
 
+      if (changed > 0) {
         domainInfo.added += processedChanges.added.size
         domainInfo.updated += processedChanges.updated.size
         domainInfo.removed += processedChanges.removed.length
         if (domainInfo.added + domainInfo.updated + domainInfo.removed > 0) {
           snapshot.domains[domain] = domainInfo
+          addSnapshot()
 
           snapshotIndex++
           const snapshotFile = join(backupIndex, `${domain}-${snapshot.date}-${extendZero(snapshotIndex)}.snp.gz`)
@@ -1208,6 +1221,7 @@ export async function backup (
             } catch (err) {}
 
             snapshot.domains[domain] = domainInfo
+            addSnapshot()
             domainInfo.added += processedChanges.added.size
             domainInfo.updated += processedChanges.updated.size
             domainInfo.removed += processedChanges.removed.length
@@ -1317,6 +1331,7 @@ export async function backup (
         domainInfo.removed += processedChanges.removed.length
         if (domainInfo.added + domainInfo.updated + domainInfo.removed > 0) {
           snapshot.domains[domain] = domainInfo
+          addSnapshot()
 
           snapshotIndex++
           const snapshotFile = join(backupIndex, `${domain}-${snapshot.date}-${extendZero(snapshotIndex)}.snp.gz`)
@@ -1369,17 +1384,35 @@ export async function backup (
     // A revision conflict marks canceled mid-loop; do not let this overwrite that with success.
     result.result = !canceled()
 
-    if (!canceled() && domainChanges > 0) {
-      backupInfo.lastTxId = lastTx?._id ?? '0' // We could store last tx, since full backup is complete
+    if (
+      !canceled() &&
+      (domainChanges > 0 ||
+        hashesChanged ||
+        backupInfo.snapshots.length === 0 ||
+        backupInfo.migrations.forcedFullCheck !== forcedFullCheck ||
+        backupInfo.migrations.forcedCompact !== forcedCompact)
+    ) {
+      if (backupInfo.snapshots.length === 0) {
+        addSnapshot()
+      }
+      if (domainChanges > 0) {
+        backupInfo.lastTxId = lastTx?._id ?? '0' // We could store last tx, since full backup is complete
+        backupInfo.dataSize = result.dataSize
+        backupInfo.blobsSize = result.blobsSize
+        backupInfo.backupSize = result.backupSize
+      } else {
+        backupInfo.lastTxId = previousLastTxId
+      }
       backupInfo.migrations.forcedFullCheck = forcedFullCheck
       backupInfo.migrations.forcedCompact = forcedCompact
-      backupInfo.dataSize = result.dataSize
-      backupInfo.blobsSize = result.blobsSize
-      backupInfo.backupSize = result.backupSize
       await writeBackupInfo()
       if (canceled()) {
         // Foreign revision detected above; the index write was skipped, so stop here
         // instead of overwriting the other writer's blob-info/size files.
+        return result
+      }
+
+      if (domainChanges === 0) {
         return result
       }
 

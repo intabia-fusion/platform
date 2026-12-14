@@ -40,6 +40,7 @@ jest.mock('@hcengineering/account', () => ({
         : { id: request.id, error: { code: 'platform:status:UnknownMethod', params: { method: request.method } } }
   })),
   initRegionConfig: jest.fn(),
+  getRegions: jest.fn(() => [{ region: '' }]),
   cleanExpiredOtp: jest.fn(),
   sweepScheduledDeletions: jest.fn(async () => {})
 }))
@@ -49,6 +50,7 @@ jest.mock('@hcengineering/auth-providers', () => ({ registerProviders: jest.fn()
 jest.mock('@hcengineering/kafka', () => ({
   getPlatformQueue: jest.fn(() => ({
     getProducer: jest.fn(() => ({ send: jest.fn(), close: jest.fn() })),
+    createTopic: jest.fn().mockResolvedValue(undefined),
     createBatchConsumer: jest.fn(() => ({ close: jest.fn() })),
     shutdown: jest.fn()
   }))

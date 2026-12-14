@@ -46,4 +46,28 @@ describe('core migration', () => {
     expect(apply?.txes).toHaveLength(5)
     expect(apply?.txes.every((it) => it._class === core.class.TxCreateDoc)).toBe(true)
   })
+
+  it('does not checkpoint a failed default spaces transaction', async () => {
+    const txes: Tx[] = []
+    const client = {
+      tx: async (tx: Tx) => {
+        txes.push(tx)
+        return { success: false }
+      },
+      findOne: async () => undefined,
+      getHierarchy: () => ({ isDerived: () => false, findDomain: () => 'space' })
+    } as unknown as MigrationUpgradeClient
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await expect(
+        coreOperation.upgrade(new Map([['core', new Set(['create-defaults-v2'])]]), async () => client, 'create')
+      ).rejects.toThrow('Failed to create default spaces')
+      expect(txes).toHaveLength(1)
+      expect((txes[0] as TxApplyIf).txes).toHaveLength(5)
+    } finally {
+      error.mockRestore()
+      warn.mockRestore()
+    }
+  })
 })
