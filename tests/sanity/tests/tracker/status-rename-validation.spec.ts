@@ -68,7 +68,9 @@ test('status rename validates the saved order instead of the temporary placement
           if (
             align.requestId === undefined &&
             align.taskType !== undefined &&
-            [tx, ...(tx.txes ?? [])].some((item) => item.objectId === align.taskType && item.operations?.statuses)
+            [tx, ...(tx.txes ?? [])].some(
+              (item) => item.objectId === align.taskType && item.operations?.statuses !== undefined
+            )
           ) {
             align.requestId = request.id
             align.release = () => {
@@ -89,7 +91,9 @@ test('status rename validates the saved order instead of the temporary placement
           if (response.id === rollback.removeRequest) rollback.acknowledged = true
           if (response.id === align.requestId) align.acknowledged = true
         } else if (rollback.hold && [...rollback.ids].some((id) => body.includes(id))) {
-          rollback.frames.push(() => socket.send(message))
+          rollback.frames.push(() => {
+            socket.send(message)
+          })
           return
         }
       }
@@ -178,7 +182,9 @@ test('status rename validates the saved order instead of the temporary placement
     await expect(settings.asideFooterButton('Saving...')).toBeDisabled()
     await expect(orderWarning).toHaveCount(0)
     rollback.hold = false
-    rollback.frames.splice(0).forEach((deliver) => deliver())
+    rollback.frames.splice(0).forEach((deliver) => {
+      deliver()
+    })
     await expect(aside.locator('.name-error')).toContainText('The change was not applied')
     await expect(settings.stateButton('Backlogg')).toHaveCount(0)
     await expect(orderWarning).toHaveCount(0)
@@ -255,7 +261,9 @@ test('status rename validates the saved order instead of the temporary placement
     expect(finalTaskType?.statuses).toContain(queue)
     expect(finalTaskType?.statuses).not.toContain(renamedStatus._id)
   } finally {
-    rollback.frames.splice(0).forEach((deliver) => deliver())
+    rollback.frames.splice(0).forEach((deliver) => {
+      deliver()
+    })
     align.release?.()
     merge.release?.()
     await client.close()

@@ -61,7 +61,9 @@ export async function keepStatusOrderDuringRename (
             const hasTarget = list.includes(target)
             const hasTargetEntry = entries.some((entry) => entry._id === target)
             if (!result.ok) return !hasTarget && !hasTargetEntry
-            return hasTarget && hasTargetEntry && !list.includes(source) && !entries.some((entry) => entry._id === source)
+            return (
+              hasTarget && hasTargetEntry && !list.includes(source) && !entries.some((entry) => entry._id === source)
+            )
           })
         }
       )

@@ -434,7 +434,9 @@
                         readonly ||
                         isAligning ||
                         $pendingStatusRenameOrders.get(spaceType._id)?.has(objectId) === true
-                      ) return
+                      ) {
+                        return
+                      }
                       const statuses = alignTaskTypeStatusOrder(
                         orderProjectType,
                         orderTaskType,
@@ -448,7 +450,10 @@
                           _id: orderProjectType._id,
                           modifiedOn: orderProjectType.modifiedOn
                         })
-                        apply.match(task.class.TaskType, { _id: orderTaskType._id, modifiedOn: orderTaskType.modifiedOn })
+                        apply.match(task.class.TaskType, {
+                          _id: orderTaskType._id,
+                          modifiedOn: orderTaskType.modifiedOn
+                        })
                         await apply.update(orderTaskType, { statuses })
                         await apply.commit()
                       } finally {
