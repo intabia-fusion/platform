@@ -173,7 +173,7 @@ test.describe('Workspace tests', () => {
     await page.addInitScript(() => {
       localStorage.setItem('lang', 'en')
     })
-    await createAccountAndWorkspace(page, request, generateTestData())
+    await createAccountAndWorkspace(page, request, generateTestData(), 'tracker/tracker%3Aproject%3ADefaultProject/issues')
     await leftSideMenuPage.openProfileMenu()
     await leftSideMenuPage.inviteToWorkspace()
     const button = leftSideMenuPage.getInviteLinkButton()

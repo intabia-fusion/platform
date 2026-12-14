@@ -1233,6 +1233,19 @@ export class KanbanController {
   }
 
   updateInputs = (inputs: KanbanInputs): void => {
+    const card = this.board.dragCard
+    const state = this.board.dragCardState
+    const previewIndex =
+      card !== undefined &&
+      this.dragCardToRestore !== undefined &&
+      !this.board.swimLaneMode &&
+      !inputs.swimLaneMode &&
+      this.board.dropTargets.size === 0 &&
+      inputs.dropTargets.size === 0 &&
+      state !== this.board.dragCardInitialState &&
+      inputs.groupByDocs !== this.board.groupByDocs
+        ? (this.board.getGroupByValues(this.board.groupByDocs, state) ?? []).findIndex((item) => item._id === card._id)
+        : -1
     const signature = JSON.stringify(
       inputs.categories.map((state) => [stateKey(state), inputs.getCategoryGroup?.(state)])
     )
@@ -1242,6 +1255,23 @@ export class KanbanController {
       signature !== this.previousColumnSignature ||
       inputs.fitColumns !== this.board.fitColumns
     Object.assign(this.board, inputs)
+    if (card !== undefined && previewIndex !== -1) {
+      const source = this.board.getGroupByValues(this.board.groupByDocs, this.board.dragCardInitialState) ?? []
+      const index = source.findIndex((item) => item._id === card._id)
+      if (index === -1 || !inputs.categories.includes(state)) {
+        this.dragCardToRestore = undefined
+        this.onDragEnd()
+      } else {
+        const freshCard = source[index]
+        this.dragCardInitialIndex = index
+        this.dragCardToRestore = freshCard
+        this.set('dragCard', freshCard)
+        this.removeFromCategories(freshCard)
+        const target = this.board.getGroupByValues(this.board.groupByDocs, state) ?? []
+        target.splice(previewIndex, 0, freshCard)
+        this.board.setGroupByValues(this.board.groupByDocs, state, target)
+      }
+    }
     if (!columnsChanged) return
     this.previousCategories = inputs.categories.slice()
     this.previousColumnSignature = signature

@@ -34,6 +34,67 @@ const hover = (target: HTMLElement, x: number, y: number): CardDragEvent =>
   }) as unknown as CardDragEvent
 
 describe('deterministic drag operation budgets', () => {
+  it('keeps the preview when live data changes while a card is held over another column', async () => {
+    const inputs = controllerFixture(2, 2)
+    const original = Object.fromEntries(Object.entries(inputs.groupByDocs).map(([key, cards]) => [key, [...cards]]))
+    const card = original.column0[0]
+    const controller = new KanbanController(inputs)
+    try {
+      await controller.onDragStart(card, 'column0')
+      controller.panelDragOver(undefined, 'column1')
+      expect(controller.state.groupByDocs.column1).toContain(card)
+
+      const refreshed = { column0: [...original.column0], column1: [...original.column1] }
+      controller.updateInputs({ ...inputs, groupByDocs: refreshed })
+      controller.panelDragOver(undefined, 'column1')
+      expect(controller.state.groupByDocs.column0).toEqual([original.column0[1]])
+      expect(controller.state.groupByDocs.column1).toEqual([...original.column1, card])
+
+      controller.onDragEnd()
+      expect(controller.state.groupByDocs.column0).toEqual(original.column0)
+      expect(controller.state.groupByDocs.column1).toEqual(original.column1)
+    } finally {
+      controller.destroy()
+    }
+  })
+
+  it('preserves refreshed cards and their order when a drag is cancelled', async () => {
+    const inputs = controllerFixture(2, 3)
+    const source = [...inputs.groupByDocs.column0]
+    const target = [...inputs.groupByDocs.column1]
+    const controller = new KanbanController(inputs)
+    try {
+      await controller.onDragStart(source[0], 'column0')
+      controller.panelDragOver(undefined, 'column1')
+      const fresh = { ...source[0], rank: 'updated' }
+      const refreshed = { column0: [source[2], fresh, source[1]], column1: [target[1], target[0], target[2]] }
+      controller.updateInputs({ ...inputs, groupByDocs: refreshed })
+      expect(controller.state.groupByDocs.column1).toEqual([target[1], target[0], target[2], fresh])
+      controller.onDragEnd()
+      expect(controller.state.groupByDocs.column0).toEqual([source[2], fresh, source[1]])
+      expect(controller.state.groupByDocs.column1).toEqual([target[1], target[0], target[2]])
+    } finally {
+      controller.destroy()
+    }
+  })
+
+  it('does not restore a card removed during a drag', async () => {
+    const inputs = controllerFixture(2, 2)
+    const source = [...inputs.groupByDocs.column0]
+    const target = [...inputs.groupByDocs.column1]
+    const controller = new KanbanController(inputs)
+    try {
+      await controller.onDragStart(source[0], 'column0')
+      controller.panelDragOver(undefined, 'column1')
+      controller.updateInputs({ ...inputs, groupByDocs: { column0: [source[1]], column1: target } })
+      controller.onDragEnd()
+      expect(controller.state.groupByDocs.column0).toEqual([source[1]])
+      expect(controller.state.groupByDocs.column1).toEqual(target)
+    } finally {
+      controller.destroy()
+    }
+  })
+
   it('keeps the shifted origin fixed while a manual reorder moves the source card', async () => {
     const inputs = controllerFixture(1, 2)
     inputs.dropTargets = new Map([['column0', [{ id: 'column0' }]]])
