@@ -52,7 +52,8 @@
 
   import TaskTypeTiedWorkflows from './TaskTypeTiedWorkflows.svelte'
   import ExportTaskTypePopup from './ExportTaskTypePopup.svelte'
-  import { taskTypeStore } from '../..'
+  import { taskTypeStore, typeStore } from '../..'
+  import { pendingStatusRenameOrders } from '../../statusRenameState'
   import plugin from '../../plugin'
   import StatesProjectEditor from '../state/StatesProjectEditor.svelte'
   import AddExistingStatusPopup from '../state/AddExistingStatusPopup.svelte'
@@ -87,7 +88,13 @@
   $: descriptor = client.getModel().findAllSync(task.class.TaskTypeDescriptor, { _id: taskType?.descriptor })
   $: states = (taskType?.statuses.map((p) => $statusStore.byId.get(p)).filter((p) => p !== undefined) as Status[]) ?? []
 
-  $: statusOrderMismatch = hasTaskTypeStatusOrderMismatch(spaceType, taskType, $taskTypeStore, $statusStore.byId)
+  $: orderProjectType = $typeStore.get(spaceType._id)
+  $: orderTaskType = $taskTypeStore.get(objectId)
+  $: renameOrderSnapshot = $pendingStatusRenameOrders.get(spaceType._id)?.get(objectId)
+  $: statusOrderMismatch =
+    renameOrderSnapshot ??
+    (orderProjectType !== undefined &&
+      hasTaskTypeStatusOrderMismatch(orderProjectType, orderTaskType, $taskTypeStore, $statusStore.byId))
   let tasksWithMissingStatus: Array<Pick<Task, 'kind' | 'status'>> = []
   const missingStatusQuery = createQuery()
   $: if (taskType !== undefined) {
@@ -418,15 +425,32 @@
                     kind="secondary"
                     size="small"
                     label={plugin.string.AlignTaskTypeStatusOrder}
-                    disabled={readonly}
+                    disabled={readonly || renameOrderSnapshot !== undefined}
                     loading={isAligning}
                     on:click={async () => {
-                      if (taskType === undefined || readonly || isAligning) return
+                      if (
+                        orderProjectType === undefined ||
+                        orderTaskType === undefined ||
+                        readonly ||
+                        isAligning ||
+                        $pendingStatusRenameOrders.get(spaceType._id)?.has(objectId) === true
+                      ) return
+                      const statuses = alignTaskTypeStatusOrder(
+                        orderProjectType,
+                        orderTaskType,
+                        $taskTypeStore,
+                        $statusStore.byId
+                      )
                       isAligning = true
                       try {
-                        await client.diffUpdate(taskType, {
-                          statuses: alignTaskTypeStatusOrder(spaceType, taskType, $taskTypeStore, $statusStore.byId)
+                        const apply = client.apply(`task-status:${orderProjectType._id}`, 'align-status-order')
+                        apply.match(task.class.ProjectType, {
+                          _id: orderProjectType._id,
+                          modifiedOn: orderProjectType.modifiedOn
                         })
+                        apply.match(task.class.TaskType, { _id: orderTaskType._id, modifiedOn: orderTaskType.modifiedOn })
+                        await apply.update(orderTaskType, { statuses })
+                        await apply.commit()
                       } finally {
                         isAligning = false
                       }
