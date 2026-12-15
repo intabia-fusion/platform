@@ -499,6 +499,7 @@ export interface Viewlet extends Doc {
  */
 export interface ViewletConfigOptions {
   hiddenKeys?: string[]
+  descendantAttributeKeys?: Record<string, string>
   strict?: boolean
   extraProps?: Omit<BuildModelKey, 'key'>
   sortable?: boolean

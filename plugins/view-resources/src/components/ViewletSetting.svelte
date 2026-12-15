@@ -574,24 +574,24 @@
       .getDescendants(viewlet.attachTo)
       .filter((it) => !hierarchy.isMixin(it) && it !== selectedViewlet.attachTo)
     const mixins = hierarchy.getDescendants(viewlet.attachTo).filter((it) => hierarchy.isMixin(it))
+    // A column reads a doc field, so an attribute declared on several descendants is offered only once
+    const offeredKeys = new Set<string>()
+    const mappedKeys = selectedViewlet.configOptions?.descendantAttributeKeys
+    const enabledKeys = new Set((preference?.descendantAttributes ?? []).map((da) => mappedKeys?.[da.key] ?? da.key))
 
     return d
       .map((it) => {
         const clazz = hierarchy.getClass(it)
-
-        const enabled = new Set(
-          (preference?.descendantAttributes?.filter((da) => da._class === it) ?? []).map((da) => da.key)
-        )
-        const seen = new Set<string>()
         const attrs: DescendantAttributeSection['attrs'] = []
 
         const addAttr = (attr: AnyAttribute, useMixinProxy: boolean): void => {
           if (attr.hidden === true || attr.label === undefined) return
           if (hierarchy.isDerived(attr.type._class, core.class.Collection)) return
-          const key = useMixinProxy ? `${attr.attributeOf}.${attr.name}` : attr.name
-          if (seen.has(key)) return
-          seen.add(key)
-          attrs.push({ key, label: attr.label, enabled: enabled.has(key) })
+          const originalKey = useMixinProxy ? `${attr.attributeOf}.${attr.name}` : attr.name
+          const key = mappedKeys?.[originalKey] ?? originalKey
+          if (offeredKeys.has(key)) return
+          offeredKeys.add(key)
+          attrs.push({ key, label: attr.label, enabled: enabledKeys.has(key) })
         }
 
         for (const [, attr] of hierarchy.getOwnAttributes(it)) {
@@ -703,7 +703,7 @@
     }
   }
 
-  function scheduleSave (changes: Partial<ViewletPreference>, delayMs = 150): void {
+  function scheduleSave (changes: Partial<ViewletPreference>): void {
     pendingUpdates = {
       ...pendingUpdates,
       ...changes
@@ -714,10 +714,10 @@
     saveTimer = setTimeout(() => {
       saveTimer = undefined
       void flushPendingSave()
-    }, delayMs)
+    }, 150)
   }
 
-  function saveCustomAttributes (viewletId: Ref<Viewlet>, items: CustomAttributeItem[]): void {
+  function saveCustomAttributes (items: CustomAttributeItem[]): void {
     const customAttributes = items.filter((i) => i.enabled).map((i) => i.key)
     lastSavedCustomAttributes = customAttributes
     scheduleSave({ customAttributes })
@@ -735,13 +735,13 @@
     return result
   }
 
-  function saveDescendantAttributes (viewletId: Ref<Viewlet>, descendantAttributes: DescendantAttributeSection[]): void {
+  function saveDescendantAttributes (descendantAttributes: DescendantAttributeSection[]): void {
     const res = extractDescendantAttributes(descendantAttributes)
     lastSavedDescendantAttributes = res
     scheduleSave({ descendantAttributes: res })
   }
 
-  function save (viewletId: Ref<Viewlet>, items: Array<Config | AttributeConfig>): void {
+  function save (items: Array<Config | AttributeConfig>): void {
     const configValues = items.filter(
       (p) =>
         p.value !== undefined &&
@@ -885,6 +885,7 @@
               items={viewlets.map((it) => ({ id: it._id, label: hierarchy.getClass(it.attachTo).label }))}
               {selected}
               on:selected={(evt) => {
+                void flushPendingSave()
                 selected = evt.detail
               }}
               width="100%"
@@ -903,7 +904,7 @@
                 restoreDefault(selected)
               }}
               on:save={(evt) => {
-                save(selected, evt.detail)
+                save(evt.detail)
               }}
             />
           {/if}
@@ -918,7 +919,7 @@
                   bind:on={item.enabled}
                   label={item.label}
                   on:change={(e) => {
-                    saveCustomAttributes(selected, customItems)
+                    saveCustomAttributes(customItems)
                   }}
                 />
               </div>
@@ -936,7 +937,7 @@
                     bind:on={attr.enabled}
                     label={attr.label}
                     on:change={(e) => {
-                      saveDescendantAttributes(selected, sections)
+                      saveDescendantAttributes(sections)
                     }}
                   />
                 </div>

@@ -391,6 +391,7 @@ function defineResource (builder: Builder): void {
       } as FindOptions<Resource>,
       configOptions: {
         hiddenKeys: ['title', 'parent', 'path', 'file', 'versions'],
+        descendantAttributeKeys: { file: '$lookup.file.version', version: '$lookup.file.version' },
         sortable: true
       }
     },
@@ -436,6 +437,7 @@ function defineResource (builder: Builder): void {
       ],
       configOptions: {
         hiddenKeys: ['title', 'parent', 'path', 'file', 'versions'],
+        descendantAttributeKeys: { file: '$lookup.file.version', version: '$lookup.file.version' },
         sortable: true
       },
       /* eslint-disable @typescript-eslint/consistent-type-assertions */
@@ -457,6 +459,10 @@ function defineFolder (builder: Builder): void {
 
   builder.mixin(drive.class.Folder, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: drive.component.FolderPresenter
+  })
+
+  builder.mixin(drive.class.Folder, core.class.Class, view.mixin.AttributePresenter, {
+    presenter: drive.component.FolderRefPresenter
   })
 
   builder.mixin(drive.class.Folder, core.class.Class, view.mixin.ObjectEditor, {

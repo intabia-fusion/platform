@@ -14,12 +14,18 @@ import type { BuildModelKey, DescendantAttribute } from '@hcengineering/view'
 
 export function injectDescendantAttributes (
   baseConfig: Array<BuildModelKey | string>,
-  descendantAttributes?: DescendantAttribute[] | null
+  descendantAttributes?: DescendantAttribute[] | null,
+  descendantAttributeKeys?: Record<string, string>
 ): Array<BuildModelKey | string> {
   if (descendantAttributes == null || descendantAttributes.length === 0) return baseConfig
   const existingKeys = new Set(baseConfig.map((c) => (typeof c === 'string' ? c : c.key)))
   const extras: BuildModelKey[] = descendantAttributes
-    .filter((it) => !existingKeys.has(it.key))
+    .map((it) => ({ ...it, key: descendantAttributeKeys?.[it.key] ?? it.key }))
+    .filter((it) => {
+      if (existingKeys.has(it.key)) return false
+      existingKeys.add(it.key)
+      return true
+    })
     .map((it) => ({
       key: it.key,
       displayProps: { key: it.key, _class: it._class, compression: true, custom: true }
