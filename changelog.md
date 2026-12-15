@@ -2,6 +2,11 @@
 
 Changelog.
 
+## [0.8.86] - 2026-12-15
+
+* 🚀 FEATURES: · FUSIO-776: Add PostgreSQL load benchmarks and OpenObserve telemetry export ([#342](https://github.com/hcengineering/platform/issues/342))
+* 🐛 BUG FIXES: · FUSIO-1457: Require workspace authorization for file metadata and image previews ([#632](https://github.com/hcengineering/platform/issues/632)) · Restrict account and permission lookups and handle HTTP 429 retry delays ([#341](https://github.com/hcengineering/platform/issues/341)) · Preserve the TBank subscriptions image's CA certificate when configuring a cluster CA ([60184bffb6](https://github.com/intabia-fusion/platform/commit/60184bffb6ffb4455de88787813af4e24cb2769c))
+
 ## [0.8.85] - 2026-12-14
 
 * 🐛 BUG FIXES: · Register the HyperDX Helm repository when packaging charts ([baf85468d8](https://github.com/intabia-fusion/platform/commit/baf85468d8adb73966b5698cd1188475da2df22a))
