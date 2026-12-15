@@ -65,6 +65,10 @@
 
 ## Фичи
 
+- **Файлы публичного объекта.** Гостевой клиент загружает оригиналы через Datalake с токеном в cookie или Authorization, без `srcset` и cookie preview. Сервис preview отклоняет гостевые запросы миниатюр и метаданных (`pods/preview/src/middleware.ts`). Datalake проверяет подписанный `linkId`, workspace и право на конкретный blob до чтения и ответа 304; отказ возвращает 404, ошибка реестра прерывает чтение. Доступность архивного workspace реестр не проверяет: ранее выданные права сохраняются. — `packages/presentation/src/{file,preview,utils}.ts`, `services/datalake/pod-datalake/src/{middleware,server,handlers/blob}.ts`.
+
+- **Реестр публичных файлов.** `collectPublicFiles` собирает файловые поля, прямые вложения, изображения разметки и допустимые аватары; ошибка сбора прерывает операцию. Для изображения без `file-id` поддерживается `attrs.src`, соответствующий публичному `FILES_URL` текущего workspace. Для основного Datalake middleware синхронно регистрирует набор при создании ссылки и отзывает его при удалении или переносе объекта. После записи документа синхронизация может завершиться ошибкой: прежние права действуют до повтора. Реестр хранит ревизии в PostgreSQL, отклоняет конфликтующие записи и необратимо отзывает linkId. Внутренний API защищён сервисным токеном. — `server-plugins/guest-resources/src/{publicFiles,publicFileMiddleware,publicFileSync}.ts`, `services/datalake/pod-datalake/src/{datalake/publicFileAccess,handlers/publicFileAccess}.ts`.
+
 ### Drive
 
 - **Файлы Drive в использовании хранилища.** В настройках биллинга список крупнейших пространств учитывает все версии файлов диска. Внутри диска таблица показывает двадцать крупнейших версий с именем файла и размером, сохраняя штатные права и запрет удаления текущей версии. - `plugins/billing-resources/src/components/LargestSpaces.svelte`, `services/billing/pod-billing/src/billing.ts` (`handleGetLargestSpaces`).
@@ -180,6 +184,11 @@
 
 ### Datalake
 
+- **Перенос объекта и окончательный отзыв ссылки.** После подтверждённого отзыва в Datalake `PublicFileMiddleware` удаляет исходную PublicLink системной производной транзакцией, с обновлением live-query и рассылкой удаления. Возврат объекта в прежнее пространство не возвращает старый URL: гостевая проверка не находит запись, а копирование и печать создают новую ссылку. При ошибке Datalake исходная запись не удаляется. Регрессия A → B → A: `server/server-pipeline/src/__tests__/publicFiles.itest.ts`.
+- **Настройка хранилища.** Сервер и upgrade workspace используют getDatalakeEndpoint из server-storage: адрес основного Datalake берётся из STORAGE_CONFIG через общий парсер, с сохранением порта и префикса пути. Отдельный endpoint публичных прав не задаётся. При основном MinIO/S3 синхронизация с реестром Datalake не включается; наличие резервного Datalake это не меняет. В тестовых стендах с Datalake используются соответствующие storage-настройки и overlays; инструменты на хосте имеют внешний URL того же хранилища. Совместимость нового гостевого маршрута с основным MinIO/S3 этой настройкой не обеспечивается.
+- **Существующие ссылки.** При обновлении массовой регистрации файлов старых ссылок нет. Очередная синхронизация после изменения документа может зарегистрировать файлы старой ссылки. Обычную ссылку можно отозвать и создать заново; печать может использовать старую ссылку. Для ссылок с `revokable=false`, используемых интеграцией GitHub, кнопка отзыва в интерфейсе недоступна. - `server-plugins/guest-resources/src/publicFileMiddleware.ts`, `plugins/guest-resources/src/components/CreatePublicLink.svelte`, `services/github/pod-github/src/sync/guest.ts`.
+
+- **Гостевое чтение по реестру.** На штатных маршрутах `GET/HEAD /blob/:workspace/:name/:filename?` Datalake получает токен из Authorization или cookie. Для гостя берёт `linkId` из подписанного токена, проверяет workspace и разрешение на конкретный blob в PostgreSQL перед чтением и условным ответом 304. При отказе возвращает 404. При ошибке реестра чтение прерывается. Ответы различаются по Cookie и Authorization, гостевые файлы требуют повторной проверки кеша. Запись, загрузка и `/meta` закрыты для гостевых токенов. См. `services/datalake/pod-datalake/src/{middleware,server,handlers/blob}.ts` и `src/__tests__/publicBlob.test.ts`.
 - **Каскадное удаление по `parent`.** `db.deleteBlob` - BFS, мягко удаляет всё поддерево (родитель
   + HLS-рендиции). - `services/datalake/pod-datalake/src/datalake/db.ts` (см. `../memory/video-transcoding-storage.md` про дыры этого каскада).
 - **Удаление воркспейса целиком (FUSIO-1339).** Consumer на `QueueTopic.Workspace`, событие `QueueWorkspaceEvent.Deleted` -> один `UPDATE ... SET deleted_at = now() WHERE workspace = $1` без построчных Tx; повтор события безвреден (уже помеченные строки пропускаются). Физически файлы не трогаются.
@@ -216,6 +225,7 @@ S3 filename исключаются. Ранее созданные таблицы
 
 | Фича | ru | en | Статус | Сверено | Расхождение |
 | --- | --- | --- | --- | --- | --- |
+| Файлы публичного объекта | - | - | plan | - | |
 | Файлы Drive в использовании хранилища | - | - | plan | - | |
 | Административная очистка объектов без активных ссылок | - | - | plan | - | Оценка MIME-типов; удаление выполняется offline через dev/tool |
 | Версии файлов | knowledge-management/drive | knowledge-management/drive | partial | 0.8.60 | не описан откат на старую версию (`restoreFileVersion`) и удаление отдельной версии |
@@ -274,6 +284,8 @@ S3 filename исключаются. Ранее созданные таблицы
 | `PREVIEW_URL` | front/desktop -> клиент | `server/front/src/starter.ts`, `desktop/src/ui/platform.ts` | Базовый URL пода превью |
 | `LINK_PREVIEW_URL` | front/desktop -> клиент | `server/front/src/starter.ts` | Базовый URL пода link-preview |
 | `DATALAKE_URL` | front/desktop -> клиент | `server/front/src/starter.ts` | Приоритетный бэкенд блобов (см. `createFileStorage`) |
+| `DATALAKE_URL` для публичных файлов | front -> гостевой клиент | `foundations/core/packages/storage-client/src/client/datalake.ts` | Штатный адрес Datalake. Для загрузки изображений по cookie браузер должен отправлять cookie фронта на путь файлов workspace |
+| `STORAGE_CONFIG` для публичных файлов | pod-server и upgrade workspace | `foundations/server/packages/server-storage/src/starter.ts`, getDatalakeEndpoint | Endpoint основного Datalake из уже разобранной конфигурации; для MinIO/S3 возвращается undefined |
 | `HULYLAKE_URL` | front/desktop -> клиент | `server/front/src/starter.ts` | Резервный бэкенд блобов, используется только если `DATALAKE_URL` пуст |
 | `PORT`/`SECRET`/`SERVICE_ID` | pods/preview | `pods/preview/src/config.ts` | Стандартные для пода |
 | `CACHE_ENABLED`/`CACHE_PATH`/`CACHE_SIZE`/`CACHE_GC_INTERVAL` | pods/preview | `pods/preview/src/config.ts` | Диск-кэш thumbnail'ов (МБ, секунды) |
@@ -282,6 +294,8 @@ S3 filename исключаются. Ранее созданные таблицы
 
 ## Тесты
 
+- Гостевой клиент проверяется в `packages/presentation/src/publicFiles.test.ts` и `packages/presentation/src/___tests___/cookies.test.ts`. Тесты охватывают исходный URL изображения, имя файла, область действия cookie и гостевой `srcset`. В `services/datalake/pod-datalake/src/__tests__/publicBlob.test.ts` проверяются чтение по cookie и Bearer, смена ссылки и отзыв доступа для одного URL.
+- Синхронизация публичных файлов: `server-plugins/guest-resources/src/__tests__/{publicFiles,publicFileSync,publicFileMiddleware}.test.ts` (набор файлов, синхронное создание и отзыв, повтор после ошибки, конфликты ревизий); `foundations/server/packages/datalake/src/__tests__/publicFileAccess.test.ts` (HTTP-клиент). `server/server-pipeline/src/__tests__/publicFiles.itest.ts` проверяет настоящий pipeline и триггер на PostgreSQL с подменённым клиентом реестра. `services/datalake/pod-datalake/src/__tests__/publicFileAccess.itest.ts` отдельно проверяет настоящий реестр PostgreSQL, ревизии, отзыв и чтение состояния.
 - Unit: `plugins/attachment-resources/src/__tests__/dimensions.test.ts` (расчёт размеров картинки), `pods/preview/src/__tests__/singleflight.test.ts` и bench `src/__tests__/bench/sharp.bench.test.ts` (см. `../memory/preview_bench.md`), `pods/link-preview/src/__tests__/parse.test.ts`, `services/datalake/pod-datalake/src/__tests__/{workspace,upload-delta,limits,middleware}.test.ts`, `foundations/core/packages/storage-client/src/__tests__/{upload,datalake-storage,hulylake-storage, front-storage,create-file-storage,integration}.test.ts`.
 - Sanity (Playwright): `tests/sanity/tests/drive/{drive,video,preview}.spec.ts` (CRUD/версии, видео-транскодирование end-to-end, превью image/docx/video через живой pods/preview), `tests/sanity/tests/tracker/attachments.spec.ts` (вложения к issue), `tests/sanity/tests/API/Datalake.ts` (статистика воркспейса через `/_datalake`, поллинг рендиций).
 - Известный стенд-гэп: `pods/media` не был в `tests/docker-compose.yaml` до 2026-09-17 - без него видео не транскодируется в sanity-стенде (сейчас добавлен, подробности - `../memory/video-transcoding-storage.md`).

@@ -1,9 +1,25 @@
+//
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+
 import type { Blob, Ref } from '@hcengineering/core'
 import { concatLink } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { withRetry } from '@hcengineering/retry'
 
 import { getFileUrl, getCurrentWorkspaceUuid, getFileStorage } from './file'
+import { decodeTokenPayload } from './utils'
 import presentation from './plugin'
 
 const frontImagePreviewUrl = '/files/:workspace?file=:blobId&size=:size'
@@ -48,8 +64,13 @@ export function getSrcSet (_blob: Ref<Blob>, width?: number, height?: number): s
   return blobToSrcSet(_blob, width, height)
 }
 
+// Public links authorize original blobs in Datalake, not derivatives in the preview service.
+function isPublicFileAccess (): boolean {
+  return decodeTokenPayload(getMetadata(presentation.metadata.Token) ?? '').extra?.guest === 'true'
+}
+
 function blobToSrcSet (blob: Ref<Blob>, width: number | undefined, height: number | undefined): string {
-  if (blob.includes('://')) {
+  if (isPublicFileAccess() || blob.includes('://')) {
     return ''
   }
 
@@ -90,6 +111,7 @@ function blobToSrcSet (blob: Ref<Blob>, width: number | undefined, height: numbe
 }
 
 export function getPreviewThumbnail (file: string, width: number, height: number, dpr?: number): string {
+  if (isPublicFileAccess()) return getFileUrl(file)
   return getImagePreviewUrl(
     encodeURIComponent(getCurrentWorkspaceUuid()),
     encodeURIComponent(file),
@@ -100,6 +122,7 @@ export function getPreviewThumbnail (file: string, width: number, height: number
 }
 
 export async function getPreviewMetadata (workspace: string, name: string): Promise<PreviewMetadata> {
+  if (isPublicFileAccess()) return {}
   const previewUrl = getMetadata(presentation.metadata.PreviewUrl) ?? ''
 
   if (previewUrl !== '') {

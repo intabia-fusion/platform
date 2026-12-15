@@ -27,11 +27,13 @@ import { type Server } from 'http'
 import morgan from 'morgan'
 import onHeaders from 'on-headers'
 
+import { publicFileAccessRouter } from './handlers/publicFileAccess'
 import { cacheControl } from './const'
 import { createDb } from './datalake/db'
 import { ApiError } from './error'
 import {
   type RequestWithAuth,
+  createAuthorization,
   keepAlive,
   withAdminAuthorization,
   withStorageAdminAuthorization,
@@ -195,6 +197,8 @@ export async function createServer (
     app.use(withReadonly)
   }
 
+  app.use('/internal/public-links', publicFileAccessRouter(db.publicFileAccess))
+
   app.post('/admin/storage/cleanup', withSystemAuthorization, (_req, res, next) => {
     void cleanupDatalake(ctx, db, buckets)
       .then((result) => res.json(result))
@@ -223,20 +227,21 @@ export async function createServer (
 
   app.get('/blob/:workspace', withAdminAuthorization, withWorkspace, wrapRequest(ctx, 'listBlobs', handleBlobList))
 
-  app.head('/blob/:workspace/:name', withAuthorization, withBlob, wrapRequest(ctx, 'headBlob', handleBlobHead))
+  const authorizeBlobRead = createAuthorization(db.publicFileAccess)
+  app.head('/blob/:workspace/:name', authorizeBlobRead, withBlob, wrapRequest(ctx, 'headBlob', handleBlobHead))
 
   app.head(
     '/blob/:workspace/:name/:filename',
-    withAuthorization,
+    authorizeBlobRead,
     withBlob,
     wrapRequest(ctx, 'headBlob', handleBlobHead)
   )
 
-  app.get('/blob/:workspace/:name', withAuthorization, withBlob, wrapRequest(ctx, 'getBlob', handleBlobGet))
+  app.get('/blob/:workspace/:name', authorizeBlobRead, withBlob, wrapRequest(ctx, 'getBlob', handleBlobGet))
 
   app.get(
     '/blob/:workspace/:name/:filename([^?]+)',
-    withAuthorization,
+    authorizeBlobRead,
     withBlob,
     wrapRequest(ctx, 'getBlob', handleBlobGet)
   )

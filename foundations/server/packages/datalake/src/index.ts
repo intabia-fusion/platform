@@ -57,7 +57,7 @@ export interface DatalakeConfig extends StorageConfig {
 /**
  * @public
  */
-function withPort (endpoint: string, port: number | undefined): string {
+export function datalakeEndpoint ({ endpoint, port }: StorageConfig): string {
   if (!Number.isInteger(port)) return endpoint
   try {
     const u = new URL(endpoint)
@@ -71,7 +71,7 @@ function withPort (endpoint: string, port: number | undefined): string {
 }
 
 export function createDatalakeClient (cfg: DatalakeConfig, token: string): DatalakeClient {
-  return new DatalakeClient(withPort(cfg.endpoint, cfg.port), token)
+  return new DatalakeClient(datalakeEndpoint(cfg), token)
 }
 
 export const CONFIG_KIND = 'datalake'
@@ -321,3 +321,5 @@ async function withRetry<T> (
   }
   throw error
 }
+
+export { PublicFileAccessClient, PublicFileAccessError, type PublicFileAccessState } from './publicFileAccess'

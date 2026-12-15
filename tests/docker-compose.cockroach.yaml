@@ -25,6 +25,7 @@ services:
     links:
       - cockroach
     environment:
+      - &files_url FILES_URL=http://localhost:4031/blob/:workspace/:blobId/:filename
       - DB_URL=${DB_COCKROACH_URL}
       - STORAGE_CONFIG=${DATALAKE_STORAGE_CONFIG}
   workspace:
@@ -66,7 +67,7 @@ services:
   front0:
     environment:
       - STORAGE_CONFIG=${DATALAKE_STORAGE_CONFIG}
-      - FILES_URL=http://localhost:4031/blob/:workspace/:blobId/:filename
+      - *files_url
       - UPLOAD_URL=http://localhost:4031/upload/form-data/:workspace
       - DATALAKE_URL=http://localhost:4031
       - PREVIEW_URL=http://localhost:8083/_preview

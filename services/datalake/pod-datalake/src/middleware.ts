@@ -19,6 +19,7 @@ import { extractToken, hasWorkspaceAccess } from '@hcengineering/server-client'
 import { ADMIN_SESSION_TTL_SEC, hasAdminSession, Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, RequestHandler } from 'express'
 import { validate } from 'uuid'
+import { type PublicFileAccess } from './datalake/publicFileAccess'
 import { ApiError } from './error'
 
 export const withSystemAuthorization: RequestHandler = (req, res, next) => {
@@ -83,24 +84,58 @@ export const withAdminAuthorization = (req: RequestWithAuth, res: Response, next
 export const isServiceToken = (token?: Token): boolean =>
   token?.extra?.service !== undefined && token.extra.guest !== 'true' && token.account !== readOnlyGuestAccountUuid
 
-export const withAuthorization = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
-  try {
+export function createAuthorization (publicFiles?: Pick<PublicFileAccess, 'canRead'>): RequestHandler {
+  return (req: RequestWithAuth, res, next) => {
     const token = extractToken(req.headers)
+    if (publicFiles !== undefined) {
+      // The same URL can be requested with member or guest credentials.
+      res.vary('Cookie').vary('Authorization')
+      res.setHeader('Cache-Control', 'no-store')
+    }
+    if (
+      token?.extra?.guest === 'true' &&
+      publicFiles !== undefined &&
+      (req.method === 'GET' || req.method === 'HEAD')
+    ) {
+      const { workspace, name } = req.params
+      const { linkId } = token.extra
+      if (
+        token.workspace !== workspace ||
+        !validate(workspace) ||
+        typeof linkId !== 'string' ||
+        linkId.length === 0 ||
+        linkId.length > 255 ||
+        name.length > 255
+      ) {
+        next(new ApiError(404))
+        return
+      }
+      void publicFiles
+        .canRead(workspace, linkId, name)
+        .then((allowed) => {
+          if (!allowed) throw new ApiError(404)
+          req.token = token
+          res.locals.publicFile = true
+          next()
+        })
+        .catch(next)
+      return
+    }
     if (
       token == null ||
       token.extra?.guest === 'true' ||
       token.extra?.readonly === 'true' ||
       token.account === readOnlyGuestAccountUuid
     ) {
-      throw new ApiError(401, 'Unauthorized')
+      next(new ApiError(401, 'Unauthorized'))
+      return
     }
     req.token = token
-
     next()
-  } catch (err: any) {
-    next(err)
   }
 }
+
+export const withAuthorization: RequestHandler = createAuthorization()
 
 export const withWorkspace = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
   if (req.params.workspace === undefined || req.params.workspace === '' || !validate(req.params.workspace)) {

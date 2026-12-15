@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -22,7 +23,7 @@ import {
   type Tx,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { buildStorageFromConfig } from '@hcengineering/server-storage'
+import { buildStorageFromConfig, getDatalakeEndpoint } from '@hcengineering/server-storage'
 
 import { startSessionManager } from '@hcengineering/server'
 import {
@@ -150,6 +151,7 @@ export function start (
     model,
     {
       ...opt,
+      publicFileAccessUrl: getDatalakeEndpoint(opt.storageConfig),
       externalStorage,
       queue: opt.queue,
       pipelineContextVars: {

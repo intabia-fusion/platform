@@ -1,4 +1,5 @@
 // Copyright © 2026 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -11,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import type { Class, Client, Doc, Ref } from '@hcengineering/core'
+import type { Class, Client, Doc, Ref, TxOperations } from '@hcengineering/core'
 import type { Location } from '@hcengineering/ui'
 import { Analytics } from '@hcengineering/analytics'
 import guest, { type PublicLink, createPublicLink, getPublicLinkSpace } from '@hcengineering/guest'
@@ -40,38 +41,29 @@ async function sleep (ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/**
- * Get or create a public link for a document (for print/share).
- * Returns the link if it exists or after creating it; the link's url may be set asynchronously by the server.
- */
-export async function ensurePublicLink (client: Client, doc: Doc): Promise<PublicLink | undefined> {
-  // A link left in the previous space of a moved document is revoked: do not hand it out.
-  const query = { attachedTo: doc._id, space: getPublicLinkSpace(client.getHierarchy(), doc) }
-  const readLink = async (): Promise<PublicLink | undefined> => {
-    const current = await client.findOne(guest.class.PublicLink, query)
-    return current?.url !== undefined && current.url !== '' ? current : undefined
-  }
+// A link left in the previous space of a moved document is revoked.
+async function findPublicLink (client: Client, doc: Doc): Promise<PublicLink | undefined> {
+  return await client.findOne(guest.class.PublicLink, {
+    attachedTo: doc._id,
+    space: getPublicLinkSpace(client.getHierarchy(), doc)
+  })
+}
 
-  const existing = await readLink()
-  if (existing !== undefined) {
+export async function ensurePublicLink (client: Client, doc: Doc): Promise<PublicLink | undefined> {
+  const existing = await findPublicLink(client, doc)
+  if (existing === undefined) {
+    const location = await getObjectLocation(client, doc)
+    await createPublicLink(client as any, doc, location)
+  } else if (existing.url !== undefined && existing.url !== '') {
     return existing
   }
 
-  const created = await client.findOne(guest.class.PublicLink, query)
-  if (created === undefined) {
-    const location = await getObjectLocation(client, doc)
-    await createPublicLink(client as any, doc, location)
-  }
-
-  // Public link URL is filled by server trigger asynchronously.
+  // The server trigger fills the URL after creation.
   for (let i = 0; i < PUBLIC_LINK_RETRY_COUNT; i++) {
-    const link = await readLink()
-    if (link !== undefined) {
-      return link
-    }
+    const link = await findPublicLink(client, doc)
+    if (link?.url !== undefined && link.url !== '') return link
     await sleep(PUBLIC_LINK_RETRY_DELAY_MS)
   }
-
   return undefined
 }
 
@@ -99,7 +91,7 @@ export async function getDocTitleForPdf (
  * Print multiple documents to PDF (one per document). Calls onProgress and getCancelled for progress and cancellation.
  */
 export async function printAll (
-  client: Client,
+  client: Client & Pick<TxOperations, 'updateDoc'>,
   docs: Doc[],
   signed: boolean,
   options: PrintAllOptions

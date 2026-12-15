@@ -100,6 +100,7 @@ describe('printUtils', () => {
         created = true
       })
       const client = {
+        updateDoc: jest.fn().mockResolvedValue(undefined),
         getHierarchy: jest.fn().mockReturnValue({ classHierarchyMixin: jest.fn().mockReturnValue(undefined) }),
         // The link of space-a is still there, and only a query without the space finds it.
         findOne: jest.fn(async (_class, query) => {
@@ -118,23 +119,59 @@ describe('printUtils', () => {
     }
   })
 
+  it('prints an existing link without writing to it', async () => {
+    const client = {
+      getHierarchy: jest.fn().mockReturnValue({}),
+      findOne: jest.fn().mockResolvedValue({ _id: 'l1', space: 'space', url: 'https://public/link' }),
+      updateDoc: jest.fn()
+    } as any
+    const result = await printAll(client, [buildDoc('doc-1')], false, {
+      onProgress: jest.fn(),
+      getCancelled: () => false
+    })
+    expect(client.updateDoc).not.toHaveBeenCalled()
+    expect(printToPDF).toHaveBeenCalledWith('https://public/link', 'token')
+    expect(result[0].blobId).toBe('blob-1')
+  })
+
+  it('waits for registration when creating a link and reports registration failure', async () => {
+    let rejectRegistration!: (error: Error) => void
+    ;(createPublicLink as jest.Mock).mockImplementationOnce(async () => {
+      await new Promise<void>((_resolve, reject) => {
+        rejectRegistration = reject
+      })
+    })
+    const client = {
+      getHierarchy: jest.fn().mockReturnValue({ classHierarchyMixin: jest.fn() }),
+      findOne: jest.fn().mockResolvedValue(undefined)
+    } as any
+    const result = printAll(client, [buildDoc('doc-1')], false, {
+      onProgress: jest.fn(),
+      getCancelled: () => false
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(printToPDF).not.toHaveBeenCalled()
+    rejectRegistration(new Error('File registration unavailable'))
+    expect((await result)[0].error).toContain('File registration unavailable')
+    expect(printToPDF).not.toHaveBeenCalled()
+  })
+
   it('printAll waits for async public link url and then prints', async () => {
     jest.useFakeTimers()
     try {
       const doc = buildDoc('doc-2')
       const client = {
+        updateDoc: jest.fn().mockResolvedValue(undefined),
         getHierarchy: jest.fn().mockReturnValue({
           classHierarchyMixin: jest.fn().mockReturnValue(undefined)
         }),
         findOne: jest
           .fn()
-          // initial ensurePublicLink read
-          .mockResolvedValueOnce(undefined)
-          // "created" check
+          // Check before creating a link
           .mockResolvedValueOnce(undefined)
           // retry loop: first no url, then with url
           .mockResolvedValueOnce({ _id: 'l2', url: '' })
-          .mockResolvedValueOnce({ _id: 'l2', url: 'https://public/ok' })
+          .mockResolvedValue({ _id: 'l2', url: 'https://public/ok' })
       } as any
 
       const promise = printAll(client, [doc], false, {
@@ -146,6 +183,7 @@ describe('printUtils', () => {
       const results = await promise
 
       expect(createPublicLink).toHaveBeenCalledTimes(1)
+      expect(client.updateDoc).not.toHaveBeenCalled()
       expect(printToPDF).toHaveBeenCalledWith('https://public/ok', 'token')
       expect(results).toHaveLength(1)
       expect(results[0]).toEqual({
@@ -163,13 +201,13 @@ describe('printUtils', () => {
     try {
       const doc = buildDoc('doc-3')
       const client = {
+        updateDoc: jest.fn().mockResolvedValue(undefined),
         getHierarchy: jest.fn().mockReturnValue({
           classHierarchyMixin: jest.fn().mockReturnValue(undefined)
         }),
         findOne: jest
           .fn()
-          // initial reads
-          .mockResolvedValueOnce(undefined)
+          // initial read
           .mockResolvedValueOnce(undefined)
           // 10 retries with empty url
           .mockResolvedValue({ _id: 'l3', url: '' })
@@ -197,6 +235,7 @@ describe('printUtils', () => {
   it('printAll catches print service error and adds doc context', async () => {
     const doc = buildDoc('doc-4')
     const client = {
+      updateDoc: jest.fn().mockResolvedValue(undefined),
       getHierarchy: jest.fn().mockReturnValue({}),
       findOne: jest.fn().mockResolvedValue({ _id: 'l4', url: 'https://public/fail' })
     } as any
@@ -219,6 +258,7 @@ describe('printUtils', () => {
   it('printAll signs pdf when signed=true', async () => {
     const doc = buildDoc('doc-5')
     const client = {
+      updateDoc: jest.fn().mockResolvedValue(undefined),
       getHierarchy: jest.fn().mockReturnValue({}),
       findOne: jest.fn().mockResolvedValue({ _id: 'l5', url: 'https://public/sign' })
     } as any

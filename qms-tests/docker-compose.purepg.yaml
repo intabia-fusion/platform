@@ -6,6 +6,7 @@ services:
       - PROCEED_V7_MONGO=false
   transactor0:
     environment:
+      - &files_url FILES_URL=http://localhost:4031/blob/:workspace/:blobId/:filename
       - DB_URL=${DB_PURE_PG_URL}
       - STORAGE_CONFIG=${DATALAKE_STORAGE_CONFIG}
       - POSTGRES_OPTIONS={"connection":{"application_name":"transactor0"},"max":100}
@@ -23,7 +24,7 @@ services:
   front0:
     environment:
       - STORAGE_CONFIG=${DATALAKE_STORAGE_CONFIG}
-      - FILES_URL=http://localhost:4031/blob/:workspace/:blobId/:filename
+      - *files_url
       - UPLOAD_URL=http://localhost:4031/upload/form-data/:workspace
       - DATALAKE_URL=http://localhost:4031
       - PREVIEW_URL=http://localhost:4031

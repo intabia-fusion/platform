@@ -1158,7 +1158,7 @@ export function setPresentationCookie (token: string, workspaceUuid: WorkspaceUu
   }
 
   const previewUrl = getMetadata(plugin.metadata.PreviewUrl)
-  if (previewUrl !== undefined && previewUrl !== '') {
+  if (previewUrl !== undefined && previewUrl !== '' && decodeTokenPayload(token).extra?.guest !== 'true') {
     try {
       paths.push(`${new URL(previewUrl, window.location.origin).pathname.replace(/\/+$/, '')}/${workspaceUuid}`)
     } catch {

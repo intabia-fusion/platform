@@ -16,6 +16,7 @@
 
 import type { WorkspaceUuid } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
+import { createFileStorage } from '@hcengineering/storage-client'
 import plugin from '../plugin'
 import { clearPresentationCookies, setPresentationCookie } from '../utils'
 
@@ -81,4 +82,15 @@ test('keeps the storage cookie when the preview URL is malformed', () => {
   setPresentationCookie('token-a', first)
   window.history.pushState({}, '', `/files/${first}/file`)
   expect(document.cookie).toBe(`${cookieName}=token-a`)
+})
+
+test('uses the workspace storage cookie for a public link', () => {
+  setMetadata(plugin.metadata.FileStorage, createFileStorage({ uploadUrl: '/files', datalakeUrl: '/_datalake' }))
+  setMetadata(plugin.metadata.PreviewUrl, '/_preview')
+  const token = 'header.' + btoa(JSON.stringify({ extra: { guest: 'true', linkId: 'link' } })) + '.signature'
+  setPresentationCookie(token, first)
+  window.history.pushState({}, '', `/_datalake/blob/${first}/image.png`)
+  expect(document.cookie).toBe(`${cookieName}=${encodeURIComponent(token)}`)
+  window.history.pushState({}, '', `/_preview/${first}/image`)
+  expect(document.cookie).toBe('')
 })

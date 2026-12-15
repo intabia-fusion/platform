@@ -1,4 +1,9 @@
-import { CONFIG_KIND as DATALAKE_CONFIG_KIND, DatalakeService, type DatalakeConfig } from '@hcengineering/datalake'
+import {
+  CONFIG_KIND as DATALAKE_CONFIG_KIND,
+  datalakeEndpoint,
+  DatalakeService,
+  type DatalakeConfig
+} from '@hcengineering/datalake'
 import { CONFIG_KIND as HULYLAKE_CONFIG_KIND, HulylakeService, type HulylakeConfig } from '@hcengineering/hulylake'
 import { CONFIG_KIND as MINIO_CONFIG_KIND, MinioConfig, MinioService, addMinioFallback } from '@hcengineering/minio'
 import { CONFIG_KIND as S3_CONFIG_KIND, S3Service, type S3Config } from '@hcengineering/s3'
@@ -28,6 +33,18 @@ export function storageConfigFromEnv (configEnv?: string): StorageConfiguration 
     addMinioFallback(storageConfig)
   }
   return storageConfig
+}
+
+/** Use the primary file store, so permissions and blob reads cannot target different backends. */
+export function getDatalakeEndpoint (config?: StorageConfiguration): string | undefined {
+  if (config === undefined) {
+    const storageEnv = process.env.STORAGE_CONFIG
+    if (storageEnv === undefined) return undefined
+    config = storageConfigFrom(storageEnv)
+  }
+  const storage = config.storages.find((it) => it.name === config.default)
+  if (storage?.kind !== DATALAKE_CONFIG_KIND) return undefined
+  return datalakeEndpoint(storage).replace(/\/$/, '')
 }
 
 export function storageConfigFrom (config: string): StorageConfiguration {

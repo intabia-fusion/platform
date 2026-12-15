@@ -35096,9 +35096,15 @@ importers:
 
   server-plugins/guest-resources:
     dependencies:
+      '@hcengineering/contact':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/contact
       '@hcengineering/core':
         specifier: workspace:^0.7.24
         version: link:../../foundations/core/packages/core
+      '@hcengineering/datalake':
+        specifier: workspace:^0.7.17
+        version: link:../../foundations/server/packages/datalake
       '@hcengineering/guest':
         specifier: workspace:^0.7.0
         version: link:../../plugins/guest
@@ -35111,6 +35117,9 @@ importers:
       '@hcengineering/server-token':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/token
+      '@hcengineering/text-core':
+        specifier: workspace:^0.7.18
+        version: link:../../foundations/core/packages/text-core
       '@hcengineering/view':
         specifier: workspace:^0.7.0
         version: link:../../plugins/view
@@ -35124,6 +35133,9 @@ importers:
       '@types/jest':
         specifier: 'catalog:'
         version: 29.5.14
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
       '@typescript-eslint/eslint-plugin':
         specifier: 'catalog:'
         version: 8.70.0(@typescript-eslint/parser@8.70.0(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3))(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
@@ -38786,6 +38798,9 @@ importers:
       '@hcengineering/server-setting-resources':
         specifier: workspace:^0.7.0
         version: link:../../server-plugins/setting-resources
+      '@hcengineering/server-storage':
+        specifier: workspace:^0.7.17
+        version: link:../../foundations/server/packages/server-storage
       '@hcengineering/server-tags':
         specifier: workspace:^0.7.0
         version: link:../../server-plugins/tags
@@ -38916,6 +38931,9 @@ importers:
         specifier: workspace:^0.7.0
         version: link:../../plugins/workflow-assets
     devDependencies:
+      '@hcengineering/datalake':
+        specifier: workspace:^0.7.17
+        version: link:../../foundations/server/packages/datalake
       '@hcengineering/model-all':
         specifier: workspace:^0.7.0
         version: link:../../models/all
