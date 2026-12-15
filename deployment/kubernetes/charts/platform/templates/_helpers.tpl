@@ -42,7 +42,7 @@ Inject right after the container `env:` line with the matching indentation.
 {{- define "platform.extraEnv" -}}
 {{- $root := .root -}}
 {{- $svc := .service -}}
-{{- if $root.Values.global.tls.caSecretName }}
+{{- if and $root.Values.global.tls.caSecretName (ne $svc "tbankSubscriptions") }}
 - name: NODE_EXTRA_CA_CERTS
   value: /etc/ssl/platform-ca/tls.crt
 {{- end }}

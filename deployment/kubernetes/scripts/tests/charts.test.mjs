@@ -152,3 +152,28 @@ test('self-hosted dry run does not print repository credentials', () => {
   assert.ok(!result.stdout.includes('repo add'))
   assert.match(result.stdout, /helm upgrade/)
 })
+
+test('stand CA preserves the TBank image CA and explicit environment overrides', () => {
+  const chart = resolve('deployment/kubernetes/charts/platform')
+  const render = (...args) => {
+    const result = spawnSync('helm', [
+      'template', 'test', chart,
+      '--set', 'global.tls.caSecretName=stand-ca',
+      '--set', 'config.queueConfig=kafka://localhost',
+      '--set', 'config.elasticUrl=http://elastic',
+      '--set', 'secrets.platform.dbUrl=postgres://db',
+      '--set', 'secrets.platform.datalakeStorageConfig=test',
+      '--set', 'secrets.platform.backupConfig=test',
+      '--set', 'secrets.platform.chunksStorageConfig=test',
+      ...args
+    ], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout
+  }
+  const tbank = render('--set', 'services.tbankSubscriptions.enabled=true', '--show-only', 'templates/tbank-subscriptions/tbank-subscriptions.yaml')
+  assert.doesNotMatch(tbank, /name: NODE_EXTRA_CA_CERTS/)
+  const explicit = render('--set', 'services.tbankSubscriptions.enabled=true', '--set', 'services.tbankSubscriptions.extraEnv[0].name=NODE_EXTRA_CA_CERTS', '--set', 'services.tbankSubscriptions.extraEnv[0].value=/custom-ca.pem', '--show-only', 'templates/tbank-subscriptions/tbank-subscriptions.yaml')
+  assert.match(explicit, /name: NODE_EXTRA_CA_CERTS\s+value: "\/custom-ca.pem"/)
+  const account = render('--show-only', 'templates/account/account.yml')
+  assert.match(account, /name: NODE_EXTRA_CA_CERTS\s+value: \/etc\/ssl\/platform-ca\/tls.crt/)
+})
