@@ -221,7 +221,9 @@ export async function handleProviderAuth (
       if (state.navigateUrl !== undefined) {
         try {
           // The frontend supplies a serialized location, which may already be URI-encoded.
-          queryObj.navigateUrl = state.navigateUrl.startsWith('{') ? state.navigateUrl : decodeURIComponent(state.navigateUrl)
+          queryObj.navigateUrl = state.navigateUrl.startsWith('{')
+            ? state.navigateUrl
+            : decodeURIComponent(state.navigateUrl)
         } catch {
           // A malformed destination must not interrupt login.
         }

@@ -12,7 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { checkInvite, confirmProviderEmailOtp, getEmailSocialId, getWorkspaceInvite, hasVerifiedEmail, joinWithProvider, loginOrSignUpWithProvider } from '@hcengineering/account'
+import {
+  checkInvite,
+  confirmProviderEmailOtp,
+  getEmailSocialId,
+  getWorkspaceInvite,
+  hasVerifiedEmail,
+  joinWithProvider,
+  loginOrSignUpWithProvider
+} from '@hcengineering/account'
 import Koa from 'koa'
 import Router from 'koa-router'
 import { createHash } from 'node:crypto'
@@ -79,7 +87,10 @@ describe('VK ID and Yandex ID', () => {
   }
 
   function cookies (response: Response): string {
-    return response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; ')
+    return response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(';')[0])
+      .join('; ')
   }
 
   beforeEach(() => {
@@ -117,19 +128,24 @@ describe('VK ID and Yandex ID', () => {
     await withServer(async (base) => {
       const result = await localFetch(base + '/auth/vk', { redirect: 'manual' })
       expect(result.status).toBe(302)
-      expect(result.headers.getSetCookie()).toEqual(expect.arrayContaining([
-        expect.stringMatching(/path=\/_account\/auth;.*samesite=lax;.*secure/i)
-      ]))
+      expect(result.headers.getSetCookie()).toEqual(
+        expect.arrayContaining([expect.stringMatching(/path=\/_account\/auth;.*samesite=lax;.*secure/i)])
+      )
     })
   })
 
   it.each(['vk', 'yandex'])('exchanges the code for %s on the server', async (provider) => {
     const vk = provider === 'vk'
-    const fetch = jest.spyOn(global, 'fetch')
+    const fetch = jest
+      .spyOn(global, 'fetch')
       .mockResolvedValueOnce(Response.json({ access_token: 'provider-token', ...(vk ? { user_id: 123 } : {}) }))
-      .mockResolvedValueOnce(Response.json(vk
-        ? { user: { user_id: '123', email: 'user@example.com' } }
-        : { id: '123', client_id: 'yandex-test', default_email: 'user@example.com' }))
+      .mockResolvedValueOnce(
+        Response.json(
+          vk
+            ? { user: { user_id: '123', email: 'user@example.com' } }
+            : { id: '123', client_id: 'yandex-test', default_email: 'user@example.com' }
+        )
+      )
 
     await withServer(async (base) => {
       const start = await localFetch(`${base}/auth/${provider}?entry=signup`, { redirect: 'manual' })
@@ -147,38 +163,54 @@ describe('VK ID and Yandex ID', () => {
       expect(response.headers.get('location')).not.toContain('provider-token')
       const form = fetch.mock.calls[0][1]?.body as URLSearchParams
       expect(form.get('redirect_uri')).toBe(`http://localhost/auth/${provider}/callback`)
-      expect(createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url'))
-        .toBe(authorize.searchParams.get('code_challenge'))
+      expect(
+        createHash('sha256')
+          .update(form.get('code_verifier') ?? '')
+          .digest('base64url')
+      ).toBe(authorize.searchParams.get('code_challenge'))
       expect(form.get(vk ? 'device_id' : 'client_secret')).toBe(vk ? 'device' : 'yandex-secret')
       expect(loggedIn).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), null, undefined, '', '', { type: provider, value: '123' }, true, false
+        expect.anything(),
+        expect.anything(),
+        null,
+        undefined,
+        '',
+        '',
+        { type: provider, value: '123' },
+        true,
+        false
       )
     })
   })
 
-  it.each([false, true])('preserves the original task URL in a regular OAuth success redirect (encoded: %s)', async (encoded) => {
-    const target = JSON.stringify({ path: ['workbench', 'team', 'tracker', 'TASK-1'], query: { q: 'a%26b' } })
-    const navigateUrl = encoded ? encodeURIComponent(target) : target
-    jest.spyOn(global, 'fetch')
-      .mockResolvedValueOnce(Response.json({ access_token: 'provider-token' }))
-      .mockResolvedValueOnce(Response.json({ id: '123', client_id: 'yandex-test' }))
-    await withServer(async (base) => {
-      const query = new URLSearchParams({ navigateUrl })
-      const start = await localFetch(`${base}/auth/yandex?${query.toString()}`, { redirect: 'manual' })
-      const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
-      const response = await localFetch(`${base}/auth/yandex/callback?code=code&state=${state}`, {
-        headers: { cookie: cookies(start) },
-        redirect: 'manual'
+  it.each([false, true])(
+    'preserves the original task URL in a regular OAuth success redirect (encoded: %s)',
+    async (encoded) => {
+      const target = JSON.stringify({ path: ['workbench', 'team', 'tracker', 'TASK-1'], query: { q: 'a%26b' } })
+      const navigateUrl = encoded ? encodeURIComponent(target) : target
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(Response.json({ access_token: 'provider-token' }))
+        .mockResolvedValueOnce(Response.json({ id: '123', client_id: 'yandex-test' }))
+      await withServer(async (base) => {
+        const query = new URLSearchParams({ navigateUrl })
+        const start = await localFetch(`${base}/auth/yandex?${query.toString()}`, { redirect: 'manual' })
+        const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
+        const response = await localFetch(`${base}/auth/yandex/callback?code=code&state=${state}`, {
+          headers: { cookie: cookies(start) },
+          redirect: 'manual'
+        })
+        const returned = new URL(response.headers.get('location') ?? '')
+        expect(returned.pathname).toBe('/login/auth')
+        expect(new URLSearchParams(decodeURIComponent(returned.search.slice(1))).get('navigateUrl')).toBe(target)
       })
-      const returned = new URL(response.headers.get('location') ?? '')
-      expect(returned.pathname).toBe('/login/auth')
-      expect(new URLSearchParams(decodeURIComponent(returned.search.slice(1))).get('navigateUrl')).toBe(target)
-    })
-  })
+    }
+  )
 
   it('keeps an existing email out of OAuth sign-in until the user proves ownership', async () => {
     findEmail.mockResolvedValue({} as any)
-    jest.spyOn(global, 'fetch')
+    jest
+      .spyOn(global, 'fetch')
       .mockResolvedValueOnce(Response.json({ access_token: 'provider-token' }))
       .mockResolvedValueOnce(Response.json({ id: '123', client_id: 'yandex-test', default_email: 'user@example.com' }))
     await withServer(async (base) => {
@@ -190,12 +222,13 @@ describe('VK ID and Yandex ID', () => {
       })
       expect(loggedIn).not.toHaveBeenCalled()
       expect(callback.headers.get('location')).toContain('providerLink=' + state)
-      const submit = async (): Promise<Response> => await localFetch(base + '/auth/yandex/link', {
-        method: 'POST',
-        body: new URLSearchParams({ nonce: state, action: 'confirm', code: '123456' }),
-        headers: { cookie: cookies(callback), origin: 'https://front.example' },
-        redirect: 'manual'
-      })
+      const submit = async (): Promise<Response> =>
+        await localFetch(base + '/auth/yandex/link', {
+          method: 'POST',
+          body: new URLSearchParams({ nonce: state, action: 'confirm', code: '123456' }),
+          headers: { cookie: cookies(callback), origin: 'https://front.example' },
+          redirect: 'manual'
+        })
       const wrongOrigin = await localFetch(base + '/auth/yandex/link', {
         method: 'POST',
         body: new URLSearchParams({ nonce: state, action: 'confirm', code: '123456' }),
@@ -235,31 +268,43 @@ describe('VK ID and Yandex ID', () => {
     jest.mocked(checkInvite).mockResolvedValue('workspace' as any)
     jest.mocked(hasVerifiedEmail).mockResolvedValue(false)
     jest.mocked(joinWithProvider).mockResolvedValueOnce({ account: 'linked-account', token: 'linked-token' } as any)
-    jest.spyOn(global, 'fetch')
+    jest
+      .spyOn(global, 'fetch')
       .mockResolvedValueOnce(Response.json({ access_token: 'provider-token' }))
       .mockResolvedValueOnce(Response.json({ id: '123', client_id: 'yandex-test' }))
-    await withServer(async (base) => {
-      const start = await localFetch(base + '/auth/yandex?entry=join&inviteId=invite', { redirect: 'manual' })
-      const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
-      const callback = await localFetch(`${base}/auth/yandex/callback?code=code&state=${state}`, {
-        headers: { cookie: cookies(start) },
-        redirect: 'manual'
-      })
-      expect(callback.headers.get('location')).toContain('providerLink=' + state)
-      expect(joinWithProvider).not.toHaveBeenCalled()
-      const linked = await localFetch(base + '/auth/yandex/link', {
-        method: 'POST',
-        headers: { cookie: cookies(callback), origin: 'https://front.example' },
-        body: new URLSearchParams({ nonce: state, action: 'confirm', code: '123456' }),
-        redirect: 'manual'
-      })
-      expect(linked.headers.get('location')).toContain('linked-token')
-      expect(verifyEmail).toHaveBeenCalledWith(expect.anything(), 'recipient@example.com', '123456')
-      expect(joinWithProvider).toHaveBeenCalledWith(
-        expect.anything(), expect.anything(), null, 'recipient@example.com', '', '', 'invite',
-        { type: 'yandex', value: '123' }, true, false
-      )
-    }, { personUuid: 'linked-account' })
+    await withServer(
+      async (base) => {
+        const start = await localFetch(base + '/auth/yandex?entry=join&inviteId=invite', { redirect: 'manual' })
+        const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
+        const callback = await localFetch(`${base}/auth/yandex/callback?code=code&state=${state}`, {
+          headers: { cookie: cookies(start) },
+          redirect: 'manual'
+        })
+        expect(callback.headers.get('location')).toContain('providerLink=' + state)
+        expect(joinWithProvider).not.toHaveBeenCalled()
+        const linked = await localFetch(base + '/auth/yandex/link', {
+          method: 'POST',
+          headers: { cookie: cookies(callback), origin: 'https://front.example' },
+          body: new URLSearchParams({ nonce: state, action: 'confirm', code: '123456' }),
+          redirect: 'manual'
+        })
+        expect(linked.headers.get('location')).toContain('linked-token')
+        expect(verifyEmail).toHaveBeenCalledWith(expect.anything(), 'recipient@example.com', '123456')
+        expect(joinWithProvider).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          null,
+          'recipient@example.com',
+          '',
+          '',
+          'invite',
+          { type: 'yandex', value: '123' },
+          true,
+          false
+        )
+      },
+      { personUuid: 'linked-account' }
+    )
   })
 
   it('returns to an automatic invitation with the recipient names after OAuth cancellation', async () => {

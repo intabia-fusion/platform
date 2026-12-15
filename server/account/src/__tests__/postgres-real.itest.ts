@@ -739,7 +739,17 @@ describe.each(realDbFlavors)('real-account [$flavor]', ({ flavor, adminUri, dbUr
   it('accepts a named invitation on the original OAuth account after verifying the invited address', async () => {
     const ctx = { info: jest.fn(), error: jest.fn() } as any
     const socialId = { type: SocialIdType.YANDEX, value: '7301225' }
-    const original = await loginOrSignUpWithProvider(ctx, accountDb, null, undefined, 'Anna', 'Smith', socialId, false, true)
+    const original = await loginOrSignUpWithProvider(
+      ctx,
+      accountDb,
+      null,
+      undefined,
+      'Anna',
+      'Smith',
+      socialId,
+      false,
+      true
+    )
     if (original === null) throw new Error('Expected an OAuth account')
     const email = 'named-oauth@example.com'
     const workspace = await accountDb.createWorkspace(
@@ -747,7 +757,11 @@ describe.each(realDbFlavors)('real-account [$flavor]', ({ flavor, adminUri, dbUr
       { isDisabled: false, mode: 'active', versionMajor: 0, versionMinor: 7, versionPatch: 0 }
     )
     const inviteId = await accountDb.invite.insertOne({
-      email, workspaceUuid: workspace, expiresOn: Date.now() + 60000, remainingUses: 1, role: AccountRole.User
+      email,
+      workspaceUuid: workspace,
+      expiresOn: Date.now() + 60000,
+      remainingUses: 1,
+      role: AccountRole.User
     })
     await expect(accountDb.completeOnboardingInvite(original.account, inviteId, workspace)).resolves.toEqual({
       result: 'forbidden'

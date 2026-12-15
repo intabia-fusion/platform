@@ -161,7 +161,10 @@ function registerOAuth (
       path: providerCookiePath(accountsUrl)
     }
 
-    const linkCookieOptions = { ...cookieOptions, sameSite: cookieOptions.secure ? ('none' as const) : cookieOptions.sameSite }
+    const linkCookieOptions = {
+      ...cookieOptions,
+      sameSite: cookieOptions.secure ? ('none' as const) : cookieOptions.sameSite
+    }
 
     function readCookie<T> (ctx: Context, key: string, nonce: string): T | undefined {
       if (!/^[a-f0-9]{64}$/.test(nonce)) return
@@ -170,7 +173,7 @@ function registerOAuth (
       if (value !== undefined) {
         try {
           return JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))
-        } catch { }
+        } catch {}
       }
     }
 
@@ -224,12 +227,14 @@ function registerOAuth (
         brandings,
         frontUrl,
         name,
-        encodeURIComponent(JSON.stringify({
-          branding: auth.branding,
-          inviteId: auth.inviteId,
-          autoJoin: auth.autoJoin,
-          navigateUrl: auth.navigateUrl
-        })),
+        encodeURIComponent(
+          JSON.stringify({
+            branding: auth.branding,
+            inviteId: auth.inviteId,
+            autoJoin: auth.autoJoin,
+            navigateUrl: auth.navigateUrl
+          })
+        ),
         {},
         verifiedEmail,
         profile.first,
@@ -254,7 +259,8 @@ function registerOAuth (
         consentState: nonce,
         createdOn: Date.now(),
         verifier: randomBytes(32).toString('base64url'),
-        entry: autoJoin && inviteId !== '' ? 'join' : ['signup', 'login-password', 'join'].includes(entry) ? entry : 'login',
+        entry:
+          autoJoin && inviteId !== '' ? 'join' : ['signup', 'login-password', 'join'].includes(entry) ? entry : 'login',
         branding: host === undefined ? undefined : brandings[host]?.key,
         inviteId: inviteId === '' ? undefined : inviteId,
         autoJoin,
@@ -307,9 +313,8 @@ function registerOAuth (
         )
         const db = await dbPromise
         const linked = await db.socialId.findOne({ type, value: profile.id })
-        const invite = auth.inviteId != null && auth.autoJoin !== true
-          ? await getWorkspaceInvite(db, auth.inviteId)
-          : null
+        const invite =
+          auth.inviteId != null && auth.autoJoin !== true ? await getWorkspaceInvite(db, auth.inviteId) : null
         if (invite != null) await checkInvite(log, invite)
         const inviteEmail = cleanEmail(invite?.email ?? '')
         if (linked != null && (inviteEmail === '' || (await hasVerifiedEmail(db, linked.personUuid, inviteEmail)))) {
@@ -363,8 +368,10 @@ function registerOAuth (
         if (pending.linkedPerson !== undefined) {
           const linked = await db.socialId.findOne({ type, value: profile.id })
           const emailIdentity = await getEmailSocialId(db, email)
-          if (linked?.personUuid !== pending.linkedPerson ||
-            (emailIdentity !== null && emailIdentity.personUuid !== pending.linkedPerson)) {
+          if (
+            linked?.personUuid !== pending.linkedPerson ||
+            (emailIdentity !== null && emailIdentity.personUuid !== pending.linkedPerson)
+          ) {
             ctx.cookies.set(linkCookie + nonce, null, linkCookieOptions)
             redirectToForm(ctx, auth, 'failed')
             return
@@ -390,7 +397,13 @@ function registerOAuth (
 
 export const registerVk: AuthProvider = (...args) =>
   registerOAuth(
-    { name: 'vk', displayName: 'VK ID', authorize: vkOrigin + '/authorize', scope: 'vkid.personal_info email', type: SocialIdType.VK },
+    {
+      name: 'vk',
+      displayName: 'VK ID',
+      authorize: vkOrigin + '/authorize',
+      scope: 'vkid.personal_info email',
+      type: SocialIdType.VK
+    },
     process.env.VK_CLIENT_ID?.trim() ?? ''
   )(...args)
 

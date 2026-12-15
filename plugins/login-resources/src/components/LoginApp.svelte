@@ -73,7 +73,7 @@
       navigate({ path: ['admin'] }, true)
       return
     }
-    providerError = loc.query?.providerError
+    providerError = loc.query?.providerError ?? undefined
     const token = getMetadata(presentation.metadata.Token)
     if (['recovery', 'create-password'].includes(loc.path[1] ?? '')) {
       navigate({ path: ['login', 'password'] }, true)

@@ -51,13 +51,15 @@
   onMount(() => {
     if (getMetadata(platform.metadata.DevModel) !== true) {
       void getProviders().then((res: ProviderInfo[]) => {
-        enabledProviders = res.map((provider) => {
-          const component = providerMap[provider.name]
-          return {
-            ...provider,
-            component
-          }
-        }).filter((provider) => provider.component != null || providerMarks[provider.name] != null)
+        enabledProviders = res
+          .map((provider) => {
+            const component = providerMap[provider.name]
+            return {
+              ...provider,
+              component
+            }
+          })
+          .filter((provider) => provider.component != null || providerMarks[provider.name] != null)
       })
     } else {
       enabledProviders = [

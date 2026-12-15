@@ -2282,10 +2282,20 @@ export async function loginOrSignUpWithProvider (
           email: normalizedEmail,
           firstName: first,
           lastName: last,
-          onboarding: invite === undefined ? undefined : { intent: { kind: 'invite', inviteId: invite.id }, stage: 'name' }
+          onboarding:
+            invite === undefined ? undefined : { intent: { kind: 'invite', inviteId: invite.id }, stage: 'name' }
         })
         const result = await loginOrSignUpWithProvider(
-          ctx, db, branding, normalizedEmail, first, last, normalizedSocialId, true, consentAccepted, invite
+          ctx,
+          db,
+          branding,
+          normalizedEmail,
+          first,
+          last,
+          normalizedSocialId,
+          true,
+          consentAccepted,
+          invite
         )
         return result !== null && id !== undefined ? { ...result, socialId: id } : result
       }

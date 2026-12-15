@@ -52,13 +52,14 @@
   let linkCode = false
   let linkMessage: IntlString
   $: linkCode = providerLink?.stage === 'code' || providerLink?.stage === 'invalid'
-  $: linkMessage = providerLink?.stage === 'invalid'
-    ? login.string.OAuthLinkInvalid
-    : providerLink?.stage === 'sendFailed'
-      ? login.string.OAuthFailed
-      : linkCode
-        ? login.string.OAuthLinkCode
-        : login.string.OAuthLinkPrompt
+  $: linkMessage =
+    providerLink?.stage === 'invalid'
+      ? login.string.OAuthLinkInvalid
+      : providerLink?.stage === 'sendFailed'
+        ? login.string.OAuthFailed
+        : linkCode
+          ? login.string.OAuthLinkCode
+          : login.string.OAuthLinkPrompt
   async function submitProviderLink (action: 'send' | 'confirm'): Promise<void> {
     linkAction = action
     await tick()
@@ -152,7 +153,7 @@
         return
       }
 
-      await afterConfirm(true, getCurrentLocation().query?.navigateUrl)
+      await afterConfirm(true, getCurrentLocation().query?.navigateUrl ?? undefined)
     }
   }
 
@@ -207,10 +208,14 @@
     bind:object={linkData}
     action={{
       i18n: linkCode ? login.string.ConfirmCode : login.string.GetCode,
-      func: async () => { await submitProviderLink(linkCode ? 'confirm' : 'send') }
+      func: async () => {
+        await submitProviderLink(linkCode ? 'confirm' : 'send')
+      }
     }}
     secondaryButtonLabel={linkCode ? login.string.ResendCode : undefined}
-    secondaryButtonAction={() => { void submitProviderLink('send') }}
+    secondaryButtonAction={() => {
+      void submitProviderLink('send')
+    }}
   />
 {:else if providerConsent !== undefined}
   <Form caption={login.string.SignUp} {status} fields={[]} object={{}} action={providerConsentAction} consentRequired />
