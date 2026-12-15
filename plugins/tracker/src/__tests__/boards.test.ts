@@ -311,6 +311,12 @@ describe('card order of a board', () => {
     expect(pickCardOrder(undefined, rank)).toEqual(rank)
   })
 
+  it('keeps manual order ascending on repeated selection', () => {
+    expect(pickCardOrder(rank, rank)).toEqual(rank)
+    expect(pickCardOrder(['rank', SortingOrder.Descending], rank)).toEqual(rank)
+    expect(pickCardOrder(undefined, rank, rank)).toEqual(rank)
+  })
+
   // A second click on the same field was a no-op: the direction could not be changed at all.
   it('flips the direction when the field already sorts the board', () => {
     expect(pickCardOrder(modified, ['modifiedOn', SortingOrder.Ascending])).toEqual([

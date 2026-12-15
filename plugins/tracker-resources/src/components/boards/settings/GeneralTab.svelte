@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { notEmpty, type Data, type Ref } from '@hcengineering/core'
+  import { notEmpty, SortingOrder, type Data, type Ref } from '@hcengineering/core'
   import { getClient, isDisabled, SpacesMultiPopup } from '@hcengineering/presentation'
   import { pickCardOrder, type Board, type Issue, type Project } from '@hcengineering/tracker'
   import ui, { Icon, Label, showPopup } from '@hcengineering/ui'
@@ -44,6 +44,10 @@
     id: key,
     label: key === 'rank' ? tracker.string.Manual : getKeyLabel(client, tracker.class.Issue, key, undefined)
   }))
+  $: currentOrder = board.orderBy ?? cardOrders[0]
+  $: sortOrder = currentOrder?.[0] === 'rank' ? undefined : currentOrder?.[1]
+  $: sortIcon =
+    sortOrder === undefined ? undefined : sortOrder === SortingOrder.Ascending ? ui.icon.ArrowUp : ui.icon.ArrowDown
 
   let title = board.title
   // An object prop is invalidated on every parent update: take the title only when it changed
@@ -206,12 +210,15 @@
         data-id="boardCardOrder"
         kind="secondary"
         items={cardOrderItems}
-        selected={board.orderBy?.[0] ?? cardOrders[0]?.[0]}
-        sortOrder={board.orderBy?.[1] ?? cardOrders[0]?.[1]}
+        selected={currentOrder?.[0]}
+        icon={sortIcon}
+        popupProps={{ selectedIcon: sortIcon }}
         on:selected={(e) => {
           const order = cardOrders.find(([key]) => key === e.detail)
           if (order === undefined) return
-          void onChange({ orderBy: pickCardOrder(board.orderBy, order, cardOrders[0]) })
+          const next = pickCardOrder(board.orderBy, order, cardOrders[0])
+          if (currentOrder?.[0] === next[0] && currentOrder[1] === next[1]) return
+          void onChange({ orderBy: next })
         }}
       />
     </SettingRow>

@@ -28,6 +28,27 @@ import { getResource } from '@hcengineering/platform'
 import { getAttributePresenterClass } from '@hcengineering/presentation'
 import view, { type ViewletDescriptor } from '@hcengineering/view'
 import { sortCategories } from './utils'
+import { CategoryQuery } from './viewOptions'
+
+export class SortRulesSubscription {
+  readonly id = generateId<Doc>()
+  private destroyed = false
+
+  constructor (private readonly update: () => void) {}
+
+  onUpdate = (): void => {
+    if (!this.destroyed) this.update()
+  }
+
+  destroy (): void {
+    this.destroyed = true
+    CategoryQuery.remove(this.id)
+  }
+
+  get active (): boolean {
+    return !this.destroyed
+  }
+}
 
 type ValuesSource = 'model' | 'allValues' | undefined
 
@@ -35,15 +56,13 @@ type ValuesSource = 'model' | 'allValues' | undefined
 // values have no presentation order of their own.
 function valuesSource (client: TxOperations, attr: AnyAttribute, attrClass: Ref<Class<Doc>>): ValuesSource {
   if (attr.type._class === core.class.EnumOf) return undefined
-  // A dictionary living in the workspace (a task type, a milestone, a component) has no documents in
+  // A dictionary living in the workspace (a milestone or a component) has no documents in
   // the model, so `model` cannot feed the rules. Without its own values the field would fall back to
   // the raw refs and sort by id, not by name.
-  const hasAllValues = client.getHierarchy().classHierarchyMixin(attrClass, view.mixin.AllValuesFunc) !== undefined
-  if (attr.type._class === core.class.RefTo) {
-    if (client.getModel().findAllSync(attrClass, {}).length > 0) return 'model'
-    return hasAllValues ? 'allValues' : undefined
-  }
-  return hasAllValues ? 'allValues' : undefined
+  const allValues = client.getHierarchy().classHierarchyMixin(attrClass, view.mixin.AllValuesFunc)
+  if (allValues?.preferLiveValues === true) return 'allValues'
+  if (attr.type._class === core.class.RefTo && client.getModel().findAllSync(attrClass, {}).length > 0) return 'model'
+  return allValues !== undefined ? 'allValues' : undefined
 }
 
 async function getValues (
@@ -51,7 +70,8 @@ async function getValues (
   attr: AnyAttribute,
   attrClass: Ref<Class<Doc>>,
   source: ValuesSource,
-  space: Ref<Space> | undefined
+  space: Ref<Space> | undefined,
+  subscription: SortRulesSubscription
 ): Promise<any[]> {
   const model = client.getModel()
   if (source === 'model') {
@@ -61,8 +81,13 @@ async function getValues (
     const mixin = client.getHierarchy().classHierarchyMixin(attrClass, view.mixin.AllValuesFunc)
     if (mixin === undefined) return []
     const func = await getResource(mixin.func)
-    const values = await func(undefined, () => {}, generateId<Doc>(), attr, space)
-    return values !== undefined ? [...values] : []
+    if (!subscription.active) return []
+    try {
+      const values = await func(undefined, subscription.onUpdate, subscription.id, attr, space)
+      return values !== undefined ? [...values] : []
+    } finally {
+      if (!subscription.active) CategoryQuery.remove(subscription.id)
+    }
   }
   return []
 }
@@ -87,7 +112,8 @@ export async function buildSortRules (
   key: string,
   order: SortingOrder,
   space: Ref<Space> | undefined,
-  viewletDescriptorId?: Ref<ViewletDescriptor>
+  viewletDescriptorId: Ref<ViewletDescriptor> | undefined,
+  subscription: SortRulesSubscription
 ): Promise<SortingRules<any> | undefined> {
   const hierarchy = client.getHierarchy()
   const attr = hierarchy.findAttribute(_class, key)
@@ -96,7 +122,7 @@ export async function buildSortRules (
   const source = valuesSource(client, attr, attrClass)
   if (source === undefined) return undefined
 
-  const values = await getValues(client, attr, attrClass, source, space)
+  const values = await getValues(client, attr, attrClass, source, space, subscription)
   if (values.length === 0) return undefined
 
   const ordered = await sortCategories(client, attrClass, space, values, viewletDescriptorId)

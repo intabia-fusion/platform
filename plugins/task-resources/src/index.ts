@@ -28,7 +28,7 @@ import {
   type TxOperations
 } from '@hcengineering/core'
 import { type IntlString, type Resources } from '@hcengineering/platform'
-import { createQuery, getClient, onClient } from '@hcengineering/presentation'
+import { createQuery, onClient } from '@hcengineering/presentation'
 import task, {
   getOrderedTaskTypes,
   getProjectStatusRank,
@@ -45,6 +45,7 @@ import { getCurrentLocation, navigate, showPopup } from '@hcengineering/ui'
 import { type ViewletDescriptor } from '@hcengineering/view'
 import { CategoryQuery, statusStore } from '@hcengineering/view-resources'
 import { get, writable } from 'svelte/store'
+import { getAllTaskTypes, getProjectType, selectedTypeStore, typesOfJoinedProjectsStore } from './taskTypeValues'
 
 import AssignedTasks from './components/AssignedTasks.svelte'
 import Dashboard from './components/Dashboard.svelte'
@@ -88,6 +89,13 @@ export { default as TypeSelector } from './components/TypeSelector.svelte'
 export { default as StatusCategoryIcon } from './components/state/StatusCategoryIcon.svelte'
 export * from './utils'
 export * from './statusMergeApi'
+export {
+  activeProjects,
+  getAllTaskTypes,
+  getProjectType,
+  selectedTypeStore,
+  typesOfJoinedProjectsStore
+} from './taskTypeValues'
 export {
   StatePresenter,
   StateRefPresenter,
@@ -303,41 +311,6 @@ function whenStoresHave (taskTypes: TaskType[], fn: () => void): void {
   const unsubscribeStatuses = statusStore.subscribe(check)
 }
 
-export async function getProjectType (space: Ref<Space> | undefined): Promise<Ref<ProjectType> | undefined> {
-  if (space === undefined) return undefined
-  const projectId = space as Ref<Project>
-  // activeProjects has no archived projects, the server has every project the user can open
-  const project =
-    get(activeProjects).get(projectId) ?? (await getClient().findOne(task.class.Project, { _id: projectId }))
-  return project?.type
-}
-
-// Values of the `kind` attribute: the task types of the project in view, so a sort by type reads them by
-// name instead of by the refs the issues carry.
-export async function getAllTaskTypes (
-  query: DocumentQuery<Doc> | undefined,
-  onUpdate: () => void,
-  queryId: Ref<Doc>,
-  attr?: Attribute<TaskType>,
-  space?: Ref<Space>
-): Promise<any[]> {
-  const joinedProjectsTypes = get(typesOfJoinedProjectsStore) ?? []
-  const typeId =
-    get(selectedTypeStore) ??
-    (await getProjectType(space)) ??
-    (joinedProjectsTypes.length === 1 ? joinedProjectsTypes[0] : undefined)
-  const $taskType = get(taskTypeStore)
-  const taskTypes = Array.from($taskType.values()).filter((taskType) =>
-    typeId !== undefined ? taskType.parent === typeId : joinedProjectsTypes.includes(taskType.parent)
-  )
-  watchTaskTypes(
-    queryId,
-    typeId !== undefined ? { parent: typeId } : { parent: { $in: joinedProjectsTypes } },
-    onUpdate
-  )
-  return taskTypes.map((it) => it._id)
-}
-
 async function statusSort (
   client: TxOperations,
   value: Array<Ref<Status>>,
@@ -395,7 +368,6 @@ async function statusSort (
 
 export const typeStore = writable<IdMap<ProjectType>>(new Map())
 export const taskTypeStore = writable<IdMap<TaskType>>(new Map())
-export const typesOfJoinedProjectsStore = writable<Array<Ref<ProjectType>>>()
 export const joinedProjectsStore = writable<Project[]>()
 
 const query = createQuery(true)
@@ -422,12 +394,4 @@ onClient((client, user) => {
   )
 })
 
-export const selectedTypeStore = writable<Ref<ProjectType> | undefined>(undefined)
 export const selectedTaskTypeStore = writable<Ref<TaskType> | undefined>(undefined)
-
-export const activeProjects = writable<IdMap<Project>>(new Map())
-const activeProjectsQuery = createQuery(true)
-
-activeProjectsQuery.query(task.class.Project, { archived: false }, (projects) => {
-  activeProjects.set(toIdMap(projects))
-})

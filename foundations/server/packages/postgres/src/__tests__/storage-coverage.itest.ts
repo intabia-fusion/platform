@@ -242,6 +242,25 @@ describe('PostgreSQL storage.ts coverage', () => {
       expect(desc.map((t) => t.rate)).toEqual([100, 20, 5])
     })
 
+    it('orders numeric-looking strings as text and untyped numbers numerically', async () => {
+      for (const [name, value] of [
+        ['2', 2],
+        ['10', 10],
+        ['missing', null]
+      ] as const) {
+        await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: '', value } as any)
+      }
+      for (const [order, names, values] of [
+        [SortingOrder.Ascending, ['10', '2', 'missing'], [2, 10, null]],
+        [SortingOrder.Descending, ['missing', '2', '10'], [10, 2, null]]
+      ] as const) {
+        const byName = await client.findAll<Task>(taskPlugin.class.Task, {}, { sort: { name: order } })
+        expect(byName.map((task) => task.name)).toEqual(names)
+        const byValue = await client.findAll<Task>(taskPlugin.class.Task, {}, { sort: { value: order } as any })
+        expect(byValue.map((task: any) => task.value)).toEqual(values)
+      }
+    })
+
     it('sorts by a TypeIdentifier attribute by prefix + numeric suffix, not text', async () => {
       await operations.createDoc(
         taskPlugin.class.Task,
@@ -539,11 +558,11 @@ describe('PostgreSQL storage.ts coverage', () => {
   describe('transformLookupKey (sort by forward-lookup field)', () => {
     it('sorts by a data field of the looked-up doc ($lookup.attachedTo.name)', async () => {
       const alpha = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
-        name: 'Alpha Task',
+        name: '10',
         description: ''
       })
       const bravo = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
-        name: 'Bravo Task',
+        name: '2',
         description: ''
       })
 

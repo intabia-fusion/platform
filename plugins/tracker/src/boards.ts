@@ -227,8 +227,8 @@ export function sortBoards<T extends Pick<Board, '_id'>> (boards: T[], pinned: R
 
 /**
  * The order a "Card order" click asks for. A click on the field that already sorts the board asks for the
- * other direction, the way the view settings toggle it; a click on another field starts from its own
- * default direction.
+ * other direction, except that manual rank is always ascending. A click on another field starts from
+ * its own default direction.
  * @public
  */
 export function pickCardOrder (
@@ -236,6 +236,7 @@ export function pickCardOrder (
   picked: [string, SortingOrder],
   fallback: [string, SortingOrder] | undefined = undefined
 ): [string, SortingOrder] {
+  if (picked[0] === 'rank') return ['rank', SortingOrder.Ascending]
   const base = current ?? fallback
   if (base?.[0] !== picked[0]) return picked
   return [picked[0], base[1] === SortingOrder.Ascending ? SortingOrder.Descending : SortingOrder.Ascending]

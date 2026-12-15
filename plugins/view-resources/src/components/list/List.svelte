@@ -20,10 +20,10 @@
   import { createQuery, getClient, reduceCalls } from '@hcengineering/presentation'
   import type { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
   import type { BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import type { SelectionFocusProvider } from '../../selection'
-  import { buildSortRules, hasSortRules } from '../../sortRules'
-  import { noLookupSortOptions } from '../../sortOptions'
+  import { buildSortRules, hasSortRules, SortRulesSubscription } from '../../sortRules'
+  import { getSortProjection, noLookupSortOptions } from '../../sortOptions'
   import { buildConfigLookup, isRefAttribute } from '../../utils'
   import { getResultOptions, getResultQuery } from '../../viewOptions'
   import ListCategories from './ListCategories.svelte'
@@ -68,16 +68,23 @@
   let sortReady = true
   let sortRequest = 0
   let sortSignature = ''
+  let sortSubscription: SortRulesSubscription | undefined
 
-  const updateSort = reduceCalls(async function (
+  onDestroy(() => {
+    sortRequest++
+    sortSubscription?.destroy()
+  })
+
+  const updateSort = async function (
     orderBy: [string, SortingOrder] | undefined,
     space: Ref<Space> | undefined,
-    request: number
+    request: number,
+    subscription: SortRulesSubscription
   ) {
     if (orderBy === undefined) return
     let rules
     try {
-      rules = await buildSortRules(client, _class, orderBy[0], orderBy[1], space, viewlet?.descriptor)
+      rules = await buildSortRules(client, _class, orderBy[0], orderBy[1], space, viewlet?.descriptor, subscription)
     } catch (err: any) {
       // A failed build keeps the raw order: the list must load anyway.
       console.error('Sort rules build failed', err)
@@ -85,7 +92,7 @@
     if (request !== sortRequest) return
     sortValue = { [orderBy[0]]: rules ?? orderBy[1] }
     sortReady = true
-  })
+  }
 
   $: {
     const signature =
@@ -93,12 +100,19 @@
     if (signature !== sortSignature) {
       sortSignature = signature
       sortRequest++
+      sortSubscription?.destroy()
+      sortSubscription = undefined
       if (orderBy === undefined) {
         sortValue = undefined
         sortReady = true
       } else if (hasSortRules(client, _class, orderBy[0])) {
         sortReady = false
-        void updateSort(orderBy, space, sortRequest)
+        const subscription = new SortRulesSubscription(() => {
+          sortRequest++
+          void updateSort(orderBy, space, sortRequest, subscription)
+        })
+        sortSubscription = subscription
+        void updateSort(orderBy, space, sortRequest, subscription)
       } else {
         sortValue = { [orderBy[0]]: orderBy[1] }
         sortReady = true
@@ -142,6 +156,7 @@
     ...noLookupSortOptions(resultOptions),
     projection: {
       ...resultOptions.projection,
+      ...getSortProjection(resultOptions.sort),
       _id: 1,
       _class: 1,
       ...getProjection(viewOptions.groupBy, queryNoLookup, _class)

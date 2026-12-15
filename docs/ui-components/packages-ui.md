@@ -65,13 +65,13 @@
 | DropdownPopup | Контент Dropdown: поиск + ListView по ListItem[] | `items`, `icon`, `placeholder`, `withSearch`, `selectedId` |
 | DropdownLabels | Кнопка-триггер, DropdownTextItem[] с multiselect | `items`, `selected`, `multiselect`, `placeholder`, `kind` |
 | DropdownLabelsPopup | Контент DropdownLabels (DropdownTextItem[]) | `items`, `selected`, `multiselect`, `enableSearch`, `placeholder` |
-| DropdownLabelsIntl | Как DropdownLabels, но items - DropdownIntlItem | `items`, `selected`, `multiselect`, `label`, `kind` |
-| DropdownLabelsPopupIntl | Контент DropdownLabelsIntl, поиск через translate() | `items`, `selected`, `multiselect`, `withSearch`, `searchPlaceholder` |
+| DropdownLabelsIntl | Как DropdownLabels, но items - DropdownIntlItem | `items`, `selected`, `multiselect`, `label`, `kind`, `popupProps` |
+| DropdownLabelsPopupIntl | Контент DropdownLabelsIntl, поиск через translate() | `items`, `selected`, `selectedIcon`, `multiselect`, `withSearch`, `searchPlaceholder` |
 | DropdownRecord | Дропдаун поверх Record<key, IntlString> (не массив) | `items`, `selected`, `kind`, `size`, `width` |
 | ModernDropdown | Modern-аналог DropdownLabelsIntl на `Button` из кита | `items`, `selected`, `multiselect`, `kind`, `size` |
 | ModernDropdownLabels | Modern-аналог DropdownLabels (DropdownTextItem[]) | `items`, `selected`, `multiselect`, `enableSearch`, `showContent` |
 | ModernPopupLabels | Modern-контент для DropdownTextItem[] | `items`, `selected`, `multiselect`, `enableSearch`, `placeholder` |
-| ModernPopup | Modern-контент для DropdownIntlItem[] | `items`, `selected`, `multiselect`, `withSearch`, `searchPlaceholder` |
+| ModernPopup | Modern-контент для DropdownIntlItem[] | `items`, `selected`, `selectedIcon`, `multiselect`, `withSearch`, `searchPlaceholder` |
 | SelectPopup | Контент выбора, вызывается через showPopup+onSelect | `value`, `onSelect`, `searchable`, `width`, `size` |
 | ColorPopup | Попап выбора из {id,color,label}, для цветов | `value`, `selected`, `searchable`, `placeholder` |
 | PopupMenu | Позиционирование попапа через ручной prop show | `show`, `margin` |

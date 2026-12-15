@@ -89,11 +89,13 @@
   import {
     buildModel,
     buildSortRules,
+    SortRulesSubscription,
     enabledConfig,
     focusStore,
     getCategoryQueryNoLookup,
     getCategoryQueryNoLookupOptions,
     getCategoryQueryProjection,
+    getSortProjection,
     getGroupByValues,
     getPresenter,
     groupBy,
@@ -227,19 +229,29 @@
   let sortReady = true
   let sortRequest = 0
   let sortSignature = ''
+  let sortSubscription: SortRulesSubscription | undefined
 
-  const updateSort = reduceCalls(async function (orderBy: OrderOption | undefined, request: number) {
+  onDestroy(() => {
+    sortRequest++
+    sortSubscription?.destroy()
+  })
+
+  const updateSort = async function (
+    orderBy: OrderOption | undefined,
+    request: number,
+    subscription: SortRulesSubscription
+  ) {
     if (orderBy === undefined) return
     let rules
     try {
-      rules = await buildSortRules(client, _class, orderBy[0], orderBy[1], space, viewlet.descriptor)
+      rules = await buildSortRules(client, _class, orderBy[0], orderBy[1], space, viewlet.descriptor, subscription)
     } catch (err: any) {
       console.error('Sort rules build failed', err)
     }
     if (request !== sortRequest) return
     sortValue = { [orderBy[0]]: rules ?? orderBy[1] }
     sortReady = true
-  })
+  }
 
   $: {
     const signature =
@@ -247,12 +259,19 @@
     if (signature !== sortSignature) {
       sortSignature = signature
       sortRequest++
+      sortSubscription?.destroy()
+      sortSubscription = undefined
       if (orderBy === undefined) {
         sortValue = undefined
         sortReady = true
       } else if (hasSortRules(client, _class, orderBy[0])) {
         sortReady = false
-        void updateSort(orderBy, sortRequest)
+        const subscription = new SortRulesSubscription(() => {
+          sortRequest++
+          void updateSort(orderBy, sortRequest, subscription)
+        })
+        sortSubscription = subscription
+        void updateSort(orderBy, sortRequest, subscription)
       } else {
         sortValue = { [orderBy[0]]: orderBy[1] }
         sortReady = true
@@ -381,6 +400,7 @@
     ...getCategoryQueryNoLookupOptions(resultOptions),
     projection: {
       ...resultOptions.projection,
+      ...getSortProjection(resultOptions.sort),
       _id: 1,
       _class: 1,
       rank: 1,

@@ -14,8 +14,8 @@
 //
 
 import { tick } from 'svelte'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setMetadata, type IntlString } from '@hcengineering/platform'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { getMetadata, setMetadata, type IntlString } from '@hcengineering/platform'
 import type { ComponentProps } from 'svelte'
 import DropdownLabelsPopupIntl from '../components/DropdownLabelsPopupIntl.svelte'
 import ui from '../plugin'
@@ -59,11 +59,35 @@ describe('DropdownLabelsPopupIntl', () => {
     expect(buttons[0].textContent).toContain('ui:string:Alpha')
   })
 
-  it('marks the selected item with a checkmark, single select', () => {
+  it('marks the selected item, single select', () => {
     const { host } = mount({ items: ITEMS, selected: 'b' })
     const buttons = host.querySelectorAll('.menu-item')
     expect(buttons[0].querySelector('.check svg')).toBeNull()
     expect(buttons[1].querySelector('.check svg')).not.toBeNull()
+  })
+
+  it('shows the supplied icon only on the selected row and restores the default', async () => {
+    const icons = [ui.icon.ArrowUp, ui.icon.ArrowDown, ui.icon.ChevronDownSmall]
+    const previous = icons.map((icon) => getMetadata(icon))
+    onTestFinished(() => {
+      icons.forEach((icon, index) => {
+        setMetadata<string | undefined>(icon, previous[index])
+      })
+    })
+    setMetadata(ui.icon.ArrowUp, '#sort-up')
+    setMetadata(ui.icon.ArrowDown, '#sort-down')
+    setMetadata(ui.icon.ChevronDownSmall, '#chevron-down')
+    const props = { items: ITEMS, selected: 'b', selectedIcon: ui.icon.ArrowUp }
+    const { host, component } = mount(props)
+    const rows = host.querySelectorAll('.menu-item')
+    expect(rows[0].querySelector('.check use')).toBeNull()
+    expect(rows[1].querySelector('.check use')?.getAttribute('href')).toBe('#sort-up')
+    component.$set({ selectedIcon: ui.icon.ArrowDown })
+    await tick()
+    expect(rows[1].querySelector('.check use')?.getAttribute('href')).toBe('#sort-down')
+    component.$set({ selectedIcon: undefined })
+    await tick()
+    expect(rows[1].querySelector('.check use')?.getAttribute('href')).toBe('#chevron-down')
   })
 
   it('marks every selected item, multiselect', () => {

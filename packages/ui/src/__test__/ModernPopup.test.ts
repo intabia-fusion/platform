@@ -14,8 +14,9 @@
 //
 
 import { tick } from 'svelte'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Asset, IntlString } from '@hcengineering/platform'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { getMetadata, setMetadata, type Asset, type IntlString } from '@hcengineering/platform'
+import ui from '../plugin'
 import type { ComponentProps } from 'svelte'
 import ModernPopup from '../components/ModernPopup.svelte'
 import type { DropdownIntlItem } from '../types'
@@ -119,6 +120,29 @@ describe('ModernPopup', () => {
     expect(rows[1].classList.contains('selected')).toBe(true)
     expect(rows[1].querySelector('svg')).not.toBeNull()
     expect(rows[0].classList.contains('selected')).toBe(false)
+  })
+
+  it('shows the supplied icon only on the selected row and restores the check', async () => {
+    const icons = [ui.icon.ArrowUp, ui.icon.ArrowDown, ui.icon.Check]
+    const previous = icons.map((icon) => getMetadata(icon))
+    onTestFinished(() => {
+      icons.forEach((icon, index) => {
+        setMetadata<string | undefined>(icon, previous[index])
+      })
+    })
+    setMetadata(ui.icon.ArrowUp, '#sort-up')
+    setMetadata(ui.icon.ArrowDown, '#sort-down')
+    setMetadata(ui.icon.Check, '#check')
+    const { host, component } = mount({ items: items(2), selected: 'id1', selectedIcon: ui.icon.ArrowUp })
+    const rows = host.querySelectorAll('.hulyPopup-row')
+    expect(rows[0].querySelector('use')).toBeNull()
+    expect(rows[1].querySelector('use')?.getAttribute('href')).toBe('#sort-up')
+    component.$set({ selectedIcon: ui.icon.ArrowDown })
+    await tick()
+    expect(rows[1].querySelector('use')?.getAttribute('href')).toBe('#sort-down')
+    component.$set({ selectedIcon: undefined })
+    await tick()
+    expect(rows[1].querySelector('use')?.getAttribute('href')).toBe('#check')
   })
 
   it('marks selected rows for an array of ids too', () => {

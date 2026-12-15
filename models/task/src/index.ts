@@ -484,10 +484,10 @@ export function createModel (builder: Builder): void {
     func: task.function.GetAllStates
   })
 
-  // A task type lives in the workspace, not in the model: without its values a sort by `kind` falls back
-  // to the refs and orders issues by id.
+  // The live values keep sorting by `kind` up to date when task types change.
   builder.mixin(task.class.TaskType, core.class.Class, view.mixin.AllValuesFunc, {
-    func: task.function.GetAllTaskTypes
+    func: task.function.GetAllTaskTypes,
+    preferLiveValues: true
   })
 
   builder.mixin(task.mixin.TaskTypeClass, core.class.Class, view.mixin.ObjectPresenter, {

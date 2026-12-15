@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,11 +15,10 @@
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte'
-  import type { Asset, IntlString } from '@hcengineering/platform'
+  import type { IntlString } from '@hcengineering/platform'
   import { translate } from '@hcengineering/platform'
-  import { SortingOrder } from '@hcengineering/core'
 
-  import type { DropdownIntlItem } from '../types'
+  import type { DropdownIntlItem, IconComponent } from '../types'
   import Label from './Label.svelte'
   import { deviceOptionsStore, EditWithIcon, Icon, languageStore, resizeObserver } from '..'
   import ui from '../plugin'
@@ -29,8 +29,7 @@
   export let params: Record<string, any> = {}
   export let withSearch: boolean = false
   export let searchPlaceholder: IntlString = ui.string.Search
-  // When the list picks what to sort by, the mark on the chosen item says which way it sorts.
-  export let sortOrder: SortingOrder | undefined = undefined
+  export let selectedIcon: IconComponent | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -45,11 +44,6 @@
     }
   }
 
-  // A plain list keeps the check; only the list that picks a sort field shows the direction.
-  function markIcon (order: SortingOrder | undefined): Asset {
-    if (order === undefined) return ui.icon.Check
-    return order === SortingOrder.Ascending ? ui.icon.CaretUpFill : ui.icon.CaretDownFill
-  }
   let btns: HTMLButtonElement[] = []
 
   const keyDown = (ev: KeyboardEvent, n?: number): void => {
@@ -142,7 +136,7 @@
             <Label label={item.label} params={item.params ?? params} />
           </div>
           <div class="check">
-            {#if isSelected(selected, item)}<Icon icon={markIcon(sortOrder)} size="small" />{/if}
+            {#if isSelected(selected, item)}<Icon icon={selectedIcon ?? ui.icon.ChevronDownSmall} size="small" />{/if}
           </div>
         </button>
       {/each}

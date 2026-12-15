@@ -78,6 +78,7 @@
       $lookup: { ...issue.$lookup, subIssues: issue.subIssues > 0 ? issue.$lookup?.subIssues : subIssues },
       dueDate: issue.dueDate ?? Date.now() + 14 * 24 * 60 * 60 * 1000,
       estimation: total > 0 ? issue.estimation : 8,
+      remainingTime: issue.remainingTime > 0 ? issue.remainingTime : 4,
       attachments: (issue.attachments ?? 0) > 0 ? issue.attachments : 2,
       comments: (issue.comments ?? 0) > 0 ? issue.comments : 3,
       parents:

@@ -49,7 +49,7 @@ describe('ORDER BY sorting rules', () => {
   ])('keeps a text value of a jsonb field in text order (%s)', (order, direction) => {
     const sql = adapter.buildOrder(vars([]), 'tracker:class:Issue', 'tracker_doc', { status: order }, [])
     expect(sql).toBe(
-      "ORDER BY (CASE WHEN pg_input_is_valid(tracker_doc.data#>>'{status}', 'numeric') " +
+      "ORDER BY (CASE WHEN jsonb_typeof(tracker_doc.data#>'{status}') = 'number' " +
         "THEN (tracker_doc.data#>>'{status}')::numeric END) " +
         `${direction} NULLS LAST, tracker_doc.data#>>'{status}' ${direction} NULLS LAST`
     )
@@ -65,7 +65,7 @@ describe('ORDER BY sorting rules', () => {
       []
     )
     expect(sql).toBe(
-      "ORDER BY (CASE WHEN pg_input_is_valid(tracker_doc.data#>>'{reportedTime}', 'numeric') " +
+      "ORDER BY (CASE WHEN jsonb_typeof(tracker_doc.data#>'{reportedTime}') = 'number' " +
         "THEN (tracker_doc.data#>>'{reportedTime}')::numeric END) DESC NULLS LAST, " +
         "tracker_doc.data#>>'{reportedTime}' DESC NULLS LAST"
     )
@@ -96,7 +96,7 @@ describe('ORDER BY sorting rules', () => {
       joins as any
     )
     expect(sql).toBe(
-      "ORDER BY (CASE WHEN pg_input_is_valid(task_1.\"data\"#>>'{rate}', 'numeric') " +
+      "ORDER BY (CASE WHEN jsonb_typeof(task_1.\"data\"#>'{rate}') = 'number' " +
         'THEN (task_1."data"#>>\'{rate}\')::numeric END) ' +
         `${direction} ${nulls}, task_1."data"#>>'{rate}' ${direction} ${nulls}`
     )

@@ -14,7 +14,6 @@
 -->
 <script lang="ts" generics="Id extends DropdownItemId = DropdownItemId, Selected extends Id | Id[] = Id">
   import type { IntlString } from '@hcengineering/platform'
-  import type { SortingOrder } from '@hcengineering/core'
   import { deepEqual } from 'fast-equals'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
@@ -54,8 +53,7 @@
   export let allowDeselect: boolean | undefined = undefined
   export let wrap: boolean = false
   export let popupWidth: 'wide' | 'x-wide' | undefined = undefined
-  // Set when the list picks a sort field: the chosen item shows the direction, not a check
-  export let sortOrder: SortingOrder | undefined = undefined
+  export let popupProps: Record<string, any> = {}
   export let disabled: boolean = false
   export let element: HTMLButtonElement | undefined = undefined
 
@@ -86,23 +84,29 @@
   $: single = multiselect ? undefined : chosen[0]
 
   // ModernPopup toggles items only on an array.
-  $: popupProps = {
+  $: resolvedPopupProps = {
+    ...popupProps,
     items: items.map(toPopupItem),
     selected: multiselect ? selectedIds : selected,
     multiselect,
     withSearch,
     params: itemParams,
-    popupClass: popupWidth ?? 'fit',
-    sortOrder
+    popupClass: popupWidth ?? 'fit'
   }
-  $: syncPopup(popupProps)
+  $: syncPopup(resolvedPopupProps)
 
-  let shownProps: typeof popupProps | undefined
+  let shownProps: typeof resolvedPopupProps | undefined
 
-  function syncPopup (props: typeof popupProps): void {
+  function syncPopup (props: typeof resolvedPopupProps): void {
     if (popup === undefined || deepEqual(props, shownProps)) return
+    // PopupInstance merges updates with Object.assign, so removed properties need an explicit reset.
+    const removed = Object.fromEntries(
+      Object.keys(shownProps ?? {})
+        .filter((key) => !(key in props))
+        .map((key) => [key, undefined])
+    )
     shownProps = props
-    popup.update(props)
+    popup.update({ ...removed, ...props })
   }
 
   function toPopupItem (item: DropdownItem<Id>): DropdownIntlItem<Id> {
@@ -148,10 +152,10 @@
   function open (fromKeyboard: boolean): void {
     if (popup !== undefined || disabled) return
     closeTooltip()
-    shownProps = popupProps
+    shownProps = resolvedPopupProps
     popup = showPopup(
       ModernPopup,
-      { ...popupProps, minWidth: popupMinWidth(), focusFirst: fromKeyboard && !withSearch },
+      { ...resolvedPopupProps, minWidth: popupMinWidth(), focusFirst: fromKeyboard && !withSearch },
       element,
       (result: Id | undefined) => {
         popup = undefined
@@ -163,7 +167,7 @@
       (result: Id[] | undefined) => {
         if (!multiselect || !Array.isArray(result)) return
         // The list has unchecked the last item on its own: put the choice back.
-        if (result.length === 0 && !deselectable) popup?.update({ ...popupProps })
+        if (result.length === 0 && !deselectable) popup?.update({ ...resolvedPopupProps })
         else select(result)
       }
     )

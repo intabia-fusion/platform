@@ -28,3 +28,12 @@ export function noLookupSortOptions<T extends Doc> (options: FindOptions<T>): Fi
   const plainSort = Object.fromEntries(Object.entries(sort).filter(([key]) => !key.startsWith('$lookup')))
   return Object.keys(plainSort).length > 0 ? { ...resultOptions, sort: plainSort as SortingQuery<T> } : resultOptions
 }
+
+/** @public */
+export function getSortProjection<T extends Doc> (sort: SortingQuery<T> | undefined): Record<string, number> {
+  return Object.fromEntries(
+    Object.keys(sort ?? {})
+      .filter((key) => !key.startsWith('$'))
+      .map((key) => [key, 1])
+  )
+}
