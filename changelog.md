@@ -2,6 +2,21 @@
 
 Changelog.
 
+## [0.8.85] - 2026-12-14
+
+* 🐛 BUG FIXES: · Register the HyperDX Helm repository when packaging charts ([baf85468d8](https://github.com/intabia-fusion/platform/commit/baf85468d8adb73966b5698cd1188475da2df22a))
+
+## [0.8.84] - 2026-12-14
+
+* 🚀 FEATURES: · FUSIO-1307: Add recurring meetings, meeting links, participant management and office navigation ([#707](https://github.com/hcengineering/platform/issues/707)) · FUSIO-726: Show published release notes in the workspace and Help & Support ([#704](https://github.com/hcengineering/platform/issues/704))
+* 🐛 BUG FIXES: · FUSIO-1115: Improve workspace sleep and wakeup, queue handling and backup processing ([#303](https://github.com/hcengineering/platform/issues/303)) · FUSIO-1976: Fix client connections, PostgreSQL connection management, datalake uploads and process queues ([#710](https://github.com/hcengineering/platform/issues/710)) · FUSIO-1775: Improve board status and task type filters for long project type names ([#694](https://github.com/hcengineering/platform/issues/694)) · Avoid automatic display of RuStore push notifications for updated Android clients ([#706](https://github.com/hcengineering/platform/issues/706)) · Correct the Sub-issues toggle size in time reports ([#705](https://github.com/hcengineering/platform/issues/705))
+* 🧩 OTHER: · Batch rating updates and improve telemetry, migrations and queue handling ([#709](https://github.com/hcengineering/platform/issues/709)) · FUSIO-677: Configure available interface languages through branding ([#685](https://github.com/hcengineering/platform/issues/685)) · Allow LiveKit TURN configuration in the Kubernetes chart ([37b31f6db6](https://github.com/intabia-fusion/platform/commit/37b31f6db68b0a64ea8b766642d1d971b9aed4f5)) · Improve the admin OTP sent notification and stabilize a tracker test ([5722724927](https://github.com/intabia-fusion/platform/commit/5722724927acafc2d92148243cca40ea39e65b4e)) · Add monitoring dashboards and telemetry configuration to Kubernetes charts ([4332b18cfb](https://github.com/intabia-fusion/platform/commit/4332b18cfb5c40092886d8c7389e13b511fd3ca5))
+
+## [0.8.83] - 2026-12-07
+
+* 🚀 FEATURES: · FUSIO-1598: Add Kubernetes deployment charts and local development and test stands ([#686](https://github.com/hcengineering/platform/issues/686))
+* 🐛 BUG FIXES: · Allow admin sign-in with a code without repeating OTP verification and batch-create accounts from CSV in self-hosted installations ([#702](https://github.com/hcengineering/platform/issues/702)) · FUSIO-1911, FUSIO-1619: Use complete localized phrases in activity feed and notification text ([#703](https://github.com/hcengineering/platform/issues/703))
+
 ## [0.8.79] - 2026-12-02
 
 * 🐛 BUG FIXES: · FUSIO-1948: Prevent an invalid array length error when issue selectors render sub-issue progress ([#701](https://github.com/hcengineering/platform/issues/701)) · FUSIO-1901: Upgrade the editor to Tiptap 3.35.0, preserve compatibility with existing collaborative documents, and fix image loading, insertion and dragging ([#695](https://github.com/hcengineering/platform/issues/695)) · FUSIO-1936: Preserve concurrent board edits when removing obsolete status filters, enforce channel archiving after concurrent writes, initialize read state for new channel members, and fix custom sort rules for numeric fields in PostgreSQL ([#700](https://github.com/hcengineering/platform/issues/700))
