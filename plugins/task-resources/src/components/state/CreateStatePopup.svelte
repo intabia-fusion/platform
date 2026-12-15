@@ -56,6 +56,7 @@
   import { getStatusUsage, loadStatusTaskCount, mergeStatuses } from '../../statusMergeApi'
   import { deleteProjectTypeStatus } from '../../statusDelete'
   import { renameStatusByMerge } from '../../statusRename'
+  import { keepStatusOrderDuringRename, pendingStatusRenameOrders } from '../../statusRenameState'
   import MergeConflicts from '../projectTypes/MergeConflicts.svelte'
   import ApproveStatusRenamePopup from './ApproveStatusRenamePopup.svelte'
   import DeleteStateConfirmationPopup from './DeleteStateConfirmationPopup.svelte'
@@ -94,6 +95,9 @@
   const client = getClient()
 
   let description: string | undefined
+  let checkingUsage = false
+  let saving = false
+  let attemptedName: string | undefined
 
   $: projectMode = taskType === undefined
   $: _taskType = taskType !== undefined ? ($taskTypeStore.get(taskType._id) as TaskType) : undefined
@@ -197,15 +201,23 @@
   $: renameInPlace =
     status !== undefined && nameChanged && canRenameStatusInPlace(status, reuse, _typeId, $typeStore.values())
 
+  $: renamePending = nameChanged && $pendingStatusRenameOrders.has(_typeId)
+
   $: needUpdate =
     (nameChanged || description !== finalDescription || color !== finalColor) &&
     value.trim() !== '' &&
     nameError === undefined
 
   async function save (): Promise<void> {
-    if (readonly) return
+    if (readonly || !needUpdate || saving || checkingUsage || renamePending) return
     // The decision below needs the count of the current status and kinds
-    await totalLoaded
+    checkingUsage = true
+    try {
+      await totalLoaded
+    } finally {
+      checkingUsage = false
+    }
+    if (readonly || !needUpdate || saving || renamePending) return
     if (total > 0 && value.trim() !== status?.name?.trim() && !renameInPlace) {
       // We should ask for changes approve.
       showPopup(
@@ -215,7 +227,6 @@
           total,
           okAction: async () => {
             await performSave()
-            closePopup()
           },
           label: task.string.RenameStatus
         },
@@ -231,12 +242,17 @@
   let saveConflicts: MergeStatusesResult['conflicts'] = []
 
   async function performSave (): Promise<void> {
+    if (readonly || !needUpdate || saving || renamePending || get(settingsStore).id !== openedId) return
+    attemptedName = value.trim()
+    saving = true
     saveError = undefined
     saveConflicts = []
     try {
       await performSaveUnsafe()
     } catch (err: any) {
       saveError = await getStatusErrorText(err)
+    } finally {
+      saving = false
     }
   }
 
@@ -280,10 +296,20 @@
       const data = { ofAttribute, name: value.trim(), category, color, description }
       let _id: Ref<Status>
       if (targets.length > 0) {
-        const res = await renameStatusByMerge(
-          client,
-          { merge: mergeStatuses, usage: getStatusUsage },
-          { type: _typeId, status: oldStatus, statusClass: _class, data, icon, taskTypes: targets.map((it) => it._id) }
+        const rename = {
+          type: _typeId,
+          status: oldStatus,
+          statusClass: _class,
+          data,
+          icon,
+          taskTypes: targets.map((it) => it._id)
+        }
+        const res = await keepStatusOrderDuringRename(
+          _type,
+          oldStatus,
+          targets,
+          { projects: typeStore, taskTypes: taskTypeStore, statuses: statusStore },
+          async () => await renameStatusByMerge(client, { merge: mergeStatuses, usage: getStatusUsage }, rename)
         )
         if (!res.ok) {
           saveConflicts = res.conflicts
@@ -434,11 +460,17 @@
 <Modal
   label={status === undefined ? task.string.StatusCreateTitle : task.string.StatusPopupTitle}
   type="type-aside"
-  okLabel={status === undefined ? presentation.string.Create : presentation.string.Save}
+  okLabel={saving
+    ? presentation.string.Saving
+    : status === undefined
+      ? presentation.string.Create
+      : presentation.string.Save}
   okAction={save}
-  canSave={needUpdate && !readonly}
+  okLoading={saving}
+  canSave={needUpdate && !readonly && !saving && !checkingUsage && !renamePending}
+  showCancelButton={!saving}
   onCancel={() => {
-    clearSettingsStore()
+    if (!saving) clearSettingsStore()
   }}
 >
   <svelte:fragment slot="actions">
@@ -447,7 +479,7 @@
         icon={ui.icon.Trash}
         size="small"
         kind="tertiary"
-        disabled={status === undefined || !(canDelete || projectMode) || readonly}
+        disabled={status === undefined || !(canDelete || projectMode) || readonly || saving}
         tooltip={{ label: presentation.string.Delete }}
         loading={deleting}
         on:click={onDelete}
@@ -456,14 +488,14 @@
         icon={ui.icon.Copy}
         size="small"
         kind="tertiary"
-        disabled={status === undefined || readonly}
+        disabled={status === undefined || readonly || saving}
         tooltip={{ label: presentation.string.Copy }}
         on:click={onDuplicate}
       />
     {/if}
   </svelte:fragment>
   <div class="hulyModal-content__titleGroup">
-    <ModernEditbox bind:value label={task.string.StatusName} size="large" kind="ghost" disabled={readonly} />
+    <ModernEditbox bind:value label={task.string.StatusName} size="large" kind="ghost" disabled={readonly || saving} />
     {#if saveError !== undefined}
       <div class="name-error">
         <div class="name-error-text">
@@ -481,7 +513,7 @@
         <MergeConflicts conflicts={saveConflicts} />
       </div>
     {/if}
-    {#if nameError !== undefined}
+    {#if !saving && nameError !== undefined && (saveConflicts.length === 0 || attemptedName !== value.trim())}
       <div class="name-error">
         <div class="name-error-text">
           <Icon icon={ui.icon.ExclamationCircle} size="small" fill="var(--theme-error-color)" />
@@ -505,7 +537,7 @@
       height="4.5rem"
       margin="var(--spacing-1) var(--spacing-2)"
       noFocusBorder
-      disabled={readonly}
+      disabled={readonly || saving}
       bind:value={description}
     />
   </div>
@@ -515,7 +547,7 @@
       <MenuButton
         items={categories}
         selected={category}
-        disabled={!allowEditCategory || readonly}
+        disabled={!allowEditCategory || readonly || saving}
         icon={categories.find((it) => it.id === category)?.icon}
         label={categories.find((it) => it.id === category)?.label}
         kind="secondary"
@@ -536,7 +568,7 @@
           label={items.find((it) => it.id === selected)?.label}
           kind="secondary"
           size="small"
-          disabled={readonly}
+          disabled={readonly || saving}
           on:selected={(event) => {
             selected = event.detail
             if (selected === 'emoji') {
@@ -553,7 +585,7 @@
           <ColorsPopup
             selected={getPlatformColorDef(color ?? 0, $themeStore.dark).name}
             embedded
-            disabled={readonly}
+            disabled={readonly || saving}
             columns="auto"
             on:close={(evt) => {
               if (readonly) return
@@ -564,7 +596,7 @@
         {:else}
           <Component
             is={emojiPlugin.component.EmojiPopup}
-            disabled={readonly}
+            disabled={readonly || saving}
             props={{
               selected: Array.isArray(color) ? fromCodePoint(...color) : color ? fromCodePoint(color) : undefined,
               kind: 'default'

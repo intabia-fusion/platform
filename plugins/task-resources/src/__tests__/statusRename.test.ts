@@ -166,7 +166,11 @@ describe('renameStatusByMerge', () => {
     const req = requests(() => refused(), state)
     const res = await renameStatusByMerge(fakeClient(state), req, rename('In progress'))
 
-    expect(res).toEqual({ ok: false, conflicts: [{ kind: 'conflict', message: 'refused' }] })
+    expect(res).toEqual({
+      ok: false,
+      conflicts: [{ kind: 'conflict', message: 'refused' }],
+      rolledBack: expect.any(String)
+    })
     expect(listOf(state, 'tt1')).toEqual(['a', 'old', 'b'])
     expect(entryKeys(state)).toEqual(['a:tt1', 'old:tt1', 'b:tt1', 'old:tt2'])
     expect(state.statuses.map((it) => it._id)).toEqual(['a', 'old', 'b'])

@@ -56,7 +56,7 @@ export interface StatusRequests {
  */
 export type StatusRenameResult =
   | { ok: true, id: Ref<Status> }
-  | { ok: false, conflicts: MergeStatusesResult['conflicts'] }
+  | { ok: false, conflicts: MergeStatusesResult['conflicts'], rolledBack?: Ref<Status> }
 
 /**
  * Renames a status that cannot change in place: the new one goes right after the old one,
@@ -88,8 +88,8 @@ export async function renameStatusByMerge (
     taskTypes: rename.taskTypes
   })
   if (res.ok) return { ok: true, id }
-  await undoPlacement(client, requests, rename, id, !reused)
-  return { ok: false, conflicts: res.conflicts }
+  const rolledBack = await undoPlacement(client, requests, rename, id, !reused)
+  return { ok: false, conflicts: res.conflicts, ...(rolledBack ? { rolledBack: id } : {}) }
 }
 
 // Undo only if the merge wrote nothing. After a partial failure the new status is in use or
@@ -100,18 +100,18 @@ async function undoPlacement (
   rename: StatusRename,
   id: Ref<Status>,
   created: boolean
-): Promise<void> {
+): Promise<boolean> {
   const usage = await requests.usage({ projectType: rename.type, status: id }).catch(() => undefined)
-  if (usage === undefined) return
+  if (usage === undefined) return false
   // A reused status keeps its tasks in other task types, which the merge does not move,
   // and may already be a project default
-  if (countStatusTasks(usage, rename.taskTypes) > 0 || (created && usage.projects > 0)) return
+  if (countStatusTasks(usage, rename.taskTypes) > 0 || (created && usage.projects > 0)) return false
   const type = await client.findOne(task.class.ProjectType, { _id: rename.type })
-  if (type === undefined) return
+  if (type === undefined) return false
   const taskTypes = await client.findAll(task.class.TaskType, { _id: { $in: type.tasks } })
   const targets = taskTypes.filter((it) => rename.taskTypes.includes(it._id))
-  if (targets.some((it) => !it.statuses.includes(rename.status))) return
-  if ((await loadWorkflowUsage(client, rename.type, taskTypes)).has(id)) return
+  if (targets.some((it) => !it.statuses.includes(rename.status))) return false
+  if ((await loadWorkflowUsage(client, rename.type, taskTypes)).has(id)) return false
 
   const left = new Map<Ref<TaskType>, TaskType>(taskTypes.map((it) => [it._id, it]))
   for (const tt of targets) {
@@ -129,7 +129,9 @@ async function undoPlacement (
     entries.push(inProjectType)
   }
   await client.update(type, { statuses: calculateStatuses({ statuses: entries, tasks: type.tasks }, left, []) })
-  if (!created) return
-  const status = await client.findOne(core.class.Status, { _id: id })
-  if (status !== undefined) await client.remove(status)
+  if (created) {
+    const status = await client.findOne(core.class.Status, { _id: id })
+    if (status !== undefined) await client.remove(status)
+  }
+  return true
 }
