@@ -90,7 +90,8 @@
       currentPreference?.config ?? normalizeConfig?.(viewlet.config, viewlet) ?? viewlet.config,
       currentPreference?.customAttributes
     ),
-    currentPreference?.descendantAttributes
+    currentPreference?.descendantAttributes,
+    viewlet.configOptions?.descendantAttributeKeys
   )
 </script>
 

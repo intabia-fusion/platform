@@ -13,7 +13,46 @@
 // limitations under the License.
 //
 
-import type { AnyAttribute, Class, Client, Doc, Ref, Type } from '@hcengineering/core'
+import type { AnyAttribute, Class, Client, Doc, Lookup, Ref, Type } from '@hcengineering/core'
+import { injectDescendantAttributes } from '../descendantAttributes'
+
+test('injects each saved descendant key once and preserves its first class', () => {
+  const firstClass = 'test:class.First' as Ref<Class<Doc>>
+  const secondClass = 'test:class.Second' as Ref<Class<Doc>>
+  const result = injectDescendantAttributes(
+    ['title'],
+    [
+      { _class: firstClass, key: 'name' },
+      { _class: secondClass, key: 'name' },
+      { _class: secondClass, key: 'title' }
+    ]
+  )
+
+  expect(result).toEqual([
+    'title',
+    { key: 'name', displayProps: { key: 'name', _class: firstClass, compression: true, custom: true } }
+  ])
+})
+
+test('maps saved keys before removing duplicates', () => {
+  const fileClass = 'test:class.File' as Ref<Class<Doc>>
+  const result = injectDescendantAttributes(
+    ['title'],
+    [
+      { _class: fileClass, key: 'file' },
+      { _class: fileClass, key: 'version' }
+    ],
+    { file: '$lookup.file.version', version: '$lookup.file.version' }
+  )
+
+  expect(result).toEqual([
+    'title',
+    {
+      key: '$lookup.file.version',
+      displayProps: { key: '$lookup.file.version', _class: fileClass, compression: true, custom: true }
+    }
+  ])
+})
 
 const presenterStub = { name: 'stub-presenter' }
 
@@ -60,6 +99,7 @@ jest.mock('@hcengineering/contact', () => ({
 describe('buildModel descendant attributes', () => {
   const parentClass = 'test:class.Parent' as Ref<Class<Doc>>
   const childClass = 'test:class.Child' as Ref<Class<Doc>>
+  const versionClass = 'test:class.FileVersion' as Ref<Class<Doc>>
   const typeRef = 'test:class.TypeString' as Ref<Class<Doc>>
 
   const childAttribute: AnyAttribute = {
@@ -72,15 +112,19 @@ describe('buildModel descendant attributes', () => {
     readonly: false,
     typeOf: []
   } as unknown as AnyAttribute
+  const versionAttribute = { ...childAttribute, name: 'version', attributeOf: versionClass }
 
   const hierarchy = {
     isDerived: jest.fn(() => false),
     getAttribute: jest.fn((_class: Ref<Class<Doc>>, key: string) => {
       if (_class === childClass && key === 'childName') return childAttribute
+      if (_class === versionClass && key === 'version') return versionAttribute
       throw new Error(`attribute not found: ${_class}.${key}`)
     }),
     findAttribute: jest.fn((_class: Ref<Class<Doc>>, key: string) => {
-      return _class === childClass && key === 'childName' ? childAttribute : undefined
+      if (_class === childClass && key === 'childName') return childAttribute
+      if (_class === versionClass && key === 'version') return versionAttribute
+      return undefined
     }),
     classHierarchyMixin: jest.fn(() => ({ presenter: 'test:resource:Presenter' })),
     getClass: jest.fn(() => ({ label: 'Child' }))
@@ -123,6 +167,20 @@ describe('buildModel descendant attributes', () => {
     expect(hierarchy.getAttribute).toHaveBeenCalledWith(childClass, 'childName')
     expect(hierarchy.getAttribute).not.toHaveBeenCalledWith(parentClass, 'childName')
     expect(model[0].castRequest).toBeUndefined()
+  })
+
+  it('resolves and sorts a mapped lookup by its full key', async () => {
+    const { buildModel } = await import('../utils')
+    const key = '$lookup.file.version'
+    const model = await buildModel({
+      client,
+      _class: parentClass,
+      keys: [{ key, displayProps: { key, _class: childClass } }],
+      lookup: { file: versionClass } as unknown as Lookup<Doc>
+    })
+
+    expect(model).toHaveLength(1)
+    expect(model[0]).toMatchObject({ key, sortingKey: key, presenter: presenterStub, isLookup: true })
   })
 
   it('skips a descendant attribute the model cannot render', async () => {
