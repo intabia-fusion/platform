@@ -19,6 +19,8 @@ import { type Person as GlobalPerson, type SocialId, type AccountDB, Account } f
 import core, {
   AccountRole,
   AccountUuid,
+  aiBotAccountEmail,
+  buildSocialIdString,
   Doc,
   Domain,
   DOMAIN_BLOB,
@@ -26,6 +28,7 @@ import core, {
   type PersonUuid,
   RateLimiter,
   Ref,
+  SocialIdType,
   toIdMap,
   TxProcessor,
   type Blob,
@@ -46,6 +49,8 @@ import { chunkArray, doTrimHash, isAccountDomain, loadDigest, migradeBlobData, t
 export * from './storage'
 
 const dataUploadSize = 2 * 1024 * 1024
+
+class BotIdentityCollision extends Error {}
 
 const defaultLevel = 9
 
@@ -667,6 +672,7 @@ export async function restore (
   }
 
   const limiter = new RateLimiter(opt.parallel ?? 1)
+  let botIdentityCollision = false
 
   try {
     let i = 0
@@ -695,6 +701,10 @@ export async function restore (
             break
           } catch (err: any) {
             ctx.error('failed to process domain', { err, domain: c, workspaceId })
+            if (err instanceof BotIdentityCollision) {
+              botIdentityCollision = true
+              break
+            }
             if (retry !== 0) {
               ctx.warn('cool-down to retry', { delay, domain: c, workspaceId })
               await new Promise((resolve) => setTimeout(resolve, delay * 1000))
@@ -711,6 +721,7 @@ export async function restore (
     Analytics.handleError(err)
     return false
   }
+  if (botIdentityCollision) return false
   if (opt.verifyOnly === true) {
     ctx.info('blob verification report', {
       workspace: workspaceId,
@@ -792,13 +803,34 @@ async function restorePersons (
 }
 
 async function restoreSocialIds (ctx: MeasureContext, accountDb: AccountDB, socialIds: SocialId[]): Promise<void> {
-  const chunks = chunkArray(socialIds, accountBatchSize)
+  const normalized = socialIds.map((s) => {
+    if (s.type !== SocialIdType.EMAIL || s.value !== 'huly.ai.bot@hc.engineering') return s
+    return { ...s, value: aiBotAccountEmail, key: buildSocialIdString({ type: s.type, value: aiBotAccountEmail }) }
+  })
+  const botKey = buildSocialIdString({ type: SocialIdType.EMAIL, value: aiBotAccountEmail })
+  const bot = normalized.find((s) => s.key === botKey)
+  if (
+    bot !== undefined &&
+    normalized.some((s) => s.key === botKey && (s.personUuid !== bot.personUuid || s._id !== bot._id))
+  ) {
+    throw new BotIdentityCollision(`bot identity collision: ${botKey}`)
+  }
+  const chunks = chunkArray(normalized, accountBatchSize)
   for (const chunk of chunks) {
     const ids = chunk.map((s) => s.key)
 
     // Find existing socialIds
     const existingSocialIds = await accountDb.socialId.find({ key: { $in: ids } })
     const existingIds = new Set(existingSocialIds.map((s) => s.key))
+
+    const existingBot = existingSocialIds.find((s) => s.key === botKey)
+    if (
+      bot !== undefined &&
+      existingBot !== undefined &&
+      (bot.personUuid !== existingBot.personUuid || bot._id !== existingBot._id)
+    ) {
+      throw new BotIdentityCollision(`bot identity collision: ${botKey}`)
+    }
 
     // Insert missing socialIds
     const socialIdsToInsert: SocialId[] = chunk

@@ -18,7 +18,8 @@ import http from 'http'
 import { type AddressInfo } from 'net'
 import Koa from 'koa'
 
-import { getMethods } from '@hcengineering/account'
+import { getAccountDB, getMethods } from '@hcengineering/account'
+import { getPlatformQueue } from '@hcengineering/kafka'
 import { serveAccount } from '../index'
 import { authLimiter } from '../rateLimit'
 
@@ -87,7 +88,7 @@ describe('account rpc dispatch', () => {
     ]
     let app: Koa
     try {
-      serveAccount(new MeasureMetricsContext('test', {}), {})
+      await serveAccount(new MeasureMetricsContext('test', {}), {})
       app = listen.mock.contexts[0] as Koa
       // The db promise resolves later and schedules the cleanup timers: keep them mocked.
       await new Promise((resolve) => setImmediate(resolve))
@@ -113,6 +114,23 @@ describe('account rpc dispatch', () => {
   beforeEach(() => {
     authLimiter.reset()
     mockLogin.mockClear()
+  })
+
+  it('rejects startup without listening or starting consumers when the database fails', async () => {
+    const error = new Error('migration failed')
+    jest.mocked(getAccountDB).mockRejectedValueOnce(error)
+    const listen = jest.spyOn(Koa.prototype, 'listen')
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    const queue = jest.mocked(getPlatformQueue)
+    try {
+      await expect(serveAccount(new MeasureMetricsContext('test', {}), {})).rejects.toBe(error)
+      const currentQueue = queue.mock.results[queue.mock.results.length - 1].value
+      expect(listen).not.toHaveBeenCalled()
+      expect(currentQueue.createBatchConsumer).not.toHaveBeenCalled()
+    } finally {
+      listen.mockRestore()
+      log.mockRestore()
+    }
   })
 
   it('hands a known string method to its handler', async () => {

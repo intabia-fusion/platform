@@ -653,6 +653,59 @@ describe('PostgresAccountDB', () => {
   })
 
   describe('init', () => {
+    it('fails promptly on a permanent error for any migration', async () => {
+      jest.useFakeTimers()
+      const error = Object.assign(new Error('duplicate'), { code: '23505' })
+      jest.spyOn(console, 'error').mockImplementation(() => {})
+      mockClient.begin.mockRejectedValue(error)
+      try {
+        const migration = accountDb.migrate('another_migration', 'UPDATE test SET value = 1')
+        const result = migration.catch((err) => err)
+        await jest.advanceTimersByTimeAsync(5000)
+        expect(mockClient.begin).toHaveBeenCalledTimes(1)
+        expect(await result).toBe(error)
+      } finally {
+        jest.useRealTimers()
+        jest.restoreAllMocks()
+      }
+    })
+
+    it.each(['55P03', '40001', 'CONNECTION_CLOSED'])('retries %s and completes', async (code) => {
+      jest.useFakeTimers()
+      jest.spyOn(console, 'error').mockImplementation(() => {})
+      mockClient.begin.mockRejectedValueOnce(Object.assign(new Error('temporary'), { code }))
+      spyValue = { count: 1 }
+      try {
+        const migration = accountDb.migrate('another_migration', 'CREATE TABLE test')
+        await jest.advanceTimersByTimeAsync(5000)
+        await expect(migration).resolves.toBeUndefined()
+        expect(mockClient.begin).toHaveBeenCalledTimes(2)
+      } finally {
+        jest.useRealTimers()
+        jest.restoreAllMocks()
+      }
+    })
+
+    it('observes a migration completed by another opener after a lock conflict', async () => {
+      jest.useFakeTimers()
+      mockClient.begin.mockRejectedValueOnce(Object.assign(new Error('locked'), { code: '55P03' }))
+      spyTag.mockImplementation((query) => {
+        if (Array.isArray(query) && query.join('').includes('SELECT identifier, applied_at')) {
+          return Promise.resolve([{ applied_at: new Date(), ddl: 'CREATE TABLE test' }])
+        }
+        return Promise.resolve([])
+      })
+      try {
+        const migration = accountDb.migrate('another_migration', 'CREATE TABLE test')
+        await jest.advanceTimersByTimeAsync(5000)
+        await expect(migration).resolves.toBeUndefined()
+        expect(mockClient.begin).toHaveBeenCalledTimes(2)
+        expect(mockClient.unsafe).not.toHaveBeenCalled()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
     it('should apply migrations in transaction', async () => {
       spyValue = {
         count: 1

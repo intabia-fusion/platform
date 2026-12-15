@@ -74,8 +74,11 @@ import {
   resetRegionConfig,
   getSeatsAvailable,
   isLicenseReadonly,
-  assertSeatAvailable
+  assertSeatAvailable,
+  getAccountDB
 } from '../utils'
+import { getDBClient, getDBFlavor } from '@hcengineering/postgres'
+import { PostgresAccountDB } from '../collections/postgres/postgres'
 // eslint-disable-next-line import/no-named-default
 import platform, { getMetadata, PlatformError, Severity, Status } from '@hcengineering/platform'
 import { decodeTokenVerbose, generateToken, TokenError } from '@hcengineering/server-token'
@@ -90,6 +93,13 @@ import {
   type Workspace
 } from '../types'
 import { accountPlugin } from '../plugin'
+
+jest.mock('@hcengineering/postgres', () => ({
+  ...jest.requireActual('@hcengineering/postgres'),
+  getDBClient: jest.fn(),
+  getDBFlavor: jest.fn(),
+  setDBExtraOptions: jest.fn()
+}))
 
 // Mock platform with minimum required functionality
 jest.mock('@hcengineering/platform', () => {
@@ -122,6 +132,50 @@ jest.mock('@hcengineering/analytics', () => ({
 }))
 
 describe('account utils', () => {
+  test('getAccountDB closes the client and rejects permanent initialization errors', async () => {
+    jest.useFakeTimers()
+    const error = Object.assign(new Error('duplicate'), { code: '23505' })
+    const close = jest.fn()
+    jest.mocked(getDBClient).mockReturnValue({ getClient: jest.fn().mockResolvedValue({}), close } as any)
+    jest.mocked(getDBFlavor).mockResolvedValue('postgres')
+    const init = jest.spyOn(PostgresAccountDB.prototype, 'init').mockRejectedValue(error)
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const result = getAccountDB('postgres://test').catch((err) => err)
+      await jest.advanceTimersByTimeAsync(1000)
+      expect(init).toHaveBeenCalledTimes(1)
+      expect(await result).toBe(error)
+      expect(close).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+      jest.restoreAllMocks()
+    }
+  })
+
+  test('getAccountDB retries transient initialization errors', async () => {
+    jest.useFakeTimers()
+    const close = jest.fn()
+    jest.mocked(getDBClient).mockReturnValue({ getClient: jest.fn().mockResolvedValue({}), close } as any)
+    jest.mocked(getDBFlavor).mockResolvedValue('postgres')
+    const init = jest
+      .spyOn(PostgresAccountDB.prototype, 'init')
+      .mockRejectedValueOnce(Object.assign(new Error('temporary'), { code: '40001' }))
+      .mockResolvedValue(undefined)
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const result = getAccountDB('postgres://test')
+      await jest.advanceTimersByTimeAsync(1000)
+      const [, release] = await result
+      expect(init).toHaveBeenCalledTimes(2)
+      expect(close).not.toHaveBeenCalled()
+      release()
+      expect(close).toHaveBeenCalledTimes(1)
+    } finally {
+      jest.useRealTimers()
+      jest.restoreAllMocks()
+    }
+  })
+
   describe('cleanEmail', () => {
     test.each([
       ['  Test@Example.com  ', 'test@example.com', 'should trim spaces and convert to lowercase'],

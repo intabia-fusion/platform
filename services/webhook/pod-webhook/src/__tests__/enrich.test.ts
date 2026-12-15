@@ -109,6 +109,25 @@ describe('enrichEvents', () => {
     expect(event.url).toBe('https://front.example.com/workbench/acme/tracker/FUSIO-123')
   })
 
+  it('resolves a deleted actor identity to its active email', async () => {
+    setTransactor((_class, query) => {
+      if (_class !== contact.class.SocialIdentity) return defaultRows(_class, query)
+      if (query._id !== undefined) {
+        return query.isDeleted?.$ne === true ? [] : [{ _id: ACTOR_SOCIAL, attachedTo: ACTOR_PERSON, isDeleted: true }]
+      }
+      const emails = [
+        { attachedTo: ACTOR_PERSON, value: 'old@example.com', isDeleted: true },
+        { attachedTo: ACTOR_PERSON, value: 'active@example.com' }
+      ]
+      return query.isDeleted?.$ne === true ? emails.filter((email) => email.isDeleted !== true) : emails
+    })
+    const event = statusEvent()
+
+    await enrichEvents(ctx, config, workspace, [{ space: SPACE, event }], createEnrichCache())
+
+    expect(event.actor).toBe('active@example.com')
+  })
+
   it('names the channel a chat message landed in, so a receiver can answer into it', async () => {
     const event: WebhookEvent = {
       action: 'create',

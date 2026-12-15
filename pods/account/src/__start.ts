@@ -27,4 +27,7 @@ const metricsContext = initStatisticsContext('account', {
 
 const brandingPath = process.env.BRANDING_PATH
 
-serveAccount(metricsContext, loadBrandingMap(brandingPath), () => {})
+void serveAccount(metricsContext, loadBrandingMap(brandingPath), () => {}).catch((error) => {
+  metricsContext.error('Account service failed to start', { error })
+  process.exit(1)
+})

@@ -147,7 +147,7 @@ async function load (
     // Email social ids are what the ops API resolves a person by, so that is the token to send out.
     const emails = await target.rest.findAll(
       contact.class.SocialIdentity,
-      { type: SocialIdType.EMAIL, attachedTo: { $in: Array.from(pending.persons) as any } },
+      { type: SocialIdType.EMAIL, attachedTo: { $in: Array.from(pending.persons) as any }, isDeleted: { $ne: true } },
       { projection: { attachedTo: 1, value: 1 } }
     )
     for (const e of emails) {
