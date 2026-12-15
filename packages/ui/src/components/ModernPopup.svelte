@@ -19,7 +19,7 @@
 
   import { deviceOptionsStore, languageStore, resizeObserver } from '..'
   import ui from '../plugin'
-  import type { DropdownIntlItem } from '../types'
+  import type { DropdownIntlItem, IconComponent } from '../types'
   import { capitalizeFirstLetter, formatKey } from '../utils'
   import Icon from './Icon.svelte'
   import Label from './Label.svelte'
@@ -33,6 +33,7 @@
   export let withSearch: boolean = false
   export let searchPlaceholder: IntlString = ui.string.SearchDots
   export let popupClass: string | undefined = undefined
+  export let selectedIcon: IconComponent | undefined = undefined
 
   const dispatch = createEventDispatcher<{
     update: DropdownIntlItem['id'] | Array<DropdownIntlItem['id']>
@@ -220,7 +221,7 @@
         {/if}
         {#if isSelected(selected, item)}
           <div class="hulyPopup-row__icon">
-            <Icon icon={ui.icon.Check} size="small" />
+            <Icon icon={selectedIcon ?? ui.icon.Check} size="small" />
           </div>
         {/if}
       </button>

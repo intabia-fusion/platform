@@ -409,6 +409,7 @@ export type GetAllValuesFunc = Resource<
  */
 export interface AllValuesFunc extends Class<Doc> {
   func: GetAllValuesFunc
+  preferLiveValues?: boolean
 }
 
 /**

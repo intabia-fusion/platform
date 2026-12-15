@@ -88,6 +88,8 @@ export interface DropdownProps<Id extends DropdownItemId = DropdownItemId, Selec
   wrap?: boolean
   /** A wider list for long rows: `wide` - 32rem, `x-wide` - 40rem. */
   popupWidth?: 'wide' | 'x-wide'
+  /** Additional popup properties; properties managed by Dropdown take precedence. */
+  popupProps?: Record<string, any>
   /** Stretches to the width of the place. */
   fullWidth?: boolean
   justify?: SelectButtonJustify

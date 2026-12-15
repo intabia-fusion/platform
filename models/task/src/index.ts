@@ -484,6 +484,12 @@ export function createModel (builder: Builder): void {
     func: task.function.GetAllStates
   })
 
+  // The live values keep sorting by `kind` up to date when task types change.
+  builder.mixin(task.class.TaskType, core.class.Class, view.mixin.AllValuesFunc, {
+    func: task.function.GetAllTaskTypes,
+    preferLiveValues: true
+  })
+
   builder.mixin(task.mixin.TaskTypeClass, core.class.Class, view.mixin.ObjectPresenter, {
     presenter: task.component.TaskTypeClassPresenter
   })

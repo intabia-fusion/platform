@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getClient } from '@hcengineering/presentation'
   import type { IntlString } from '@hcengineering/platform'
-  import { DropdownLabelsIntl, Label, Toggle } from '@hcengineering/ui'
+  import ui, { DropdownLabelsIntl, Label, Toggle } from '@hcengineering/ui'
   import { Slider } from '@hcengineering/ui/kit'
   import type {
     GroupingKey,
@@ -42,6 +42,12 @@
   })
 
   $: groupedKeys = new Set(viewOptions.groupBy)
+  $: sortIcon =
+    viewOptions.orderBy?.[1] === undefined
+      ? undefined
+      : viewOptions.orderBy[1] === SortingOrder.Ascending
+        ? ui.icon.ArrowUp
+        : ui.icon.ArrowDown
   $: orderBy = (() => {
     const sortable = config.orderBy
       .filter((p) => p[0] === 'rank' || canResolveAttribute(hierarchy, viewlet.attachTo, p[0], lookup))
@@ -145,7 +151,8 @@
         size="medium"
         items={orderBy}
         selected={viewOptions.orderBy?.[0]}
-        sortOrder={viewOptions.orderBy?.[1]}
+        icon={sortIcon}
+        popupProps={{ selectedIcon: sortIcon }}
         width="10rem"
         justify="left"
         on:selected={(e) => {

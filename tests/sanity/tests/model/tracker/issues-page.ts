@@ -164,7 +164,7 @@ export class IssuesPage extends CommonTrackerPage {
   issueEstimationContainer = (issueName: string): Locator =>
     this.issuesList()
       .filter({ has: this.page.locator('a', { hasText: issueName }) })
-      .locator('.estimation-container.combined')
+      .locator('.estimation-container')
 
   estimationSpan = (): Locator => this.page.locator('.estimation-container >> span').first()
   okButton = (): Locator => this.page.getByRole('button', { name: 'Ok', exact: true })

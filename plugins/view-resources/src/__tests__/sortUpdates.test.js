@@ -14,7 +14,6 @@
 //
 
 /* eslint-disable @typescript-eslint/no-var-requires -- Jest runs this Node-only test as CommonJS. */
-const { reduceCalls } = require('@hcengineering/core')
 const { readFileSync } = require('fs')
 const { resolve } = require('path')
 const { runInNewContext } = require('vm')
@@ -30,7 +29,7 @@ describe.each(['../components/list/List.svelte', '../../../tracker-resources/src
     const block = source.match(/ {2}let sortValue:[\s\S]*?(?=\n {2}(?:const docsQuery|\$: resultOptions))/)?.[0]
     if (block === undefined) throw new Error(`Sort block missing in ${file}`)
     const script = ts.transpileModule(
-      `export let orderBy, space, _class, viewlet, client, reduceCalls, buildSortRules, hasSortRules;
+      `export let orderBy, space, _class, viewlet, client, buildSortRules, hasSortRules;
     ${block}
     export function currentSort() { return { value: sortValue, ready: sortReady }; }`,
       { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }
@@ -41,11 +40,28 @@ describe.each(['../components/list/List.svelte', '../../../tracker-resources/src
       (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'instance'
     )
     if (instance === undefined) throw new Error(`Svelte instance missing in ${file}`)
-    const createInstance = runInNewContext(`${instance.getText(generated)}; instance`, { console })
+    let destroyComponent
+    const subscriptions = []
+    const SortRulesSubscription = jest.fn().mockImplementation((update) => {
+      const subscription = { update, destroy: jest.fn() }
+      subscriptions.push(subscription)
+      return subscription
+    })
+    const createInstance = runInNewContext(`${instance.getText(generated)}; instance`, {
+      console,
+      onDestroy: (callback) => {
+        destroyComponent = callback
+      },
+      SortRulesSubscription
+    })
 
-    it.each(['modifiedOn', undefined, 'kind'])('ignores stale priority rules after switching to %s', async (key) => {
-      const pending = []
-      const buildSortRules = jest.fn(async () => await new Promise((resolve) => pending.push(resolve)))
+    beforeEach(() => {
+      subscriptions.length = 0
+      destroyComponent = undefined
+    })
+
+    // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- This test runs as JavaScript.
+    function setup (buildSortRules) {
       const component = { $$: { dirty: [-1], update: () => {} }, $$set: (_props) => {} }
       const context = createInstance(
         component,
@@ -55,19 +71,27 @@ describe.each(['../components/list/List.svelte', '../../../tracker-resources/src
           _class: 'issue',
           viewlet: { descriptor: 'viewlet' },
           client: {},
-          reduceCalls,
           buildSortRules,
           hasSortRules: (_client, _class, key) => key === 'priority' || key === 'kind'
         },
         (_index, value) => value
       )
       const currentSort = context.find((value) => typeof value === 'function' && value.name === 'currentSort')
+      return { component, currentSort }
+    }
+
+    it.each(['modifiedOn', undefined, 'kind'])('ignores stale priority rules after switching to %s', async (key) => {
+      const pending = []
+      const buildSortRules = jest.fn(async () => await new Promise((resolve) => pending.push(resolve)))
+      const { component, currentSort } = setup(buildSortRules)
       component.$$.update()
       await new Promise((resolve) => setImmediate(resolve))
       expect(buildSortRules).toHaveBeenCalledTimes(1)
       component.$$set({ orderBy: key === undefined ? undefined : [key, -1] })
       component.$$.update()
       await new Promise((resolve) => setImmediate(resolve))
+      expect(subscriptions[0].destroy).toHaveBeenCalledTimes(1)
+      expect(buildSortRules).toHaveBeenCalledTimes(key === 'kind' ? 2 : 1)
       const rules = { order: 1, default: 1, cases: [{ query: 'urgent', index: 0 }] }
       pending[0](rules)
       await new Promise((resolve) => setImmediate(resolve))
@@ -82,6 +106,27 @@ describe.each(['../components/list/List.svelte', '../../../tracker-resources/src
       } else {
         expect(currentSort()).toEqual({ value: key === undefined ? undefined : { modifiedOn: -1 }, ready: true })
       }
+      destroyComponent()
+      if (key === 'kind') expect(subscriptions[1].destroy).toHaveBeenCalledTimes(1)
+    })
+
+    it('destroys the subscription and ignores pending rules on component destruction', async () => {
+      let resolveRules
+      const buildSortRules = jest.fn(
+        async () =>
+          await new Promise((resolve) => {
+            resolveRules = resolve
+          })
+      )
+      const { component, currentSort } = setup(buildSortRules)
+      component.$$.update()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(buildSortRules).toHaveBeenCalledTimes(1)
+      destroyComponent()
+      expect(subscriptions[0].destroy).toHaveBeenCalledTimes(1)
+      resolveRules({ order: 1, default: 1, cases: [{ query: 'urgent', index: 0 }] })
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(currentSort()).toEqual({ value: undefined, ready: false })
     })
   }
 )

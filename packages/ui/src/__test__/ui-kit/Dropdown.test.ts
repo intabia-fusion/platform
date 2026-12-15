@@ -13,9 +13,9 @@
 // limitations under the License.
 //
 
-import { getEmbeddedLabel, type Asset } from '@hcengineering/platform'
+import { getEmbeddedLabel, getMetadata, setMetadata, type Asset } from '@hcengineering/platform'
 import { tick, type ComponentProps } from 'svelte'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import Dropdown from '../../ui-kit/dropdown/Dropdown.svelte'
 import type { DropdownItem, DropdownItemId } from '../../ui-kit/dropdown/types'
@@ -92,6 +92,31 @@ describe('ui-kit Dropdown', () => {
     expect(value(root)).toBe('Low')
     expect(root.querySelector('.select-button__chevron')).not.toBeNull()
     expect(root.classList.contains('select-button--placeholder')).toBe(false)
+  })
+
+  it('updates popup properties while keeping the button icon and chevron', async () => {
+    const previous = getMetadata(ICON)
+    onTestFinished(() => {
+      setMetadata<string | undefined>(ICON, previous)
+    })
+    setMetadata(ICON, '#icon')
+    const { root, button, component } = mount({
+      items: ITEMS,
+      selected: 'low',
+      icon: ICON,
+      popupProps: { selectedIcon: 'first' }
+    })
+    expect(root.querySelector('use[href="#icon"]')).not.toBeNull()
+    expect(root.querySelector('.select-button__chevron')).not.toBeNull()
+    button.click()
+    expect(lastCall()[1].selectedIcon).toBe('first')
+    update(component, { popupProps: { selectedIcon: 'second' } })
+    await tick()
+    expect(popups.update).toHaveBeenLastCalledWith(expect.objectContaining({ selectedIcon: 'second' }))
+    expect(root.querySelector('use[href="#icon"]')).not.toBeNull()
+    update(component, { popupProps: {} })
+    await tick()
+    expect(popups.update).toHaveBeenLastCalledWith(expect.objectContaining({ selectedIcon: undefined }))
   })
 
   it('shows the placeholder and its icon while nothing is chosen', () => {

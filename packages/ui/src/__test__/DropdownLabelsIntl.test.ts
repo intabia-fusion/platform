@@ -14,8 +14,9 @@
 //
 
 import { tick } from 'svelte'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Asset, IntlString } from '@hcengineering/platform'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { getMetadata, setMetadata, type Asset, type IntlString } from '@hcengineering/platform'
+import ui from '../plugin'
 import type { ComponentProps } from 'svelte'
 import DropdownLabelsIntl from '../components/DropdownLabelsIntl.svelte'
 import DropdownLabelsPopupIntl from '../components/DropdownLabelsPopupIntl.svelte'
@@ -64,6 +65,56 @@ describe('DropdownLabelsIntl', () => {
       label: 'ui:string:Placeholder' as IntlString
     })
     expect(button.textContent).toContain('ui:string:Placeholder')
+  })
+
+  it('keeps the supplied icon and chevron when popup properties change', async () => {
+    const icons = [ICON, ui.icon.ChevronDown]
+    const previous = icons.map((icon) => getMetadata(icon))
+    onTestFinished(() => {
+      icons.forEach((icon, index) => {
+        setMetadata<string | undefined>(icon, previous[index])
+      })
+    })
+    setMetadata(ICON, '#icon')
+    setMetadata(ui.icon.ChevronDown, '#chevron')
+    const props = { items: ITEMS, selected: 'a', icon: ICON, popupProps: { selectedIcon: ui.icon.ArrowUp } }
+    const { button, component } = mount(props)
+    expect(button.querySelector('use[href="#icon"]')).not.toBeNull()
+    expect(button.querySelector('use[href="#chevron"]')).not.toBeNull()
+    component.$set({ popupProps: { selectedIcon: ui.icon.ArrowDown } })
+    await tick()
+    expect(button.querySelector('use[href="#icon"]')).not.toBeNull()
+    component.$set({ popupProps: {} })
+    await tick()
+    expect(button.querySelector('use[href="#icon"]')).not.toBeNull()
+    expect(button.querySelector('use[href="#chevron"]')).not.toBeNull()
+  })
+
+  it('passes popup properties while retaining controlled fields', async () => {
+    const props = {
+      items: ITEMS,
+      selected: 'a',
+      params: { count: 1 },
+      popupProps: {
+        selectedIcon: ui.icon.ArrowUp,
+        items: [],
+        selected: 'b',
+        params: { count: 2 },
+        multiselect: true,
+        withSearch: true
+      }
+    }
+    const { button } = mount(props)
+    button.click()
+    await tick()
+    expect(get(popupstore)[0].props).toMatchObject({
+      selectedIcon: ui.icon.ArrowUp,
+      items: ITEMS,
+      selected: 'a',
+      params: { count: 1 },
+      multiselect: false,
+      withSearch: false
+    })
   })
 
   // shouldUpdateUndefined defaults true and both sets selected and dispatches 'selected' on mount,

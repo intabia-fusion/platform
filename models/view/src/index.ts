@@ -321,6 +321,7 @@ export class TSortFuncs extends TClass implements ClassSortFuncs {
 @Mixin(view.mixin.AllValuesFunc, core.class.Class)
 export class TAllValuesFunc extends TClass implements AllValuesFunc {
   func!: GetAllValuesFunc
+  preferLiveValues?: boolean
 }
 
 @Mixin(view.mixin.Groupping, core.class.Class)

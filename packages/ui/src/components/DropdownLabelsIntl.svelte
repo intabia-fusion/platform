@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,7 +15,6 @@
 -->
 <script lang="ts">
   import type { IntlString, Asset } from '@hcengineering/platform'
-  import type { SortingOrder } from '@hcengineering/core'
   import { createEventDispatcher } from 'svelte'
   import { deepEqual } from 'fast-equals'
 
@@ -33,7 +33,7 @@
   export let items: DropdownIntlItem[]
   export let multiselect: boolean = false
   export let selected: DropdownIntlItem['id'] | Array<DropdownIntlItem['id']> | undefined = multiselect ? [] : undefined
-  export let sortOrder: SortingOrder | undefined = undefined
+  export let popupProps: Record<string, any> = {}
   export let disabled: boolean = false
   export let kind: ButtonKind = 'regular'
   export let size: ButtonSize = 'small'
@@ -66,7 +66,7 @@
       opened = true
       showPopup(
         DropdownLabelsPopupIntl,
-        { items, selected, params, withSearch, multiselect, sortOrder },
+        { ...popupProps, items, selected, params, withSearch, multiselect },
         container,
         (result) => {
           if (result) {
