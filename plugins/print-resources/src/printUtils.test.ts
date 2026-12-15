@@ -119,41 +119,41 @@ describe('printUtils', () => {
     }
   })
 
-  it('waits for file registration before starting print for an existing link', async () => {
-    let confirm!: () => void
-    const ready = new Promise<void>((resolve) => {
-      confirm = resolve
-    })
-    const link = { _id: 'l1', space: 'space', revokable: true, url: 'https://public/link' }
+  it('prints an existing link without writing to it', async () => {
     const client = {
       getHierarchy: jest.fn().mockReturnValue({}),
-      findOne: jest.fn().mockResolvedValue(link),
-      updateDoc: jest.fn().mockReturnValue(ready)
+      findOne: jest.fn().mockResolvedValue({ _id: 'l1', space: 'space', url: 'https://public/link' }),
+      updateDoc: jest.fn()
+    } as any
+    const result = await printAll(client, [buildDoc('doc-1')], false, {
+      onProgress: jest.fn(),
+      getCancelled: () => false
+    })
+    expect(client.updateDoc).not.toHaveBeenCalled()
+    expect(printToPDF).toHaveBeenCalledWith('https://public/link', 'token')
+    expect(result[0].blobId).toBe('blob-1')
+  })
+
+  it('waits for registration when creating a link and reports registration failure', async () => {
+    let rejectRegistration!: (error: Error) => void
+    ;(createPublicLink as jest.Mock).mockImplementationOnce(async () => {
+      await new Promise<void>((_resolve, reject) => {
+        rejectRegistration = reject
+      })
+    })
+    const client = {
+      getHierarchy: jest.fn().mockReturnValue({ classHierarchyMixin: jest.fn() }),
+      findOne: jest.fn().mockResolvedValue(undefined)
     } as any
     const result = printAll(client, [buildDoc('doc-1')], false, {
       onProgress: jest.fn(),
       getCancelled: () => false
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(client.updateDoc).toHaveBeenCalledWith('guest:class:PublicLink', 'space', 'l1', { revokable: true })
     expect(printToPDF).not.toHaveBeenCalled()
-    confirm()
-    expect((await result)[0].blobId).toBe('blob-1')
-    expect(printToPDF).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not print when registration of files fails', async () => {
-    const client = {
-      getHierarchy: jest.fn().mockReturnValue({}),
-      findOne: jest.fn().mockResolvedValue({ _id: 'l1', space: 'space', revokable: true, url: 'https://public/link' }),
-      updateDoc: jest.fn().mockRejectedValue(new Error('File registration unavailable'))
-    } as any
-    const result = await printAll(client, [buildDoc('doc-1')], false, {
-      onProgress: jest.fn(),
-      getCancelled: () => false
-    })
+    rejectRegistration(new Error('File registration unavailable'))
+    expect((await result)[0].error).toContain('File registration unavailable')
     expect(printToPDF).not.toHaveBeenCalled()
-    expect(result[0].error).toContain('File registration unavailable')
   })
 
   it('printAll waits for async public link url and then prints', async () => {
@@ -167,9 +167,7 @@ describe('printUtils', () => {
         }),
         findOne: jest
           .fn()
-          // initial ensurePublicLink read
-          .mockResolvedValueOnce(undefined)
-          // "created" check
+          // Check before creating a link
           .mockResolvedValueOnce(undefined)
           // retry loop: first no url, then with url
           .mockResolvedValueOnce({ _id: 'l2', url: '' })
@@ -185,6 +183,7 @@ describe('printUtils', () => {
       const results = await promise
 
       expect(createPublicLink).toHaveBeenCalledTimes(1)
+      expect(client.updateDoc).not.toHaveBeenCalled()
       expect(printToPDF).toHaveBeenCalledWith('https://public/ok', 'token')
       expect(results).toHaveLength(1)
       expect(results[0]).toEqual({
@@ -208,8 +207,7 @@ describe('printUtils', () => {
         }),
         findOne: jest
           .fn()
-          // initial reads
-          .mockResolvedValueOnce(undefined)
+          // initial read
           .mockResolvedValueOnce(undefined)
           // 10 retries with empty url
           .mockResolvedValue({ _id: 'l3', url: '' })

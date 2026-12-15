@@ -55,7 +55,9 @@ describe('PDF content images', () => {
         await request.respond({ status: 200, contentType: 'image/png', body: png })
       })
     })
-    await page.setContent('<img data-type="image" src="https://files.test/new.png">', { waitUntil: 'domcontentloaded' })
+    await page.setContent('<img data-type="image" src="https://files.test/blob/workspace/new.png">', {
+      waitUntil: 'domcontentloaded'
+    })
     await requestStarted
     let finished = false
     const printing = waitForImages(page).then(async () => {
@@ -65,7 +67,7 @@ describe('PDF content images', () => {
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
     expect(finished).toBe(false)
     release()
-    expect((await printing).byteLength).toBeGreaterThan(0)
+    expect(Buffer.from(await printing).toString('latin1')).toMatch(/\/Subtype\s*\/Image\b/)
     expect(await page.$eval('img', (image) => image.naturalWidth)).toBe(1)
   })
 
@@ -73,8 +75,18 @@ describe('PDF content images', () => {
     page.on('request', (request) => {
       void request.respond({ status: 404 })
     })
-    await page.setContent('<div class="text-editor-image-container"><img src="https://files.test/missing.png"></div>')
+    await page.setContent(
+      '<div class="text-editor-image-container"><img src="https://files.test/blob/workspace/file-id"></div>'
+    )
     await expect(waitForImages(page)).rejects.toThrow('Could not load a document image')
+  })
+
+  it('allows a failed external content image', async () => {
+    page.on('request', (request) => {
+      void request.respond({ status: 404 })
+    })
+    await page.setContent('<div class="tiptap"><img src="https://external.test/missing.png"></div>')
+    await expect(waitForImages(page)).resolves.toBeUndefined()
   })
 
   it('allows a failed decorative image outside document content', async () => {

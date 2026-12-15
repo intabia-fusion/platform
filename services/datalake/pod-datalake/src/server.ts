@@ -28,12 +28,12 @@ import morgan from 'morgan'
 import onHeaders from 'on-headers'
 
 import { publicFileAccessRouter } from './handlers/publicFileAccess'
-import { publicBlobRouter } from './handlers/publicBlob'
 import { cacheControl } from './const'
 import { createDb } from './datalake/db'
 import { ApiError } from './error'
 import {
   type RequestWithAuth,
+  createAuthorization,
   keepAlive,
   withAdminAuthorization,
   withStorageAdminAuthorization,
@@ -167,7 +167,7 @@ export async function createServer (
   const datalake = new DatalakeImpl(db, buckets, producer, { cacheControl, cache: config.Cache })
   const tempDir = new TemporaryDir(ctx, 'datalake-', config.CleanupInterval)
   const limitsState = new LimitsState(ctx, queue)
-  const workspaceCleaner = createWorkspaceCleaner(ctx, queue, datalake, db.publicFileAccess)
+  const workspaceCleaner = createWorkspaceCleaner(ctx, queue, datalake)
 
   const app = express()
   app.disable('x-powered-by')
@@ -198,7 +198,6 @@ export async function createServer (
   }
 
   app.use('/internal/public-links', publicFileAccessRouter(db.publicFileAccess))
-  app.use('/blob/public', publicBlobRouter(ctx, datalake, db.publicFileAccess))
 
   app.post('/admin/storage/cleanup', withSystemAuthorization, (_req, res, next) => {
     void cleanupDatalake(ctx, db, buckets)
@@ -228,20 +227,21 @@ export async function createServer (
 
   app.get('/blob/:workspace', withAdminAuthorization, withWorkspace, wrapRequest(ctx, 'listBlobs', handleBlobList))
 
-  app.head('/blob/:workspace/:name', withAuthorization, withBlob, wrapRequest(ctx, 'headBlob', handleBlobHead))
+  const authorizeBlobRead = createAuthorization(db.publicFileAccess)
+  app.head('/blob/:workspace/:name', authorizeBlobRead, withBlob, wrapRequest(ctx, 'headBlob', handleBlobHead))
 
   app.head(
     '/blob/:workspace/:name/:filename',
-    withAuthorization,
+    authorizeBlobRead,
     withBlob,
     wrapRequest(ctx, 'headBlob', handleBlobHead)
   )
 
-  app.get('/blob/:workspace/:name', withAuthorization, withBlob, wrapRequest(ctx, 'getBlob', handleBlobGet))
+  app.get('/blob/:workspace/:name', authorizeBlobRead, withBlob, wrapRequest(ctx, 'getBlob', handleBlobGet))
 
   app.get(
     '/blob/:workspace/:name/:filename([^?]+)',
-    withAuthorization,
+    authorizeBlobRead,
     withBlob,
     wrapRequest(ctx, 'getBlob', handleBlobGet)
   )

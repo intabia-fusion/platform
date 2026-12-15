@@ -25,7 +25,6 @@ import {
 } from '@hcengineering/server-core'
 
 import { type Datalake } from './datalake/types'
-import { type PublicFileAccess } from './datalake/publicFileAccess'
 
 /** Shared group: one replica applies the change, the rest skip the message. */
 const GROUP_ID = 'datalake-workspace'
@@ -33,40 +32,23 @@ const GROUP_ID = 'datalake-workspace'
 export async function handleWorkspaceMessage (
   ctx: MeasureContext,
   datalake: Datalake,
-  msg: ConsumerMessage<QueueWorkspaceMessage>,
-  access: Pick<PublicFileAccess, 'setWorkspaceAvailable'>
+  msg: ConsumerMessage<QueueWorkspaceMessage>
 ): Promise<void> {
-  switch (msg.value.type) {
-    case QueueWorkspaceEvent.Archived:
-    case QueueWorkspaceEvent.Restoring:
-      await access.setWorkspaceAvailable(msg.workspace, false)
-      break
-    case QueueWorkspaceEvent.Restored:
-      await access.setWorkspaceAvailable(msg.workspace, true)
-      break
-    case QueueWorkspaceEvent.Deleted:
-      await access.setWorkspaceAvailable(msg.workspace, false)
-      await datalake.deleteWorkspace(ctx, msg.workspace)
-      break
-  }
+  if (msg.value.type !== QueueWorkspaceEvent.Deleted) return
+  await datalake.deleteWorkspace(ctx, msg.workspace)
 }
 
 /**
  * Deleting a workspace drops its database, never its blobs - marking them keeps the files for a
- * later sweep. Archive/restore events change guest availability without changing blobs or link permissions.
+ * later sweep. Archiving needs nothing here: its tokens are read-only, which every write refuses.
  */
-export function createWorkspaceCleaner (
-  ctx: MeasureContext,
-  queue: PlatformQueue,
-  datalake: Datalake,
-  access: Pick<PublicFileAccess, 'setWorkspaceAvailable'>
-): ConsumerHandle {
+export function createWorkspaceCleaner (ctx: MeasureContext, queue: PlatformQueue, datalake: Datalake): ConsumerHandle {
   return queue.createConsumer<QueueWorkspaceMessage>(
     ctx,
     QueueTopic.Workspace,
     GROUP_ID,
     async (ctx: MeasureContext, msg: ConsumerMessage<QueueWorkspaceMessage>, _control: ConsumerControl) => {
-      await handleWorkspaceMessage(ctx, datalake, msg, access)
+      await handleWorkspaceMessage(ctx, datalake, msg)
     }
   )
 }

@@ -53,11 +53,11 @@ export const withAdminAuthorization = (req: RequestWithAuth, res: Response, next
   }
 }
 
-// Preview only reads, so a guest of a public link and a readonly account are served too.
+// Only Datalake checks which files belong to a public link.
 export const withAuthorization = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
   try {
     const token = extractToken(req.headers)
-    if (token == null) {
+    if (token == null || token.extra?.guest === 'true') {
       throw new HttpError(401, 'Unauthorized')
     }
     req.token = token

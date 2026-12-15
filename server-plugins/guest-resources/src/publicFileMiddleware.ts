@@ -17,7 +17,7 @@ import { Buffer } from 'buffer'
 import core, {
   TxProcessor,
   TxFactory,
-  generateId,
+  type TxCreateDoc,
   toFindResult,
   type Class,
   type Doc,
@@ -29,13 +29,13 @@ import core, {
   type TxUpdateDoc,
   type AttachedDoc,
   type DocumentQuery,
-  type Domain,
   type FindOptions,
   type Space
 } from '@hcengineering/core'
-import guest, { getPublicLinkSpace, type PublicLink, type PublicFileSyncJob } from '@hcengineering/guest'
-import { PublicFileAccessClient } from '@hcengineering/datalake'
-import {
+import guest, { getPublicLinkSpace, type PublicLink } from '@hcengineering/guest'
+import { PublicFileAccessClient, type PublicFileAccessState } from '@hcengineering/datalake'
+import { getMetadata } from '@hcengineering/platform'
+import serverCore, {
   BaseMiddleware,
   type Middleware,
   type MiddlewareCreator,
@@ -45,108 +45,54 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import { systemAccountUuid } from '@hcengineering/core'
 import { collectPublicFiles } from './publicFiles'
-import { PublicFileSync } from './publicFileSync'
+import { syncPublicFiles } from './publicFileSync'
 
 /** Enabled by the pipeline when the primary STORAGE_CONFIG backend is Datalake. */
 export class PublicFileMiddleware extends BaseMiddleware {
-  private readonly syncer: PublicFileSync
-  private tail: Promise<void> = Promise.resolve()
-  private readonly owner = Symbol('public-file-write')
+  private readonly client: PublicFileAccessClient
+  private linkCreations = 0
 
-  constructor (ctx: MeasureContext, context: PipelineContext, next: Middleware | undefined, endpoint: string) {
+  constructor (context: PipelineContext, next: Middleware | undefined, endpoint: string) {
     super(context, next)
-    const client = new PublicFileAccessClient(
+    this.client = new PublicFileAccessClient(
       endpoint,
       generateToken(systemAccountUuid, undefined, { service: 'public-file-access' })
     )
-    this.syncer = new PublicFileSync(
-      context.workspace.uuid,
-      client,
-      {
-        // Reserve a turn for the indexed read. Sustained writes can queue
-        // behind it, and network work in Datalake runs after releasing the turn.
-        pending: async () =>
-          await this.withWriteTurn(
-            async () =>
-              await this.workStorage.rawFindAll<PublicFileSyncJob>(
-                this.workDomain,
-                { _class: guest.class.PublicFileSyncJob, readyAt: { $lte: Date.now() } },
-                { limit: 10, sort: { readyAt: 1, _id: 1 } }
-              )
-          ),
-        finish: async (id, generation, retryAt) => {
-          const filter = { _id: id, generation }
-          if (retryAt === undefined) await this.workStorage.rawDeleteMany<PublicFileSyncJob>(this.workDomain, filter)
-          else await this.workStorage.rawUpdate<PublicFileSyncJob>(this.workDomain, filter, { readyAt: retryAt })
-        },
-        files: async (id) => await this.sourceFiles(ctx, id)
-      },
-      (err) => {
-        ctx.error('public-file synchronization failed', { error: err instanceof Error ? err.message : 'unknown' })
-      }
-    )
-    this.syncer.start()
   }
 
-  private async sourceDocument (link: PublicLink | undefined): Promise<Doc | undefined> {
-    const h = this.context.hierarchy
-    if (link?.attachedToClass === undefined || !h.hasClass(link.attachedToClass)) return undefined
+  private async sourceFiles (ctx: MeasureContext, link: PublicLink | undefined): Promise<string[] | undefined> {
+    const { hierarchy, storageAdapter, workspace } = this.context
+    if (link?.attachedToClass === undefined || !hierarchy.hasClass(link.attachedToClass)) return undefined
     const [doc] = await this.find(link.attachedToClass, { _id: link.attachedTo })
-    return doc !== undefined && getPublicLinkSpace(h, doc) === link.space ? doc : undefined
-  }
-
-  private async sourceFiles (ctx: MeasureContext, id: string): Promise<string[] | undefined> {
-    const context = this.context
-    const [link] = await this.find(guest.class.PublicLink, { _id: id as Ref<PublicLink> })
-    const doc = await this.sourceDocument(link)
-    if (doc === undefined) return undefined
+    if (doc === undefined || getPublicLinkSpace(hierarchy, doc) !== link.space) return undefined
     return await collectPublicFiles(
       {
-        getHierarchy: () => context.hierarchy,
+        getHierarchy: () => hierarchy,
         findAll: async <T extends Doc>(clazz: Ref<Class<T>>, query: DocumentQuery<T>) =>
           toFindResult(await this.find(clazz, query))
       },
       doc,
       async (snapshot) => {
-        if (context.storageAdapter === undefined) throw new Error('Missing storage adapter')
-        return Buffer.concat(await context.storageAdapter.read(ctx, context.workspace, snapshot)).toString()
-      }
+        if (storageAdapter === undefined) throw new Error('Missing storage adapter')
+        return Buffer.concat(await storageAdapter.read(ctx, workspace, snapshot)).toString()
+      },
+      { filesUrl: getMetadata(serverCore.metadata.FilesUrl), workspace: workspace.uuid }
     )
   }
 
   static create (endpoint: string): MiddlewareCreator {
-    return async (ctx, context, next) => {
-      if (!context.hierarchy.hasClass(guest.class.PublicFileSyncJob)) {
+    return async (_ctx, context, next) => {
+      if (!context.hierarchy.hasClass(guest.class.PublicLink)) {
         if (next === undefined) throw new Error('Missing middleware after public file synchronization')
         return next
       }
-      return new PublicFileMiddleware(ctx, context, next, endpoint)
+      return new PublicFileMiddleware(context, next, endpoint)
     }
   }
 
   private get workStorage (): NonNullable<PipelineContext['lowLevelStorage']> {
     if (this.context.lowLevelStorage === undefined) throw new Error('Missing low-level storage')
     return this.context.lowLevelStorage
-  }
-
-  private get workDomain (): Domain {
-    return this.context.hierarchy.getDomain(guest.class.PublicFileSyncJob)
-  }
-
-  private async queueLinks (ctx: MeasureContext, ids: Set<string>, readyAt: number): Promise<string | undefined> {
-    if (ids.size === 0) return undefined
-    const generation = generateId()
-    const jobs: PublicFileSyncJob[] = [...ids].map((id) => ({
-      _id: id as Ref<PublicFileSyncJob>,
-      _class: guest.class.PublicFileSyncJob,
-      space: core.space.Configuration,
-      modifiedOn: Date.now(),
-      readyAt,
-      modifiedBy: core.account.System,
-      generation
-    }))
-    await this.workStorage.upload(ctx, this.workDomain, jobs)
-    return generation
   }
 
   private async find<T extends Doc>(
@@ -160,19 +106,30 @@ export class PublicFileMiddleware extends BaseMiddleware {
     return await this.workStorage.rawFindAll(h.getDomain(_class), scoped, options)
   }
 
-  private async affected (txes: Tx[]): Promise<Set<string>> {
+  private async affected (txes: Tx[], retire: Set<string>, storedDocs: Map<Tx, Doc | undefined>): Promise<Set<string>> {
     const ids = new Set<string>()
     for (const outer of txes) {
       const tx = outer as TxCUD<Doc>
       if (!TxProcessor.isExtendsCUD(tx._class)) continue
-      if (tx.objectClass === guest.class.PublicLink) ids.add(tx.objectId)
+      if (tx.objectClass === guest.class.PublicLink) {
+        if (tx._class === core.class.TxRemoveDoc) {
+          ids.add(tx.objectId)
+          retire.add(tx.objectId)
+        } else if (tx._class === core.class.TxUpdateDoc) {
+          const fields = Object.keys((tx as TxUpdateDoc<PublicLink>).operations)
+          // The URL trigger only fills in the token for a link already registered on create.
+          if (fields.some((field) => field !== 'url')) ids.add(tx.objectId)
+        }
+        continue
+      }
       const h = this.context.hierarchy
       const refs = new Set([tx.objectId])
-      if (this.context.lowLevelStorage === undefined) throw new Error('Missing low-level storage')
       // Inspect the stored class; objectClass may name a base/sibling class in the same domain.
-      const [stored] = await this.context.lowLevelStorage.rawFindAll<Doc>(h.getDomain(tx.objectClass), {
-        _id: tx.objectId
-      })
+      if (!storedDocs.has(tx)) {
+        const [stored] = await this.workStorage.rawFindAll<Doc>(h.getDomain(tx.objectClass), { _id: tx.objectId })
+        storedDocs.set(tx, stored)
+      }
+      const stored = storedDocs.get(tx)
       const actual = stored?._class ?? tx.objectClass
       const carriesFiles = [...h.getAllAttributes(actual)].some(
         ([, attr]) =>
@@ -196,13 +153,34 @@ export class PublicFileMiddleware extends BaseMiddleware {
       const contactChanged = ['contact:class:Person', 'contact:class:SocialIdentity'].some(
         (clazz) => h.hasClass(clazz as Ref<Class<Doc>>) && h.isDerived(actual, clazz as Ref<Class<Doc>>)
       )
-      const links = contactChanged
-        ? await this.contactLinks(actual, tx.objectId)
-        : [
-            ...(await this.find(guest.class.PublicLink, { attachedTo: { $in: [...refs] } })),
-            ...(await this.find(guest.class.PublicLink, { space: tx.objectId as Ref<Space> }))
-          ]
-      for (const link of links) ids.add(link._id)
+      const links = await this.find(guest.class.PublicLink, { attachedTo: { $in: [...refs] } })
+      const operations = tx._class === core.class.TxUpdateDoc ? (tx as TxUpdateDoc<Doc>).operations : undefined
+      const contactFilesChanged =
+        operations === undefined ||
+        Object.keys(operations).some((field) => ['avatar', 'attachedTo', '$set', '$unset'].includes(field))
+      if (contactChanged && contactFilesChanged) links.push(...(await this.contactLinks(actual, tx.objectId)))
+      if (h.isDerived(actual, core.class.Space)) {
+        links.push(...(await this.find(guest.class.PublicLink, { space: tx.objectId as Ref<Space> })))
+      }
+      if (links.length === 0) continue
+      let target: Doc | undefined = stored
+      if (tx._class === core.class.TxRemoveDoc) target = undefined
+      if (stored !== undefined && tx._class === core.class.TxUpdateDoc) {
+        target = { ...stored }
+        TxProcessor.applyUpdate(target, (tx as TxUpdateDoc<Doc>).operations)
+      }
+      for (const link of links) {
+        ids.add(link._id)
+        if (
+          stored?._id === link.attachedTo &&
+          link.attachedToClass !== undefined &&
+          h.hasClass(link.attachedToClass) &&
+          h.isDerived(stored._class, link.attachedToClass) &&
+          (target === undefined || getPublicLinkSpace(h, target) !== link.space)
+        ) {
+          retire.add(link._id)
+        }
+      }
     }
     return ids
   }
@@ -247,127 +225,91 @@ export class PublicFileMiddleware extends BaseMiddleware {
   }
 
   override async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    const cache = ctx.contextData.contextCache
-    if (cache.get('public-file-write') === this.owner) return await this.guardedTx(ctx, txes)
-    return await this.withWriteTurn(async () => {
-      cache.set('public-file-write', this.owner)
-      try {
-        return await this.guardedTx(ctx, txes)
-      } finally {
-        cache.delete('public-file-write')
-      }
-    })
-  }
-
-  private async withWriteTurn<T>(run: () => Promise<T>): Promise<T> {
-    const previous = this.tail
-    let release: () => void = () => {}
-    this.tail = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await previous
-    try {
-      return await run()
-    } finally {
-      release()
-    }
-  }
-
-  private async markPending (id: string, pending: boolean): Promise<void> {
-    await this.context.lowLevelStorage?.rawUpdate(
-      this.context.hierarchy.getDomain(guest.class.PublicLink),
-      { _id: id as Ref<PublicLink> },
-      { publicFileSyncPending: pending } as any
-    )
-  }
-
-  private async guardedTx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
-    // Only raw server writes may control this marker. A browser cannot acknowledge its own permissions.
-    for (const tx of txes as Array<
-      TxCUD<Doc> & { attributes?: Record<string, unknown>, operations?: Record<string, unknown> }
-    >) {
-      const fields = [...Object.keys(tx.attributes ?? {}), ...Object.keys(tx.operations ?? {})]
-      for (const [op, value] of Object.entries(tx.operations ?? {})) {
-        if (!op.startsWith('$') || value === null || typeof value !== 'object') continue
-        fields.push(...Object.keys(value))
-        if (op === '$rename' || (op === '$unset' && Array.isArray(value))) {
-          fields.push(...Object.values(value).filter((field): field is string => typeof field === 'string'))
-        }
-      }
-      if (fields.some((field) => field.split('.')[0] === 'publicFileSyncPending')) {
-        throw new Error('Public file synchronization state is server-owned')
+    const workspace = this.context.workspace.uuid
+    const retire = new Set<string>()
+    const storedDocs = new Map<Tx, Doc | undefined>()
+    const linkCreations = this.linkCreations
+    const links = await this.affected(txes, retire, storedDocs)
+    const documentChanged = txes.some((tx) => (tx as TxCUD<Doc>).objectClass !== guest.class.PublicLink)
+    const states = new Map<string, PublicFileAccessState>()
+    if (documentChanged) {
+      // Do not save while the registry is already unavailable. The final sync
+      // still reports failures that happen after this check and the write.
+      for (const id of links) {
+        states.set(id, await this.client.state(workspace, id))
       }
     }
-    const links = await this.affected(txes)
-    const hasRemoval = txes.some((tx) => tx._class === core.class.TxRemoveDoc)
-    const before = new Map<string, string[] | undefined>()
-    const dirty = new Set<string>()
-    for (const id of links) {
-      const [link] = await this.find(guest.class.PublicLink, { _id: id as Ref<PublicLink> })
-      if ((link as PublicLink & { publicFileSyncPending?: boolean })?.publicFileSyncPending === true) dirty.add(id)
-      // Fence a failed move before another move can make the old link match
-      // again. Even a mixed batch with a deletion needs this check.
-      if (dirty.has(id) && (await this.sourceDocument(link)) === undefined) await this.syncer.sync(id, true)
-      if (!hasRemoval) before.set(id, await this.syncer.sourceFiles(id))
-      // Write-ahead, not an after-commit callback: a crash cannot erase the fact that this link needs checking.
-      await this.markPending(id, true)
-    }
-    // Give a different pipeline time to observe a completed write. If this
-    // pipeline stops before releasing its intents, they become eligible anyway.
-    const generation = await this.queueLinks(ctx, links, Date.now() + 60000)
+    let created = false
     let result: TxMiddlewareResult
+    const restricted = new Set<string>()
     try {
-      result = await this.provideTx(ctx, txes)
-    } finally {
-      if (generation !== undefined) {
-        await this.workStorage.rawUpdate<PublicFileSyncJob>(this.workDomain, { generation }, { readyAt: Date.now() })
-        this.syncer.wake()
+      for (const id of retire) {
+        await syncPublicFiles(this.client, workspace, id, async () => [], true, states.get(id))
+        restricted.add(id)
       }
+      for (const tx of txes as Array<TxCUD<Doc>>) {
+        if (tx.objectClass !== guest.class.PublicLink || tx._class !== core.class.TxCreateDoc) continue
+        const link = TxProcessor.createDoc2Doc(tx as TxCreateDoc<PublicLink>)
+        const files = await this.sourceFiles(ctx, link)
+        if (files === undefined) throw new Error('Invalid public link target')
+        // A new id starts at revision one. An existing or retired id cannot be overwritten.
+        await this.client.replace(workspace, link._id, 1, files)
+        restricted.add(link._id)
+        links.add(link._id)
+        created = true
+      }
+
+      result = await this.provideTx(ctx, txes).finally(() => {
+        if (created) this.linkCreations++
+      })
+    } catch (error) {
+      // A downstream failure may happen either before or after the storage write.
+      const recoveryErrors: unknown[] = []
+      for (const id of restricted) {
+        try {
+          await syncPublicFiles(
+            this.client,
+            workspace,
+            id,
+            async () => {
+              const [link] = await this.find(guest.class.PublicLink, { _id: id as Ref<PublicLink> })
+              return await this.sourceFiles(ctx, link)
+            },
+            true
+          )
+        } catch (recoveryError) {
+          recoveryErrors.push(recoveryError)
+        }
+      }
+      if (recoveryErrors.length > 0) {
+        throw new AggregateError([error, ...recoveryErrors], 'Document write and public file recovery failed')
+      }
+      throw error
     }
-    // Source writes are not rolled back on a sync failure. Never acknowledge a reduction
-    // early; pending markers and the durable queue repair interrupted requests after restart.
-    const discovered = await this.affected(txes)
-    for (const id of links) discovered.delete(id)
-    if ((await this.queueLinks(ctx, discovered, Date.now())) !== undefined) this.syncer.wake()
-    for (const id of discovered) links.add(id)
+
+    if (documentChanged && linkCreations !== this.linkCreations) {
+      // A publication may have appeared after the first lookup while this write was in flight.
+      for (const id of await this.affected(txes, retire, storedDocs)) links.add(id)
+    }
     for (const id of links) {
-      let revoked = false
-      if (
-        txes.some(
-          (tx) =>
-            (tx as TxCUD<Doc>).objectClass === guest.class.PublicLink &&
-            (tx as TxCUD<Doc>).objectId === id &&
-            tx._class !== core.class.TxRemoveDoc
-        )
-      ) {
-        await this.markPending(id, true)
-        revoked = await this.syncer.sync(id)
-      } else if (hasRemoval || dirty.has(id)) {
-        revoked = await this.syncer.sync(id, true)
-      } else {
-        const previous = before.get(id)
-        if (previous !== undefined) {
-          const current = await this.syncer.sourceFiles(id)
-          const allowed = new Set(current)
-          if (current === undefined || previous.some((file) => !allowed.has(file))) {
-            revoked = await this.syncer.sync(id, true)
-          }
-        }
-      }
-      if (revoked) {
-        const [link] = await this.find(guest.class.PublicLink, { _id: id as Ref<PublicLink> })
-        if (link !== undefined) {
-          const derived = this.context.derived ?? this.nextTx
-          if (derived === undefined) throw new Error('Missing pipeline for retiring public link')
-          const remove = new TxFactory(core.account.System, true).createTxRemoveDoc(link._class, link.space, link._id)
-          await derived.tx(ctx, [remove])
-        }
-      } else await this.markPending(id, false)
+      const readLink = async (): Promise<PublicLink | undefined> =>
+        (await this.find(guest.class.PublicLink, { _id: id as Ref<PublicLink> }))[0]
+      const revoked = await syncPublicFiles(
+        this.client,
+        workspace,
+        id,
+        async () => await this.sourceFiles(ctx, await readLink()),
+        documentChanged,
+        retire.has(id) ? undefined : states.get(id)
+      )
+      if (!revoked) continue
+      const link = await readLink()
+      if (link === undefined) continue
+      const derived = this.context.derived ?? this.nextTx
+      if (derived === undefined) throw new Error('Missing pipeline for retiring public link')
+      const remove = new TxFactory(core.account.System, true).createTxRemoveDoc(link._class, link.space, link._id)
+      await derived.tx(ctx, [remove])
     }
     return result
-  }
-
-  override async close (): Promise<void> {
-    await this.syncer.close()
   }
 }

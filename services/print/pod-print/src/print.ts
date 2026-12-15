@@ -180,6 +180,7 @@ export async function waitForImages (page: Page): Promise<void> {
   await page.evaluate(
     /* istanbul ignore next */ async () => {
       const IMAGE_LOAD_TIMEOUT_MS = 10000
+      const storagePath = /\/blob\/[^/]+\/[^/]+(?:\/|$)/
 
       await Promise.all(
         Array.from(document.images).map(async (image) => {
@@ -211,10 +212,18 @@ export async function waitForImages (page: Page): Promise<void> {
           } catch {
             // Decorative images may fail, but content images must not silently disappear from a PDF.
           }
-          const required = image.matches(
+          if (image.complete && image.naturalWidth > 0) return
+          const contentImage = image.matches(
             '.tiptap img, .text-editor-image-container img, img[data-type="image"], img[data-type="emoji"], .imgContainer img'
           )
-          if (required && (!image.complete || image.naturalWidth === 0)) {
+          if (!contentImage) return
+          // Rendered markup can retain only the storage URL.
+          const url = URL.parse(image.currentSrc === '' ? image.src : image.currentSrc, document.baseURI)
+          if (
+            image.hasAttribute('file-id') ||
+            storagePath.test(url?.pathname ?? '') ||
+            (url?.searchParams.has('workspace') === true && url.searchParams.has('file'))
+          ) {
             throw new Error('Could not load a document image. Please retry printing after the image is available.')
           }
         })

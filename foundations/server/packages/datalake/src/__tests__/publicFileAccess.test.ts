@@ -37,14 +37,9 @@ it('sends idempotent replacement and revoke bodies to the internal API', async (
   expect(fetchMock.mock.calls[0][1]?.redirect).toBe('error')
 })
 it.each([403, 409, 429, 503])('preserves status %s without automatic retries', async (status) => {
-  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
-    new Response(null, {
-      status,
-      headers: { 'retry-after': '12' }
-    })
-  )
+  const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(null, { status }))
   const client = new PublicFileAccessClient('http://datalake', 'token')
-  await expect(client.revoke(ws, 'link', 1)).rejects.toMatchObject({ status, retryAfterMs: 12000 })
+  await expect(client.revoke(ws, 'link', 1)).rejects.toMatchObject({ status })
   expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 it('does not treat an unexpected successful response as confirmation', async () => {
@@ -74,12 +69,12 @@ it('rejects malformed revisions and path segments before making a request', asyn
   expect(fetchMock).not.toHaveBeenCalled()
 })
 
-it('reads registry state and preserves Retry-After on control read failures', async () => {
+it('reads registry state and preserves HTTP status on control read failures', async () => {
   const fetchMock = jest
     .spyOn(global, 'fetch')
     .mockResolvedValue(Response.json({ revision: 2, revoked: false, blobs: ['file'] }))
   const client = new PublicFileAccessClient('http://datalake', 'token')
   expect(await client.state(ws, 'link')).toEqual({ revision: 2, revoked: false, blobs: ['file'] })
-  fetchMock.mockResolvedValue(new Response(null, { status: 429, headers: { 'retry-after': '5' } }))
-  await expect(client.activeLinks(ws, '')).rejects.toMatchObject({ status: 429, retryAfterMs: 5000 })
+  fetchMock.mockResolvedValue(new Response(null, { status: 429 }))
+  await expect(client.state(ws, 'link')).rejects.toMatchObject({ status: 429 })
 })

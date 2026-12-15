@@ -9598,9 +9598,6 @@ importers:
       '@hcengineering/platform':
         specifier: workspace:^0.7.19
         version: link:../../foundations/core/packages/platform
-      '@hcengineering/server-storage':
-        specifier: workspace:^0.7.17
-        version: link:../../foundations/server/packages/server-storage
       '@hcengineering/ui':
         specifier: workspace:^0.7.0
         version: link:../../packages/ui
@@ -35099,6 +35096,9 @@ importers:
 
   server-plugins/guest-resources:
     dependencies:
+      '@hcengineering/contact':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/contact
       '@hcengineering/core':
         specifier: workspace:^0.7.24
         version: link:../../foundations/core/packages/core
@@ -35117,6 +35117,9 @@ importers:
       '@hcengineering/server-token':
         specifier: workspace:^0.7.17
         version: link:../../foundations/core/packages/token
+      '@hcengineering/text-core':
+        specifier: workspace:^0.7.18
+        version: link:../../foundations/core/packages/text-core
       '@hcengineering/view':
         specifier: workspace:^0.7.0
         version: link:../../plugins/view

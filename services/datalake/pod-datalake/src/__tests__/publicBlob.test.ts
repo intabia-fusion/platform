@@ -19,15 +19,14 @@ import express from 'express'
 import { request, type Server, type IncomingHttpHeaders } from 'http'
 import { Readable } from 'stream'
 import { type Datalake } from '../datalake'
-import { publicBlobRouter } from '../handlers/publicBlob'
-import { handleBlobGet } from '../handlers/blob'
-import { withAuthorization, withBlob } from '../middleware'
+import { handleBlobGet, handleBlobHead } from '../handlers/blob'
+import { createAuthorization, withAuthorization, withBlob } from '../middleware'
 
 const workspace = '11111111-1111-4111-8111-111111111111' as WorkspaceUuid
 const otherWorkspace = '22222222-2222-4222-8222-222222222222' as WorkspaceUuid
 const account = 'b6996120-416f-49cd-841e-e4a5d2e49c9b' as PersonUuid
 const guest = (linkId = 'link', ws = workspace): string => generateToken(account, ws, { guest: 'true', linkId })
-const path = `/blob/public/${workspace}/link/file`
+const path = `/blob/${workspace}/file`
 const head = {
   name: 'file',
   etag: 'hash',
@@ -87,13 +86,16 @@ async function read (
 }
 beforeAll(async () => {
   const app = express()
-  app.use(
-    '/blob/public',
-    publicBlobRouter(new MeasureMetricsContext('test', {}), storage as unknown as Datalake, registry)
-  )
-  app.get('/blob/:workspace/:name', withAuthorization, withBlob, (req, res, next) => {
-    void handleBlobGet(new MeasureMetricsContext('test', {}), req, res, storage as unknown as Datalake).catch(next)
+  const ctx = new MeasureMetricsContext('test', {})
+  const authorize = createAuthorization(registry)
+  app.head('/blob/:workspace/:name/:filename?', authorize, withBlob, (req, res, next) => {
+    void handleBlobHead(ctx, req, res, storage as unknown as Datalake).catch(next)
   })
+  app.get('/blob/:workspace/:name/:filename?', authorize, withBlob, (req, res, next) => {
+    void handleBlobGet(ctx, req, res, storage as unknown as Datalake).catch(next)
+  })
+  app.delete('/blob/:workspace/:name', withAuthorization, withBlob, (_req, res) => res.sendStatus(204))
+  app.get('/meta/:workspace/:name', withAuthorization, withBlob, (_req, res) => res.sendStatus(200))
   app.use((err: any, _req: any, res: any, _next: any) => res.status(err.code ?? 500).end())
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', resolve)
@@ -131,6 +133,8 @@ it('serves bytes, metadata and ranges through the existing blob handlers with pr
   const ordinary = await read('GET', generateToken(account, workspace), `/blob/${workspace}/file`)
   expect(ordinary.status).toBe(200)
   expect(ordinary.headers['cache-control']).toBe(head.cacheControl)
+  expect(ordinary.headers.vary).toContain('Cookie')
+  expect(ordinary.headers.vary).toContain('Authorization')
 })
 it('checks current permission before conditional GET and HEAD, including after revocation', async () => {
   const etag = (await read()).headers.etag
@@ -157,7 +161,7 @@ it('keeps an independent link to the same blob readable after the first link los
   allowed.add('second/file')
   allowed.delete('link/file')
   expect((await read()).status).toBe(404)
-  expect((await read('GET', guest('second'), path.replace('/link/', '/second/'))).body).toBe('data')
+  expect((await read('GET', guest('second'), path)).body).toBe('data')
 })
 it('rejects missing, invalid, forged and mismatched credentials before reading the registry or storage', async () => {
   const forged = guest().split('.')
@@ -166,8 +170,8 @@ it('rejects missing, invalid, forged and mismatched credentials before reading t
     '',
     'invalid',
     forged.join('.'),
-    generateToken(account, workspace),
-    guest('another'),
+    generateToken(account, workspace, { guest: 'true' }),
+    guest(''),
     guest('link', otherWorkspace)
   ]) {
     expect([401, 404]).toContain((await read('GET', token)).status)
@@ -175,17 +179,20 @@ it('rejects missing, invalid, forged and mismatched credentials before reading t
   expect(registry.canRead).not.toHaveBeenCalled()
   expect(storage.get).not.toHaveBeenCalled()
 })
-it('does not authorize writes or ordinary blob routes with the public guest token', async () => {
-  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) expect((await read(method)).status).toBe(405)
-  expect((await read('GET', guest(), `/blob/${workspace}/file`)).status).toBe(401)
+it('limits guests to registered blobs on the read routes', async () => {
+  expect((await read('DELETE')).status).toBe(401)
+  expect((await read('GET', guest(), `/meta/${workspace}/file`)).status).toBe(401)
   expect(registry.canRead).not.toHaveBeenCalled()
+  expect((await read('GET', guest(), `/blob/${workspace}/other`)).status).toBe(404)
+  expect(storage.get).not.toHaveBeenCalled()
 })
-it('uses only the dedicated public cookie even when a member workspace cookie is present', async () => {
-  const cookie = `presentation-metadata-Token=${generateToken(account, workspace)}; public-file-token=${encodeURIComponent(guest())}`
+
+it('checks the link from the workspace cookie or explicit bearer on the same URL', async () => {
+  const cookie = `presentation-metadata-Token=${guest()}`
   expect((await read('GET', null, path, { cookie })).status).toBe(200)
-  const other = `presentation-metadata-Token=${generateToken(account, workspace)}; public-file-token=${encodeURIComponent(guest('second'))}`
-  expect((await read('GET', null, path, { cookie: other })).status).toBe(404)
-  expect((await read('GET', null, path, { cookie: 'public-file-token=%invalid' })).status).toBe(401)
+  expect(registry.canRead).toHaveBeenCalledWith(workspace, 'link', 'file')
+  expect((await read('GET', guest('second'), path, { cookie })).status).toBe(404)
+  expect((await read('GET', null, path, { cookie: 'presentation-metadata-Token=invalid' })).status).toBe(401)
 })
 it('fails closed without cacheable responses when the registry is unavailable', async () => {
   registry.canRead.mockRejectedValueOnce(new Error('database unavailable'))

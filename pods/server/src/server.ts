@@ -23,7 +23,7 @@ import {
   type Tx,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { buildStorageFromConfig } from '@hcengineering/server-storage'
+import { buildStorageFromConfig, getDatalakeEndpoint } from '@hcengineering/server-storage'
 
 import { startSessionManager } from '@hcengineering/server'
 import {
@@ -78,7 +78,6 @@ export function start (
   opt: {
     queue: PlatformQueue
     fulltextUrl: string
-    publicFileAccessUrl?: string
     storageConfig: StorageConfiguration
     port: number
     brandingMap: BrandingMap
@@ -152,6 +151,7 @@ export function start (
     model,
     {
       ...opt,
+      publicFileAccessUrl: getDatalakeEndpoint(opt.storageConfig),
       externalStorage,
       queue: opt.queue,
       pipelineContextVars: {

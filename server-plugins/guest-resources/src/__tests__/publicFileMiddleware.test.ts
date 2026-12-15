@@ -14,15 +14,16 @@
 //
 
 import core, { MeasureMetricsContext } from '@hcengineering/core'
-import guest, { type PublicFileSyncJob } from '@hcengineering/guest'
+import guest from '@hcengineering/guest'
 import { PublicFileMiddleware } from '../publicFileMiddleware'
 import { PublicFileAccessError } from '@hcengineering/datalake'
+import { getMetadata, setMetadata } from '@hcengineering/platform'
+import serverCore from '@hcengineering/server-core'
 
 const mockClient = {
   state: jest.fn(),
   replace: jest.fn(),
-  revoke: jest.fn(),
-  activeLinks: jest.fn(async (): Promise<string[]> => [])
+  revoke: jest.fn()
 }
 jest.mock('@hcengineering/datalake', () => ({
   ...jest.requireActual('@hcengineering/datalake'),
@@ -32,7 +33,6 @@ const root = 'document:class:Document'
 const space = 'space'
 let middleware: PublicFileMiddleware
 let records: any[]
-let jobs: any[]
 let state: any
 let next: any
 let ctx: any
@@ -56,15 +56,13 @@ const update = (): any => ({
   operations: { content: 'new' }
 })
 beforeEach(() => {
-  jest.useFakeTimers()
   jest.clearAllMocks()
+  mockClient.replace.mockReset()
   state = { revision: 1, revoked: false, blobs: ['old'] }
-  jobs = []
   records = [
     { _id: 'link', _class: guest.class.PublicLink, attachedTo: 'doc', attachedToClass: root, space },
     { _id: 'doc', _class: root, space, content: 'old' }
   ]
-  mockClient.activeLinks.mockResolvedValue([])
   mockClient.state.mockImplementation(async () => ({ ...state, blobs: [...state.blobs] }))
   mockClient.replace.mockImplementation(async (_ws, _id, revision, blobs) => {
     Object.assign(state, { revision, blobs })
@@ -75,7 +73,7 @@ beforeEach(() => {
   })
   const hierarchy = {
     hasClass: (clazz: string) => [root, guest.class.PublicLink, core.class.Space].includes(clazz as any),
-    getDomain: (clazz: string) => (clazz === guest.class.PublicFileSyncJob ? 'jobs' : 'data'),
+    getDomain: () => 'data',
     isMixin: () => false,
     isDerived: (clazz: string, base: string) => clazz === base,
     getDescendants: (clazz: string) => (clazz === core.class.AttachedDoc ? [] : [clazz]),
@@ -86,23 +84,7 @@ beforeEach(() => {
     workspace: { uuid: '11111111-1111-4111-8111-111111111111' },
     hierarchy,
     lowLevelStorage: {
-      rawFindAll: jest.fn(async (domain, query, options) =>
-        (domain === 'jobs' ? jobs : records)
-          .filter((record) => match(record, query))
-          .sort((a, b) => a._id.localeCompare(b._id))
-          .slice(0, options?.limit)
-      ),
-      upload: jest.fn(async (_ctx, _domain, queue: PublicFileSyncJob[]) => {
-        jobs = [...jobs.filter((job) => !queue.some((item) => item._id === job._id)), ...queue]
-      }),
-      rawDeleteMany: jest.fn(async (_domain, query) => {
-        if (_domain === 'jobs') jobs = jobs.filter((job) => !match(job, query))
-        else records = records.filter((record) => !match(record, query))
-      }),
-      rawUpdate: jest.fn(async (domain, query, fields) => {
-        const rows = domain === 'jobs' ? jobs : records
-        for (const record of rows.filter((record) => match(record, query))) Object.assign(record, fields)
-      })
+      rawFindAll: jest.fn(async (_domain, query) => records.filter((record) => match(record, query)))
     },
     storageAdapter: {
       read: jest.fn(async (_ctx, _ws, snapshot) => [
@@ -133,184 +115,123 @@ beforeEach(() => {
       return {}
     })
   }
-  middleware = new PublicFileMiddleware(ctx, context, next, 'http://datalake')
+  middleware = new PublicFileMiddleware(context, next, 'http://datalake')
 })
-afterEach(async () => {
-  await middleware.close()
-  jest.useRealTimers()
-})
-it('does not acknowledge removal until the registry has confirmed it', async () => {
+it('replaces removed and added files before acknowledging the write', async () => {
   await middleware.tx(ctx, [update()])
-  expect(state.blobs).toEqual([])
-  expect(records[0].publicFileSyncPending).toBe(false)
-  expect(mockClient.replace).toHaveBeenCalledWith(context.workspace.uuid, 'link', 2, [])
+  expect(state.blobs).toEqual(['new'])
+  expect(mockClient.replace).toHaveBeenCalledWith(context.workspace.uuid, 'link', 2, ['new'])
+  expect(mockClient.state).toHaveBeenCalledTimes(1)
 })
-it('keeps a durable pending marker on failure and repairs a no-op retry', async () => {
+
+it.each([
+  ['http://localhost:4031/blob', '/character_00018_.png'],
+  ['https://files.example.com/_datalake/blob', '']
+])('publishes images from the configured Datalake route %s', async (base, filename) => {
+  const previous = getMetadata(serverCore.metadata.FilesUrl)
+  setMetadata(serverCore.metadata.FilesUrl, `${base}/:workspace/:blobId/:filename`)
+  const url = `${base}/${context.workspace.uuid}`
+  context.storageAdapter.read.mockResolvedValue([
+    Buffer.from(
+      JSON.stringify({
+        type: 'doc',
+        content: [
+          { type: 'image', attrs: { src: `${url}/src-only${filename}` } },
+          { type: 'image', attrs: { src: `${url}/nullable-id${filename}`, 'file-id': null } },
+          { type: 'image', attrs: { src: `${url}/ignored-src`, 'file-id': 'explicit-id' } },
+          { type: 'image', attrs: { src: `${url}/invalid-explicit-id`, 'file-id': 'https://other.example.com' } },
+          { type: 'image', attrs: { src: 'https://other.example.com/blob/' + context.workspace.uuid + '/external' } },
+          { type: 'image', attrs: { src: `${base}/22222222-2222-4222-8222-222222222222/foreign` } },
+          { type: 'image', attrs: { src: `${url}/bad%2Fname` } },
+          { type: 'image', attrs: { src: `${url}/bad%00name` } },
+          { type: 'image', attrs: { src: `${url}/%ZZ` } },
+          { type: 'image', attrs: { src: `${url}/extra/name/segment` } },
+          { type: 'image', attrs: { src: `${url}/../${context.workspace.uuid}/normalized` } },
+          { type: 'image', attrs: { src: `${url}/query?file=other` } },
+          { type: 'image', attrs: { src: '/blob/' + context.workspace.uuid + '/relative' } }
+        ]
+      })
+    )
+  ])
+  try {
+    await middleware.tx(ctx, [update()])
+    expect(mockClient.replace).toHaveBeenCalledWith(context.workspace.uuid, 'link', 2, [
+      'explicit-id',
+      'nullable-id',
+      'src-only'
+    ])
+  } finally {
+    setMetadata(serverCore.metadata.FilesUrl, previous ?? '')
+  }
+})
+
+it('does not save a document if access cannot be restricted first', async () => {
+  mockClient.state.mockRejectedValueOnce(new PublicFileAccessError(503))
+  await expect(middleware.tx(ctx, [update()])).rejects.toMatchObject({ status: 503 })
+  expect(next.tx).not.toHaveBeenCalled()
+  expect(records[1].content).toBe('old')
+})
+
+it('reports a publication failure after saving and recovers on retry', async () => {
   mockClient.replace.mockRejectedValueOnce(new PublicFileAccessError(503))
   await expect(middleware.tx(ctx, [update()])).rejects.toMatchObject({ status: 503 })
-  expect(records[0].publicFileSyncPending).toBe(true)
-  expect(records[1].content).toBe('new') // Source write has happened, but no success was returned.
+  expect(records[1].content).toBe('new')
+  expect(state.blobs).toEqual(['old'])
   await middleware.tx(ctx, [update()])
-  expect(state.blobs).toEqual([])
-  expect(records[0].publicFileSyncPending).toBe(false)
+  expect(state.blobs).toEqual(['new'])
 })
-it('repairs a pending reduction after reconstructing the middleware', async () => {
-  records[0].publicFileSyncPending = true
-  records[1].content = 'new'
-  await middleware.close()
-  middleware = new PublicFileMiddleware(ctx, context, next, 'http://datalake')
-  await middleware.tx(ctx, [update()])
-  expect(state.blobs).toEqual([])
+
+it('does not forward a failed restriction and permits retry', async () => {
+  const tx = { ...remove('link'), objectClass: guest.class.PublicLink }
+  mockClient.replace.mockRejectedValueOnce(new PublicFileAccessError(503))
+  await expect(middleware.tx(ctx, [tx])).rejects.toMatchObject({ status: 503 })
+  expect(next.tx).not.toHaveBeenCalled()
+  await middleware.tx(ctx, [tx])
+  expect(state.revoked).toBe(true)
+  expect(records.some((record) => record._id === 'link')).toBe(false)
 })
-it('does not wait for the registry when only a new file is added', async () => {
-  context.storageAdapter.read.mockImplementation(async (_ctx: any, _ws: any, snapshot: string) => [
-    Buffer.from(
-      JSON.stringify({
-        type: 'doc',
-        content: (snapshot === 'old' ? ['old'] : ['old', 'new']).map((id) => ({
-          type: 'image',
-          attrs: { 'file-id': id }
-        }))
-      })
-    )
-  ])
-  mockClient.state.mockRejectedValue(new Error('control API unavailable'))
-  await middleware.tx(ctx, [update()])
-  expect(mockClient.state).not.toHaveBeenCalled()
-  expect(records[0].publicFileSyncPending).toBe(false)
-})
-it('processes another workspace queue while two workspace writes are still open', async () => {
-  let release: () => void = () => {}
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
+
+it('restores access when link deletion fails before storage', async () => {
+  const removeLink = { ...remove('link'), objectClass: guest.class.PublicLink }
+  next.tx.mockImplementationOnce(async () => {
+    expect(state.blobs).toEqual([])
+    throw new Error('write failed')
   })
-  next.tx.mockImplementation(async () => {
-    await gate
-    return {}
+  await expect(middleware.tx(ctx, [removeLink])).rejects.toThrow('write failed')
+  expect(state.revoked).toBe(false)
+  expect(state.blobs).toEqual(['old'])
+  expect(records.some((record) => record._id === 'link')).toBe(true)
+})
+
+it('revokes access when link deletion is stored before a downstream error', async () => {
+  const write = next.tx.getMockImplementation()
+  next.tx.mockImplementationOnce(async (context: any, txes: any[]) => {
+    await write(context, txes)
+    expect(state.revoked).toBe(false)
+    expect(state.blobs).toEqual([])
+    throw new Error('after write')
   })
-  jest.spyOn(Math, 'random').mockReturnValue(0.5)
-  await middleware.close()
-  middleware = new PublicFileMiddleware(ctx, context, next, 'http://datalake')
-  const second = new PublicFileMiddleware(
-    ctx,
-    { ...context, workspace: { uuid: '22222222-2222-4222-8222-222222222222' } },
-    next,
-    'http://datalake'
+  await expect(middleware.tx(ctx, [{ ...remove('link'), objectClass: guest.class.PublicLink }])).rejects.toThrow(
+    'after write'
   )
-  const third = new PublicFileMiddleware(
-    ctx,
-    { ...context, workspace: { uuid: '33333333-3333-4333-8333-333333333333' } },
-    next,
-    'http://datalake'
-  )
-  const secondCtx = new MeasureMetricsContext('second', {}) as any
-  secondCtx.contextData = { contextCache: new Map() }
-  const writing = [middleware.tx(ctx, []), second.tx(secondCtx, [])]
-  jobs = [{ _id: 'link', _class: guest.class.PublicFileSyncJob, generation: 'queued', readyAt: Date.now() }]
-  try {
-    await jest.advanceTimersByTimeAsync(1200)
-    expect(jobs).toHaveLength(0)
-  } finally {
-    release()
-    await Promise.all(writing)
-    await Promise.all([second.close(), third.close()])
-    jest.restoreAllMocks()
-  }
+  expect(state.revoked).toBe(true)
 })
 
-it('reads ready jobs between saves even when another save is already queued', async () => {
-  jest.spyOn(Math, 'random').mockReturnValue(0.5)
-  await middleware.close()
-  middleware = new PublicFileMiddleware(ctx, context, next, 'http://datalake')
-  let releaseFirst: () => void = () => {}
-  let releaseSecond: () => void = () => {}
-  const first = new Promise<void>((resolve) => {
-    releaseFirst = resolve
-  })
-  const second = new Promise<void>((resolve) => {
-    releaseSecond = resolve
-  })
-  next.tx
-    .mockImplementationOnce(async () => {
-      await first
-      return {}
-    })
-    .mockImplementationOnce(async () => {
-      await second
-      return {}
-    })
-  jobs = [{ _id: 'link', _class: guest.class.PublicFileSyncJob, generation: 'queued', readyAt: Date.now() }]
-  const secondCtx = new MeasureMetricsContext('second save', {}) as any
-  secondCtx.contextData = { contextCache: new Map() }
-  const firstWrite = middleware.tx(ctx, [])
-  await jest.advanceTimersByTimeAsync(1000)
-  const secondWrite = middleware.tx(secondCtx, [])
-  try {
-    expect(jobs).toHaveLength(1)
-    releaseFirst()
-    await jest.advanceTimersByTimeAsync(1200)
-    expect(jobs).toHaveLength(0)
-  } finally {
-    releaseFirst()
-    releaseSecond()
-    await Promise.all([firstWrite, secondWrite])
-    jest.restoreAllMocks()
-  }
-})
-
-it('recovers a queued addition after restarting without scanning other links', async () => {
-  records.push({ ...records[0], _id: 'unrelated', attachedTo: 'unrelated-doc' })
-  context.storageAdapter.read.mockImplementation(async (_ctx: any, _ws: any, snapshot: string) => [
-    Buffer.from(
-      JSON.stringify({
-        type: 'doc',
-        content: (snapshot === 'old' ? ['old'] : ['old', 'new']).map((id) => ({
-          type: 'image',
-          attrs: { 'file-id': id }
-        }))
-      })
-    )
-  ])
-  await middleware.tx(ctx, [update()])
-  expect(mockClient.state).not.toHaveBeenCalled()
-  await middleware.close()
-  middleware = new PublicFileMiddleware(ctx, context, next, 'http://datalake')
-  await jest.advanceTimersByTimeAsync(1500)
-  expect(state.blobs).toEqual(['new', 'old'])
-  expect(mockClient.state.mock.calls.map(([, id]) => id)).toEqual(['link'])
-  expect(mockClient.activeLinks).not.toHaveBeenCalled()
-})
-
-it('keeps a newer generation when the worker finishes an older one', async () => {
-  const deleteJob = context.lowLevelStorage.rawDeleteMany.getMockImplementation()
-  let firstGeneration: string | undefined
-  context.lowLevelStorage.rawDeleteMany.mockImplementationOnce(async (domain: string, query: PublicFileSyncJob) => {
-    firstGeneration = query.generation
-    await middleware.tx(ctx, [update()])
-    await deleteJob(domain, query)
-  })
-  await middleware.tx(ctx, [update()])
-  await jest.advanceTimersByTimeAsync(1)
-  expect(firstGeneration).toBeDefined()
-  expect(jobs).toHaveLength(1)
-  expect(jobs[0].generation).not.toBe(firstGeneration)
-  await jest.advanceTimersByTimeAsync(100)
-  expect(jobs).toHaveLength(0)
-})
-
-it('keeps the revoke job after a link has been deleted and Datalake fails', async () => {
-  mockClient.revoke.mockRejectedValueOnce(new PublicFileAccessError(503))
+it('revokes the registration if the link cannot be stored', async () => {
+  records = records.filter((record) => record._id !== 'link')
+  next.tx.mockRejectedValueOnce(new Error('write failed'))
   await expect(
     middleware.tx(ctx, [
-      { ...update(), _class: core.class.TxRemoveDoc, objectClass: guest.class.PublicLink, objectId: 'link' }
+      {
+        _class: core.class.TxCreateDoc,
+        objectClass: guest.class.PublicLink,
+        objectSpace: space,
+        objectId: 'link',
+        attributes: { attachedTo: 'doc', attachedToClass: root, url: '' }
+      } as any
     ])
-  ).rejects.toMatchObject({ status: 503 })
-  expect(records.some((record) => record._id === 'link')).toBe(false)
-  await middleware.close()
-  middleware = new PublicFileMiddleware(ctx, context, next, 'http://datalake')
-  await jest.advanceTimersByTimeAsync(1500)
+  ).rejects.toThrow('write failed')
   expect(state.revoked).toBe(true)
-  expect(jobs).toEqual([])
 })
 
 it('registers initial publication even when the URL is already filled', async () => {
@@ -320,12 +241,37 @@ it('registers initial publication even when the URL is already filled', async ()
     {
       _class: core.class.TxCreateDoc,
       objectClass: guest.class.PublicLink,
+      objectSpace: space,
       objectId: 'link',
       attributes: { attachedTo: 'doc', attachedToClass: root, url: 'already-filled' }
     } as any
   ])
   expect(state.blobs).toEqual(['old'])
 })
+it.each(['before', 'after'])(
+  'publishes the new files when an overlapping edit is stored %s link creation',
+  async (when) => {
+    records = records.filter((record) => record._id !== 'link')
+    state = { revision: 0, revoked: false, blobs: [] }
+    const create = {
+      _class: core.class.TxCreateDoc,
+      objectClass: guest.class.PublicLink,
+      objectSpace: space,
+      objectId: 'link',
+      attributes: { attachedTo: 'doc', attachedToClass: root, url: 'already-filled' }
+    } as any
+    const write = next.tx.getMockImplementation()
+    const otherCtx = new MeasureMetricsContext('other', {}) as any
+    otherCtx.contextData = { contextCache: new Map() }
+    next.tx.mockImplementationOnce(async (context: any, txes: any[]) => {
+      await middleware.tx(otherCtx, [when === 'before' ? update() : create])
+      await write(context, txes)
+      return {}
+    })
+    await middleware.tx(ctx, [when === 'before' ? create : update()])
+    expect(state.blobs).toEqual(['new'])
+  }
+)
 it('revokes deletion and invalidating moves', async () => {
   await middleware.tx(ctx, [{ ...update(), operations: { space: 'another-space' } }])
   expect(state.revoked).toBe(true)
@@ -333,14 +279,12 @@ it('revokes deletion and invalidating moves', async () => {
   await middleware.tx(ctx, [{ ...update(), operations: { space } }])
   expect(records.some((record) => record._id === 'link')).toBe(false)
 })
-it('fences a failed move before the document can return to its previous space', async () => {
-  mockClient.revoke.mockRejectedValueOnce(new PublicFileAccessError(503))
-  await expect(middleware.tx(ctx, [{ ...update(), operations: { space: 'another-space' } }])).rejects.toMatchObject({
-    status: 503
-  })
-  records.push({ _id: 'unrelated', _class: root, space })
-  await middleware.tx(ctx, [{ ...update(), operations: { space } }, remove('unrelated')])
-  expect(records.some((record) => record._id === 'unrelated')).toBe(false)
+it('leaves the document in place when the move cannot restrict access', async () => {
+  mockClient.replace.mockRejectedValueOnce(new PublicFileAccessError(503))
+  const move = { ...update(), operations: { space: 'another-space' } }
+  await expect(middleware.tx(ctx, [move])).rejects.toMatchObject({ status: 503 })
+  expect(records[1].space).toBe(space)
+  await middleware.tx(ctx, [move])
   expect(state.revoked).toBe(true)
   expect(records.some((record) => record._id === 'link')).toBe(false)
 })
@@ -352,46 +296,19 @@ it('retires legacy source links whose id is already revoked in Datalake', async 
   ])
   expect(records.some((record) => record._id === 'link')).toBe(false)
 })
-it('keeps the source record when Datalake has not confirmed the revoke', async () => {
-  mockClient.revoke.mockRejectedValue(new Error('registry unavailable'))
-  await expect(middleware.tx(ctx, [{ ...update(), operations: { space: 'another-space' } }])).rejects.toThrow(
-    'registry unavailable'
-  )
-  expect(records.some((record) => record._id === 'link')).toBe(true)
-})
-it('rejects attempts by a client to clear the server-owned marker', async () => {
-  await expect(
-    middleware.tx(ctx, [
-      {
-        ...update(),
-        objectClass: guest.class.PublicLink,
-        objectId: 'link',
-        operations: { publicFileSyncPending: false }
-      }
-    ])
-  ).rejects.toThrow('server-owned')
-  expect(next.tx).not.toHaveBeenCalled()
-})
-it('does not deadlock a derived transaction in the same request context', async () => {
-  next.tx.mockImplementationOnce(async () => {
-    await middleware.tx(ctx, [{ ...update(), operations: { content: 'old' } }])
-    return {}
+it('lets another request save an unrelated document while Datalake is pending', async () => {
+  const other = { _id: 'other', _class: root, space, content: 'old' }
+  records.push(other)
+  mockClient.replace.mockImplementationOnce(async () => {
+    const otherCtx = new MeasureMetricsContext('other', {}) as any
+    otherCtx.contextData = { contextCache: new Map() }
+    await middleware.tx(otherCtx, [{ ...update(), objectId: other._id }])
+    expect(other.content).toBe('new')
   })
   await middleware.tx(ctx, [update()])
-  expect(next.tx).toHaveBeenCalledTimes(2)
+  expect(mockClient.replace).toHaveBeenCalledTimes(1)
 })
 
-it('does not write the entity when the write-ahead marker cannot be saved', async () => {
-  context.lowLevelStorage.rawUpdate.mockRejectedValue(new Error('database unavailable'))
-  await expect(middleware.tx(ctx, [update()])).rejects.toThrow('database unavailable')
-  expect(next.tx).not.toHaveBeenCalled()
-})
-it('keeps the marker if the source mutation fails', async () => {
-  next.tx.mockRejectedValue(new Error('write failed'))
-  await expect(middleware.tx(ctx, [update()])).rejects.toThrow('write failed')
-  expect(records[0].publicFileSyncPending).toBe(true)
-  expect(records[1].content).toBe('old')
-})
 it('revokes an explicitly deleted link even if its text snapshot is broken', async () => {
   context.storageAdapter.read.mockRejectedValue(new Error('snapshot missing'))
   await middleware.tx(ctx, [
@@ -399,19 +316,6 @@ it('revokes an explicitly deleted link even if its text snapshot is broken', asy
   ])
   expect(state.revoked).toBe(true)
 })
-it('does not call the registry if a saved text snapshot has the same file references', async () => {
-  context.storageAdapter.read.mockImplementation(async () => [
-    Buffer.from(
-      JSON.stringify({
-        type: 'doc',
-        content: [{ type: 'image', attrs: { 'file-id': 'old' } }]
-      })
-    )
-  ])
-  await middleware.tx(ctx, [update()])
-  expect(mockClient.state).not.toHaveBeenCalled()
-})
-
 it('targets avatar changes by actual person references and ignores unrelated published documents', async () => {
   const personClass = 'contact:class:Person'
   const contactClass = 'contact:class:Contact'
@@ -444,11 +348,29 @@ it('targets avatar changes by actual person references and ignores unrelated pub
       operations: { avatar: 'new-avatar' }
     } as any
   ])
-  expect(state.blobs).toEqual(['old'])
+  expect(state.blobs).toEqual(['new-avatar', 'old'])
   expect(mockClient.replace).toHaveBeenCalledTimes(1)
   expect(context.storageAdapter.read).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'broken')
 })
-it('does not mistake ordinary text mentioning the marker name for a protected update', async () => {
-  await middleware.tx(ctx, [{ ...update(), operations: { title: 'publicFileSyncPending' } }])
-  expect(next.tx).toHaveBeenCalledTimes(1)
+
+it.each(['move', 'delete'])('restores access when a %s fails before the document write', async (operation) => {
+  next.tx.mockRejectedValueOnce(new Error('write failed'))
+  const tx = operation === 'move' ? { ...update(), operations: { space: 'another-space' } } : remove('doc')
+  await expect(middleware.tx(ctx, [tx])).rejects.toThrow('write failed')
+  expect(state.revoked).toBe(false)
+  expect(state.blobs).toEqual(['old'])
+  expect(records.some((record) => record._id === 'link')).toBe(true)
+})
+
+it('retires access when a move is stored before a downstream error', async () => {
+  const write = next.tx.getMockImplementation()
+  next.tx.mockImplementationOnce(async (context: any, txes: any[]) => {
+    await write(context, txes)
+    throw new Error('after write')
+  })
+  await expect(middleware.tx(ctx, [{ ...update(), operations: { space: 'another-space' } }])).rejects.toThrow(
+    'after write'
+  )
+  expect(state.revoked).toBe(true)
+  expect(state.blobs).toEqual([])
 })

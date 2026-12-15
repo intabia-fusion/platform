@@ -1,4 +1,9 @@
-import { CONFIG_KIND as DATALAKE_CONFIG_KIND, DatalakeService, type DatalakeConfig } from '@hcengineering/datalake'
+import {
+  CONFIG_KIND as DATALAKE_CONFIG_KIND,
+  datalakeEndpoint,
+  DatalakeService,
+  type DatalakeConfig
+} from '@hcengineering/datalake'
 import { CONFIG_KIND as HULYLAKE_CONFIG_KIND, HulylakeService, type HulylakeConfig } from '@hcengineering/hulylake'
 import { CONFIG_KIND as MINIO_CONFIG_KIND, MinioConfig, MinioService, addMinioFallback } from '@hcengineering/minio'
 import { CONFIG_KIND as S3_CONFIG_KIND, S3Service, type S3Config } from '@hcengineering/s3'
@@ -39,9 +44,7 @@ export function getDatalakeEndpoint (config?: StorageConfiguration): string | un
   }
   const storage = config.storages.find((it) => it.name === config.default)
   if (storage?.kind !== DATALAKE_CONFIG_KIND) return undefined
-  const url = new URL(storage.endpoint)
-  if (storage.port !== undefined) url.port = String(storage.port)
-  return url.toString().replace(/\/$/, '')
+  return datalakeEndpoint(storage).replace(/\/$/, '')
 }
 
 export function storageConfigFrom (config: string): StorageConfiguration {

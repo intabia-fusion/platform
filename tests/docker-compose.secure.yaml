@@ -37,7 +37,7 @@ services:
       - BRANDING_URL=https://localhost:8443/branding-test.json
       - STATS_API=https://localhost:8443/_stats
       - STREAM_URL=https://localhost:8443/_stream/recording
-      - FILES_URL=https://localhost:8443/_datalake/blob/:workspace/:blobId/:filename
+      - &files_url FILES_URL=https://localhost:8443/_datalake/blob/:workspace/:blobId/:filename
       - UPLOAD_URL=https://localhost:8443/_datalake/upload/form-data/:workspace
       - DATALAKE_URL=https://localhost:8443/_datalake
       - PRINT_URL=https://localhost:8443/_print
@@ -68,6 +68,7 @@ services:
     volumes:
       - ./branding-secure.json:/var/cfg/branding.json
     environment:
+      - *files_url
       - FRONT_URL=https://localhost:8443
   activity:
     volumes:

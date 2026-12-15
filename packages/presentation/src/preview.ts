@@ -18,7 +18,8 @@ import { concatLink } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { withRetry } from '@hcengineering/retry'
 
-import { getFileUrl, getCurrentWorkspaceUuid, getFileStorage, isPublicFileAccess } from './file'
+import { getFileUrl, getCurrentWorkspaceUuid, getFileStorage } from './file'
+import { decodeTokenPayload } from './utils'
 import presentation from './plugin'
 
 const frontImagePreviewUrl = '/files/:workspace?file=:blobId&size=:size'
@@ -61,6 +62,11 @@ export async function getBlobSrcSet (file: Ref<Blob>, width?: number, height?: n
 
 export function getSrcSet (_blob: Ref<Blob>, width?: number, height?: number): string {
   return blobToSrcSet(_blob, width, height)
+}
+
+// Public links authorize original blobs in Datalake, not derivatives in the preview service.
+function isPublicFileAccess (): boolean {
+  return decodeTokenPayload(getMetadata(presentation.metadata.Token) ?? '').extra?.guest === 'true'
 }
 
 function blobToSrcSet (blob: Ref<Blob>, width: number | undefined, height: number | undefined): string {
@@ -116,6 +122,7 @@ export function getPreviewThumbnail (file: string, width: number, height: number
 }
 
 export async function getPreviewMetadata (workspace: string, name: string): Promise<PreviewMetadata> {
+  if (isPublicFileAccess()) return {}
   const previewUrl = getMetadata(presentation.metadata.PreviewUrl) ?? ''
 
   if (previewUrl !== '') {

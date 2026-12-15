@@ -13,12 +13,14 @@
 // limitations under the License.
 //
 
+import attachment from '@hcengineering/attachment'
 import core, {
   ClassifierKind,
   AccountRole,
   MeasureMetricsContext,
   TxFactory,
   TxOperations,
+  type Blob,
   type Class,
   type Doc,
   type Domain,
@@ -26,7 +28,7 @@ import core, {
   type WorkspaceIds,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import buildModel, { migrateOperations } from '@hcengineering/model-all'
+import buildModel from '@hcengineering/model-all'
 import { addLocation, type IntlString } from '@hcengineering/platform'
 import {
   createPostgresAdapter,
@@ -63,8 +65,10 @@ let mockFail = false
 jest.mock('@hcengineering/datalake', () => ({
   ...jest.requireActual('@hcengineering/datalake'),
   PublicFileAccessClient: jest.fn(() => ({
-    state: async (_ws: string, id: string) =>
-      structuredClone(mockStates.get(id) ?? { revision: 0, revoked: false, blobs: [] }),
+    state: async (_ws: string, id: string) => {
+      if (mockFail) throw new PublicFileAccessError(503)
+      return structuredClone(mockStates.get(id) ?? { revision: 0, revoked: false, blobs: [] })
+    },
     replace: async (_ws: string, id: string, revision: number, blobs: string[]) => {
       if (mockFail) throw new PublicFileAccessError(503)
       mockStates.set(id, { revision, blobs, revoked: false })
@@ -72,13 +76,7 @@ jest.mock('@hcengineering/datalake', () => ({
     revoke: async (_ws: string, id: string, revision: number) => {
       if (mockFail) throw new PublicFileAccessError(503)
       mockStates.set(id, { revision, blobs: [], revoked: true })
-    },
-    activeLinks: async (_ws: string, after: string) =>
-      [...mockStates]
-        .filter(([id, state]) => !state.revoked && id > after)
-        .map(([id]) => id)
-        .sort()
-        .slice(0, 10)
+    }
   }))
 }))
 jest.setTimeout(300000)
@@ -204,54 +202,62 @@ it('registers an already-filled public link through the real pipeline', async ()
   const { link } = await publish()
   expect(mockStates.get(link)?.blobs).toEqual(['old'])
 })
+it('updates only the published parent when an attachment is added or removed', async () => {
+  const { doc, link } = await publish()
+  const other = await publish()
+  const id = await client().addCollection(attachment.class.Attachment, space, doc, root, 'attachments', {
+    name: 'photo.png',
+    file: 'photo' as Ref<Blob>,
+    type: 'image/png',
+    size: 10,
+    lastModified: Date.now()
+  })
+  expect(mockStates.get(link)?.blobs).toEqual(['old', 'photo'])
+  expect(mockStates.get(other.link)?.blobs).toEqual(['old'])
+  await client().removeCollection(attachment.class.Attachment, space, id, doc, root, 'attachments')
+  expect(mockStates.get(link)?.blobs).toEqual(['old'])
+})
 it('registers a link whose URL is filled by the real public-link trigger', async () => {
   const { link } = await publish('')
   expect(mockStates.get(link)?.blobs).toEqual(['old'])
   const stored = await client().findOne(publicLink, { _id: link })
   expect((stored as any)?.url).toContain('?token=')
 })
-it('persists failed reductions and repairs them after a pipeline restart', async () => {
-  const { doc, link } = await publish()
+it('does not store a public link if registration fails', async () => {
+  const doc = randomUUID() as Ref<Doc>
+  await client().createDoc(root, space, { file: 'old' } as any, doc)
   mockFail = true
-  await expect(client().updateDoc(root, space, doc, { file: 'new' } as any)).rejects.toThrow()
-  const storage = pipeline.context.lowLevelStorage
-  if (storage === undefined) throw new Error('Missing storage')
-  const [stored] = await storage.rawFindAll<Doc>('guest' as Domain, { _id: link })
-  expect((stored as any).publicFileSyncPending).toBe(true)
-  await pipeline.close()
-  mockFail = false
-  await reopen()
-  await client().updateDoc(root, space, doc, { file: 'new' } as any)
-  expect(mockStates.get(link)?.blobs).not.toContain('old')
-  const reopenedStorage = pipeline.context.lowLevelStorage
-  if (reopenedStorage === undefined) throw new Error('Missing reopened storage')
-  const [repaired] = await reopenedStorage.rawFindAll<Doc>('guest' as Domain, { _id: link })
-  expect((repaired as any).publicFileSyncPending).toBe(false)
+  await expect(
+    client().createDoc(publicLink, space, {
+      attachedTo: doc,
+      attachedToClass: root,
+      url: '',
+      restrictions: {},
+      revokable: true
+    } as any)
+  ).rejects.toThrow()
+  expect(await client().findOne(publicLink, { attachedTo: doc } as any)).toBeUndefined()
 })
-it('restores a persisted revoke job after restarting the real PostgreSQL pipeline', async () => {
+
+it('keeps a failed revoke retryable and closes access on retry', async () => {
   const { link } = await publish()
   mockFail = true
   await expect(client().removeDoc(publicLink, space, link)).rejects.toThrow()
-  expect(await client().findOne(publicLink, { _id: link })).toBeUndefined()
-  const domain = 'public_file_sync' as Domain
-  expect(await pipeline.context.lowLevelStorage?.rawFindAll(domain, { _id: link })).toHaveLength(1)
-
-  // A worker may already have retried while the API was down. Make that
-  // persisted retry due without waiting a minute in the integration suite.
-  await pipeline.close()
+  expect(await client().findOne(publicLink, { _id: link })).toBeDefined()
   mockFail = false
-  await reopen()
-  await pipeline.context.lowLevelStorage?.rawUpdate<Doc & { readyAt: number }>(
-    domain,
-    { _id: link },
-    { readyAt: Date.now() }
-  )
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if ((await pipeline.context.lowLevelStorage?.rawFindAll(domain, { _id: link }))?.length === 0) break
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  expect(await pipeline.context.lowLevelStorage?.rawFindAll(domain, { _id: link })).toHaveLength(0)
+  await client().removeDoc(publicLink, space, link)
   expect(mockStates.get(link)?.revoked).toBe(true)
+  expect(await client().findOne(publicLink, { _id: link })).toBeUndefined()
+})
+
+it('keeps the document unchanged during a registry outage and replaces files on retry', async () => {
+  const { doc, link } = await publish()
+  mockFail = true
+  await expect(client().updateDoc(root, space, doc, { file: 'new' } as any)).rejects.toThrow()
+  expect(await client().findOne(root, { _id: doc })).toMatchObject({ file: 'old' })
+  mockFail = false
+  await client().updateDoc(root, space, doc, { file: 'new' } as any)
+  expect(mockStates.get(link)?.blobs).toEqual(['new'])
 })
 
 it('revokes deletion of the public link', async () => {
@@ -318,20 +324,4 @@ it('never revives a retired URL after A to B to A and publishes a new working li
   if (fresh === undefined) throw new Error('New public link missing')
   data.guestLink = { _id: fresh._id }
   expect(await pipeline.findAll(guestContext, root, { _id: doc })).toHaveLength(1)
-})
-
-it('upgrades the v1 migration and retires a legacy source link whose id is revoked', async () => {
-  const { link } = await publish()
-  mockStates.set(link, { revision: 2, revoked: true, blobs: [] })
-  const operation = migrateOperations.find(([name]) => name === 'guest')?.[1]
-  if (operation === undefined) throw new Error('Guest migration missing')
-  await operation.upgrade(
-    new Map([['guest', new Set(['public-file-access-v1'])]]),
-    async () => client() as any,
-    'upgrade'
-  )
-  expect(await client().findOne(publicLink, { _id: link })).toBeUndefined()
-  expect(
-    await client().findOne(core.class.MigrationState, { plugin: 'guest', state: 'public-file-access-v2' })
-  ).toBeDefined()
 })

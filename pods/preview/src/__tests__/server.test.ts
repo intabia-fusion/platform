@@ -183,6 +183,8 @@ describe('preview routes', () => {
       `account-metadata-Token=${generateToken(ACCOUNT, OTHER_WS, { apikey: 'key-id-123' })}`
     ],
     ['foreign workspace cookie', null, `presentation-metadata-Token=${generateToken(ACCOUNT, OTHER_WS)}`],
+    ['public link', generateToken(ACCOUNT, WS, { guest: 'true', linkId: 'link' }), undefined],
+    ['guest cookie', null, `account-metadata-Token=${generateToken(ACCOUNT, WS, { guest: 'true' })}`],
     ['foreign guest', generateToken(ACCOUNT, OTHER_WS, { guest: 'true' }), undefined],
     ['admin without workspace', generateToken(ACCOUNT, undefined, { admin: 'true' }), undefined]
   ])('refuses %s on both routes', async (_name, token, cookie) => {
@@ -198,26 +200,6 @@ describe('preview routes', () => {
     expect((await request(server, `/${WS}/metadata/blob`, token)).status).toBe(200)
     stat.mockImplementation(async () => ({ contentType: 'image/png', size: 4, etag: 'etag' }))
     expect((await request(server, `/${WS}/image/width=64/blob`, token)).status).toBe(200)
-  })
-
-  // a reader of a public link has a workspace token and nothing else
-  it('serves a guest token of the workspace', async () => {
-    const guest = generateToken(ACCOUNT, WS, { guest: 'true' })
-
-    const metadata = await request(server, `/${WS}/metadata/blob`, guest)
-
-    expect(metadata.status).toBe(200)
-  })
-
-  // a thumbnail is an <img>: it has no header to put the token in, so the token comes as a cookie
-  it('serves a guest token that arrives as a cookie', async () => {
-    stat.mockImplementation(async () => ({ contentType: 'image/png', size: 4, etag: 'etag' }))
-    const guest = generateToken(ACCOUNT, WS, { guest: 'true' })
-
-    const response = await request(server, `/${WS}/image/width=64/blob`, null, `account-metadata-Token=${guest}`)
-
-    expect(response.status).toBe(200)
-    expect(response.body).toBe('thumbnail')
   })
 
   // the access check happens before the bytes, so a shared cache must not keep them

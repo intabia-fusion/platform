@@ -13,18 +13,15 @@
 // limitations under the License.
 //
 
-import { PublicFileSync } from '../publicFileSync'
+import { syncPublicFiles } from '../publicFileSync'
 import { PublicFileAccessError } from '@hcengineering/datalake'
-import { type Ref, type WorkspaceUuid } from '@hcengineering/core'
-import { type PublicFileSyncJob } from '@hcengineering/guest'
+import { type WorkspaceUuid } from '@hcengineering/core'
 
 const workspace = '11111111-1111-4111-8111-111111111111' as WorkspaceUuid
 function fixture (): any {
   const state = { revision: 1, revoked: false, blobs: ['old', 'kept'] }
   const source = {
-    pending: jest.fn(async () => [{ _id: 'link' as Ref<PublicFileSyncJob>, generation: 'current' }]),
-    files: jest.fn(async () => ['kept', 'new']),
-    finish: jest.fn()
+    files: jest.fn(async () => ['kept', 'new'])
   }
   const client = {
     state: jest.fn(async () => ({ ...state, blobs: [...state.blobs] })),
@@ -36,32 +33,27 @@ function fixture (): any {
       state.blobs = []
     })
   }
-  const report = jest.fn()
-  const sync = new PublicFileSync(workspace, client, source, report)
-  return { state, source, client, report, sync }
+  const sync = async (advance = false): Promise<boolean> =>
+    await syncPublicFiles(client, workspace, 'link', source.files, advance)
+  return { state, source, client, sync }
 }
-it('closes removed files synchronously and publishes additions on a later reconciliation', async () => {
+it('publishes the full set in one request', async () => {
   const { state, client, sync } = fixture()
-  await sync.sync('link', true)
-  expect(state.blobs).toEqual(['kept'])
-  expect(client.replace).toHaveBeenCalledWith(workspace, 'link', 2, ['kept'])
-  await sync.sync('link')
+  await sync(true)
+  expect(client.replace).toHaveBeenCalledWith(workspace, 'link', 2, ['kept', 'new'])
   expect(state.blobs).toEqual(['kept', 'new'])
-  await sync.close()
 })
 it('does not write a registry for an unchanged full reconciliation', async () => {
   const { source, client, sync } = fixture()
-  source.files.mockResolvedValue(['old', 'kept'])
-  await sync.sync('link')
+  source.files.mockResolvedValue(['kept', 'old'])
+  await sync()
   expect(client.replace).not.toHaveBeenCalled()
-  await sync.close()
 })
 it('advances the revision for a restriction even when its file set is unchanged', async () => {
   const { source, client, sync } = fixture()
-  source.files.mockResolvedValue(['old', 'kept', 'new'])
-  await sync.sync('link', true)
+  source.files.mockResolvedValue(['kept', 'old'])
+  await sync(true)
   expect(client.replace).toHaveBeenCalledWith(workspace, 'link', 2, ['kept', 'old'])
-  await sync.close()
 })
 
 it('fences a delayed publisher from another instance after an acknowledged unchanged restriction', async () => {
@@ -91,12 +83,11 @@ it('fences a delayed publisher from another instance after an acknowledged uncha
     }
     Object.assign(state, { revision, blobs: [...blobs] })
   })
-  const remover = new PublicFileSync(workspace, client, source, () => {})
-  const pending = publisher.sync('link')
+  const pending = publisher()
   try {
     await paused
     source.files.mockResolvedValue(['kept'])
-    await remover.sync('link', true)
+    await syncPublicFiles(client, workspace, 'link', source.files, true)
     expect(state).toEqual({ revision: 2, revoked: false, blobs: ['kept'] })
     release()
     await pending
@@ -105,26 +96,22 @@ it('fences a delayed publisher from another instance after an acknowledged uncha
   } finally {
     release()
     await Promise.allSettled([pending])
-    await publisher.close()
-    await remover.close()
   }
 })
 it('propagates a failed reduction and does not report success', async () => {
   const { client, sync } = fixture()
   client.replace.mockRejectedValue(new PublicFileAccessError(503))
-  await expect(sync.sync('link', true)).rejects.toMatchObject({ status: 503 })
-  await sync.close()
+  await expect(sync(true)).rejects.toMatchObject({ status: 503 })
 })
 it('revokes missing or invalid links and never restores an already revoked id', async () => {
   const { state, source, client, sync } = fixture()
   source.files.mockResolvedValue(undefined)
-  await sync.sync('link', true)
+  await sync(true)
   expect(client.revoke).toHaveBeenCalledWith(workspace, 'link', 2)
   source.files.mockResolvedValue(['file'])
-  await sync.sync('link')
+  await sync()
   expect(state.revoked).toBe(true)
   expect(client.replace).not.toHaveBeenCalled()
-  await sync.close()
 })
 it('reads revision before source and recollects after a concurrent revision conflict', async () => {
   const { client, source, sync } = fixture()
@@ -138,61 +125,24 @@ it('reads revision before source and recollects after a concurrent revision conf
     return ['file']
   })
   client.replace.mockRejectedValueOnce(new PublicFileAccessError(409))
-  await sync.sync('link')
+  await sync()
   expect(events).toEqual(['state', 'source', 'state', 'source'])
   expect(client.replace).toHaveBeenCalledTimes(2)
-  await sync.close()
+})
+it('uses a preflight revision and rereads it after a conflict', async () => {
+  const { client, source } = fixture()
+  client.replace.mockRejectedValueOnce(new PublicFileAccessError(409))
+  await syncPublicFiles(client, workspace, 'link', source.files, true, {
+    revision: 1,
+    blobs: ['old', 'kept'],
+    revoked: false
+  })
+  expect(client.state).toHaveBeenCalledTimes(1)
+  expect(source.files).toHaveBeenCalledTimes(2)
 })
 it('limits revision conflicts to three requests', async () => {
   const { client, sync } = fixture()
   client.replace.mockRejectedValue(new PublicFileAccessError(409))
-  await expect(sync.sync('link')).rejects.toMatchObject({ status: 409 })
+  await expect(sync()).rejects.toMatchObject({ status: 409 })
   expect(client.replace).toHaveBeenCalledTimes(3)
-  await sync.close()
-})
-it('recovers a missed addition from a persisted job after restart', async () => {
-  const { client, source, state, sync } = fixture()
-  await sync.close()
-  const restarted = new PublicFileSync(workspace, client, source, () => {})
-  await restarted.tick()
-  expect(state.blobs).toEqual(['kept', 'new'])
-  await restarted.close()
-})
-it('recovers a missed deletion from a persisted job when the source record is gone', async () => {
-  const { source, state, sync } = fixture()
-  source.files.mockResolvedValue(undefined)
-  await sync.tick()
-  expect(state.revoked).toBe(true)
-  await sync.close()
-})
-it('backs off failures and stops its timer on close', async () => {
-  jest.useFakeTimers()
-  jest.spyOn(Math, 'random').mockReturnValue(0.5)
-  const { source, report, sync } = fixture()
-  source.pending.mockRejectedValue(new PublicFileAccessError(503))
-  sync.start()
-  await jest.advanceTimersByTimeAsync(1000)
-  expect(report).toHaveBeenCalledTimes(1)
-  await jest.advanceTimersByTimeAsync(1999)
-  expect(report).toHaveBeenCalledTimes(1)
-  await jest.advanceTimersByTimeAsync(1)
-  expect(report).toHaveBeenCalledTimes(2)
-  await sync.close()
-  await jest.advanceTimersByTimeAsync(300000)
-  expect(report).toHaveBeenCalledTimes(2)
-  jest.useRealTimers()
-  jest.restoreAllMocks()
-})
-
-it('wakes the worker for a newly queued addition before the next poll', async () => {
-  jest.useFakeTimers()
-  jest.spyOn(Math, 'random').mockReturnValue(0.5)
-  const { sync, state } = fixture()
-  sync.start()
-  sync.wake()
-  await jest.advanceTimersByTimeAsync(1)
-  expect(state.blobs).toEqual(['kept', 'new'])
-  await sync.close()
-  jest.useRealTimers()
-  jest.restoreAllMocks()
 })

@@ -7,6 +7,7 @@ services:
   transactor0:
     environment:
       FRONT_URL: ${SELFHOST_BASE_URL}
+      FILES_URL: &files_url ${SELFHOST_BASE_URL}/_datalake/blob/:workspace/:blobId/:filename
   notifications:
     environment:
       FRONT_URL: ${SELFHOST_BASE_URL}
@@ -95,7 +96,7 @@ services:
       BRANDING_URL: ${SELFHOST_BASE_URL}/branding-test.json
       STATS_API: ${SELFHOST_BASE_URL}/_stats
       STREAM_URL: ${SELFHOST_BASE_URL}/_stream/recording
-      FILES_URL: ${SELFHOST_BASE_URL}/_datalake/blob/:workspace/:blobId/:filename
+      FILES_URL: *files_url
       UPLOAD_URL: ${SELFHOST_BASE_URL}/_datalake/upload/form-data/:workspace
       DATALAKE_URL: ${SELFHOST_BASE_URL}/_datalake
       PRINT_URL: ${SELFHOST_BASE_URL}/_print

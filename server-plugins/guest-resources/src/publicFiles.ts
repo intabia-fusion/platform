@@ -16,21 +16,47 @@
 import core, {
   type AnyAttribute,
   type ArrOf,
+  type AttachedDoc,
   type Class,
   type Client,
   type Doc,
+  type PersonId,
   type Ref,
-  type RefTo
+  type RefTo,
+  type WorkspaceUuid
 } from '@hcengineering/core'
+import contact, { type Person, type SocialIdentityRef } from '@hcengineering/contact'
+import { type MarkupNode } from '@hcengineering/text-core'
 
-interface Person extends Doc {
-  avatar?: string
+function imageBlobId (src: unknown, filesUrl: string | undefined, workspace: WorkspaceUuid): string | undefined {
+  if (typeof src !== 'string' || filesUrl === undefined) return
+  try {
+    const url = new URL(src)
+    const template = new URL(filesUrl)
+    const prefix = template.pathname.match(/^(.*\/blob\/):workspace\/:blobId(?:\/:filename)?$/)?.[1]
+    // URL normalizes dot segments and backslashes. Match the original path before granting access.
+    if (
+      prefix === undefined ||
+      (template.protocol !== 'http:' && template.protocol !== 'https:') ||
+      filesUrl !== `${template.origin}${template.pathname}` ||
+      url.origin !== template.origin ||
+      src !== `${url.origin}${url.pathname}`
+    ) {
+      return
+    }
+    const workspacePath = `${prefix}${workspace}/`
+    if (!url.pathname.startsWith(workspacePath)) return
+    const segments = url.pathname.slice(workspacePath.length).split('/')
+    if (segments.length > 2 || segments.some((segment) => segment === '')) return
+    const [blobId, filename] = segments.map(decodeURIComponent)
+    if (blobId.includes('/') || blobId.includes('\\') || blobId.includes('\u0000') || filename?.includes('\\')) {
+      return
+    }
+    return blobId
+  } catch {
+    return undefined
+  }
 }
-interface Identity extends Doc {
-  attachedTo: Ref<Person>
-}
-const personClass = 'contact:class:Person' as Ref<Class<Person>>
-const identityClass = 'contact:class:SocialIdentity' as Ref<Class<Identity>>
 
 /**
  * Collects the file scope of an already-authorized publication target. The caller must
@@ -40,7 +66,8 @@ const identityClass = 'contact:class:SocialIdentity' as Ref<Class<Identity>>
 export async function collectPublicFiles (
   client: Pick<Client, 'findAll' | 'getHierarchy'>,
   doc: Doc,
-  loadMarkup: (snapshot: string) => Promise<string>
+  loadMarkup: (snapshot: string) => Promise<string>,
+  source?: { filesUrl: string | undefined, workspace: WorkspaceUuid }
 ): Promise<string[]> {
   const h = client.getHierarchy()
   const files = new Set<string>()
@@ -55,7 +82,7 @@ export async function collectPublicFiles (
       files.add(value)
     }
   }
-  const valueOf = (object: Doc, name: string): unknown => (object as unknown as Record<string, unknown>)[name]
+  const valueOf = (object: Doc, name: string): unknown => (object as Doc & Record<string, unknown>)[name]
   const blobAttributes = (_class: Ref<Class<Doc>>): Array<[string, AnyAttribute]> =>
     [...h.getAllAttributes(_class)].filter(
       ([, attr]) =>
@@ -64,10 +91,10 @@ export async function collectPublicFiles (
     )
 
   for (const [name] of blobAttributes(doc._class)) add(valueOf(doc, name))
-  const owners = new Map<Ref<Class<Doc>>, Set<string>>()
+  const owners = new Map<Ref<Class<AttachedDoc>>, Set<string>>()
   for (const _class of h.getDescendants(core.class.AttachedDoc)) {
     for (const [name, attr] of blobAttributes(_class as Ref<Class<Doc>>)) {
-      const owner = attr.attributeOf as Ref<Class<Doc>>
+      const owner = attr.attributeOf as Ref<Class<AttachedDoc>>
       let names = owners.get(owner)
       if (names === undefined) owners.set(owner, (names = new Set()))
       names.add(name)
@@ -77,7 +104,7 @@ export async function collectPublicFiles (
     const attached = await client.findAll(owner, {
       attachedTo: doc._id,
       attachedToClass: { $in: h.getAncestors(doc._class) }
-    } as any)
+    })
     for (const child of attached) {
       const embedding = 'attachment:class:Embedding' as Ref<Class<Doc>>
       const contentType = valueOf(child, 'type')
@@ -105,12 +132,17 @@ export async function collectPublicFiles (
           ? await loadMarkup(value)
           : undefined
     if (markup === undefined || markup === '') continue
+    // Legacy TypeMarkup can contain plain text or HTML; snapshots must be JSON.
+    if (attr.type._class === core.class.TypeMarkup && !markup.trimStart().startsWith('{')) continue
     const nodes: unknown[] = [JSON.parse(markup)]
     while (nodes.length > 0) {
       const node = nodes.pop()
       if (node === null || typeof node !== 'object') continue
-      const { type, attrs, content } = node as { type?: string, attrs?: Record<string, unknown>, content?: unknown[] }
-      if (type === 'image') add(attrs?.['file-id'])
+      const { type, attrs, content } = node as Partial<MarkupNode>
+      if (type === 'image') {
+        const fileId = attrs?.['file-id']
+        add(fileId ?? (source !== undefined ? imageBlobId(attrs?.src, source.filesUrl, source.workspace) : undefined))
+      }
       if (type === 'emoji' && attrs?.kind === 'image') add(attrs.image)
       if (Array.isArray(content)) nodes.push(...content)
     }
@@ -118,23 +150,25 @@ export async function collectPublicFiles (
 
   // Same person scope as SpaceSecurityMiddleware.getGuestScope: typed Person references
   // plus people owning the author's/editor's social identities, not all workspace contacts.
-  if (h.hasClass(personClass)) {
+  if (h.hasClass(contact.class.Person)) {
     const people = new Set<Ref<Person>>()
     for (const [name, attr] of h.getAllAttributes(doc._class)) {
       const type = attr.type._class === core.class.ArrOf ? (attr.type as ArrOf<Doc>).of : attr.type
-      if (type._class !== core.class.RefTo || !h.isDerived((type as RefTo<Doc>).to, personClass)) continue
+      if (type._class !== core.class.RefTo || !h.isDerived((type as RefTo<Doc>).to, contact.class.Person)) continue
       const value = valueOf(doc, name)
       for (const ref of Array.isArray(value) ? value : [value]) {
         if (typeof ref === 'string') people.add(ref as Ref<Person>)
       }
     }
-    const authors = [doc.createdBy, doc.modifiedBy].filter((it) => it != null)
-    if (authors.length > 0 && h.hasClass(identityClass)) {
-      const identities = await client.findAll(identityClass, { _id: { $in: authors as unknown as Ref<Identity>[] } })
+    const authors = [doc.createdBy, doc.modifiedBy].filter((it): it is PersonId => it != null)
+    if (authors.length > 0 && h.hasClass(contact.class.SocialIdentity)) {
+      const identities = await client.findAll(contact.class.SocialIdentity, {
+        _id: { $in: authors as SocialIdentityRef[] }
+      })
       for (const identity of identities) people.add(identity.attachedTo)
     }
     if (people.size > 0) {
-      const persons = await client.findAll(personClass, { _id: { $in: [...people] } })
+      const persons = await client.findAll(contact.class.Person, { _id: { $in: [...people] } })
       for (const person of persons) add(person.avatar)
     }
   }

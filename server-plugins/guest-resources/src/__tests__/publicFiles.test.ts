@@ -176,3 +176,15 @@ it('drops an unreferenced image embedding but retains an embedded PDF attachment
   expect(files).not.toContain('inline-image')
   expect(files).toContain('embedded-pdf')
 })
+
+it.each(['[Draft] Plain legacy text', '<p>Legacy HTML</p>'])('accepts legacy TypeMarkup: %s', async (text) => {
+  const { client, doc, load } = fixture()
+  doc.text = text
+  expect(await collectPublicFiles(client, doc, load)).toContain('snapshot-image')
+})
+
+it('rejects a malformed collaborative snapshot', async () => {
+  const { client, doc, load } = fixture()
+  load.mockResolvedValue('{broken')
+  await expect(collectPublicFiles(client, doc, load)).rejects.toThrow()
+})

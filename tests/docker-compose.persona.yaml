@@ -38,7 +38,7 @@ services:
       - BRANDING_URL=http://localhost:8084/branding-test.json
       - STATS_API=http://localhost:8084/_stats
       - STREAM_URL=http://localhost:8084/_stream/recording
-      - FILES_URL=http://localhost:8084/_datalake/blob/:workspace/:blobId/:filename
+      - &files_url FILES_URL=http://localhost:8084/_datalake/blob/:workspace/:blobId/:filename
       - UPLOAD_URL=http://localhost:8084/_datalake/upload/form-data/:workspace
       - DATALAKE_URL=http://localhost:8084/_datalake
       - PRINT_URL=http://localhost:8084/_print
@@ -69,6 +69,7 @@ services:
     volumes:
       - ./branding-persona.json:/var/cfg/branding.json
     environment:
+      - *files_url
       - FRONT_URL=http://localhost:8084
   activity:
     volumes:

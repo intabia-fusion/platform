@@ -17,10 +17,7 @@ import { concatLink, type WorkspaceUuid } from '@hcengineering/core'
 
 /** HTTP failures are preserved so the synchronizer can distinguish conflicts from transient errors. */
 export class PublicFileAccessError extends Error {
-  constructor (
-    readonly status: number,
-    readonly retryAfterMs?: number
-  ) {
+  constructor (readonly status: number) {
     super(`Public file access request failed: HTTP ${status}`)
     this.name = 'PublicFileAccessError'
   }
@@ -43,7 +40,16 @@ export class PublicFileAccessClient {
   }
 
   async state (workspace: WorkspaceUuid, linkId: string): Promise<PublicFileAccessState> {
-    const state = await this.read<PublicFileAccessState>(workspace, `/${segment(linkId)}`)
+    const response = await fetch(this.url(workspace, linkId), {
+      headers: { Authorization: `Bearer ${this.token}` },
+      signal: AbortSignal.timeout(this.timeoutMs),
+      redirect: 'error'
+    })
+    if (response.status !== 200) {
+      await response.body?.cancel()
+      throw new PublicFileAccessError(response.status)
+    }
+    const state = (await response.json()) as PublicFileAccessState
     if (
       !Number.isSafeInteger(state.revision) ||
       state.revision < 0 ||
@@ -56,30 +62,8 @@ export class PublicFileAccessClient {
     return state
   }
 
-  async activeLinks (workspace: WorkspaceUuid, after: string): Promise<string[]> {
-    const links = await this.read<string[]>(workspace, `?after=${encodeURIComponent(after)}`)
-    if (
-      !Array.isArray(links) ||
-      links.length > 10 ||
-      !links.every((link) => typeof link === 'string' && link > after)
-    ) {
-      throw new Error('Invalid registry cursor')
-    }
-    return links
-  }
-
-  private async read<T>(workspace: WorkspaceUuid, tail: string): Promise<T> {
-    const response = await fetch(concatLink(this.endpoint, `/internal/public-links/${segment(workspace)}${tail}`), {
-      headers: { Authorization: `Bearer ${this.token}` },
-      signal: AbortSignal.timeout(this.timeoutMs),
-      redirect: 'error'
-    })
-    try {
-      if (response.status !== 200) throw accessError(response)
-      return (await response.json()) as T
-    } finally {
-      if (!response.bodyUsed && response.body?.locked === false) await response.body.cancel()
-    }
+  private url (workspace: WorkspaceUuid, linkId: string): string {
+    return concatLink(this.endpoint, `/internal/public-links/${segment(workspace)}/${segment(linkId)}`)
   }
 
   async replace (workspace: WorkspaceUuid, linkId: string, revision: number, blobs: string[]): Promise<void> {
@@ -97,21 +81,15 @@ export class PublicFileAccessClient {
     body: { revision: number, blobs?: string[] }
   ): Promise<void> {
     if (!Number.isSafeInteger(body.revision) || body.revision < 1) throw new Error('Invalid revision')
-    const path = `/internal/public-links/${segment(workspace)}/${segment(linkId)}`
-    const response = await fetch(concatLink(this.endpoint, path), {
+    const response = await fetch(this.url(workspace, linkId), {
       method,
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(this.timeoutMs),
       redirect: 'error'
     })
-    try {
-      if (response.status !== 204) {
-        throw accessError(response)
-      }
-    } finally {
-      if (!response.bodyUsed && response.body?.locked === false) await response.body.cancel()
-    }
+    await response.body?.cancel()
+    if (response.status !== 204) throw new PublicFileAccessError(response.status)
   }
 }
 
@@ -120,12 +98,4 @@ function segment (value: string): string {
     throw new Error('Invalid path segment')
   }
   return encodeURIComponent(value)
-}
-
-function accessError (response: Response): PublicFileAccessError {
-  const header = response.headers.get('retry-after')
-  const seconds = header === null ? NaN : Number(header)
-  const until = header === null ? NaN : Date.parse(header) - Date.now()
-  const delay = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : until
-  return new PublicFileAccessError(response.status, Number.isFinite(delay) ? Math.max(0, delay) : undefined)
 }

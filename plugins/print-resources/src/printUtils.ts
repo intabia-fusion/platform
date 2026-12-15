@@ -41,52 +41,30 @@ async function sleep (ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/**
- * Get or create a public link for a document (for print/share).
- * Returns the link if it exists or after creating it; the link's url may be set asynchronously by the server.
- */
-export async function ensurePublicLink (client: Client, doc: Doc): Promise<PublicLink | undefined> {
-  // A link left in the previous space of a moved document is revoked: do not hand it out.
-  const query = { attachedTo: doc._id, space: getPublicLinkSpace(client.getHierarchy(), doc) }
-  const readLink = async (): Promise<PublicLink | undefined> => {
-    const current = await client.findOne(guest.class.PublicLink, query)
-    return current?.url !== undefined && current.url !== '' ? current : undefined
-  }
+// A link left in the previous space of a moved document is revoked.
+async function findPublicLink (client: Client, doc: Doc): Promise<PublicLink | undefined> {
+  return await client.findOne(guest.class.PublicLink, {
+    attachedTo: doc._id,
+    space: getPublicLinkSpace(client.getHierarchy(), doc)
+  })
+}
 
-  const existing = await readLink()
-  if (existing !== undefined) {
+export async function ensurePublicLink (client: Client, doc: Doc): Promise<PublicLink | undefined> {
+  const existing = await findPublicLink(client, doc)
+  if (existing === undefined) {
+    const location = await getObjectLocation(client, doc)
+    await createPublicLink(client as any, doc, location)
+  } else if (existing.url !== undefined && existing.url !== '') {
     return existing
   }
 
-  const created = await client.findOne(guest.class.PublicLink, query)
-  if (created === undefined) {
-    const location = await getObjectLocation(client, doc)
-    await createPublicLink(client as any, doc, location)
-  }
-
-  // Public link URL is filled by server trigger asynchronously.
+  // The server trigger fills the URL after creation.
   for (let i = 0; i < PUBLIC_LINK_RETRY_COUNT; i++) {
-    const link = await readLink()
-    if (link !== undefined) {
-      return link
-    }
+    const link = await findPublicLink(client, doc)
+    if (link?.url !== undefined && link.url !== '') return link
     await sleep(PUBLIC_LINK_RETRY_DELAY_MS)
   }
-
   return undefined
-}
-
-/** A PublicLink write is acknowledged only after its current files are registered in Datalake. */
-export async function preparePublicLinkForPrint (
-  client: Client & Pick<TxOperations, 'updateDoc'>,
-  doc: Doc
-): Promise<PublicLink | undefined> {
-  const link = await ensurePublicLink(client, doc)
-  if (link === undefined) return undefined
-  await client.updateDoc(guest.class.PublicLink, link.space, link._id, { revokable: link.revokable })
-  // Synchronization can retire a permanently revoked link. Creating its replacement also
-  // waits for registration; never send the retired URL to Chromium.
-  return await ensurePublicLink(client, doc)
 }
 
 async function getObjectLocation (client: Client, obj: Doc): Promise<Location> {
@@ -125,7 +103,7 @@ export async function printAll (
     options.onProgress(i + 1, docs.length)
     const doc = docs[i]
     try {
-      const link = await preparePublicLinkForPrint(client, doc)
+      const link = await ensurePublicLink(client, doc)
       if (link?.url === undefined || link.url === '') {
         const title = await getDocTitleForPdf(client, doc._id, doc._class, doc).catch(() => 'document.pdf')
         results.push({

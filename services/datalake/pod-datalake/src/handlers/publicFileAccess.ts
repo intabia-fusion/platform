@@ -44,17 +44,6 @@ export function publicFileAccessRouter (registry: PublicFileAccess): Router {
     }
     next()
   })
-  router.get('/:workspace', (req, res, next) => {
-    const after = req.query.after ?? ''
-    if (!validate(req.params.workspace) || typeof after !== 'string' || after.length > 255) {
-      next(new ApiError(400, 'Invalid cursor or workspace'))
-      return
-    }
-    void registry
-      .activeLinks(req.params.workspace, after)
-      .then((links) => res.json(links))
-      .catch(next)
-  })
   router.get('/:workspace/:linkId', (req, res, next) => {
     void registry
       .state(req.params.workspace, req.params.linkId)
@@ -76,16 +65,6 @@ export function publicFileAccessRouter (registry: PublicFileAccess): Router {
     void registry
       .revoke(req.params.workspace, req.params.linkId, req.body?.revision)
       .then(() => res.sendStatus(204))
-      .catch(next)
-  })
-  router.get('/:workspace/:linkId/files/:blobId', (req, res, next) => {
-    if (!validName(req.params.blobId)) {
-      next(new ApiError(400, 'Invalid blob'))
-      return
-    }
-    void registry
-      .canRead(req.params.workspace, req.params.linkId, req.params.blobId)
-      .then((allowed) => res.json({ allowed }))
       .catch(next)
   })
   return router

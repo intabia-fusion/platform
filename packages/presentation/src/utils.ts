@@ -84,7 +84,6 @@ import { get, writable } from 'svelte/store'
 import { type KeyedAttribute } from '.'
 import { OptimizeQueryMiddleware, type PresentationPipeline, PresentationPipelineImpl } from './pipeline'
 import plugin, { type ClientHook } from './plugin'
-import { setPublicFileCookie } from './publicFiles'
 
 export { reduceCalls } from '@hcengineering/core'
 
@@ -1147,17 +1146,6 @@ export function setPresentationCookie (token: string, workspaceUuid: WorkspaceUu
   const cookieName = encodeURIComponent(plugin.metadata.Token.replaceAll(':', '-'))
   const cookieValue = encodeURIComponent(token)
 
-  const extra = token === '' ? undefined : decodeTokenPayload(token).extra
-  if (extra?.guest === 'true' && typeof extra.linkId === 'string') {
-    setPublicFileCookie(
-      cookieValue,
-      workspaceUuid,
-      extra.linkId,
-      getMetadata(plugin.metadata.DatalakeUrl) ?? '/_datalake'
-    )
-    return
-  }
-
   const paths: string[] = []
   const storage = getMetadata(plugin.metadata.FileStorage)
   if (storage !== undefined) {
@@ -1170,7 +1158,7 @@ export function setPresentationCookie (token: string, workspaceUuid: WorkspaceUu
   }
 
   const previewUrl = getMetadata(plugin.metadata.PreviewUrl)
-  if (previewUrl !== undefined && previewUrl !== '') {
+  if (previewUrl !== undefined && previewUrl !== '' && decodeTokenPayload(token).extra?.guest !== 'true') {
     try {
       paths.push(`${new URL(previewUrl, window.location.origin).pathname.replace(/\/+$/, '')}/${workspaceUuid}`)
     } catch {
