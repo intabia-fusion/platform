@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021, 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -29,7 +30,7 @@ import type {
 import core, { hasAccountRole } from '@hcengineering/core'
 import login from '@hcengineering/login'
 import { getMetadata, getResource, setMetadata } from '@hcengineering/platform'
-import presentation, { closeClient, getClient, setPresentationCookie } from '@hcengineering/presentation'
+import presentation, { clearPresentationCookies, closeClient, getClient } from '@hcengineering/presentation'
 import {
   closePanel,
   getCurrentLocation,
@@ -249,10 +250,7 @@ export async function logOut (): Promise<void> {
     await getAccountClient(accountsUrl).deleteCookie()
   } catch (error) {}
 
-  const currentWorkspace = getMetadata(presentation.metadata.WorkspaceUuid)
-  if (currentWorkspace !== undefined) {
-    setPresentationCookie('', currentWorkspace)
-  }
+  clearPresentationCookies()
 
   setMetadata(presentation.metadata.Token, null)
   setMetadata(presentation.metadata.WorkspaceUuid, null)

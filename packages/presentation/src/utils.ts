@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -1139,19 +1140,47 @@ export function isSpaceClass (_class: Ref<Class<Doc>>): boolean {
   return client.getHierarchy().isDerived(_class, core.class.Space)
 }
 
+const presentationCookieIndex = 'presentation:workspace-cookie:'
+
 export function setPresentationCookie (token: string, workspaceUuid: WorkspaceUuid): void {
   const cookieName = encodeURIComponent(plugin.metadata.Token.replaceAll(':', '-'))
   const cookieValue = encodeURIComponent(token)
 
+  const paths: string[] = []
   const storage = getMetadata(plugin.metadata.FileStorage)
   if (storage !== undefined) {
     let path = `/files/${workspaceUuid}`
     try {
       path = storage.getCookiePath(workspaceUuid)
     } catch {}
-
     const normalized = path.startsWith('/') ? path : `/${path}`
-    document.cookie = `${cookieName}=${cookieValue}; path=${normalized}`
+    paths.push(normalized)
+  }
+
+  const previewUrl = getMetadata(plugin.metadata.PreviewUrl)
+  if (previewUrl !== undefined && previewUrl !== '') {
+    try {
+      paths.push(`${new URL(previewUrl, window.location.origin).pathname.replace(/\/+$/, '')}/${workspaceUuid}`)
+    } catch {
+      // A malformed url is not worth a broken session: the storage cookie still works.
+    }
+  }
+  for (const path of paths) {
+    localStorage.setItem(`${presentationCookieIndex}${path}`, '')
+    document.cookie = `${cookieName}=${cookieValue}; path=${path}`
+  }
+}
+
+export function clearPresentationCookies (): void {
+  const baseName = encodeURIComponent(plugin.metadata.Token.replaceAll(':', '-'))
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(presentationCookieIndex)) continue
+    // Reject cookie attribute separators and control characters from the persisted index.
+    // eslint-disable-next-line no-control-regex
+    const match = key.slice(presentationCookieIndex.length).match(/^(\/[^;\x00-\x1f\x7f]*)$/)
+    if (match === null) continue
+    document.cookie = `${baseName}=; path=${match[1]}; max-age=0`
+    localStorage.removeItem(key)
   }
 }
 

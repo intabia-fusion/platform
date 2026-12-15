@@ -1,5 +1,10 @@
 import { type Token, decodeToken } from '@hcengineering/server-token'
+import { systemAccountUuid } from '@hcengineering/core'
 import { type IncomingHttpHeaders } from 'http'
+
+export function hasWorkspaceAccess (token: Token, workspace: string): boolean {
+  return token.account === systemAccountUuid || token.workspace === workspace
+}
 
 const extractCookieTokens = (cookie?: string): string[] => {
   if (cookie === undefined || cookie === null) {

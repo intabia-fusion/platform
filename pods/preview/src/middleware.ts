@@ -16,7 +16,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import { MeasureContext, systemAccountUuid } from '@hcengineering/core'
-import { extractToken } from '@hcengineering/server-client'
+import { extractToken, hasWorkspaceAccess } from '@hcengineering/server-client'
 import { Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, type RequestHandler, type ErrorRequestHandler } from 'express'
 import { BadRequestError, HttpError, ToolError } from './error'
@@ -53,10 +53,11 @@ export const withAdminAuthorization = (req: RequestWithAuth, res: Response, next
   }
 }
 
+// Preview only reads, so a guest of a public link and a readonly account are served too.
 export const withAuthorization = (req: RequestWithAuth, res: Response, next: NextFunction): void => {
   try {
     const token = extractToken(req.headers)
-    if (token == null || token.extra?.guest === 'true' || token.extra?.readonly === 'true') {
+    if (token == null) {
       throw new HttpError(401, 'Unauthorized')
     }
     req.token = token
@@ -71,7 +72,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // The storage client puts the workspace into the url as it is: fetch turns "./<uuid>" into
 // the same blob under another key. A name of "." or ".." is resolved the same way.
-export const withBlob = (req: Request, _res: Response, next: NextFunction): void => {
+export const withBlob = (req: RequestWithAuth, _res: Response, next: NextFunction): void => {
   const { workspace, name } = req.params
   if (!UUID.test(workspace)) {
     next(new BadRequestError('Invalid workspace'))
@@ -79,6 +80,10 @@ export const withBlob = (req: Request, _res: Response, next: NextFunction): void
   }
   if (name === '.' || name === '..') {
     next(new BadRequestError('Invalid blob name'))
+    return
+  }
+  if (req.token === undefined || !hasWorkspaceAccess(req.token, workspace)) {
+    next(new HttpError(401, 'Unauthorized'))
     return
   }
   next()

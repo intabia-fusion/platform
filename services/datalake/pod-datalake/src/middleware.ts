@@ -15,7 +15,7 @@
 //
 
 import { readOnlyGuestAccountUuid, systemAccountUuid } from '@hcengineering/core'
-import { extractToken } from '@hcengineering/server-client'
+import { extractToken, hasWorkspaceAccess } from '@hcengineering/server-client'
 import { ADMIN_SESSION_TTL_SEC, hasAdminSession, Token } from '@hcengineering/server-token'
 import { type Response, type Request, type NextFunction, RequestHandler } from 'express'
 import { validate } from 'uuid'
@@ -109,11 +109,7 @@ export const withWorkspace = (req: RequestWithAuth, res: Response, next: NextFun
   }
   // If authorization is not enforced allow any workspace
   if (req.token != null) {
-    const hasWorkspaceAccess =
-      (req.token.workspace as string) === req.params.workspace ||
-      req.token.account === systemAccountUuid ||
-      req.token.extra?.admin === 'true'
-    if (!hasWorkspaceAccess) {
+    if (!hasWorkspaceAccess(req.token, req.params.workspace) && req.token.extra?.admin !== 'true') {
       throw new ApiError(401, 'Unauthorized')
     }
   }
@@ -132,11 +128,7 @@ export const withBlob = (req: RequestWithAuth, res: Response, next: NextFunction
   }
   // If authorization is not enforced allow any workspace
   if (req.token != null) {
-    const hasWorkspaceAccess =
-      (req.token.workspace as string) === req.params.workspace ||
-      req.token.account === systemAccountUuid ||
-      req.token.extra?.admin === 'true'
-    if (!hasWorkspaceAccess) {
+    if (!hasWorkspaceAccess(req.token, req.params.workspace) && req.token.extra?.admin !== 'true') {
       throw new ApiError(401, 'Unauthorized')
     }
   }

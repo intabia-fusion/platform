@@ -16,7 +16,7 @@
 import { readOnlyGuestAccountUuid, systemAccountUuid, type PersonUuid, type WorkspaceUuid } from '@hcengineering/core'
 import { generateToken } from '@hcengineering/server-token'
 import { extractToken, readToken } from '@hcengineering/server-client'
-import { withAuthorization, withWorkspace, RequestWithAuth } from '../middleware'
+import { withAuthorization, withBlob, withWorkspace, RequestWithAuth } from '../middleware'
 import { Response, NextFunction } from 'express'
 
 // Mock the ApiError
@@ -33,6 +33,31 @@ jest.mock('../error', () => ({
 describe('middleware', () => {
   const accountUuid = '85da8aa0-7334-41bc-b69f-5f05ce88483c' as PersonUuid
   const workspaceUuid = '71ac4d19-6dff-49e4-9618-259d0321a2a3' as WorkspaceUuid
+
+  it.each([
+    ['workspace', withWorkspace],
+    ['blob', withBlob]
+  ])('checks workspace access for %s', (_name, middleware) => {
+    const otherWorkspace = '44f0d558-3261-44bf-936a-114a6a7f31e7' as WorkspaceUuid
+    const next = jest.fn()
+    const req = { params: { workspace: workspaceUuid, name: 'blob' } } as unknown as RequestWithAuth
+    const res: Partial<Response> = {}
+
+    req.token = extractToken({ authorization: `Bearer ${generateToken(accountUuid, otherWorkspace, {})}` })
+    expect(() => {
+      middleware(req, res as Response, next)
+    }).toThrow('Unauthorized')
+
+    req.token = extractToken({ authorization: `Bearer ${generateToken(accountUuid, workspaceUuid, {})}` })
+    middleware(req, res as Response, next)
+    req.token = extractToken({ authorization: `Bearer ${generateToken(systemAccountUuid, otherWorkspace, {})}` })
+    middleware(req, res as Response, next)
+    req.token = extractToken({
+      authorization: `Bearer ${generateToken(accountUuid, otherWorkspace, { admin: 'true' })}`
+    })
+    middleware(req, res as Response, next)
+    expect(next).toHaveBeenCalledTimes(3)
+  })
 
   describe('extractToken with multiple cookies', () => {
     it('should prefer token with workspace over token without workspace', () => {
