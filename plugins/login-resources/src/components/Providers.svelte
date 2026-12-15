@@ -1,3 +1,19 @@
+<!--
+//
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+-->
 <script lang="ts">
   import { concatLink } from '@hcengineering/core'
   import platform, { getMetadata } from '@hcengineering/platform'
@@ -18,7 +34,7 @@
 
   interface Provider {
     name: string
-    component: AnySvelteComponent
+    component?: AnySvelteComponent
     displayName?: string
   }
 
@@ -27,6 +43,8 @@
     github: Github,
     openid: OpenId
   }
+
+  const providerMarks: Record<string, string> = { vk: 'VK', yandex: 'Я' }
 
   let enabledProviders: Provider[] = []
 
@@ -39,7 +57,7 @@
             ...provider,
             component
           }
-        })
+        }).filter((provider) => provider.component != null || providerMarks[provider.name] != null)
       })
     } else {
       enabledProviders = [
@@ -64,18 +82,27 @@
     const autoJoin = location.query?.autoJoin !== undefined
     const navigateUrl = location.query?.navigateUrl
     const accountsUrl = getMetadata(login.metadata.AccountsUrl) ?? ''
-    let path = `/auth/${provider.name}`
+    const query = new URLSearchParams()
+    if (providerMarks[provider.name] != null) {
+      query.set('entry', location.path[1] ?? 'login')
+    }
     if (inviteId != null) {
-      path += `?inviteId=${inviteId}`
+      query.set('inviteId', inviteId)
       if (autoJoin) {
-        path += '&autoJoin'
-      }
-      if (navigateUrl != null) {
-        path += `&navigateUrl=${navigateUrl}`
+        query.set('autoJoin', '')
+        if (providerMarks[provider.name] != null) {
+          const firstName = location.query?.firstName
+          const lastName = location.query?.lastName
+          if (firstName != null) query.set('firstName', firstName)
+          if (lastName != null) query.set('lastName', lastName)
+        }
       }
     }
+    if (navigateUrl != null && (inviteId != null || providerMarks[provider.name] != null)) {
+      query.set('navigateUrl', navigateUrl)
+    }
 
-    return concatLink(accountsUrl, path)
+    return concatLink(accountsUrl, `/auth/${provider.name}${query.size > 0 ? '?' + query.toString() : ''}`)
   }
 
   function handleProviderClick (provider: Provider): void {
@@ -91,7 +118,7 @@
 
 {#if enabledProviders.length > 0}
   <div class="container">
-    <Label label={login.string.SignInVia} />
+    <span class="provider-caption"><Label label={login.string.SignInVia} /></span>
     {#each enabledProviders as provider}
       <a
         class="provider-icon"
@@ -104,7 +131,13 @@
           else handleProviderClick(provider)
         }}
       >
-        <span aria-hidden="true"><svelte:component this={provider.component} /></span>
+        {#if provider.component != null}
+          <span class="provider-art" aria-hidden="true"><svelte:component this={provider.component} /></span>
+        {:else}
+          <span class="provider-art provider-mark" class:vk={provider.name === 'vk'} aria-hidden="true">
+            {providerMarks[provider.name]}
+          </span>
+        {/if}
         <Label
           className="visually-hidden"
           label={login.string.ContinueWith}
@@ -122,7 +155,11 @@
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    row-gap: 0.125rem;
+  }
+
+  .provider-caption {
+    margin-inline-end: 0.25rem;
   }
 
   .provider-icon {
@@ -143,6 +180,26 @@
     &[aria-disabled='true'] {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+  }
+
+  .provider-art {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .provider-mark {
+    border-radius: 0.375rem;
+    background: #e52d23;
+    color: #fff;
+    font-size: 1.25rem;
+    font-weight: 700;
+
+    &.vk {
+      background: #0077ff;
+      font-size: 0.875rem;
     }
   }
 

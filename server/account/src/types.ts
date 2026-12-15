@@ -28,6 +28,7 @@ import {
   type Person as BasePerson,
   type PersonId,
   type PersonUuid,
+  type SocialKey,
   type SocialId as SocialIdBase,
   type SocialIdType,
   type UsageStatus,
@@ -623,6 +624,13 @@ export interface AccountDB {
     blocked: boolean
     password?: { hash: Buffer, salt: Buffer }
   }) => Promise<{ account: AccountUuid, socialId: PersonId }>
+  createProviderAccount: (data: {
+    socialId: SocialKey
+    email: string
+    firstName: string
+    lastName: string
+    onboarding?: OnboardingState
+  }) => Promise<PersonId | undefined>
   insertLicensedAccount: (account: Account, technical?: boolean) => Promise<void>
   setLicensedAccountBlocked: (account: AccountUuid, blocked: boolean) => Promise<void>
   countLicensedAccounts: () => Promise<number>

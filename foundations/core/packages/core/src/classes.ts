@@ -1000,6 +1000,8 @@ export enum SocialIdType {
   GOOGLE = 'google',
   PHONE = 'phone',
   OIDC = 'oidc',
+  VK = 'vk',
+  YANDEX = 'yandex',
   HULY = 'huly',
   TELEGRAM = 'telegram',
   HULY_ASSISTANT = 'huly-assistant',

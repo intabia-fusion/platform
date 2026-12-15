@@ -422,8 +422,11 @@
         "TRUSTED_PROXY_HOPS",
         "USE_PARENT_DOMAIN_FOR_COOKIES",
         "VERSION",
+        "VK_CLIENT_ID",
         "WORKSPACE_LIMIT_PER_USER",
-        "WS_LIVENESS_DAYS"
+        "WS_LIVENESS_DAYS",
+        "YANDEX_CLIENT_ID",
+        "YANDEX_CLIENT_SECRET"
       ],
       "own": [
         "BRANDING_PATH",
@@ -510,8 +513,11 @@
         "TRANSACTOR_URL",
         "TRUSTED_PROXY_HOPS",
         "USE_PARENT_DOMAIN_FOR_COOKIES",
+        "VK_CLIENT_ID",
         "WORKSPACE_LIMIT_PER_USER",
-        "WS_LIVENESS_DAYS"
+        "WS_LIVENESS_DAYS",
+        "YANDEX_CLIENT_ID",
+        "YANDEX_CLIENT_SECRET"
       ],
       "unresolved": [],
       "via": {
@@ -599,8 +605,11 @@
           "TRUSTED_PROXY_HOPS",
           "USE_PARENT_DOMAIN_FOR_COOKIES",
           "VERSION",
+          "VK_CLIENT_ID",
           "WORKSPACE_LIMIT_PER_USER",
-          "WS_LIVENESS_DAYS"
+          "WS_LIVENESS_DAYS",
+          "YANDEX_CLIENT_ID",
+          "YANDEX_CLIENT_SECRET"
         ],
         "index": []
       }
@@ -7910,12 +7919,15 @@
         "USE_PARENT_DOMAIN_FOR_COOKIES",
         "USE_RESERVE_CTX",
         "VERSION",
+        "VK_CLIENT_ID",
         "WAIT_TIMEOUT",
         "WEB_PUSH_URL",
         "WORKSPACES_OVERRIDE",
         "WORKSPACE_LIMIT_PER_USER",
         "WS_LIVENESS_DAYS",
-        "WS_OPERATION"
+        "WS_OPERATION",
+        "YANDEX_CLIENT_ID",
+        "YANDEX_CLIENT_SECRET"
       ],
       "own": [
         "ACCOUNTS_URL",
@@ -8049,12 +8061,15 @@
         "USE_PARENT_DOMAIN_FOR_COOKIES",
         "USE_RESERVE_CTX",
         "VERSION",
+        "VK_CLIENT_ID",
         "WAIT_TIMEOUT",
         "WEB_PUSH_URL",
         "WORKSPACES_OVERRIDE",
         "WORKSPACE_LIMIT_PER_USER",
         "WS_LIVENESS_DAYS",
-        "WS_OPERATION"
+        "WS_OPERATION",
+        "YANDEX_CLIENT_ID",
+        "YANDEX_CLIENT_SECRET"
       ],
       "unresolved": [],
       "via": {
@@ -8189,12 +8204,15 @@
           "USE_PARENT_DOMAIN_FOR_COOKIES",
           "USE_RESERVE_CTX",
           "VERSION",
+          "VK_CLIENT_ID",
           "WAIT_TIMEOUT",
           "WEB_PUSH_URL",
           "WORKSPACES_OVERRIDE",
           "WORKSPACE_LIMIT_PER_USER",
           "WS_LIVENESS_DAYS",
-          "WS_OPERATION"
+          "WS_OPERATION",
+          "YANDEX_CLIENT_ID",
+          "YANDEX_CLIENT_SECRET"
         ],
         "index": []
       }

@@ -483,6 +483,18 @@ function checkEmailOtp (state: EmailOtpState, code: string, now: number): boolea
   return false
 }
 
+/** Consume an email code as proof of email ownership, without opening a session or creating an account. */
+export async function confirmProviderEmailOtp (db: AccountDB, email: string, code: string): Promise<void> {
+  const valid = await db.withEmailOtp(email, async (state) => {
+    if (!checkEmailOtp(state, code, Date.now())) return false
+    state.code = null
+    state.misses = 0
+    state.missedOn = 0
+    return true
+  })
+  if (!valid) throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
+}
+
 export async function confirmEmailOtp (
   ctx: MeasureContext,
   db: AccountDB,

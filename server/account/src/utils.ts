@@ -2241,13 +2241,24 @@ export async function loginOrSignUpWithProvider (
       value: normalizeValue(socialId.value)
     }
 
+    const directOAuth = socialId.type === SocialIdType.VK || socialId.type === SocialIdType.YANDEX
     // Find if any of the target/email social ids exist
     const targetSocialId = await db.socialId.findOne(normalizedSocialId)
     const emailSocialId =
       normalizedEmail !== ''
         ? await db.socialId.findOne({ type: SocialIdType.EMAIL, value: normalizedEmail })
         : undefined
-    let personUuid = targetSocialId?.personUuid ?? emailSocialId?.personUuid
+    if (
+      directOAuth &&
+      targetSocialId != null &&
+      emailSocialId != null &&
+      targetSocialId.personUuid !== emailSocialId.personUuid
+    ) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    }
+    // A pending email on another account is only a claim until that account confirms it.
+    const matchingEmail = directOAuth && (emailSocialId?.verifiedOn ?? 0) <= 0 ? undefined : emailSocialId
+    let personUuid = targetSocialId?.personUuid ?? matchingEmail?.personUuid
     const account = personUuid == null ? null : await db.account.findOne({ uuid: personUuid as AccountUuid })
 
     if (account == null) {
@@ -2260,10 +2271,23 @@ export async function loginOrSignUpWithProvider (
       if (invite?.email != null && invite.email !== '') {
         const recipient = cleanEmail(invite.email)
         const matchesProvider =
-          recipient === normalizedEmail && (emailSocialId == null || emailSocialId.personUuid === personUuid)
+          recipient === normalizedEmail && (matchingEmail == null || matchingEmail.personUuid === personUuid)
         if (!matchesProvider && (personUuid == null || !(await hasVerifiedEmail(db, personUuid, recipient)))) {
           throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
         }
+      }
+      if (directOAuth) {
+        const id = await db.createProviderAccount({
+          socialId: normalizedSocialId,
+          email: normalizedEmail,
+          firstName: first,
+          lastName: last,
+          onboarding: invite === undefined ? undefined : { intent: { kind: 'invite', inviteId: invite.id }, stage: 'name' }
+        })
+        const result = await loginOrSignUpWithProvider(
+          ctx, db, branding, normalizedEmail, first, last, normalizedSocialId, true, consentAccepted, invite
+        )
+        return result !== null && id !== undefined ? { ...result, socialId: id } : result
       }
     }
 
