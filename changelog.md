@@ -2,6 +2,12 @@
 
 Changelog.
 
+## [0.8.87] - 2026-12-16
+
+* 🚀 FEATURES: · FUSIO-1639: Show remaining time on board cards and indicate the sort direction in board settings ([#689](https://github.com/hcengineering/platform/issues/689))
+* 🐛 BUG FIXES: · FUSIO-1708: Check document images before printing to PDF and restrict guest file access to the shared object ([#692](https://github.com/hcengineering/platform/issues/692)) · FUSIO-1721: Prevent false status order warnings during renaming ([#711](https://github.com/hcengineering/platform/issues/711)) · FUSIO-1674: Fix folder paths and file version sorting in Drive ([#665](https://github.com/hcengineering/platform/issues/665)) · FUSIO-1639: Preserve the selected task sort order and keep manual board ordering stable ([#689](https://github.com/hcengineering/platform/issues/689))
+* 🧩 OTHER: · FUSIO-1379: Migrate the AI bot email address to ai.bot@platform ([#645](https://github.com/hcengineering/platform/issues/645))
+
 ## [0.8.86] - 2026-12-15
 
 * 🚀 FEATURES: · FUSIO-776: Add PostgreSQL load benchmarks and OpenObserve telemetry export ([#342](https://github.com/hcengineering/platform/issues/342))
