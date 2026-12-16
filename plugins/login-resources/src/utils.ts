@@ -849,10 +849,11 @@ export async function afterConfirm (clearQuery = false, navigateUrl?: string): P
     return
   }
 
-  const result = (await selectWorkspace(target.url, null))[1]
+  const returnUrl = locationToUrl(getCurrentLocation())
+  const [, result] = await selectWorkspace(target.url, null)
   if (result != null) {
     navigateToWorkspace(target.url, result, target.url === requested ? navigateUrl : undefined, clearQuery)
-  } else if (requested === target.url) {
+  } else if (returnUrl === locationToUrl(getCurrentLocation())) {
     goTo('selectWorkspace', clearQuery)
   }
 }

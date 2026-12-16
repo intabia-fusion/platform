@@ -29,37 +29,34 @@
   import Github from './icons/Github.svelte'
   import Google from './icons/Google.svelte'
   import OpenId from './icons/OpenId.svelte'
+  import VkId from './icons/VkId.svelte'
+  import YandexId from './icons/YandexId.svelte'
 
   export let disabled = false
 
   interface Provider {
     name: string
-    component?: AnySvelteComponent
+    component: AnySvelteComponent
     displayName?: string
   }
 
-  const providerMap: Record<string, AnySvelteComponent> = {
+  const providerMap: Record<string, AnySvelteComponent | undefined> = {
     google: Google,
     github: Github,
-    openid: OpenId
+    openid: OpenId,
+    vk: VkId,
+    yandex: YandexId
   }
-
-  const providerMarks: Record<string, string> = { vk: 'VK', yandex: 'Я' }
 
   let enabledProviders: Provider[] = []
 
   onMount(() => {
     if (getMetadata(platform.metadata.DevModel) !== true) {
       void getProviders().then((res: ProviderInfo[]) => {
-        enabledProviders = res
-          .map((provider) => {
-            const component = providerMap[provider.name]
-            return {
-              ...provider,
-              component
-            }
-          })
-          .filter((provider) => provider.component != null || providerMarks[provider.name] != null)
+        enabledProviders = res.flatMap((provider) => {
+          const component = providerMap[provider.name]
+          return component === undefined ? [] : [{ ...provider, component }]
+        })
       })
     } else {
       enabledProviders = [
@@ -84,15 +81,16 @@
     const autoJoin = location.query?.autoJoin !== undefined
     const navigateUrl = location.query?.navigateUrl
     const accountsUrl = getMetadata(login.metadata.AccountsUrl) ?? ''
+    const supportsReturnContext = provider.name === 'vk' || provider.name === 'yandex'
     const query = new URLSearchParams()
-    if (providerMarks[provider.name] != null) {
+    if (supportsReturnContext) {
       query.set('entry', location.path[1] ?? 'login')
     }
     if (inviteId != null) {
       query.set('inviteId', inviteId)
       if (autoJoin) {
         query.set('autoJoin', '')
-        if (providerMarks[provider.name] != null) {
+        if (supportsReturnContext) {
           const firstName = location.query?.firstName
           const lastName = location.query?.lastName
           if (firstName != null) query.set('firstName', firstName)
@@ -100,7 +98,7 @@
         }
       }
     }
-    if (navigateUrl != null && (inviteId != null || providerMarks[provider.name] != null)) {
+    if (navigateUrl != null && (inviteId != null || supportsReturnContext)) {
       query.set('navigateUrl', navigateUrl)
     }
 
@@ -121,32 +119,30 @@
 {#if enabledProviders.length > 0}
   <div class="container">
     <span class="provider-caption"><Label label={login.string.SignInVia} /></span>
-    {#each enabledProviders as provider}
-      <a
-        class="provider-icon"
-        href={disabled ? undefined : getLink(provider)}
-        aria-disabled={disabled}
-        tabindex={disabled ? -1 : undefined}
-        title={provider.displayName ?? provider.name}
-        on:click={(event) => {
-          if (disabled) event.preventDefault()
-          else handleProviderClick(provider)
-        }}
-      >
-        {#if provider.component != null}
+    <div class="provider-buttons">
+      {#each enabledProviders as provider}
+        <a
+          class="provider-icon"
+          class:vk-button={provider.name === 'vk'}
+          class:yandex-button={provider.name === 'yandex'}
+          href={disabled ? undefined : getLink(provider)}
+          aria-disabled={disabled}
+          tabindex={disabled ? -1 : undefined}
+          title={provider.displayName ?? provider.name}
+          on:click={(event) => {
+            if (disabled) event.preventDefault()
+            else handleProviderClick(provider)
+          }}
+        >
           <span class="provider-art" aria-hidden="true"><svelte:component this={provider.component} /></span>
-        {:else}
-          <span class="provider-art provider-mark" class:vk={provider.name === 'vk'} aria-hidden="true">
-            {providerMarks[provider.name]}
-          </span>
-        {/if}
-        <Label
-          className="visually-hidden"
-          label={login.string.ContinueWith}
-          params={{ provider: provider.displayName ?? provider.name }}
-        />
-      </a>
-    {/each}
+          <Label
+            className="visually-hidden"
+            label={login.string.ContinueWith}
+            params={{ provider: provider.displayName ?? provider.name }}
+          />
+        </a>
+      {/each}
+    </div>
   </div>
 {/if}
 
@@ -157,11 +153,20 @@
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
+    column-gap: 0.25rem;
     row-gap: 0.125rem;
   }
 
   .provider-caption {
     margin-inline-end: 0.25rem;
+  }
+
+  .provider-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 0.125rem 0.25rem;
   }
 
   .provider-icon {
@@ -174,8 +179,12 @@
     color: var(--login-content-color, var(--theme-content-color));
     text-decoration: none;
 
-    &:hover,
     &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+
+    &:hover {
       background: var(--theme-button-hovered);
     }
 
@@ -185,24 +194,35 @@
     }
   }
 
+  .vk-button {
+    box-sizing: border-box;
+    width: 64px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    background: #fff;
+
+    &:hover {
+      background: #f5f5f7;
+    }
+  }
+
+  .yandex-button {
+    border-radius: 12px;
+
+    &:hover {
+      background: transparent;
+    }
+
+    .provider-art {
+      width: 100%;
+      height: 100%;
+    }
+  }
+
   .provider-art {
     display: grid;
     place-items: center;
     width: 2rem;
     height: 2rem;
-  }
-
-  .provider-mark {
-    border-radius: 0.375rem;
-    background: #e52d23;
-    color: #fff;
-    font-size: 1.25rem;
-    font-weight: 700;
-
-    &.vk {
-      background: #0077ff;
-      font-size: 0.875rem;
-    }
   }
 
   .provider-icon :global(.visually-hidden) {
