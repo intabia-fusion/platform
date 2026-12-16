@@ -36,6 +36,7 @@ import {
   readOnlyGuestAccountUuid
 } from '@hcengineering/core'
 import platform, { getMetadata, PlatformError, Severity, Status, unknownError } from '@hcengineering/platform'
+import isUUID from 'validator/lib/isUUID'
 import {
   decodeAdminToken,
   decodeTokenVerbose,
@@ -120,6 +121,8 @@ import type {
   WorkspaceActivityPoint,
   WorkspaceMemberDetails,
   AccountActivityStats,
+  AccountAccess,
+  Meta,
   TierLimits
 } from './types'
 import {
@@ -150,6 +153,7 @@ import {
   doMergeAccounts,
   assignableRoles,
   sendOperationOtp,
+  recordAccountAccess,
   logAdminAction,
   notifyWorkspaceDeleted,
   notifyWorkspaceDeletionCancelled,
@@ -319,19 +323,46 @@ export async function getAccountActivityStats (
   return await db.getAccountActivityStats(params.account, params.from)
 }
 
+/** The selected account's last ten authentication events, for the admin panel. */
+export async function getAccountAccessHistory (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  params: { account: AccountUuid }
+): Promise<AccountAccess[]> {
+  await checkAdminRead(ctx, db, token)
+  if (typeof params.account !== 'string' || !isUUID(params.account)) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+  const rows = await db.accountAccess.find({ accountUuid: params.account }, { createdOn: 'descending' }, 10)
+  // IP and User-Agent are PII: record which admin read them.
+  await logAdminAction(ctx, db, token, 'read_account_access', params.account)
+  return rows.map(({ accountUuid, ip, userAgent, operation, createdOn }) => ({
+    accountUuid,
+    ip,
+    userAgent,
+    operation,
+    createdOn
+  }))
+}
+
 export async function requestAdminOperationOtp (
   ctx: MeasureContext,
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  _params: Record<string, unknown>
+  _params: Record<string, unknown>,
+  meta?: Meta
 ): Promise<OtpInfo> {
   const decoded = await checkHumanAdminLogin(ctx, db, token)
   if (decoded.extra?.adminSession === 'true') {
     requireAdminSession(ctx, token)
     return await sendAdminOtp(ctx, db, branding, decoded.extra.adminEmail, 'operation')
   }
-  return await sendOperationOtp(ctx, db, branding, token, 'admin')
+  const result = await sendOperationOtp(ctx, db, branding, token, 'admin')
+  await recordAccountAccess(ctx, db, decoded.account, meta)
+  return result
 }
 
 /**
@@ -343,10 +374,14 @@ export async function verifyAdminSession (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  params: { otpCode: string }
+  params: { otpCode: string },
+  meta?: Meta
 ): Promise<{ account: AccountUuid, token: string }> {
   const { account, extra } = await checkHumanAdminLogin(ctx, db, token)
   await verifyAdminOtpLimited(ctx, db, token, params.otpCode)
+  if (extra?.adminSession !== 'true') {
+    await recordAccountAccess(ctx, db, account, meta)
+  }
   const mfaAt = String(Math.floor(Date.now() / 1000))
   await logAdminAction(ctx, db, token, 'admin_session')
   return { account, token: generateToken(account, undefined, { ...extra, mfaAt }) }
@@ -3065,6 +3100,7 @@ export type AccountServiceMethods =
   | 'getWorkspaceActivityStats'
   | 'getWorkspaceMembersInfo'
   | 'getAccountActivityStats'
+  | 'getAccountAccessHistory'
   | 'requestAdminOperationOtp'
   | 'verifyAdminSession'
   | 'adminSetMaintenance'
@@ -3159,6 +3195,7 @@ export function getServiceMethods (): Partial<Record<AccountServiceMethods, Acco
     getWorkspaceActivityStats: wrap(getWorkspaceActivityStats, true),
     getWorkspaceMembersInfo: wrap(getWorkspaceMembersInfo, true),
     getAccountActivityStats: wrap(getAccountActivityStats, true),
+    getAccountAccessHistory: wrap(getAccountAccessHistory, true),
     requestAdminOperationOtp: wrap(requestAdminOperationOtp, true),
     verifyAdminSession: wrap(verifyAdminSession),
     adminSetMaintenance: wrap(adminSetMaintenance, true),

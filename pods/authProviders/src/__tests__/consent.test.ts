@@ -26,7 +26,13 @@ import { consumeAuthState, encodeState, handleProviderAuth, safeParseAuthState }
 
 jest.mock('@hcengineering/account', () => ({
   joinWithProvider: jest.fn(),
-  loginOrSignUpWithProvider: jest.fn()
+  loginOrSignUpWithProvider: jest.fn(),
+  parseEnvInt: (value: string | undefined, fallback: number) => {
+    const parsed = Number.parseInt(value ?? '', 10)
+    return Number.isNaN(parsed) ? fallback : parsed
+  },
+  clientAddress: () => '',
+  recordAccountAccess: jest.fn()
 }))
 
 function cookies (): any {

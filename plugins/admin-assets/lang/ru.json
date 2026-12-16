@@ -284,6 +284,11 @@
     "StorageCanFree": "Можно освободить",
     "StorageObjects": "Объекты",
     "StorageEmpty": "Объектов для очистки нет.",
-    "StorageCalculate": "Рассчитать очистку"
+    "StorageCalculate": "Рассчитать очистку",
+    "AccessHistory": "История входов",
+    "AccessHistoryError": "Не удалось загрузить историю входов",
+    "NoAccessHistory": "Событий входа нет",
+    "IpAddress": "IP-адрес",
+    "Device": "Устройство"
   }
 }

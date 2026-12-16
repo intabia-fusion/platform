@@ -1,3 +1,5 @@
+additionalArguments:
+  - "--providers.kubernetescrd.allowCrossNamespace=true"
 service:
   type: NodePort
 ports:

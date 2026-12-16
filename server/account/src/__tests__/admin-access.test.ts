@@ -37,6 +37,7 @@ import {
   listAdminActions,
   adminReleaseSocialId,
   adminDeletePerson,
+  getAccountAccessHistory,
   getServiceMethods
 } from '../serviceOperations'
 
@@ -136,6 +137,29 @@ describe('billing read-only admin - read access', () => {
 
     setToken(REGULAR)
     await expect(listWorkspaces(mockCtx, db, mockBranding, mockToken, {})).rejects.toThrow(forbidden)
+  })
+
+  test('getAccountAccessHistory: admin session only, logs the PII read', async () => {
+    const account = '38b2375a-d255-46f7-95b3-d561f51664bf'
+    const rows = [{ accountUuid: account, ip: '203.0.113.7', userAgent: 'ua', operation: 'login', createdOn: 42 }]
+    const db = limiterDb({
+      accountAccess: { find: jest.fn().mockResolvedValue(rows) },
+      adminAction: { find: jest.fn().mockResolvedValue([]), insertOne: jest.fn() }
+    })
+
+    setToken(NO_SESSION)
+    await expect(
+      getAccountAccessHistory(mockCtx, db, mockBranding, mockToken, { account: account as any })
+    ).rejects.toThrow(forbidden)
+
+    setToken(ADMIN)
+    await expect(
+      getAccountAccessHistory(mockCtx, db, mockBranding, mockToken, { account: account as any })
+    ).resolves.toEqual(rows)
+    expect(db.accountAccess.find).toHaveBeenCalledWith({ accountUuid: account }, { createdOn: 'descending' }, 10)
+    expect(db.adminAction.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'read_account_access', target: account })
+    )
   })
 
   test('listWorkspaces: the github pod passes, a GitHub image guest token with its name does not', async () => {

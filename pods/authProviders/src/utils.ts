@@ -13,11 +13,36 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { AccountDB, joinWithProvider, LoginInfo, loginOrSignUpWithProvider } from '@hcengineering/account'
+import {
+  AccountDB,
+  clientAddress,
+  joinWithProvider,
+  LoginInfo,
+  loginOrSignUpWithProvider,
+  parseEnvInt,
+  recordAccountAccess,
+  type Meta
+} from '@hcengineering/account'
 import { BrandingMap, concatLink, getBranding, MeasureContext, SocialKey } from '@hcengineering/core'
 import { IncomingHttpHeaders } from 'http'
 import { randomBytes } from 'crypto'
 import qs from 'querystringify'
+
+const trustedProxyHops = parseEnvInt(process.env.TRUSTED_PROXY_HOPS, 1)
+
+/** The caller address and device of an OAuth route, for the account access log. */
+function accessMeta (request: any): Meta | undefined {
+  const req = request?.request
+  if (req == null) return undefined
+  const headers: IncomingHttpHeaders = req.headers ?? {}
+  const ip = typeof req.ip === 'string' ? req.ip : ''
+  const clientIp = clientAddress(headers, ip, trustedProxyHops)
+  const userAgent = headers['user-agent']
+  return {
+    clientIp: clientIp === '' ? undefined : clientIp,
+    userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 500) : undefined
+  }
+}
 
 export function getHost (headers: IncomingHttpHeaders): string | undefined {
   let host: string | undefined
@@ -190,6 +215,7 @@ export async function handleProviderAuth (
       })
       return concatLink(branding?.front ?? frontUrl, '/login')
     } else {
+      await recordAccountAccess(measureCtx, db, loginInfo.account, accessMeta(request), providerType)
       const origin = concatLink(branding?.front ?? frontUrl, '/login/auth')
       const queryObj: any = { token: loginInfo.token }
       if (state.autoJoin === true) {

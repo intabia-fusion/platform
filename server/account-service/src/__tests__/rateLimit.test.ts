@@ -12,7 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { apiKeyLoginLimiter, apiKeyLoginRateLimit, authLimiter, authRateLimit, clientKey } from '../rateLimit'
+import {
+  apiKeyLoginLimiter,
+  apiKeyLoginRateLimit,
+  authLimiter,
+  authRateLimit,
+  clientKey,
+  trustedClientAddress
+} from '../rateLimit'
 
 interface LimitCase {
   name: string
@@ -178,6 +185,14 @@ describe('clientKey', () => {
     expect(clientKey({ 'x-forwarded-for': ['1.1.1.1', '9.9.9.9'] }, '10.0.0.1')).toBe('9.9.9.9')
     expect(clientKey({}, '10.0.0.1')).toBe('10.0.0.1')
     expect(clientKey({ 'x-forwarded-for': '' }, '10.0.0.1')).toBe('10.0.0.1')
+  })
+})
+
+describe('trustedClientAddress', () => {
+  it('returns the raw address the trusted proxy appended, without the IPv6 /64 collapse', () => {
+    expect(trustedClientAddress({ 'x-forwarded-for': '1.1.1.1, 9.9.9.9' }, '10.0.0.1')).toBe('9.9.9.9')
+    expect(trustedClientAddress({ 'x-forwarded-for': '2001:db8:1:2::7' }, '10.0.0.1')).toBe('2001:db8:1:2::7')
+    expect(trustedClientAddress({}, '10.0.0.1')).toBe('10.0.0.1')
   })
 })
 

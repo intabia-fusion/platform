@@ -72,6 +72,45 @@ pnpm docker:build && pnpm -w stand:dev:up   # повторный push + helm upg
 pnpm -w stand:push dev && kubectl --context k3d-fusion -n fusion-dev rollout restart deployment
 ```
 
+## Почта и OTP на dev-стенде
+
+Письма стенд не отправляет наружу: account кладёт OTP в mailpit в `platform-base`
+(`secrets.platform.smtpHost: mailpit.platform-base.svc.cluster.local:1025` в
+`stands/dev/values.yaml`). Dev-стенд публикует UI через Traefik под своим хостом:
+
+```text
+https://dev.fusion.localhost:<https-порт>/_mailpit
+логин: admin / mailpit
+```
+
+Пароль (dev-only, не секрет) и bcrypt-хеш лежат в `stands/dev/values.yaml`; путь
+`/_mailpit` включён в `mailpit.path` там же, а `mailpit.webroot: /_mailpit` - в
+`stands/base/values.yaml`. После изменения этих values один раз выполните
+`pnpm -w stand:base:up` (webroot в поде mailpit) и `pnpm -w stand:dev:up k3d --no-push`
+(маршрут в стенде).
+
+Если маршрут не нужен или не поднялся, письма смотрят через port-forward:
+
+```bash
+kubectl --context k3d-fusion -n platform-base port-forward svc/mailpit 8025:8025
+# открыть http://127.0.0.1:8025/_mailpit
+```
+
+Для kind - `--context kind-fusion`; для внешнего кластера - контекст из `stand:configure`
+и namespace `platform-base` (или `global.baseNamespace` стенда). Если порт 8025 занят,
+взять другой локальный: `kubectl ... port-forward svc/mailpit 18025:8025` и открыть
+`http://127.0.0.1:18025/_mailpit`.
+
+Другие стенды получают такой маршрут, только если задать `mailpit.path` и
+`mailpit.auth` в их values; `mailpit.webroot` в базе общий для всех.
+
+Маршрут ссылается на сервис `mailpit` в `platform-base`, поэтому Traefik должен разрешать
+cross-namespace services: `--providers.kubernetescrd.allowCrossNamespace=true`. `stand:base:up`
+включает это для k3d через `HelmChartConfig`, для kind флаг лежит в
+`stands/kind/traefik.values.yaml` (уже установленный kind-Traefik нужно обновить вручную).
+На чужом/existing кластере включите флаг сами: иначе Traefik молча отдаст `/_mailpit`
+фронтенду, а в его логах будет `service platform-base/mailpit not in the parent resource namespace`.
+
 ## Пауза и resume dev-стенда
 
 `stand:dev:pause` масштабирует в 0 все Deployments и StatefulSets namespace
@@ -117,7 +156,7 @@ pause не трогает контейнер webpack dev-front (`fusion-dev-fron
 | redis 8.0.2 | `internal` Deployment | `external`/`disabled` |
 | otel-collector + Prometheus | enabled, общие на все стенды | OTLP :4318 -> `otel-collector:8889` -> Prometheus; UI `https://prometheus.fusion.localhost:<https-порт>`; ручной runbook: [docs/observability.md](docs/observability.md) |
 | sealed-secrets | только non-k3d или `SEALED_SECRETS=1` | контроллер для запечатанных секретов; локально секреты plain, см. [docs/sealed-secrets.md](docs/sealed-secrets.md) |
-| mailpit | enabled | SMTP стендов: `mailpit.platform-base.svc.cluster.local:1025`. UI по умолчанию не публикуется: второй вход `https://mailpit.fusion.localhost:<https-порт>` закрыт (`mailpit.host` пуст в `stands/base/values.yaml`). Чтобы открыть его, задайте `mailpit.host` вместе с `mailpit.auth.enabled: true` и htpasswd в `mailpit.auth.users`. Второй способ - под путём самого стенда: `mailpit.path: /_mailpit` в чарте платформы плюс `mailpit.webroot: /_mailpit` в базе, с тем же `mailpit.auth` |
+| mailpit | enabled | SMTP стендов: `mailpit.platform-base.svc.cluster.local:1025`. UI: dev - `https://dev.fusion.localhost:<https-порт>/_mailpit` (`admin`/`mailpit`, `mailpit.path` в `stands/dev/values.yaml`, `mailpit.webroot` в `stands/base/values.yaml`). Остальные стенды UI не публикуют: поддомен `https://mailpit.fusion.localhost:<https-порт>` закрыт (`mailpit.host` пуст), а путь задаётся `mailpit.path` вместе с `mailpit.auth.enabled: true` и htpasswd в `mailpit.auth.users` |
 
 Режимы `external` для postgres/s3/elastic/redis/kafka реализованы: чарт
 публикует внешние адреса в контракт вместо своих. Проверены рендером
@@ -710,6 +749,21 @@ kubectl --context k3d-fusion -n platform-base rollout restart deployment strimzi
 ```
 
 Пересозданный под поднимается на старом PVC, данные топиков сохраняются.
+
+**Kafka CrashLoopBackOff: `Invalid cluster.id in .../meta.properties`.** `Kafka` пересоздали
+(например, `helm upgrade` после смены чарта/Strimzi), а PVC остался от старого KRaft-кластера:
+новый кластер ждёт свой cluster id, старый файл `meta.properties` содержит прежний. Данные
+топиков с новым кластером несовместимы, брокер не отформатирует диск и падает. Лечение -
+удалить под и его PVC, Strimzi создаст чистый брокер:
+
+```bash
+kubectl --context k3d-fusion -n platform-base delete pod my-cluster-combined-0
+kubectl --context k3d-fusion -n platform-base delete pvc data-my-cluster-combined-0
+kubectl --context k3d-fusion -n platform-base wait --for=condition=Ready pod/my-cluster-combined-0 --timeout=300s
+```
+
+Это удаляет сообщения и топики Kafka; база, бакет и данные стендов в platform-base не
+затрагиваются. После этого повторите `stand:base:up` и `stand:dev:up --no-push`.
 
 **Обновить только образы:** `pnpm -w stand:push dev && kubectl --context k3d-fusion -n fusion-dev rollout restart deployment`.
 

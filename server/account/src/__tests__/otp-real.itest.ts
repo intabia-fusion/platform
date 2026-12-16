@@ -40,9 +40,11 @@ import {
   createInvite,
   createWorkspace,
   getLoginInfoByToken,
+  getMethods,
   getWorkspaceMemberDetails,
   getWorkspaceMembers,
   getWorkspaceSeats,
+  getAccessHistory,
   login,
   loginByLink,
   loginOtp,
@@ -181,6 +183,7 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
       'workspace',
       'email_otp',
       'otp',
+      'account_access',
       'social_id',
       'account_events',
       'account_passwords',
@@ -299,6 +302,174 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
     ).rejects.toThrow('rollback')
     const misses = await accountDb.withEmailOtp(email, async (state) => state.misses)
     expect(misses).toBe(6)
+  })
+
+  it('keeps the last twenty access events and returns the newest ten', async () => {
+    for (let i = 0; i < 22; i++) {
+      await accountDb.recordAccountAccess({
+        accountUuid: personUuid,
+        ip: `203.0.113.${i + 1}`,
+        userAgent: 'test-agent',
+        operation: 'login',
+        createdOn: 1000 + i
+      })
+    }
+    const kept = await accountDb.accountAccess.find({ accountUuid: personUuid }, { createdOn: 'descending' }, 100)
+    expect(kept).toHaveLength(20)
+    expect(kept[0].createdOn).toBe(1021)
+    expect(kept[19].createdOn).toBe(1002)
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: personUuid, extra: {} })
+    const history = await getAccessHistory(ctx, accountDb, null, 'token')
+    expect(history).toHaveLength(10)
+    expect(history[0]).toMatchObject({ operation: 'login', ip: '203.0.113.22', userAgent: 'test-agent' })
+  })
+  ;(flavor === 'postgres' ? it : it.skip)('keeps the access limit when two writes overlap', async () => {
+    for (let i = 0; i < 20; i++) {
+      await accountDb.recordAccountAccess({
+        accountUuid: personUuid,
+        ip: '192.0.2.1',
+        operation: 'login',
+        createdOn: i
+      })
+    }
+    const client = await dbClient.getClient()
+    await client.unsafe(`CREATE OR REPLACE FUNCTION ${dbUuid}.slow_access_delete() RETURNS trigger AS $$
+      BEGIN PERFORM pg_sleep(0.3); RETURN OLD; END; $$ LANGUAGE plpgsql`)
+    await client.unsafe(`CREATE TRIGGER slow_access_delete BEFORE DELETE ON ${dbUuid}.account_access
+      FOR EACH ROW EXECUTE FUNCTION ${dbUuid}.slow_access_delete()`)
+    const insert = accountDb.accountAccess.insertOne.bind(accountDb.accountAccess)
+    let inserted = 0
+    let release: () => void = () => {}
+    const bothInserted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    jest.spyOn(accountDb.accountAccess, 'insertOne').mockImplementation(async (...args) => {
+      await insert(...args)
+      inserted++
+      if (inserted === 2) {
+        release()
+      }
+      await Promise.race([bothInserted, new Promise((resolve) => setTimeout(resolve, 500))])
+    })
+    try {
+      await Promise.all(
+        [20, 21].map(async (createdOn) => {
+          await accountDb.recordAccountAccess({
+            accountUuid: personUuid,
+            ip: '192.0.2.2',
+            operation: 'login',
+            createdOn
+          })
+        })
+      )
+    } finally {
+      await client.unsafe(`DROP TRIGGER slow_access_delete ON ${dbUuid}.account_access`)
+      await client.unsafe(`DROP FUNCTION ${dbUuid}.slow_access_delete()`)
+    }
+    const rows = await accountDb.accountAccess.find({ accountUuid: personUuid }, { createdOn: 'descending' }, 100)
+    expect(rows).toHaveLength(20)
+    expect(rows.map((row) => row.createdOn)).toEqual(Array.from({ length: 20 }, (_, i) => 21 - i))
+  })
+
+  it('does not retain access recorded while the account is being deleted', async () => {
+    let resumeDeletion: () => void = () => {}
+    let deletionPaused: () => void = () => {}
+    const paused = new Promise<void>((resolve) => {
+      deletionPaused = resolve
+    })
+    const resume = new Promise<void>((resolve) => {
+      resumeDeletion = resolve
+    })
+    const removeAccess = accountDb.accountAccess.deleteMany.bind(accountDb.accountAccess)
+    jest.spyOn(accountDb.accountAccess, 'deleteMany').mockImplementation(async (...args) => {
+      await removeAccess(...args)
+      deletionPaused()
+      await resume
+    })
+    const deletion = accountDb.deleteAccount(personUuid)
+    await paused
+    const write = accountDb.recordAccountAccess({
+      accountUuid: personUuid,
+      ip: '192.0.2.3',
+      operation: 'login',
+      createdOn: Date.now()
+    })
+    await Promise.race([write, new Promise((resolve) => setTimeout(resolve, 300))])
+    resumeDeletion()
+    await Promise.all([deletion, write])
+    expect(await accountDb.accountAccess.find({ accountUuid: personUuid })).toHaveLength(0)
+  })
+
+  it('keeps the original signup OTP request source after a throttled request and confirmation', async () => {
+    const address = 'new-access@example.com'
+    setMetadata(accountPlugin.metadata.OtpRetryDelaySec, 60)
+    const issuedAfter = Date.now()
+    await requestEmailOtp(ctx, accountDb, null, '', { email: address }, true, {
+      clientIp: '198.51.100.10',
+      method: 'requestEmailOtp',
+      userAgent: 'issuer'
+    })
+    const issuedBefore = Date.now()
+    const code = await accountDb.withEmailOtp(address, async (state) => state.code as string)
+    expect(await accountDb.withEmailOtp(address, async (state) => state.source)).toMatchObject({
+      clientIp: '198.51.100.10',
+      userAgent: 'issuer'
+    })
+    await requestEmailOtp(ctx, accountDb, null, '', { email: address }, true, {
+      clientIp: '198.51.100.11',
+      method: 'requestEmailOtp',
+      userAgent: 'retry'
+    })
+    const result = await confirmEmailOtp(ctx, accountDb, null, '', { email: address, code }, true, true, {
+      clientIp: '198.51.100.12',
+      method: 'confirmEmailOtp',
+      userAgent: 'confirm'
+    })
+    const rows = await accountDb.accountAccess.find({ accountUuid: result.account }, { createdOn: 'ascending' }, 10)
+    expect(rows).toHaveLength(2)
+    const issued = rows.find((row) => row.ip === '198.51.100.10')
+    expect(issued).toMatchObject({ operation: 'requestEmailOtp', userAgent: 'issuer' })
+    expect(issued?.createdOn).toBeGreaterThanOrEqual(issuedAfter)
+    expect(issued?.createdOn).toBeLessThanOrEqual(issuedBefore)
+    expect(rows.find((row) => row.ip === '198.51.100.12')).toMatchObject({ operation: 'confirmEmailOtp' })
+    const client = await dbClient.getClient()
+    const state = await client.unsafe(`SELECT * FROM ${dbUuid}.email_otp WHERE email = $1`, [address])
+    expect(JSON.stringify(state)).not.toContain('198.51.100.10')
+    expect(JSON.stringify(state)).not.toContain('issuer')
+  })
+
+  it('clears signup request metadata when sending the OTP fails', async () => {
+    const address = 'failed-access@example.com'
+    mailSend.mockRejectedValueOnce(new Error('mail failed'))
+    await expect(
+      requestEmailOtp(ctx, accountDb, null, '', { email: address }, true, {
+        clientIp: '198.51.100.13',
+        method: 'requestEmailOtp',
+        userAgent: 'failed-issuer'
+      })
+    ).rejects.toThrow('mail failed')
+    const client = await dbClient.getClient()
+    const state = await client.unsafe(`SELECT * FROM ${dbUuid}.email_otp WHERE email = $1`, [address])
+    expect(JSON.stringify(state)).not.toContain('198.51.100.13')
+    expect(JSON.stringify(state)).not.toContain('failed-issuer')
+  })
+
+  it('records an OTP request only when the email belongs to an existing account', async () => {
+    await requestEmailOtp(ctx, accountDb, null, '', { email }, true, {
+      clientIp: '198.51.100.7',
+      method: 'loginOtp',
+      userAgent: 'test-agent'
+    })
+    const rows = await accountDb.accountAccess.find({ accountUuid: personUuid }, { createdOn: 'descending' }, 5)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ ip: '198.51.100.7', operation: 'loginOtp', userAgent: 'test-agent' })
+
+    // An unknown email is an unfinished sign up: there is no account to record it against.
+    await requestEmailOtp(ctx, accountDb, null, '', { email: 'unknown-address@example.com' }, true, {
+      clientIp: '198.51.100.8',
+      method: 'loginOtp'
+    })
+    expect(await accountDb.accountAccess.find({ accountUuid: personUuid })).toHaveLength(1)
   })
 
   it('revokes recovery links after a successful email code even without old misses', async () => {
@@ -897,13 +1068,76 @@ describe.each(realDbFlavors)('real-otp [$flavor]', ({ flavor, adminUri, dbUri })
   it('does not sign into an account that claimed an unverified email', async () => {
     const address = 'unverified-claim@example.com'
     await accountDb.socialId.insertOne({ type: SocialIdType.EMAIL, value: address, personUuid })
-    await requestEmailOtp(ctx, accountDb, null, '', { email: address })
+    await requestEmailOtp(ctx, accountDb, null, '', { email: address }, true, {
+      clientIp: '198.51.100.20',
+      method: 'requestEmailOtp'
+    })
     const code = await accountDb.withEmailOtp(address, async (state) => state.code as string)
-    const result = await confirmEmailOtp(ctx, accountDb, null, '', { email: address, code })
+    await expect(
+      confirmEmailOtp(ctx, accountDb, null, '', { email: address, code: 'wrong' }, true, true, {
+        clientIp: '198.51.100.21',
+        method: 'confirmEmailOtp'
+      })
+    ).rejects.toThrow()
+    const result = await confirmEmailOtp(ctx, accountDb, null, '', { email: address, code }, true, true, {
+      clientIp: '198.51.100.22',
+      method: 'confirmEmailOtp'
+    })
     expect(result.account).not.toBe(personUuid)
+    expect(await accountDb.accountAccess.find({ accountUuid: personUuid })).toHaveLength(0)
+    const access = await accountDb.accountAccess.find({ accountUuid: result.account })
+    expect(access.map((row) => row.ip).sort()).toEqual(['198.51.100.20', '198.51.100.22'])
     const claimed = await accountDb.socialId.findOne({ type: SocialIdType.EMAIL, value: address })
     expect(claimed?.personUuid).toBe(result.account)
     expect(claimed?.verifiedOn).not.toBeNull()
+  })
+
+  it('records the issuance source when an unverified email is verified on an account', async () => {
+    const address = 'verify-source@example.com'
+    const verifier = generateUuid() as AccountUuid
+    await accountDb.person.insertOne({ uuid: verifier, firstName: 'Verify', lastName: 'Source' })
+    await createAccount(accountDb, verifier, true)
+    await accountDb.socialId.insertOne({ type: SocialIdType.EMAIL, value: address, personUuid })
+    await requestEmailOtp(ctx, accountDb, null, '', { email: address }, true, {
+      clientIp: '198.51.100.23',
+      method: 'requestEmailOtp'
+    })
+    const code = await accountDb.withEmailOtp(address, async (state) => state.code as string)
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: verifier })
+    await validateOtp(
+      ctx,
+      accountDb,
+      null,
+      'token',
+      { email: address, code, action: 'verify' },
+      {
+        clientIp: '198.51.100.24',
+        method: 'validateOtp'
+      }
+    )
+    expect(await accountDb.accountAccess.find({ accountUuid: personUuid })).toHaveLength(0)
+    const access = await accountDb.accountAccess.find({ accountUuid: verifier })
+    expect(access.map((row) => row.ip).sort()).toEqual(['198.51.100.23', '198.51.100.24'])
+  })
+
+  it('records adding an email immediately and does not duplicate it on confirmation', async () => {
+    const address = 'added-access@example.com'
+    ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: personUuid })
+    const response = await getMethods().addEmailSocialId?.(
+      ctx,
+      accountDb,
+      null,
+      { id: 1, params: { email: address } },
+      'token',
+      { clientIp: '198.51.100.25', method: 'addEmailSocialId' }
+    )
+    expect(response?.error).toBeUndefined()
+    expect(await accountDb.accountAccess.find({ accountUuid: personUuid })).toMatchObject([
+      { ip: '198.51.100.25', operation: 'addEmailSocialId' }
+    ])
+    const code = await accountDb.withEmailOtp(address, async (state) => state.code as string)
+    await validateOtp(ctx, accountDb, null, 'token', { email: address, code, action: 'verify' })
+    expect(await accountDb.accountAccess.find({ accountUuid: personUuid })).toHaveLength(1)
   })
 
   it('shares one code between signing in and verifying an extra email', async () => {

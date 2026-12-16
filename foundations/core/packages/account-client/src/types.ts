@@ -230,6 +230,15 @@ export interface AdminActionsResult {
   total: number
 }
 
+/** One authentication or security event returned by the account API. */
+export interface AccountAccessInfo {
+  accountUuid: AccountUuid
+  ip: string
+  userAgent?: string | null
+  operation: string
+  createdOn: number
+}
+
 /** Server-side filters for listAccounts */
 export interface AccountsFilter {
   /** Accounts not belonging to any workspace */

@@ -284,6 +284,11 @@
     "StorageCanFree": "Liberabile",
     "StorageObjects": "Oggetti",
     "StorageEmpty": "Nessun oggetto da eliminare.",
-    "StorageCalculate": "Calcola pulizia"
+    "StorageCalculate": "Calcola pulizia",
+    "AccessHistory": "Cronologia accessi",
+    "AccessHistoryError": "Impossibile caricare la cronologia accessi",
+    "NoAccessHistory": "Nessun evento di accesso",
+    "IpAddress": "Indirizzo IP",
+    "Device": "Dispositivo"
   }
 }

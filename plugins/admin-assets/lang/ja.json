@@ -284,6 +284,11 @@
     "StorageCanFree": "解放可能",
     "StorageObjects": "オブジェクト",
     "StorageEmpty": "削除対象のオブジェクトはありません。",
-    "StorageCalculate": "クリーンアップを計算"
+    "StorageCalculate": "クリーンアップを計算",
+    "AccessHistory": "アクセス履歴",
+    "AccessHistoryError": "アクセス履歴を読み込めませんでした",
+    "NoAccessHistory": "アクセス履歴はありません",
+    "IpAddress": "IPアドレス",
+    "Device": "デバイス"
   }
 }

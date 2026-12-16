@@ -135,6 +135,113 @@ describe('ai-bot sign in', () => {
   })
 
   describe('sign in', () => {
+    test.each([false, true])('password login records one access event when valid is %s', async (valid) => {
+      storedEmail(userEmail)
+      ;(utils.verifyPassword as jest.Mock).mockReturnValue(valid)
+      const record = jest.fn().mockResolvedValue(undefined)
+      ;(db as any).recordAccountAccess = record
+      const result = await getMethods(false, false).login?.(
+        ctx,
+        db,
+        null,
+        { id: 1, params: { email: userEmail, password: 'password' } },
+        undefined,
+        { clientIp: '198.51.100.1', userAgent: 'test', method: 'login' }
+      )
+      expect(result.error === undefined).toBe(valid)
+      expect(record).toHaveBeenCalledTimes(1)
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountUuid,
+          ip: '198.51.100.1',
+          userAgent: 'test',
+          operation: valid ? 'login' : 'login.failed'
+        })
+      )
+    })
+
+    test('wrong OTP records access for an existing account', async () => {
+      storedEmail(userEmail)
+      const record = jest.fn().mockResolvedValue(undefined)
+      ;(db as any).recordAccountAccess = record
+      const result = await getMethods(false, true).confirmEmailOtp?.(
+        ctx,
+        db,
+        null,
+        { id: 1, params: { email: userEmail, code: '123456' } },
+        undefined,
+        { clientIp: '198.51.100.1', userAgent: 'test', method: 'confirmEmailOtp' }
+      )
+      expect(result.error).toBeDefined()
+      expect(record).toHaveBeenCalledTimes(1)
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountUuid,
+          ip: '198.51.100.1',
+          userAgent: 'test',
+          operation: 'confirmEmailOtp.failed'
+        })
+      )
+    })
+
+    test('wrong OTP does not record access for an unknown account', async () => {
+      ;(db.socialId.findOne as jest.Mock).mockResolvedValue(null)
+      const record = jest.fn().mockResolvedValue(undefined)
+      ;(db as any).recordAccountAccess = record
+      const result = await getMethods(false, true).confirmEmailOtp?.(
+        ctx,
+        db,
+        null,
+        { id: 1, params: { email: userEmail, code: '123456' } },
+        undefined,
+        { clientIp: '198.51.100.1', method: 'confirmEmailOtp' }
+      )
+      expect(result.error).toBeDefined()
+      expect(record).not.toHaveBeenCalled()
+    })
+
+    test('wrong verification OTP records access for the caller', async () => {
+      storedEmail(userEmail)
+      ;(decodeTokenVerbose as jest.Mock).mockReturnValue({ account: accountUuid, extra: {} })
+      const record = jest.fn().mockResolvedValue(undefined)
+      ;(db as any).recordAccountAccess = record
+      const result = await getMethods(false, true).validateOtp?.(
+        ctx,
+        db,
+        null,
+        { id: 1, params: { email: userEmail, code: '123456', action: 'verify' } },
+        'token',
+        { clientIp: '198.51.100.1', method: 'validateOtp' }
+      )
+      expect(result.error.code).toBe(platform.status.InvalidOtp)
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accountUuid,
+          ip: '198.51.100.1',
+          operation: 'validateOtp.failed'
+        })
+      )
+    })
+
+    test('join passes server metadata to password login', async () => {
+      storedEmail(userEmail)
+      ;(db.socialId.findOne as jest.Mock).mockResolvedValue({ ...emailSocialId(userEmail), verifiedOn: undefined })
+      jest.spyOn(utils, 'getWorkspaceJoinInfo').mockResolvedValue({ email: userEmail, workspace: {} } as any)
+      const record = jest.fn().mockResolvedValue(undefined)
+      ;(db as any).recordAccountAccess = record
+      const result = await getMethods(false, false).join?.(
+        ctx,
+        db,
+        null,
+        { id: 1, params: { email: userEmail, password: 'password', inviteId: 'i', workspaceUrl: '' } },
+        undefined,
+        { clientIp: '198.51.100.1', userAgent: 'test', method: 'join' }
+      )
+      expect(result.error).toBeUndefined()
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ accountUuid, ip: '198.51.100.1', operation: 'join' })
+      )
+    })
     test.each([
       [
         'password',

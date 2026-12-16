@@ -263,3 +263,31 @@ describe.each(['postgres', 'cockroach'] as const)('getMigrations - v66 ai bot em
     expect(sql).not.toMatch(/ALTER TABLE|CREATE |DROP |DELETE FROM|INSERT INTO/i)
   })
 })
+
+describe.each(['postgres', 'cockroach'] as const)('getMigrations - v67 account access [%s]', (flavor) => {
+  const migrations = getMigrations(ns, flavor)
+  const ids = migrations.map(([id]) => id)
+  const ddl = migrations.find(([id]) => id === 'account_db_v67_account_access')?.[1] ?? ''
+
+  it('registers the migration once, before v68', () => {
+    expect(ids.filter((id) => id === 'account_db_v67_account_access')).toHaveLength(1)
+    expect(ids.indexOf('account_db_v67_account_access')).toBe(ids.indexOf('account_db_v68_email_otp_source') - 1)
+  })
+
+  it('adds OTP source storage in a separate migration', () => {
+    const source = migrations.find(([id]) => id === 'account_db_v68_email_otp_source')
+    expect(ids.filter((id) => id === 'account_db_v68_email_otp_source')).toHaveLength(1)
+    expect(ids.indexOf('account_db_v68_email_otp_source')).toBe(ids.length - 1)
+    expect(source?.[1]).toContain(`ALTER TABLE ${ns}.email_otp ADD COLUMN IF NOT EXISTS source JSONB`)
+  })
+
+  it('creates the log table and its newest-first index, without a foreign key that would block deletions', () => {
+    expect(ddl).toContain(`CREATE TABLE IF NOT EXISTS ${ns}.account_access`)
+    expect(ddl).toContain('account_uuid UUID NOT NULL')
+    expect(ddl).toContain(`ip ${flavor === 'cockroach' ? 'STRING' : 'TEXT'} NOT NULL`)
+    expect(ddl).toContain(`user_agent ${flavor === 'cockroach' ? 'STRING' : 'TEXT'}`)
+    expect(ddl).toContain(`operation ${flavor === 'cockroach' ? 'STRING' : 'TEXT'} NOT NULL`)
+    expect(ddl).toContain('CREATE INDEX IF NOT EXISTS account_access_account_idx')
+    expect(ddl).not.toMatch(/FOREIGN KEY|REFERENCES/i)
+  })
+})

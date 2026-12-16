@@ -63,7 +63,7 @@ import {
 } from '@hcengineering/server-core'
 
 import { handlePresenceBatch } from './presence'
-import { apiKeyLoginRateLimit, authRateLimit } from './rateLimit'
+import { apiKeyLoginRateLimit, authRateLimit, trustedClientAddress } from './rateLimit'
 export * from './migration/utils'
 export type * from './migration/types'
 
@@ -329,8 +329,25 @@ export async function serveAccount (
     return extractAuthorizationToken(headers) ?? extractCookieToken(headers.cookie, AUTH_TOKEN_COOKIE)
   }
 
-  const getRequestMeta = (headers: IncomingHttpHeaders, isServiceRequest: boolean): Meta => {
+  const getRequestMeta = (
+    headers: IncomingHttpHeaders,
+    isServiceRequest: boolean,
+    ip: string,
+    method: string
+  ): Meta => {
     const meta: Meta = {}
+
+    // The same trusted hop the rate limit keys on; the ingress socket address is shared by all clients.
+    const clientIp = trustedClientAddress(headers, ip)
+    if (clientIp !== '') {
+      meta.clientIp = clientIp
+    }
+    meta.method = method
+
+    const userAgent = headers?.['user-agent']
+    if (userAgent !== undefined) {
+      meta.userAgent = userAgent.slice(0, 500)
+    }
 
     if (!isServiceRequest && headers?.['x-timezone'] !== undefined) {
       meta.timezone = headers['x-timezone'] as string
@@ -579,7 +596,7 @@ export async function serveAccount (
     } catch (err) {
       // Ignore
     }
-    const meta = getRequestMeta(ctx.request.headers, isServiceRequest)
+    const meta = getRequestMeta(ctx.request.headers, isServiceRequest, ctx.request.ip, request.method)
 
     await measureCtx.with(
       request.method,

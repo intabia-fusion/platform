@@ -37,6 +37,7 @@ import {
 import platform, { PlatformError, Severity, Status } from '@hcengineering/platform'
 import type {
   AdminAccountInput,
+  AccountAccessInfo,
   AccountAggregatedInfo,
   AccountsFilter,
   AdminActionsQuery,
@@ -401,6 +402,9 @@ export interface AccountClient {
   /** Person uuids of every non-revoked API key in the workspace. Service-only (transactor/tool). */
   getApiKeyAccounts: (workspace: WorkspaceUuid) => Promise<AccountUuid[]>
   getAccountInfo: (uuid: AccountUuid) => Promise<AccountInfo>
+  getAccessHistory: () => Promise<AccountAccessInfo[]>
+  /** Admin: the selected account's last ten authentication events. */
+  getAccountAccessHistory: (account: AccountUuid) => Promise<AccountAccessInfo[]>
   canMergeSpecifiedPersons: (primaryPerson: PersonUuid, secondaryPerson: PersonUuid) => Promise<boolean>
   mergeSpecifiedPersons: (primaryPerson: PersonUuid, secondaryPerson: PersonUuid) => Promise<void>
   mergeSpecifiedAccounts: (primaryAccount: AccountUuid, secondaryAccount: AccountUuid) => Promise<void>
@@ -1762,6 +1766,14 @@ class AccountClientImpl implements AccountClient {
     }
 
     return await this.rpc(request)
+  }
+
+  async getAccessHistory (): Promise<AccountAccessInfo[]> {
+    return await this.rpc({ method: 'getAccessHistory' as const, params: {} })
+  }
+
+  async getAccountAccessHistory (account: AccountUuid): Promise<AccountAccessInfo[]> {
+    return await this.rpc({ method: 'getAccountAccessHistory' as const, params: { account } })
   }
 
   async canMergeSpecifiedPersons (primaryPerson: PersonUuid, secondaryPerson: PersonUuid): Promise<boolean> {

@@ -183,6 +183,7 @@ export interface OTP {
 
 export interface EmailOtpState {
   code: string | null
+  source?: { clientIp: string, userAgent?: string, method?: string } | null
   createdOn: number
   expiresOn: number
   attempts: number
@@ -627,6 +628,8 @@ export interface AccountDB {
   ) => Promise<{ onboarding: OnboardingState, completed: boolean } | null>
   cleanExpiredEmailOtp: (now: number) => Promise<void>
   resetEmailOtpMisses: (personUuid: PersonUuid) => Promise<void>
+  recordAccountAccess: (access: AccountAccess) => Promise<void>
+  accountAccess: DbCollection<AccountAccess>
   withEmailOtp: <T>(
     email: string,
     fn: (
@@ -933,6 +936,20 @@ export interface Meta {
   timezone?: string
   clientNetworkPosition?: ClientNetworkPosition
   cookies?: string
+  // The address the outermost trusted proxy appended, not the shared ingress socket.
+  clientIp?: string
+  userAgent?: string
+  // The account RPC that produced this request, for the access log.
+  method?: string
+}
+
+/** One authentication or account security event and the address it came from. */
+export interface AccountAccess {
+  accountUuid: AccountUuid
+  ip: string
+  userAgent?: string | null
+  operation: string
+  createdOn: Timestamp
 }
 
 export interface AccountAggregatedInfo extends Omit<Account, 'hash' | 'salt'>, Person {
