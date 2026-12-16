@@ -1903,8 +1903,12 @@ async function getPasswordRecipient (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  email?: string
+  email?: string,
+  expectedEmail?: string
 ): Promise<SocialId | null> {
+  if (email !== undefined && expectedEmail !== undefined) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
   if (email !== undefined) {
     if (typeof email !== 'string') throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
     const normalizedEmail = cleanEmail(email)
@@ -1915,6 +1919,9 @@ async function getPasswordRecipient (
   }
   const { account } = decodeTokenVerbose(ctx, token)
   const { email: verifiedEmail } = await getPasswordState(ctx, db, branding, token)
+  if (expectedEmail !== undefined && (typeof expectedEmail !== 'string' || verifiedEmail !== expectedEmail)) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Conflict, {}))
+  }
   if (verifiedEmail === undefined) return null
   ensureNotAiBot(verifiedEmail)
   return await db.socialId.findOne({
@@ -1931,13 +1938,13 @@ export async function requestPasswordOtp (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  { email }: { email?: string },
+  { email, expectedEmail }: { email?: string, expectedEmail?: string },
   meta?: Meta
 ): Promise<OtpInfo> {
   if (getMetadata(accountPlugin.metadata.MailQueue) == null) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.ServiceUnavailable, {}))
   }
-  const recipient = await getPasswordRecipient(ctx, db, branding, token, email)
+  const recipient = await getPasswordRecipient(ctx, db, branding, token, email, expectedEmail)
   const account = recipient == null ? null : await getAccount(db, recipient.personUuid as AccountUuid)
   if (recipient == null || account == null || account.blockedOn != null) {
     return { sent: true, retryOn: Date.now() + getOtpRetryDelayMs() }
@@ -1967,12 +1974,12 @@ export async function verifyPasswordOtp (
   db: AccountDB,
   branding: Branding | null,
   token: string,
-  { email, code }: { email?: string, code: string },
+  { email, expectedEmail, code }: { email?: string, expectedEmail?: string, code: string },
   meta?: Meta
 ): Promise<string> {
   const invalid = new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw invalid
-  const recipient = await getPasswordRecipient(ctx, db, branding, token, email)
+  const recipient = await getPasswordRecipient(ctx, db, branding, token, email, expectedEmail)
   if (recipient == null) throw invalid
   const account = await getAccount(db, recipient.personUuid as AccountUuid)
   if (account == null || account.blockedOn != null) throw invalid

@@ -16,28 +16,34 @@
   import { MAX_EMAIL_LENGTH, type AccountClient, type LoginInfo } from '@hcengineering/account-client'
   import type { PasswordValidationError } from '@hcengineering/login'
   import platform, { getMetadata, getResource, PlatformError, Severity, Status } from '@hcengineering/platform'
-  import presentation, { MessageBox } from '@hcengineering/presentation'
-  import ui, { Button, Icon, Label, showPopup, Status as StatusControl, StatusLabel } from '@hcengineering/ui'
-  import { CodeInput } from '@hcengineering/ui/kit'
-  import { onMount } from 'svelte'
+  import presentation from '@hcengineering/presentation'
+  import ui, { Button, Label, Status as StatusControl, StatusLabel, TimeLeft } from '@hcengineering/ui'
+  import { Button as KitButton, CodeInput } from '@hcengineering/ui/kit'
+  import { createEventDispatcher, onMount } from 'svelte'
 
   import { signUpAction } from '../actions'
   import login from '../plugin'
   import { loginThemeName } from '../theme'
   import BottomAction from './BottomAction.svelte'
+  import PasswordOtpForm from './internal/PasswordOtpForm.svelte'
   import FormButton from './internal/FormButton.svelte'
   import { doLoginNavigate, getAccountClient, goTo } from '../utils'
   import { mapEmailFormatStatus, mapPasswordPolicyStatus } from '../validations'
 
+  type PasswordClient = Pick<AccountClient, 'requestPasswordOtp' | 'verifyPasswordOtp' | 'savePasswordWithOtp'>
+  export let passwordClient: PasswordClient | undefined = undefined
   export let mode: 'settings' | 'recovery' | 'expired'
   export let email: string | undefined = undefined
   export let hasPassword = true
   export let navigateUrl: string | undefined = undefined
-  export let onSaved: () => void = () => {}
+
+  const dispatch = createEventDispatcher<{ close: boolean }>()
 
   const signUpDisabled = getMetadata(login.metadata.DisableSignUp) === true
 
   let address = ''
+  let requestedAddress = ''
+  let recoveryRetries = new Map<string, number>()
   let code = ''
   let password = ''
   let repeated = ''
@@ -55,8 +61,18 @@
   let validationPending = true
   let validationRequest = 0
 
+  $: recoveryRetryOn = recoveryRetries.get(address.trim().toLowerCase()) ?? 0
+  $: passwordInvalid = password.trim() === '' || password !== repeated || validationPending || validation !== undefined
   $: title = mode === 'expired' ? login.string.UpdatePassword : login.string.PasswordRecovery
-  $: action = hasPassword ? login.string.ResetPassword : login.string.CreatePassword
+  $: dialogTitle = hasPassword ? login.string.ResetPassword : login.string.CreatePassword
+  $: submitLabel = !sent
+    ? login.string.SendPasswordCode
+    : grant === undefined
+      ? login.string.ConfirmCode
+      : presentation.string.Save
+  $: canSubmit =
+    (mode === 'recovery' || email !== undefined) &&
+    (!sent || (grant === undefined ? /^\d{6}$/.test(code) : !passwordInvalid))
   $: if (grant !== undefined) void validate(password)
   $: policyMessage = validationPending ? undefined : validation
   $: showPolicyError = passwordChecked && password.trim() !== '' && policyMessage !== undefined
@@ -94,39 +110,61 @@
     return at > 0 ? value[0] + '•••' + value.slice(at) : '•••'
   }
 
-  function request (): void {
-    if (mode !== 'settings' || sent) {
-      void send()
-      return
-    }
-    showPopup(MessageBox, {
-      label: action,
-      message: login.string.ConfirmPasswordCode,
-      params: { email },
-      okLabel: login.string.SendPasswordCode,
-      action: send
-    })
+  export function canClose (): boolean {
+    return !busy
   }
 
-  function client (): AccountClient {
-    return getAccountClient(mode === 'recovery' ? null : undefined)
+  async function submit (): Promise<void> {
+    if (!sent) await send()
+    else if (grant === undefined) await verify()
+    else await save()
+  }
+
+  function client (): PasswordClient {
+    return passwordClient ?? getAccountClient(mode === 'recovery' ? null : undefined)
+  }
+
+  async function handleCodeError (err: unknown): Promise<void> {
+    report(err)
+    if (mode !== 'recovery' && err instanceof PlatformError && err.status.code === platform.status.Conflict) {
+      sent = false
+      code = ''
+      await loadAddress()
+    }
   }
 
   async function send (): Promise<void> {
-    if (busy || (sent && now < retryOn)) return
+    if (busy || (mode !== 'recovery' && email === undefined)) return
+    if (mode === 'recovery' ? now < recoveryRetryOn : sent && now < retryOn) return
     busy = true
     error = undefined
+    const recipient = mode === 'recovery' ? address.trim() : undefined
     try {
-      const result = await client().requestPasswordOtp(mode === 'recovery' ? address.trim() : undefined)
+      const result = await client().requestPasswordOtp(recipient, mode === 'recovery' ? undefined : email)
       retryOn = result.retryOn
+      if (recipient !== undefined) {
+        requestedAddress = recipient
+        recoveryRetries = new Map(recoveryRetries).set(requestedAddress.toLowerCase(), result.retryOn)
+      }
       code = ''
       sent = true
     } catch (err) {
-      report(err)
-      if (mode === 'settings' && !sent) throw err
+      await handleCodeError(err)
     } finally {
       busy = false
     }
+  }
+
+  function changeEmail (): void {
+    sent = false
+    code = ''
+    error = undefined
+  }
+
+  function returnToCode (): void {
+    address = requestedAddress
+    sent = true
+    error = undefined
   }
 
   async function verify (): Promise<void> {
@@ -134,15 +172,23 @@
     busy = true
     error = undefined
     try {
-      grant = await client().verifyPasswordOtp(code, mode === 'recovery' ? address.trim() : undefined)
+      grant = await client().verifyPasswordOtp(
+        code,
+        mode === 'recovery' ? requestedAddress : undefined,
+        mode === 'recovery' ? undefined : email
+      )
       passwordChecked = false
       repeatChecked = false
       code = ''
     } catch (err) {
-      report(err)
+      await handleCodeError(err)
     } finally {
       busy = false
     }
+  }
+
+  function focusPassword (input: HTMLInputElement): void {
+    if (mode === 'settings') input.focus()
   }
 
   async function validate (value: string): Promise<void> {
@@ -161,16 +207,7 @@
   }
 
   async function save (): Promise<void> {
-    if (
-      grant === undefined ||
-      busy ||
-      password.trim() === '' ||
-      password !== repeated ||
-      validationPending ||
-      validation !== undefined
-    ) {
-      return
-    }
+    if (grant === undefined || busy || passwordInvalid) return
     busy = true
     error = undefined
     let result: LoginInfo | null
@@ -178,15 +215,21 @@
       result = await client().savePasswordWithOtp(grant, password, mode !== 'settings')
     } catch (err) {
       report(err)
+      const unconfirmed = !(err instanceof PlatformError) || err.status.code === platform.status.ServiceUnavailable
       if (
-        err instanceof PlatformError &&
-        (err.status.code === platform.status.InvalidOtp || err.status.code === platform.status.Unauthorized)
+        unconfirmed ||
+        err.status.code === platform.status.InvalidOtp ||
+        err.status.code === platform.status.Unauthorized
       ) {
         grant = undefined
         password = ''
         repeated = ''
         sent = false
-        error = new Status(Severity.ERROR, login.string.PasswordCodeExpired, {})
+        error = new Status(
+          Severity.ERROR,
+          unconfirmed ? login.string.PasswordSaveUnconfirmed : login.string.PasswordCodeExpired,
+          {}
+        )
       }
       return
     } finally {
@@ -196,7 +239,7 @@
     password = ''
     repeated = ''
     if (mode === 'settings') {
-      onSaved()
+      dispatch('close', true)
       return
     }
 
@@ -246,6 +289,7 @@
             required
             maxlength={MAX_EMAIL_LENGTH}
             bind:value={address}
+            disabled={busy}
           />
         </label>
         <FormButton
@@ -255,136 +299,176 @@
           width="100%"
           label={login.string.SendPasswordCode}
           loading={busy}
-          disabled={busy || address.trim() === ''}
+          disabled={busy || address.trim() === '' || now < recoveryRetryOn}
         />
-      </form>
-    {:else if mode === 'settings'}
-      <div class="password-card">
-        <div class="password-card-summary">
-          <span class="password-card-icon" aria-hidden="true">
-            <Icon icon={ui.icon.Key} size="medium" />
-          </span>
-          <div class="password-card-text">
-            <h2><Label label={hasPassword ? login.string.PasswordSet : login.string.NoPassword} /></h2>
-            {#if email === undefined}
-              <p><Label label={login.string.ConfirmEmailForPassword} /></p>
-            {/if}
-          </div>
-        </div>
-        {#if email !== undefined}
-          <Button kind="primary" label={action} loading={busy && !sent} disabled={busy || sent} on:click={request} />
+        {#if requestedAddress !== ''}
+          <Button label={login.string.EnterCode} disabled={busy} on:click={returnToCode} />
         {/if}
-      </div>
-    {:else if !sent}
+      </form>
+    {:else if mode === 'expired' && !sent}
       <div>
-        <Button
-          kind="primary"
-          label={login.string.SendPasswordCode}
-          loading={busy && !sent}
-          disabled={busy || sent}
-          on:click={request}
-        />
+        <Button kind="primary" label={login.string.SendPasswordCode} loading={busy} disabled={busy} on:click={send} />
       </div>
     {/if}
 
-    {#if sent && grant === undefined}
-      <form class="fields" on:submit|preventDefault={verify}>
-        <div role="status"><Label label={login.string.PasswordCodeSent} /></div>
-        <div class="code-field">
-          <div id="password-otp-code-label"><Label label={login.string.EnterCode} /></div>
-          <CodeInput
-            bind:value={code}
-            size="medium"
-            autofocus
-            disabled={busy}
-            error={error?.code === platform.status.InvalidOtp}
-            aria-labelledby="password-otp-code-label"
-            on:input={() => {
-              if (error?.code === platform.status.InvalidOtp) error = undefined
-            }}
-          />
-        </div>
-        <div class="actions">
-          <Button
-            kind="primary"
-            stopPropagation={false}
-            label={login.string.ConfirmCode}
-            loading={busy}
-            disabled={busy || !/^\d{6}$/.test(code)}
-          />
-          <div class="resend">
-            <Button label={login.string.ResendCode} disabled={busy || now < retryOn} on:click={send} />
-          </div>
-        </div>
-      </form>
-    {:else if grant !== undefined}
-      <form class="fields" on:submit|preventDefault={save}>
-        <label>
-          <Label label={login.string.NewPassword} />
-          <input
-            type="password"
-            name="password"
-            autocomplete="new-password"
-            bind:value={password}
-            aria-invalid={showPolicyError ? 'true' : undefined}
-            aria-describedby={policyMessage !== undefined && !showPolicyError && error === undefined
-              ? 'password-policy-hint'
-              : undefined}
-            on:input={() => {
-              error = undefined
-            }}
-            on:blur={() => {
-              passwordChecked = password.trim() !== ''
-            }}
-          />
-          {#if policyMessage !== undefined && !showPolicyError && error === undefined}
-            <span class="hint" id="password-policy-hint">
-              <Label label={policyMessage.label} params={policyMessage.params} />
-            </span>
+    {#if mode === 'settings' || sent}
+      <PasswordOtpForm
+        dialogTitle={mode === 'settings' ? dialogTitle : undefined}
+        footer={!sent || grant !== undefined}
+        {submitLabel}
+        {canSubmit}
+        {busy}
+        on:submit={submit}
+        on:close={() => dispatch('close', false)}
+      >
+        {#if !sent && email === undefined}
+          <Label label={login.string.ConfirmEmailForPassword} />
+        {:else if !sent}
+          <Label label={login.string.ConfirmPasswordCode} params={{ email }} />
+        {:else if grant === undefined}
+          {#if mode === 'recovery'}
+            <div class="recipient-row">
+              <div class="recipient" role="status">
+                <Label label={login.string.SentTo} />
+                <strong>{requestedAddress}</strong>
+              </div>
+              <FormButton
+                type="button"
+                kind="ghost"
+                size="small"
+                label={login.string.ChangeEmail}
+                disabled={busy}
+                on:click={changeEmail}
+              />
+            </div>
+          {:else if mode === 'settings'}
+            <div class="recipient" role="status">
+              <Label label={login.string.SentTo} />
+              <strong>{email}</strong>
+            </div>
+          {:else}
+            <div role="status"><Label label={login.string.PasswordCodeSent} /></div>
           {/if}
-        </label>
-        <label>
-          <Label label={login.string.RepeatNewPassword} />
-          <input
-            type="password"
-            name="password2"
-            autocomplete="new-password"
-            bind:value={repeated}
-            aria-invalid={showMismatch ? 'true' : undefined}
-            on:blur={() => {
-              repeatChecked = repeated !== ''
-            }}
-          />
-        </label>
-        {#if showPolicyError || showMismatch || error !== undefined}
-          <div class="error" role="alert">
-            {#if error !== undefined}
-              <div><StatusLabel status={error} /></div>
-            {:else if showPolicyError && policyMessage !== undefined}
-              <div><Label label={policyMessage.label} params={policyMessage.params} /></div>
-            {/if}
-            {#if showMismatch}
-              <div><Label label={login.string.PasswordMismatch} /></div>
-            {/if}
+          <div class="code-field" class:dialog-code={mode === 'settings'}>
+            <div id="password-otp-code-label"><Label label={login.string.EnterCode} /></div>
+            <CodeInput
+              bind:value={code}
+              size="fluid"
+              separator={false}
+              autofocus
+              disabled={busy}
+              error={error?.code === platform.status.InvalidOtp}
+              aria-labelledby="password-otp-code-label"
+              on:input={() => {
+                if (error?.code === platform.status.InvalidOtp) error = undefined
+              }}
+            />
           </div>
+          {#if mode === 'settings'}
+            <div class="dialog-actions">
+              <KitButton
+                kind="brand"
+                size="extra-large"
+                label={login.string.ConfirmCode}
+                loading={busy}
+                disabled={busy || !canSubmit}
+                on:click={verify}
+              />
+              <KitButton
+                kind="ghost"
+                label={login.string.ResendCode}
+                disabled={busy || now < retryOn}
+                on:click={send}
+              />
+              {#if now < retryOn}
+                <div class="retry-time">
+                  <Label label={login.string.ResendAvailableIn} />
+                  <TimeLeft time={retryOn} />
+                </div>
+              {/if}
+            </div>
+          {:else}
+            <div class="actions">
+              <Button
+                kind="primary"
+                stopPropagation={false}
+                label={login.string.ConfirmCode}
+                loading={busy}
+                disabled={busy || !canSubmit}
+              />
+              <div class="resend">
+                <Button label={login.string.ResendCode} disabled={busy || now < retryOn} on:click={send} />
+              </div>
+            </div>
+          {/if}
+        {:else}
+          <label>
+            <Label label={login.string.NewPassword} />
+            <input
+              type="password"
+              name="password"
+              use:focusPassword
+              autocomplete="new-password"
+              bind:value={password}
+              aria-invalid={showPolicyError ? 'true' : undefined}
+              aria-describedby={policyMessage !== undefined && !showPolicyError && error === undefined
+                ? 'password-policy-hint'
+                : undefined}
+              on:input={() => {
+                error = undefined
+              }}
+              on:blur={() => {
+                passwordChecked = password.trim() !== ''
+              }}
+            />
+            {#if policyMessage !== undefined && !showPolicyError && error === undefined}
+              <span class="hint" id="password-policy-hint">
+                <Label label={policyMessage.label} params={policyMessage.params} />
+              </span>
+            {/if}
+          </label>
+          <label>
+            <Label label={login.string.RepeatNewPassword} />
+            <input
+              type="password"
+              name="password2"
+              autocomplete="new-password"
+              bind:value={repeated}
+              aria-invalid={showMismatch ? 'true' : undefined}
+              on:blur={() => {
+                repeatChecked = repeated !== ''
+              }}
+            />
+          </label>
+          {#if showPolicyError || showMismatch || error !== undefined}
+            <div class="error" role="alert">
+              {#if error !== undefined}
+                <div><StatusLabel status={error} /></div>
+              {:else if showPolicyError && policyMessage !== undefined}
+                <div><Label label={policyMessage.label} params={policyMessage.params} /></div>
+              {/if}
+              {#if showMismatch}
+                <div><Label label={login.string.PasswordMismatch} /></div>
+              {/if}
+            </div>
+          {/if}
+          {#if mode !== 'settings'}
+            <FormButton
+              type="submit"
+              kind="contrast"
+              size="x-large"
+              width="100%"
+              label={presentation.string.Save}
+              loading={busy}
+              disabled={busy || passwordInvalid}
+            />
+          {/if}
         {/if}
-        <div>
-          <Button
-            kind="primary"
-            stopPropagation={false}
-            label={presentation.string.Save}
-            loading={busy}
-            disabled={busy ||
-              password.trim() === '' ||
-              password !== repeated ||
-              validationPending ||
-              validation !== undefined}
-          />
-        </div>
-      </form>
+        {#if error !== undefined && grant === undefined}<StatusControl status={error} />{/if}
+      </PasswordOtpForm>
     {/if}
   {/if}
-  {#if error !== undefined && grant === undefined}<StatusControl status={error} />{/if}
+  {#if error !== undefined && !sent && mode !== 'settings'}<StatusControl status={error} />{/if}
   {#if mode !== 'settings' && !saved}
     <BottomAction
       action={{
@@ -412,6 +496,10 @@
     gap: var(--spacing-4);
   }
 
+  .password-otp:not(.standalone) {
+    --button-disabled-LabelColor: var(--global-secondary-TextColor);
+  }
+
   .standalone {
     padding: var(--spacing-5);
     color: var(--login-content-color, var(--theme-content-color));
@@ -420,11 +508,7 @@
   .standalone.intabia {
     --theme-content-color: var(--login-label-color);
     --theme-caption-color: var(--login-label-color);
-    --login-button-contrast-disabled-color: color-mix(
-      in srgb,
-      var(--login-dark-color) 75%,
-      var(--login-button-contrast-disabled)
-    );
+    --login-button-contrast-disabled-color: var(--login-dark-color);
   }
 
   .standalone.intabia .actions {
@@ -456,6 +540,22 @@
     caret-color: var(--login-caret-color, currentColor);
   }
 
+  .recipient-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .recipient {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .standalone .code-field {
     --global-primary-TextColor: var(--login-input-text-color, var(--login-content-color, var(--theme-content-color)));
     --global-secondary-TextColor: var(--login-label-color, var(--theme-content-color));
@@ -470,48 +570,25 @@
     background-color: color-mix(in srgb, var(--login-input-bg) 80%, var(--login-label-link-color));
   }
 
-  .password-card {
+  .dialog-code {
+    gap: 1rem;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 2.25rem;
+  }
+
+  .dialog-actions {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-3);
-    padding: var(--spacing-3);
-    color: var(--global-primary-TextColor);
-    background-color: var(--theme-button-default);
-    border: 1px solid var(--theme-divider-color);
-    border-radius: var(--medium-BorderRadius);
+    flex-direction: column;
+    gap: 1rem;
   }
 
-  .password-card-summary {
+  .retry-time {
     display: flex;
-    flex: 1 1 13rem;
-    align-items: center;
-    gap: var(--spacing-2);
-    min-width: 0;
-  }
-
-  .password-card-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 2rem;
-    height: 2rem;
-    color: var(--button-selected-IconColor);
-    background-color: var(--button-selected-BackgroundColor);
-    border-radius: var(--medium-BorderRadius);
-  }
-
-  .password-card-text {
-    h2 {
-      font-size: 0.9375rem;
-      font-weight: 600;
-    }
-
-    p {
-      margin: var(--spacing-0_5) 0 0;
-      color: var(--global-secondary-TextColor);
-    }
+    justify-content: center;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+    color: var(--global-secondary-TextColor);
   }
 
   .actions {

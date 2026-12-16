@@ -120,20 +120,39 @@ export class UserProfilePage {
 
   async resetPassword (email: string, newPassword: string): Promise<void> {
     await this.page.getByRole('button', { name: 'Password', exact: true }).click()
-    await this.page.getByRole('button', { name: 'Reset password', exact: true }).click()
-    await this.page.getByRole('button', { name: 'Send code', exact: true }).click()
-    await this.page
-      .getByRole('group', { name: 'Enter code' })
-      .getByRole('textbox')
-      .first()
-      .fill(await getOtpCode(email, 10000, 'password'))
-    await this.page.getByRole('button', { name: 'Confirm', exact: true }).click()
-    const save = this.page.getByRole('button', { name: 'Save', exact: true })
-    await this.page.locator('input[name="password"]').fill(newPassword)
+    await this.setPassword(email, newPassword, 'Reset password')
+  }
+
+  async setPassword (email: string, newPassword: string, action: 'Create password' | 'Reset password'): Promise<void> {
+    await this.page.getByRole('button', { name: action, exact: true }).click()
+    const dialog = this.page.getByRole('dialog', { name: action, exact: true })
+    await expect(dialog).toContainText(email)
+    await dialog.getByRole('button', { name: 'Send code', exact: true }).click()
+    const group = dialog.getByRole('group', { name: 'Enter code' })
+    const digits = group.getByRole('textbox')
+    await expect(digits).toHaveCount(6)
+    const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true })
+    const width = await group.evaluate((el) => el.getBoundingClientRect().width)
+    const span = await digits.evaluateAll(
+      (cells) => cells[5].getBoundingClientRect().right - cells[0].getBoundingClientRect().left
+    )
+    expect(span).toBeCloseTo(width, 0)
+    expect(await confirm.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(width, 0)
+    await expect(dialog.getByRole('status')).toContainText(email)
+    await digits.first().fill(await getOtpCode(email, 10000, 'password'))
+    await confirm.click()
+    const save = dialog.getByRole('button', { name: 'Save', exact: true })
+    await dialog.locator('input[name="password"]').fill(newPassword)
     await expect(save).toBeDisabled()
-    await this.page.locator('input[name="password2"]').fill(newPassword)
+    await dialog.locator('input[name="password2"]').fill(newPassword)
     await save.click()
-    await expect(this.page.getByRole('status')).toContainText('Password updated')
+    await expect(dialog).toBeHidden()
+    if (action === 'Create password') {
+      await expect(this.page.getByRole('button', { name: 'Reset password', exact: true })).toBeVisible()
+      await expect(this.page.getByText('Password created', { exact: true })).toHaveCount(0)
+    } else {
+      await expect(this.page.getByRole('status').filter({ hasText: 'Password updated' })).toBeVisible()
+    }
   }
 
   async clickOnSignOutButton (): Promise<void> {

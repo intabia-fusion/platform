@@ -57,7 +57,8 @@
 `PASSWORD_STRICTNESS` задаётся **у account-пода** (не у front: front больше не знает про политику):
 
 - `server/account-service/src/index.ts` — `parsePasswordStrictness(process.env.PASSWORD_STRICTNESS)` → `setMetadata(account.metadata.PasswordStrictness, ...)`; неизвестное значение пишет warn и включает `none`;
-- `dev/docker-compose.yaml`, `tests/docker-compose.persona.yaml` — `PASSWORD_STRICTNESS=normal` у сервиса `account`;
+- В `dev/docker-compose.yaml` сервис `account` по умолчанию использует `none`. Для проверки правил можно задать `PASSWORD_STRICTNESS=normal` при запуске Compose.
+- В `tests/docker-compose.persona.yaml` у сервиса `account` задано `PASSWORD_STRICTNESS=normal`.
 - helm/чарты stand'ов — там же, в переменных account.
 
 **Не задано = `none`.** Это осознанный дефолт: апгрейд не должен внезапно начать отклонять пароли, которые раньше разрешались. Оператор включает политику явно и без пересборки фронта.

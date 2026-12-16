@@ -29,6 +29,26 @@ describe('AccountClient network retries', () => {
     globalThis.fetch = realFetch
   })
 
+  it.each(['verifyPasswordOtp', 'savePasswordWithOtp'] as const)(
+    'does not replay %s after a lost response',
+    async (method) => {
+      const fetchMock = jest
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValue(new Response(JSON.stringify({ error: { code: platform.status.InvalidOtp } })))
+      globalThis.fetch = fetchMock
+      const client = getClient('http://accounts.test', undefined, 60)
+      const request =
+        method === 'verifyPasswordOtp'
+          ? client.verifyPasswordOtp('123456')
+          : client.savePasswordWithOtp('grant', 'password', true)
+      const result = request.catch((err) => err)
+      await jest.advanceTimersByTimeAsync(1000)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect((await result).status.code).toBe(platform.status.ServiceUnavailable)
+    }
+  )
+
   it('retries a call issued after the retry window has already elapsed', async () => {
     const fetchMock = jest.fn(async () => {
       throw new TypeError('Failed to fetch')

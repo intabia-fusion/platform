@@ -128,6 +128,30 @@ describe('password OTP', () => {
     return mail.text as string
   }
 
+  it('rejects a stale authenticated recipient without sending or consuming a code', async () => {
+    await expect(
+      requestPasswordOtp(ctx, db, null, session, { expectedEmail: 'old@example.com' })
+    ).rejects.toMatchObject({ status: { code: platform.status.Conflict } })
+    expect(send).not.toHaveBeenCalled()
+    const code = await sendCode(session)
+    await expect(
+      verifyPasswordOtp(ctx, db, null, session, { code, expectedEmail: 'old@example.com' })
+    ).rejects.toMatchObject({ status: { code: platform.status.Conflict } })
+    expect(rows.get('password')?.code).toBe(code)
+  })
+
+  it('binds authenticated requests to the displayed address and keeps recovery separate', async () => {
+    await expect(requestPasswordOtp(ctx, db, null, session, { email, expectedEmail: email })).rejects.toMatchObject({
+      status: { code: platform.status.BadRequest }
+    })
+    await requestPasswordOtp(ctx, db, null, session, { expectedEmail: email })
+    expect(send.mock.calls[0][2][0].data.to).toBe(email)
+    const code = rows.get('password')?.code as string
+    await expect(verifyPasswordOtp(ctx, db, null, session, { code, expectedEmail: email })).resolves.toEqual(
+      expect.any(String)
+    )
+  })
+
   it('creates a password with one use of the OTP and one use of the grant', async () => {
     expect(await getPasswordState(ctx, db, null, session)).toEqual({ hasPassword: false, email })
     const code = await sendCode(session)

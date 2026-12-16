@@ -15,8 +15,8 @@
 
 import type { ButtonSize } from '../button/types'
 
-/** Cell heights match the kit buttons of the same name; the cell is three quarters as wide. */
-export type CodeInputSize = Extract<ButtonSize, 'large' | 'medium' | 'small'>
+/** Fixed sizes match kit button heights. Fluid cells share the available row width. */
+export type CodeInputSize = Extract<ButtonSize, 'large' | 'medium' | 'small'> | 'fluid'
 
 interface CodeInputBaseProps {
   /** The characters entered so far, without gaps; supports `bind:value`. */

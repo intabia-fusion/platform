@@ -129,8 +129,8 @@ export interface AccountClient {
   getLoginWithWorkspaceInfo: () => Promise<LoginInfoWithWorkspaces>
   confirm: (consent?: { personalData: boolean, rules: boolean }) => Promise<LoginInfo>
   getPasswordState: () => Promise<PasswordState>
-  requestPasswordOtp: (email?: string) => Promise<OtpInfo>
-  verifyPasswordOtp: (code: string, email?: string) => Promise<string>
+  requestPasswordOtp: (email?: string, expectedEmail?: string) => Promise<OtpInfo>
+  verifyPasswordOtp: (code: string, email?: string, expectedEmail?: string) => Promise<string>
   /** Saves the password. A null result means no automatic sign-in was returned. */
   savePasswordWithOtp: (grant: string, password: string, signIn?: boolean) => Promise<LoginInfo | null>
 
@@ -499,6 +499,8 @@ interface Request {
 class AccountClientImpl implements AccountClient {
   private readonly request: RequestInit
   private readonly rpc: typeof this._rpc
+  // A lost response can mean the server already consumed the code or grant.
+  private readonly rpcOnce = withServiceUnavailable(this._rpc.bind(this))
 
   constructor (
     private readonly url: string,
@@ -676,16 +678,16 @@ class AccountClientImpl implements AccountClient {
     return await this.rpc({ method: 'getPasswordState', params: {} })
   }
 
-  async requestPasswordOtp (email?: string): Promise<OtpInfo> {
-    return await this.rpc({ method: 'requestPasswordOtp', params: { email } })
+  async requestPasswordOtp (email?: string, expectedEmail?: string): Promise<OtpInfo> {
+    return await this.rpc({ method: 'requestPasswordOtp', params: { email, expectedEmail } })
   }
 
-  async verifyPasswordOtp (code: string, email?: string): Promise<string> {
-    return await this.rpc({ method: 'verifyPasswordOtp', params: { email, code } })
+  async verifyPasswordOtp (code: string, email?: string, expectedEmail?: string): Promise<string> {
+    return await this.rpcOnce({ method: 'verifyPasswordOtp', params: { email, expectedEmail, code } })
   }
 
   async savePasswordWithOtp (grant: string, password: string, signIn?: boolean): Promise<LoginInfo | null> {
-    return await this.rpc({ method: 'savePasswordWithOtp', params: { grant, password, signIn } })
+    return await this.rpcOnce({ method: 'savePasswordWithOtp', params: { grant, password, signIn } })
   }
 
   async sendInvite (email: string, role: AccountRole): Promise<void> {
