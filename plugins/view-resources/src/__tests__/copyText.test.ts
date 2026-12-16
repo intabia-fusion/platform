@@ -69,7 +69,7 @@ describe('copyText', () => {
   let items: Record<string, any> = {}
 
   beforeAll(() => {
-    ;(globalThis as any).navigator = { clipboard: { write, writeText } }
+    ;(globalThis as any).navigator = { userAgent: 'Chromium', clipboard: { write, writeText } }
     ;(globalThis as any).ClipboardItem = class {
       constructor (readonly data: Record<string, any>) {
         items = data
@@ -84,24 +84,59 @@ describe('copyText', () => {
     writeText.mockClear()
   })
 
-  // The markup of a document is read over the network: awaiting it before the write drops the user
-  // activation, and the browser then refuses the copy - it "works" only when the read is fast.
-  it('writes a pending value through ClipboardItem, keeping the user gesture', async () => {
+  it('waits for pending plain text before writeText', async () => {
     let resolve: (it: string) => void = () => {}
     const pending = new Promise<string>((_resolve) => (resolve = _resolve))
 
     const copying = copyText(pending)
-    // The write has to be under way before the text exists, otherwise the gesture is already gone.
-    expect(write).toHaveBeenCalledTimes(1)
+    expect(write).not.toHaveBeenCalled()
     expect(writeText).not.toHaveBeenCalled()
 
+    resolve('# Title')
+    await expect(copying).resolves.toBe(true)
+    expect(writeText).toHaveBeenCalledWith('# Title')
+  })
+
+  it('starts a pending Safari write during the user gesture', async () => {
+    mockSafari = true
+    let resolve: (it: string) => void = () => {}
+    const pending = new Promise<string>((_resolve) => (resolve = _resolve))
+    const copying = copyText(pending)
+    expect(write).toHaveBeenCalledTimes(1)
     resolve('# Title')
     await expect(items['text/plain']).resolves.toBe('# Title')
     await expect(copying).resolves.toBe(true)
   })
 
-  // Chromium retains the page after reload for every ClipboardItem write, so a ready string does not
-  // need one.
+  it('starts a slow pending write before activation expires', async () => {
+    jest.useFakeTimers()
+    try {
+      let resolve: (it: string) => void = () => {}
+      const pending = new Promise<string>((_resolve) => (resolve = _resolve))
+      const copying = copyText(pending)
+      jest.advanceTimersByTime(3000)
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(write).toHaveBeenCalledTimes(1)
+      resolve('# Title')
+      await expect(copying).resolves.toBe(true)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it.each([true, false])('returns old browser fallback result %s', async (result) => {
+    const oldBrowser = jest.requireMock('@hcengineering/presentation').copyTextToClipboardOldBrowser as jest.Mock
+    oldBrowser.mockReturnValue(result)
+    const clipboard = navigator.clipboard
+    ;(navigator as any).clipboard = undefined
+    try {
+      await expect(copyText('# Title')).resolves.toBe(result)
+    } finally {
+      ;(navigator as any).clipboard = clipboard
+    }
+  })
+
   it('writes a ready string with writeText', async () => {
     await expect(copyText('# Title')).resolves.toBe(true)
 
@@ -118,8 +153,6 @@ describe('copyText', () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
-  // The result is what the caller reports to the user: a refused write and a text that never arrived
-  // both mean the clipboard still holds the previous value.
   it('reports a refused write as a failure', async () => {
     const oldBrowser = jest.requireMock('@hcengineering/presentation').copyTextToClipboardOldBrowser as jest.Mock
     oldBrowser.mockReturnValue(false)
