@@ -95,6 +95,7 @@
 - **Перечисления (Enum).** Отдельная категория настроек "Справочники" (`setting.string.Enums`) со списком всех `core.class.Enum` воркспейса, создание через попап `EditEnum`; второй путь - создать новое перечисление прямо из свойства типа "Множественный выбор" в редакторе класса. - `EnumSetting.svelte`, `EditEnum.svelte`, `EnumValues.svelte`, `typeEditors/EnumTypeEditor.svelte`, `plugins/setting-resources/src/components/`; категория - `setting.ids.EnumSetting`, `models/setting/src/index.ts`.
 - **Удаление кастомного атрибута.** Кнопка в панели `EditAttribute` и пункт меню `ClassAttributesList` ведут в один `MessageBox` - `showDeleteAttributePopup` (`plugins/setting-resources/src/utils.ts`). Под текстом рендерятся компоненты всех `setting.class.AttributeUsageProvider` из модели (`AttributeUsages.svelte`): плагин, который ссылается на атрибуты, регистрирует свой список зависимостей, не создавая зависимости setting-resources от себя. Сейчас провайдер один - workflow (экраны и правила переходов).
 - **Самостоятельное удаление воркспейса/аккаунта.** Кнопка в Danger Zone (только владелец), диалог подтверждения с озвученными grace/readonly-периодами (`getDeletionPolicy`), guard на единственного владельца в `Profile.svelte`. - `General.svelte`, `Profile.svelte` (`isLastOwner`, `deleteAccount`), подробности - `docs/memory/deferred-deletion.md`.
+- **Настройки пароля.** `Password.svelte` показывает состояние аккаунта и подключает `PasswordOtp.svelte`. Модальное окно подтверждает отправку кода. Код и новый пароль вводятся в разделе настроек. См. [вход и регистрацию](auth-onboarding.md).
 - **OTP-подтверждение чувствительных операций.** Общий `OtpConfirmDialog` (запрос кода на email). - `plugins/setting-resources/src/utils.ts`, `packages/presentation/src/components/OtpConfirmDialog.svelte`.
 - **Server-пакет `server-setting`.** Presenter интеграции, template fields (Value/OwnerFirstName/ OwnerLastName/Position), триггер `OnRoleNameUpdate`. - `server-plugins/setting/src/index.ts`, `server-plugins/setting-resources/src/index.ts`.
 
@@ -161,6 +162,7 @@
 | Перечисления (Enum) | advanced-settings/classes-enums | advanced-settings/classes-enums | ok | 0.8.60 | |
 | Удаление кастомного атрибута | advanced-settings/classes-enums | advanced-settings/classes-enums | partial | 0.8.60 | не описан запрос подтверждения (MessageBox) с указанием затронутых workflow/экранов при удалении атрибута, используемого в правилах перехода |
 | Самостоятельное удаление воркспейса/аккаунта | getting-started/workspace-setup, people-contacts/managing-account | getting-started/workspace-setup | partial | 0.8.60 | не описаны OTP-подтверждение по коду, grace/readonly-периоды после удаления и guard на единственного владельца - страницы упоминают только сам факт удаления |
+| Настройки пароля | - | - | plan | - | |
 | OTP-подтверждение чувствительных операций | - | - | plan | - | отложено |
 | Server-пакет `server-setting` | - | - | internal | - | |
 | Базовый тип `Preference`/`SpacePreference` | - | - | internal | - | |

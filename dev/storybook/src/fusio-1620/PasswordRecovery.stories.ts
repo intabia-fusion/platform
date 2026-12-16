@@ -32,5 +32,4 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Request: Story = { name: 'Запрос ссылки', args: { step: 'request' } }
-export const Restore: Story = { name: 'Новый пароль', args: { step: 'restore' } }
+export const Request: Story = { name: 'Запрос кода' }

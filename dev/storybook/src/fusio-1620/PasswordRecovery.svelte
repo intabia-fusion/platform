@@ -17,13 +17,16 @@
   import { onDestroy } from 'svelte'
   import { get } from 'svelte/store'
   import login from '../../../../plugins/login/src'
-  import PasswordRequest from '../../../../plugins/login-resources/src/components/PasswordRequest.svelte'
-  import PasswordRestore from '../../../../plugins/login-resources/src/components/PasswordRestore.svelte'
+  import PasswordOtp from '../../../../plugins/login-resources/src/components/PasswordOtp.svelte'
   import LoginAppBase from '../../../../plugins/login-resources/src/components/LoginAppBase.svelte'
   import { loginThemeName, setLoginTheme } from '../../../../plugins/login-resources/src/theme'
 
-  export let step: 'request' | 'restore' = 'request'
-  let submitted = false
+  const passwordClient = {
+    requestPasswordOtp: async () => ({ sent: true, retryOn: Date.now() + 30000 }),
+    verifyPasswordOtp: async () => 'demo',
+    savePasswordWithOtp: async () => null
+  }
+
   const previousCopyright = getMetadata(login.metadata.Copyright)
   const previousTheme = getMetadata(login.metadata.LoginTheme)
   const previousThemeName = get(loginThemeName)
@@ -35,25 +38,10 @@
     setMetadata<string | undefined>(login.metadata.LoginTheme, previousTheme)
     setLoginTheme(previousThemeName)
   })
-
-  function intercept (event: MouseEvent | KeyboardEvent | SubmitEvent): void {
-    const target = event.target
-    if (event instanceof KeyboardEvent && event.key !== 'Enter') return
-    if (event instanceof MouseEvent && (!(target instanceof Element) || target.closest('.send button, a') === null)) {
-      return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-    if (!(target instanceof Element) || target.closest('a') === null) submitted = true
-  }
 </script>
 
 <LoginAppBase>
   <svelte:fragment slot="form-content">
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div on:click|capture={intercept} on:keydown|capture={intercept} on:submit|capture={intercept}>
-      {#if step === 'request'}<PasswordRequest />{:else}<PasswordRestore />{/if}
-    </div>
-    {#if submitted}<p role="status">Демонстрация: запрос не отправлен.</p>{/if}
+    <PasswordOtp mode="recovery" {passwordClient} />
   </svelte:fragment>
 </LoginAppBase>

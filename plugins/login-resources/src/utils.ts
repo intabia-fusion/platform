@@ -704,19 +704,6 @@ export async function signUpJoin (
   }
 }
 
-export async function changePassword (oldPassword: string, password: string): Promise<void> {
-  try {
-    await getAccountClient().changePassword(oldPassword, password)
-  } catch (err: any) {
-    if (err instanceof PlatformError) {
-      await handleStatusError('Change password error', err.status)
-    } else {
-      Analytics.handleError(err)
-    }
-    throw err
-  }
-}
-
 export async function changeUsername (first: string, last: string): Promise<void> {
   try {
     await getAccountClient().changeUsername(first, last)
@@ -750,24 +737,6 @@ export async function resendInvite (email: string, role: AccountRole): Promise<v
   } catch (e) {
     console.error('Failed to resend invite', email, role, e)
     if (e instanceof PlatformError) throw e
-  }
-}
-
-export async function requestPassword (email: string): Promise<Status> {
-  try {
-    await getAccountClient(null).requestPasswordReset(email)
-
-    return OK
-  } catch (err: any) {
-    if (err instanceof PlatformError) {
-      await handleStatusError('Request password error', err.status)
-
-      return mapEmailFormatStatus(err.status)
-    } else {
-      Analytics.handleError(err)
-
-      return unknownError(err)
-    }
   }
 }
 
@@ -812,26 +781,6 @@ export async function confirm (
       if (err.status.params?.consentRequired !== true) await handleStatusError('Confirm email error', err.status)
 
       return [err.status, null]
-    } else {
-      Analytics.handleError(err)
-
-      return [unknownError(err), null]
-    }
-  }
-}
-
-export async function restorePassword (token: string, password: string): Promise<[Status, LoginInfo | null]> {
-  try {
-    const loginInfo = await getAccountClient(token).restorePassword(password)
-
-    Analytics.handleEvent('Restore password')
-
-    return [OK, loginInfo]
-  } catch (err: any) {
-    if (err instanceof PlatformError) {
-      await handleStatusError('Restore password error', err.status)
-
-      return [mapPasswordPolicyStatus(err.status), null]
     } else {
       Analytics.handleError(err)
 

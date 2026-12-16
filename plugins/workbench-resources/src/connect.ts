@@ -56,6 +56,7 @@ import presentation, {
 import {
   desktopPlatform,
   getCurrentLocation,
+  type Location,
   locationStorageKeyId,
   navigate,
   setMetadataLocalStorage,
@@ -92,6 +93,14 @@ export async function disconnect (): Promise<void> {
     _client = undefined
     _clientSet = false
   }
+}
+
+function openExpiredPassword (loc: Location): void {
+  const page: Pages = 'password-expired'
+  navigate({
+    path: [loginId, page],
+    query: { navigateUrl: encodeURIComponent(JSON.stringify(loc)) }
+  })
 }
 
 export async function connect (title: string): Promise<Client | undefined> {
@@ -165,6 +174,10 @@ export async function connect (title: string): Promise<Client | undefined> {
   }
 
   setMetadata(presentation.metadata.Token, workspaceLoginInfo.token)
+  if (workspaceLoginInfo.passwordAging === 'expired') {
+    openExpiredPassword(loc)
+    return
+  }
   setMetadata(presentation.metadata.WorkspaceUuid, workspaceLoginInfo.workspace)
   setMetadata(presentation.metadata.WorkspaceName, workspaceLoginInfo.name ?? workspaceLoginInfo.workspaceUrl)
   setMetadata(presentation.metadata.Endpoint, workspaceLoginInfo.endpoint)
@@ -356,11 +369,7 @@ export async function connect (title: string): Promise<Client | undefined> {
               break
             }
             case platform.status.PasswordExpired: {
-              const changePassword: Pages = 'changePassword'
-              navigate({
-                path: [loginId, changePassword],
-                query: {}
-              })
+              openExpiredPassword(getCurrentLocation())
               break
             }
             case platform.status.WorkspaceMigration: {
@@ -625,6 +634,6 @@ export async function connect (title: string): Promise<Client | undefined> {
     await broadcastEvent(plugin.event.NotifyConnection, me)
   })
   console.log(metricsToString((ctx as MeasureMetricsContext).metrics, 'connect', 50))
-  setIsPasswordAgain(workspaceLoginInfo.passwordAging !== undefined && workspaceLoginInfo.passwordAging !== 'ok')
+  setIsPasswordAgain(workspaceLoginInfo.passwordAging === 'warn')
   return newClient
 }

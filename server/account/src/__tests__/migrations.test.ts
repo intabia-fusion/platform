@@ -277,8 +277,17 @@ describe.each(['postgres', 'cockroach'] as const)('getMigrations - v67 account a
   it('adds OTP source storage in a separate migration', () => {
     const source = migrations.find(([id]) => id === 'account_db_v68_email_otp_source')
     expect(ids.filter((id) => id === 'account_db_v68_email_otp_source')).toHaveLength(1)
-    expect(ids.indexOf('account_db_v68_email_otp_source')).toBe(ids.length - 1)
     expect(source?.[1]).toContain(`ALTER TABLE ${ns}.email_otp ADD COLUMN IF NOT EXISTS source JSONB`)
+  })
+
+  it('adds password OTP counters once after the email OTP source migration', () => {
+    const id = 'account_db_v69_password_otp_misses'
+    expect(ids.filter((name) => name === id)).toHaveLength(1)
+    expect(ids.indexOf(id)).toBe(ids.indexOf('account_db_v68_email_otp_source') + 1)
+    const sql = migrations.find(([name]) => name === id)?.[1] ?? ''
+    expect(sql).toContain(`ALTER TABLE ${ns}.social_id`)
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS password_otp_misses ')
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS password_otp_missed_on ')
   })
 
   it('creates the log table and its newest-first index, without a foreign key that would block deletions', () => {

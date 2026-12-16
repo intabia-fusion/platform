@@ -1,5 +1,6 @@
 {
   "status": {
+    "InvalidPassword": "Parola yanlış",
     "LoadingPlugin": "{plugin} eklentisi yükleniyor...",
     "UnknownError": "Bilinmeyen hata: {message}",
     "ConnectionClosed": "Bağlantı kapatıldı",

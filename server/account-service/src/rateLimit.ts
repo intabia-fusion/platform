@@ -32,7 +32,7 @@ export const authLimiter = new SlidingWindowRateLimitter(
   parseEnvInt(process.env.AUTH_RATE_WINDOW_MS, 60 * 1000)
 )
 
-// join checks a password through login and requestPasswordReset sends mail.
+// Join also checks a password through login.
 const authMethods = new Set([
   'login',
   'loginOtp',
@@ -41,7 +41,9 @@ const authMethods = new Set([
   'validateOtp',
   'loginByLink',
   'join',
-  'requestPasswordReset'
+  'requestPasswordOtp',
+  'verifyPasswordOtp',
+  'savePasswordWithOtp'
 ])
 
 // Proxies in front of the service that append to x-forwarded-for; 0 = use the socket address.

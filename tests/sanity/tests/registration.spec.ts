@@ -21,10 +21,11 @@ import { generateToken } from '@hcengineering/server-token'
 import { getServiceAccountClient } from './API/AccountClient'
 import { closeAccountDb, getOtpCode } from './API/AccountDb'
 import { openMailbox } from './API/Mailbox'
-import { LocalUrl, PlatformURI, PlatformUser } from './utils'
+import { LocalUrl, loginByToken, PlatformURI, PlatformUser } from './utils'
 import { LoginPage } from './model/login-page'
 import { RegistrationPage } from './model/registration-page'
 import { SelectWorkspacePage } from './model/select-workspace-page'
+import { UserProfilePage } from './model/profile/user-profile-page'
 import { OtpPage } from './model/otp-page'
 
 // Before email-first registration, the following was the signup flow:
@@ -115,9 +116,76 @@ test.describe('registration test', () => {
       })
     })
 
+    test('recovery code cells fill the row on desktop and mobile', async ({ page }) => {
+      await page.route(/\/_account\/?$/, async (route) => {
+        if (route.request().postDataJSON()?.method !== 'requestPasswordOtp') {
+          await route.fallback()
+          return
+        }
+        await route.fulfill({ json: { result: { sent: true, retryOn: Date.now() + 60000 } } })
+      })
+      await page.goto(`${PlatformURI}/login/password`)
+      await loginPage.inputEmail().fill('recovery@example.com')
+      await page.getByRole('button', { name: 'Send code', exact: true }).click()
+      const cells = page.getByRole('group', { name: 'Enter code' }).getByRole('textbox')
+      await expect(cells).toHaveCount(6)
+      for (const width of [980, 320]) {
+        await page.setViewportSize({ width, height: 800 })
+        const bounds = await cells.evaluateAll((inputs) => {
+          const first = inputs[0].getBoundingClientRect()
+          const last = inputs[5].getBoundingClientRect()
+          const row = inputs[0].parentElement?.getBoundingClientRect()
+          return { span: last.right - first.left, width: row?.width ?? 0, height: first.height }
+        })
+        expect(Math.abs(bounds.span - bounds.width)).toBeLessThan(2)
+        expect(bounds.width).toBeLessThanOrEqual(width)
+        expect(bounds.height).toBeGreaterThanOrEqual(56)
+      }
+    })
+
+    test('recovery locks the pending email and allows correcting it after sending', async ({ page }) => {
+      const pending = Promise.withResolvers<undefined>()
+      const addresses: string[] = []
+      await page.route(/\/_account\/?$/, async (route) => {
+        const request = route.request().postDataJSON()
+        if (request.method !== 'requestPasswordOtp') {
+          await route.fallback()
+          return
+        }
+        addresses.push(request.params.email)
+        await pending.promise
+        await route.fulfill({ json: { result: { sent: true, retryOn: Date.now() + 60000 } } })
+      })
+      await page.goto(`${PlatformURI}/login/password`)
+      const address = loginPage.inputEmail()
+      const send = page.getByRole('button', { name: 'Send code', exact: true })
+      const change = page.getByRole('button', { name: 'Change email', exact: true })
+      await address.fill('typo@example.com')
+      await send.click()
+      try {
+        await expect.poll(() => addresses).toEqual(['typo@example.com'])
+        await expect(address).toBeDisabled()
+      } finally {
+        pending.resolve(undefined)
+      }
+      await expect(page.getByRole('status').filter({ hasText: 'typo@example.com' })).toBeVisible()
+      await change.click()
+      await expect(address).toHaveValue('typo@example.com')
+      await expect(send).toBeDisabled()
+      await page.getByRole('button', { name: 'Enter code', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Resend code', exact: true })).toBeDisabled()
+      await change.click()
+      await address.fill('correct@example.com')
+      await send.click()
+      await change.click()
+      await address.fill('TYPO@example.com')
+      await expect(send).toBeDisabled()
+      expect(addresses).toEqual(['typo@example.com', 'correct@example.com'])
+    })
+
     for (const [path, requestMethod] of [
       ['signup', 'requestEmailOtp'],
-      ['password', 'requestPasswordReset']
+      ['password', 'requestPasswordOtp']
     ] as const) {
       test(`shows the format error for a doubled email on ${path}`, { tag: '@ru' }, async ({ page }) => {
         await page.route(/\/_account\/?$/, async (route) => {
@@ -679,26 +747,90 @@ test.describe('registration test', () => {
     expect(await owner.getWorkspaceMembers()).toContainEqual({ person: account.account, role: AccountRole.User })
   })
 
+  test('create and reset a password in one settings dialog per operation', async ({ page, sharedWorkspace }) => {
+    const value = email('password-settings')
+    const shared = await sharedWorkspace(1)
+    const owner = getAccountClient(LocalUrl, shared.ws.token)
+    const inviteId = await owner.createInvite(60 * 60 * 1000, 1, AccountRole.User)
+    const consent = { personalData: true, rules: true }
+    await anon.requestEmailOtp(value, { consent })
+    const info = await anon.confirmEmailOtp(value, await getOtpCode(value), { kind: 'invite', inviteId }, consent)
+    if (info.token == null) throw new Error('Missing account token after email verification')
+    const account = getAccountClient(LocalUrl, info.token)
+    const workspace = await account.completeOnboardingInvite({ firstName, lastName }, inviteId)
+    await loginByToken(page, info.token, workspace)
+
+    const profile = new UserProfilePage(page)
+    await profile.clickSettings()
+    await page.getByRole('button', { name: 'Password', exact: true }).click()
+    await profile.setPassword(value, 'First-password1!', 'Create password')
+    await profile.setPassword(value, 'Next-password2!', 'Reset password')
+    expect((await anon.login(value, 'Next-password2!')).account).toBe(info.account)
+  })
+
+  test('a lost password save response does not trigger a second save or an expired code error', async ({ page }) => {
+    const value = email('lost-save')
+    const consent = { personalData: true, rules: true }
+    await anon.requestEmailOtp(value, { consent })
+    const info = await anon.confirmEmailOtp(value, await getOtpCode(value), { kind: 'workspace' }, consent)
+    let saves = 0
+    await page.route(/\/_account\/?$/, async (route) => {
+      if (route.request().postDataJSON()?.method !== 'savePasswordWithOtp') {
+        await route.fallback()
+        return
+      }
+      saves++
+      if (saves > 1) {
+        await route.continue()
+        return
+      }
+      await route.fetch()
+      await route.abort('failed')
+    })
+    await loginPage.enableOtp()
+    await page.goto(`${PlatformURI}/login/password`)
+    await loginPage.inputEmail().fill(value)
+    await page.getByRole('button', { name: 'Send code', exact: true }).click()
+    await page
+      .getByRole('group', { name: 'Enter code' })
+      .getByRole('textbox')
+      .first()
+      .fill(await getOtpCode(value, 10000, 'password'))
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    await page.locator('input[name="password"]').fill('New-password1!')
+    await page.locator('input[name="password2"]').fill('New-password1!')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText(/confirm whether your password was saved/)).toBeVisible()
+    expect(saves).toBe(1)
+    expect((await anon.login(value, 'New-password1!')).account).toBe(info.account)
+  })
+
   test('password recovery returns to unfinished registration', async ({ page }) => {
     const value = email('recovery-onboarding')
     const consent = { personalData: true, rules: true }
     await anon.requestEmailOtp(value, { consent })
-    const loginInfo = await anon.confirmEmailOtp(value, await getOtpCode(value), { kind: 'workspace' }, consent)
-
-    await page.route(/\/_account\/?$/, async (route) => {
-      const request = route.request()
-      if (request.method() === 'POST' && request.postDataJSON()?.method === 'restorePassword') {
-        await route.fulfill({ json: { result: loginInfo } })
-      } else {
-        await route.continue()
-      }
-    })
+    await anon.confirmEmailOtp(value, await getOtpCode(value), { kind: 'workspace' }, consent)
     await loginPage.enableOtp()
-    await page.goto(`${PlatformURI}/login/recovery?id=recovery-token`)
-    const password = page.locator('input[name="new-password"]')
-    await password.nth(0).fill('New-password1!')
-    await password.nth(1).fill('New-password1!')
-    await page.getByRole('button', { name: 'Recover', exact: true }).click()
+    await page.goto(`${PlatformURI}/login/recovery?id=old-recovery-link`)
+    await expect(page).toHaveURL(/\/login\/password$/)
+    await page.locator('input[name="email"]').fill(value)
+    await page.getByRole('button', { name: 'Send code', exact: true }).click()
+    await page
+      .getByRole('group', { name: 'Enter code' })
+      .getByRole('textbox')
+      .first()
+      .fill(await getOtpCode(value, 10000, 'password'))
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    await expect(save).toBeDisabled()
+    await expect(save).toHaveText('Save')
+    const form = page.locator('form').filter({ has: save })
+    const formWidth = await form.evaluate((el) => el.getBoundingClientRect().width)
+    expect(await save.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(formWidth, 0)
+    await page.locator('input[name="password"]').fill('New-password1!')
+    await page.locator('input[name="password2"]').fill('New-password1!')
+    await expect(save).toBeEnabled()
+    await save.click()
     await expect(page).toHaveURL(/\/login\/onboarding(?:\?|$)/)
     await expect(page.locator('input[name="workspace"]')).toBeVisible()
   })

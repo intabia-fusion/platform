@@ -276,6 +276,22 @@
     }
 
     // Sizes
+    &--fluid {
+      width: 100%;
+      gap: 0.5rem;
+      --_height: 4.25rem;
+      --_radius: 0.75rem;
+      --_font-size: 2rem;
+      --_line-height: normal;
+
+      @media (max-width: 600px) {
+        --_font-size: 1.5rem;
+      }
+    }
+    &--fluid &__cell {
+      flex: 1 1 0;
+      min-width: 0;
+    }
     &--large {
       --_height: var(--global-large-Size);
       --_radius: var(--medium-BorderRadius);
