@@ -11,7 +11,7 @@ import core, {
   getCurrentAccount,
   makeDocCollabId
 } from '@hcengineering/core'
-import { type Asset, type IntlString, type Resource, getResource } from '@hcengineering/platform'
+import { type Asset, type IntlString, type Resource, getResource, translate } from '@hcengineering/platform'
 import {
   type ContextStore,
   MessageBox,
@@ -24,21 +24,25 @@ import {
 } from '@hcengineering/presentation'
 import { markupToJSON } from '@hcengineering/text'
 import { markupToMarkdown } from '@hcengineering/text-markdown'
+import { getCurrentLanguage } from '@hcengineering/theme'
 import {
   type AnyComponent,
   type AnySvelteComponent,
   type PopupAlignment,
   type PopupPosAlignment,
+  addNotification,
   closeTooltip,
   isPopupPosAlignment,
   isSafari,
   locationToUrl,
   navigate,
+  NotificationSeverity,
   showPanel,
   showPopup
 } from '@hcengineering/ui'
 import { get } from 'svelte/store'
 import MoveView from './components/Move.svelte'
+import SimpleNotification from './components/SimpleNotification.svelte'
 import view from './plugin'
 import {
   type FocusSelection,
@@ -75,38 +79,61 @@ async function CopyTextToClipboard (
   await copyText(text, 'text/plain')
 }
 
-export async function copyText (text: any, contentType: string = 'text/plain'): Promise<void> {
+export async function copyText (text: any, contentType: string = 'text/plain'): Promise<boolean> {
+  const pending = text instanceof Promise
   try {
-    // Chromium keeps every ClipboardItem write in a persistent root, which retains the page after reload.
-    // Safari needs it to keep the user gesture across the awaited text.
-    if (typeof ClipboardItem !== 'undefined' && (isSafari() || contentType !== 'text/plain')) {
+    let value = text
+    let useItem = isSafari() || navigator.userAgent.includes('Firefox/') || contentType !== 'text/plain'
+    if (pending && !useItem && typeof ClipboardItem !== 'undefined') {
+      // Chromium can retain the page after ClipboardItem writes.
+      // Switch to ClipboardItem only if the read risks outlasting user activation.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const result = await Promise.race([
+          text.then((value: string) => ({ value })),
+          new Promise<undefined>((resolve) => {
+            timer = setTimeout(resolve, 3000)
+          })
+        ])
+        if (result === undefined) useItem = true
+        else value = result.value
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    if (typeof ClipboardItem !== 'undefined' && useItem) {
       const clipboardData: Record<string, any> = {
-        [contentType]: text instanceof Promise ? text : Promise.resolve(text)
+        [contentType]: pending ? text : Promise.resolve(text)
       }
 
       const clipboardItem = new ClipboardItem(clipboardData)
       await navigator.clipboard.write([clipboardItem])
     } else {
-      // Fallback if ClipboardItem is not available
       if (navigator.clipboard != null && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(text instanceof Promise ? await text : text)
+        await navigator.clipboard.writeText(pending ? await value : value)
       } else {
-        copyTextToClipboardOldBrowser(text instanceof Promise ? await text : text)
+        return copyTextToClipboardOldBrowser(pending ? await value : value)
       }
     }
+    return true
   } catch (error) {
-    // Log error and fallback: only copy main content
     console.error('Failed to copy to clipboard, falling back to plain text:', error)
+    let value: string
+    try {
+      value = pending ? await text : text
+    } catch (contentError) {
+      console.error('Failed to build the text to copy:', contentError)
+      return false
+    }
     if (navigator.clipboard != null && typeof navigator.clipboard.writeText === 'function') {
       try {
-        await navigator.clipboard.writeText(text instanceof Promise ? await text : text)
+        await navigator.clipboard.writeText(value)
+        return true
       } catch (fallbackError) {
         console.error('Failed to copy to clipboard with writeText, using old browser fallback:', fallbackError)
-        copyTextToClipboardOldBrowser(text instanceof Promise ? await text : text)
       }
-    } else {
-      copyTextToClipboardOldBrowser(text instanceof Promise ? await text : text)
     }
+    return copyTextToClipboardOldBrowser(value)
   }
 }
 
@@ -653,7 +680,15 @@ async function CopyDocumentMarkdown (
       makeDocCollabId(docs[0], props.contentField),
       (docs[0] as any)[props.contentField] as Ref<Blob>
     ).then((c) => (c !== null ? markupToMarkdown(markupToJSON(c)) : ''))
-    await copyText(content, 'text/plain')
+    const copied = await copyText(content, 'text/plain')
+    const language = getCurrentLanguage()
+    addNotification(
+      await translate(copied ? view.string.Copied : view.string.MarkdownCopyFailed, {}, language),
+      copied ? await translate(view.string.MarkdownCopiedToClipboard, {}, language) : '',
+      SimpleNotification,
+      undefined,
+      copied ? NotificationSeverity.Success : NotificationSeverity.Error
+    )
   }
 }
 
