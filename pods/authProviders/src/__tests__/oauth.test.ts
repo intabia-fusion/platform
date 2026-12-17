@@ -29,6 +29,7 @@ import { type AddressInfo } from 'node:net'
 import { registerProviders } from '..'
 
 jest.mock('@hcengineering/account', () => ({
+  ...jest.requireActual('@hcengineering/account'),
   checkInvite: jest.fn(),
   getWorkspaceInvite: jest.fn(),
   hasVerifiedEmail: jest.fn(),
@@ -36,7 +37,8 @@ jest.mock('@hcengineering/account', () => ({
   cleanEmail: (email: string) => email.toLowerCase().trim(),
   confirmProviderEmailOtp: jest.fn(),
   getEmailSocialId: jest.fn(),
-  loginOrSignUpWithProvider: jest.fn()
+  loginOrSignUpWithProvider: jest.fn(),
+  recordAccountAccess: jest.fn()
 }))
 
 describe('VK ID and Yandex ID', () => {
