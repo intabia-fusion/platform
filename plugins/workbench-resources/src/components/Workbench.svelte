@@ -635,7 +635,9 @@
       const previous = restorePanel ? returnTo.previous : undefined
       if (previous !== undefined) panelReturns.set(tab, previous)
       else panelReturns.delete(tab)
-      navigate(previous?.destination ?? { ...returnTo.source, fragment: restorePanel ? returnTo.source.fragment : undefined })
+      navigate(
+        previous?.destination ?? { ...returnTo.source, fragment: restorePanel ? returnTo.source.fragment : undefined }
+      )
     } finally {
       closingPanels.delete(returnTo)
     }
