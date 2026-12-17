@@ -16,6 +16,7 @@ import core, {
   type Tx,
   type TxMixin,
   TxOperations,
+  TxFactory,
   TxWorkspaceEvent,
   WorkspaceEvent
 } from '@hcengineering/core'
@@ -145,6 +146,366 @@ function securityEvent (objectSpace: Ref<any>): TxWorkspaceEvent {
     params: null
   }
 }
+
+it.each(['security', 'ordinary', 'ordinary-latest'])('waits for the latest refresh after %s updates', async (kind) => {
+  const storage = await createClient(connect)
+  const factory = new TxOperations(storage, core.account.System)
+  const first = await createSpace(factory, 'race-a')
+  await createSpace(factory, 'race-b')
+  if (kind === 'ordinary') await createSpace(factory, 'race-c')
+  const rawFindAll = storage.findAll.bind(storage)
+  let release: () => void = () => {}
+  let started: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const entered = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  let block = false
+  const client: Client = Object.assign(Object.create(Object.getPrototypeOf(storage)), storage, {
+    findAll: async (_class: any, query: any, options: any) => {
+      if (block) {
+        block = false
+        const result = kind === 'ordinary-latest' ? undefined : await rawFindAll(_class, query, options)
+        started()
+        await gate
+        if (result !== undefined) return result
+      }
+      return await rawFindAll(_class, query, options)
+    }
+  })
+  const liveQuery = new LiveQuery(client)
+  const received: Array<[string | undefined, number]> = []
+  let initialized: () => void = () => {}
+  const initial = new Promise<void>((resolve) => {
+    initialized = resolve
+  })
+  const unsubscribe = liveQuery.query(
+    core.class.Space,
+    { name: { $like: 'race-%' } },
+    (result) => {
+      received.push([result[0]?.name, result.total])
+      initialized()
+    },
+    { limit: 1, total: true, sort: { name: 1 } }
+  )
+  await initial
+  if (kind !== 'ordinary') await createSpace(factory, 'race-c')
+  block = true
+  const c = new TxFactory(core.account.System).createTxCreateDoc(core.class.Space, core.space.Model, {
+    name: 'race-c',
+    description: '',
+    private: false,
+    members: [],
+    archived: false
+  })
+  await liveQuery.tx(
+    ...(kind === 'ordinary-latest' ? [c, securityEvent(core.space.Model)] : [securityEvent(core.space.Model)])
+  )
+  await entered
+  if (kind === 'security') await factory.removeDoc(core.class.Space, core.space.Model, first)
+  const id = await createSpace(factory, 'race-z')
+  const tx = new TxFactory(core.account.System).createTxCreateDoc(
+    core.class.Space,
+    core.space.Model,
+    {
+      name: 'race-z',
+      description: '',
+      private: false,
+      members: [],
+      archived: false
+    },
+    id
+  )
+  await liveQuery.tx(...(kind === 'security' ? [tx, securityEvent(core.space.Model)] : [tx]))
+  expect(received).toEqual([['race-a', kind === 'ordinary' ? 3 : 2]])
+  release()
+  await settle()
+  expect(received).toEqual(
+    kind === 'security'
+      ? [
+          ['race-a', 2],
+          ['race-b', 3]
+        ]
+      : [
+          ['race-a', kind === 'ordinary' ? 3 : 2],
+          ['race-a', 4]
+        ]
+  )
+  unsubscribe()
+})
+
+it.each([false, true])('delivers a waiting subscriber after refresh (failure: %s)', async (fail) => {
+  const storage = await createClient(connect)
+  const factory = new TxOperations(storage, core.account.System)
+  await createSpace(factory, 'subscriber-a')
+  const rawFindAll = storage.findAll.bind(storage)
+  let release: () => void = () => {}
+  let started: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const entered = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  let block = false
+  const client: Client = Object.assign(Object.create(Object.getPrototypeOf(storage)), storage, {
+    findAll: async (_class: any, query: any, options: any) => {
+      if (block) {
+        block = false
+        started()
+        await gate
+        if (fail) throw new Error('refresh failed')
+      }
+      return await rawFindAll(_class, query, options)
+    }
+  })
+  const liveQuery = new LiveQuery(client)
+  const first = jest.fn()
+  const second = jest.fn()
+  let initialized: () => void = () => {}
+  const initial = new Promise<void>((resolve) => {
+    initialized = resolve
+  })
+  const query = { name: 'subscriber-a' }
+  const unsubscribeFirst = liveQuery.query(core.class.Space, query, (result) => {
+    first(result)
+    initialized()
+  })
+  await initial
+  block = true
+  await liveQuery.tx(securityEvent(core.space.Model))
+  await entered
+  const unsubscribeSecond = liveQuery.query(core.class.Space, query, second)
+  await Promise.resolve()
+  expect(second).not.toHaveBeenCalled()
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+  release()
+  await settle()
+  consoleError.mockRestore()
+  if (fail) {
+    expect(second).not.toHaveBeenCalled()
+    await liveQuery.tx(securityEvent(core.space.Model))
+    await settle()
+  }
+  expect(first).toHaveBeenCalledTimes(1)
+  expect(second).toHaveBeenCalledTimes(1)
+  unsubscribeFirst()
+  unsubscribeSecond()
+})
+
+it('retries a failed security refresh before delivering to a new subscriber', async () => {
+  const storage = await createClient(connect)
+  const factory = new TxOperations(storage, core.account.System)
+  await createSpace(factory, 'retry-security')
+  const rawFindAll = storage.findAll.bind(storage)
+  let calls = 0
+  let release: () => void = () => {}
+  let started: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const entered = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  const client: Client = Object.assign(Object.create(Object.getPrototypeOf(storage)), storage, {
+    findAll: async (_class: any, query: any, options: any) => {
+      calls++
+      if (calls === 2) throw new Error('refresh failed')
+      if (calls === 3) {
+        started()
+        await gate
+      }
+      return await rawFindAll(_class, query, options)
+    }
+  })
+  const liveQuery = new LiveQuery(client)
+  const query = { name: 'retry-security' }
+  const first = await subscribe(liveQuery, core.class.Space, query)
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+  await liveQuery.tx(securityEvent(core.space.Model))
+  await settle()
+  consoleError.mockRestore()
+  const second = jest.fn()
+  const unsubscribe = liveQuery.query(core.class.Space, query, second)
+  await settle()
+  expect(second).not.toHaveBeenCalled()
+  expect(calls).toBe(3)
+  await entered
+  release()
+  await settle()
+  expect(second).toHaveBeenCalledTimes(1)
+  unsubscribe()
+  first.unsubscribe()
+})
+
+it('waits for a successful security refresh after an ordinary transaction', async () => {
+  const storage = await createClient(connect)
+  const factory = new TxOperations(storage, core.account.System)
+  const first = await createSpace(factory, 'retry-tx-a')
+  await createSpace(factory, 'retry-tx-b')
+  const rawFindAll = storage.findAll.bind(storage)
+  let calls = 0
+  let release: () => void = () => {}
+  let started: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const entered = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  const client: Client = Object.assign(Object.create(Object.getPrototypeOf(storage)), storage, {
+    findAll: async (_class: any, query: any, options: any) => {
+      calls++
+      if (calls === 2) throw new Error('refresh failed')
+      if (calls === 3) {
+        started()
+        await gate
+      }
+      return await rawFindAll(_class, query, options)
+    }
+  })
+  const liveQuery = new LiveQuery(client)
+  const received: string[][] = []
+  let initialized: () => void = () => {}
+  const initial = new Promise<void>((resolve) => {
+    initialized = resolve
+  })
+  const unsubscribe = liveQuery.query(
+    core.class.Space,
+    { name: { $like: 'retry-tx-%' } },
+    (result) => {
+      received.push(result.map((doc) => doc.name))
+      initialized()
+    },
+    { limit: 1, total: true, sort: { name: 1 } }
+  )
+  await initial
+  await factory.removeDoc(core.class.Space, core.space.Model, first)
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+  await liveQuery.tx(securityEvent(core.space.Model))
+  await settle()
+  consoleError.mockRestore()
+  const id = await createSpace(factory, 'retry-tx-z')
+  const tx = new TxFactory(core.account.System).createTxCreateDoc(
+    core.class.Space,
+    core.space.Model,
+    {
+      name: 'retry-tx-z',
+      description: '',
+      private: false,
+      members: [],
+      archived: false
+    },
+    id
+  )
+  await liveQuery.tx(tx)
+  expect(received).toEqual([['retry-tx-a']])
+  await entered
+  release()
+  await settle()
+  expect(received).toEqual([['retry-tx-a'], ['retry-tx-b']])
+  unsubscribe()
+})
+
+it('does not deliver to a subscriber that immediately unsubscribes', async () => {
+  const { liveQuery, factory } = await getClient()
+  await createSpace(factory, 'unsubscribe-now')
+  const query = { name: 'unsubscribe-now' }
+  const first = await subscribe(liveQuery, core.class.Space, query)
+  const second = jest.fn()
+  const unsubscribe = liveQuery.query(core.class.Space, query, second)
+  unsubscribe()
+  await Promise.resolve()
+  expect(second).not.toHaveBeenCalled()
+  first.unsubscribe()
+})
+
+it('delivers a changed count when a security event refreshes the same window', async () => {
+  const { liveQuery, factory, setNotify } = await getClient()
+  for (const name of ['batch-a', 'batch-b', 'batch-c']) await createSpace(factory, name)
+  let total = 0
+  const unsubscribe = liveQuery.query(
+    core.class.Space,
+    { name: { $like: 'batch-%' } },
+    (result) => {
+      total = result.total
+    },
+    { limit: 1, total: true, sort: { name: 1 } }
+  )
+  await settle()
+  expect(total).toBe(3)
+  setNotify(false)
+  const id = await createSpace(factory, 'batch-z')
+  const tx = new TxFactory(core.account.System).createTxCreateDoc(
+    core.class.Space,
+    core.space.Model,
+    {
+      name: 'batch-z',
+      description: '',
+      private: false,
+      members: [],
+      archived: false
+    },
+    id
+  )
+  await liveQuery.tx(tx, securityEvent(core.space.Model))
+  await settle()
+  expect(total).toBe(4)
+  unsubscribe()
+})
+
+it('waits for the security refresh before delivering a pending result', async () => {
+  const storage = await createClient(connect)
+  const factory = new TxOperations(storage, core.account.System)
+  const first = await createSpace(factory, 'security-a')
+  await createSpace(factory, 'security-b')
+  let release: () => void = () => {}
+  let block = false
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const rawFindAll = storage.findAll.bind(storage)
+  const client: Client = Object.assign(Object.create(Object.getPrototypeOf(storage)), storage, {
+    findAll: async (_class: any, query: any, options: any) => {
+      if (block) await gate
+      return await rawFindAll(_class, query, options)
+    }
+  })
+  const liveQuery = new LiveQuery(client)
+  const received: string[][] = []
+  const unsubscribe = liveQuery.query(
+    core.class.Space,
+    { name: { $like: 'security-%' } },
+    (result) => {
+      received.push(result.map((doc) => doc.name))
+    },
+    { limit: 1, total: true, sort: { name: 1 } }
+  )
+  await settle()
+  await factory.removeDoc(core.class.Space, core.space.Model, first)
+  const id = await createSpace(factory, 'security-z')
+  const tx = new TxFactory(core.account.System).createTxCreateDoc(
+    core.class.Space,
+    core.space.Model,
+    {
+      name: 'security-z',
+      description: '',
+      private: false,
+      members: [],
+      archived: false
+    },
+    id
+  )
+  block = true
+  await liveQuery.tx(tx, securityEvent(core.space.Model))
+  expect(received).toEqual([['security-a']])
+  release()
+  await settle()
+  expect(received).toEqual([['security-a'], ['security-b']])
+  unsubscribe()
+})
 
 // CACHE_SIZE is 125; enough parked queries to push anything still in the LRU out of it.
 async function fillLruQueue (liveQuery: LiveQuery): Promise<void> {

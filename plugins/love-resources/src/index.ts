@@ -19,7 +19,7 @@ import view from '@hcengineering/view'
 import { getCurrentEmployee } from '@hcengineering/contact'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import { findMeetingLink } from './meetingLink'
-import { officeDocumentLocation } from './officeView'
+import { meetingSchedulePosition, officeDocumentLocation } from './officeView'
 
 import ControlExt from './components/meeting/ControlExt.svelte'
 import InvitesExt from './components/meeting/invites/InvitesExt.svelte'
@@ -163,8 +163,11 @@ async function canEditPermanentMeeting (object?: Doc): Promise<boolean> {
 }
 
 async function editPermanentMeetingSettings (object: Doc): Promise<void> {
+  const anchor = meetingSchedulePosition(
+    document.querySelector<HTMLElement>(`[data-meeting-schedule="${CSS.escape(object._id)}"] button`) ?? undefined
+  )
   if (await canEditPermanentMeeting(object)) {
-    showPopup(PermanentMeetingForm, { object, scheduleOnly: true }, 'content')
+    showPopup(PermanentMeetingForm, { object, scheduleOnly: true }, anchor)
   }
 }
 

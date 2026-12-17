@@ -15,7 +15,15 @@
 import core, { generateId, type Ref } from '@hcengineering/core'
 import calendar, { type Event, type ReccuringEvent } from '@hcengineering/calendar'
 import { loadServerConfig } from '@hcengineering/api-client'
-import love, { type MeetingMinutes, type PermanentMeeting, RoomType } from '@hcengineering/love'
+import love, {
+  MeetingStatus,
+  RecordingState,
+  TranscriptionState,
+  type MeetingMinutes,
+  type PermanentMeeting,
+  type Room,
+  RoomType
+} from '@hcengineering/love'
 import { expect, test } from '@playwright/test'
 import { PlatformSetting, PlatformURI } from '../utils'
 import {
@@ -227,6 +235,33 @@ export function registerPermanentMeetingTests (): void {
       expect(status).toBe(200)
       expect(body.passwordRequired).toBeUndefined()
       expect(body.title).toBe('Open corner')
+    })
+  })
+
+  test.describe('meeting table grouping and counts', () => {
+    test.use({ storageState: PlatformSetting })
+
+    test('hides unsupported grouping and updates counts after creation', async ({ browser }) => {
+      const names = Array.from({ length: 4 }, (_, i) => `Sanity table ${Date.now()} ${i}`)
+      const { ctx, page } = await loveWindow(browser, 'second')
+      try {
+        for (const name of names.slice(0, 3)) await createPermanentMeeting(name)
+        await page.getByRole('button', { name: 'Meetings', exact: true }).click()
+        for (const name of names.slice(0, 3)) await expect(page.locator('tr').filter({ hasText: name })).toBeVisible()
+        await page.locator('[data-id="btn-viewOptions"]').click()
+        await expect(page.locator('.antiCard-menu__item.ordering-primary')).toBeVisible()
+        await expect.soft(page.locator('.antiCard-menu__item.grouping')).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        const total = page.getByText(/^Total: \d+$/)
+        const before = Number((await total.innerText()).replace('Total: ', ''))
+        await createPermanentMeeting(names[3])
+        await expect(page.locator('tr').filter({ hasText: names[3] })).toBeVisible()
+        await expect(total).toHaveText(`Total: ${before + 1}`)
+        await expect(page.getByText(/of filtered \d+ items/)).toHaveCount(0)
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        await dropStaleMeetings({ permanentMeetingNames: names })
+      }
     })
   })
 }
@@ -492,6 +527,72 @@ export function registerPermanentMeetingUiTests (): void {
       }
     })
 
+    test('FUSIO-2008 wrong password stays visible without a camera', async ({ browser }) => {
+      test.setTimeout(90000)
+      const { ctx, page } = await loveWindow(browser, 'second')
+      const name = 'Sanity password layout ' + Date.now()
+      const guestCtx = await browser.newContext({ storageState: undefined, viewport: { width: 1440, height: 700 } })
+      const guest = await guestCtx.newPage()
+      try {
+        await guest.addInitScript(() => {
+          localStorage.setItem('lang', 'ru')
+          Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+            value: async () => {
+              throw new DOMException('No camera', 'NotFoundError')
+            }
+          })
+        })
+        if (!(await page.locator('.antiNav-subheader').isVisible())) {
+          await page.locator('.topmenu-container button').click()
+        }
+        await page.getByRole('button', { name: 'Create meeting', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: 'New meeting' })
+        await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+        await dialog.getByRole('button', { name: '4. Access' }).click()
+        await dialog.locator('input[name="meeting-guest-password"]').fill('sunny-otter-42')
+        await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+        await expect(dialog.getByText('Guest link is ready')).toBeVisible({ timeout: 30000 })
+        await guest.goto((await dialog.locator('.link-ready__field').innerText()).trim())
+        await guest.locator('input[name="first_name"]').fill('Guest')
+        await guest.locator('input[name="last_name"]').fill('Tester')
+        await guest.locator('[data-testid="checkbox-personal-data"]').check()
+        await guest.locator('[data-testid="checkbox-rules"]').check()
+        const password = guest.locator('[data-id="guest-password-row"] input')
+        await password.fill('wrong')
+        const before = await password.evaluate((el) => el.getBoundingClientRect().width)
+        await guest
+          .getByRole('button', { name: /join meeting|присоединиться к встрече/i })
+          .first()
+          .click()
+        const error = guest.locator('[data-id="guest-join-error"]')
+        await expect(error).toContainText('Неверный пароль')
+        const after = await password.evaluate((el) => el.getBoundingClientRect().width)
+        expect(Math.abs(after - before)).toBeLessThan(2)
+        await expect(error).toBeInViewport({ ratio: 1 })
+      } finally {
+        await guestCtx.close()
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        await dropStaleMeetings({ permanentMeetingNames: [name] })
+      }
+    })
+
+    test('FUSIO-2010 floor room menu excludes floor', async ({ browser }) => {
+      const { ctx, page } = await loveWindow(browser, 'first')
+      try {
+        const floor = page.locator('.floor').first()
+        await floor.hover()
+        await floor.locator('.hulyNavGroup-header > .flex').last().locator('button').click()
+        const menu = page.locator('.room-popup')
+        await expect(menu.getByRole('button', { name: 'Meeting room', exact: true })).toBeVisible()
+        await expect(menu.getByRole('button', { name: 'Floor', exact: true })).toHaveCount(0)
+        await page.keyboard.press('Escape')
+        await page.locator('.antiNav-subheader button').last().click()
+        await expect(page.getByText('Add a floor', { exact: true })).toBeVisible()
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+      }
+    })
+
     test('a member opens an unscheduled meeting from its copied guest link in a new tab', async ({ browser }) => {
       test.setTimeout(90000)
       const name = `Sanity long meeting ${Date.now()} ${'long title '.repeat(20).trimEnd()}`
@@ -721,10 +822,110 @@ export function registerPermanentMeetingUiTests (): void {
         await expect
           .poll(async () => (await client.findOne<Event>(calendar.class.Event, { _id: event._id }))?.reminders)
           .toEqual([])
+        await page.keyboard.press('Escape')
+        await expect(fields).toBeHidden()
+        await page.locator('.meeting-actions .meeting-action').first().locator('button').first().click()
+        await expect(fields).toBeVisible()
+        const schedulePopup = page.locator('.schedule-popup')
+        await schedulePopup.screenshot()
+        const dateButtonPopup = await schedulePopup.boundingBox()
+        if (dateButtonPopup === null) throw new Error('Schedule popup is not visible')
+        await page.keyboard.press('Escape')
+        await expect(fields).toBeHidden()
+        await page.getByRole('button', { name: 'More actions' }).click()
+        await page.getByText('Meeting settings', { exact: true }).click()
+        await expect(fields).toBeVisible()
+        await schedulePopup.screenshot()
+        await expect
+          .poll(async () => {
+            const menuPopup = await schedulePopup.boundingBox()
+            return (
+              menuPopup !== null &&
+              Math.abs(menuPopup.x - dateButtonPopup.x) <= 2 &&
+              Math.abs(menuPopup.y - dateButtonPopup.y) <= 2
+            )
+          })
+          .toBe(true)
+        const activity = await page.getByText('Activity', { exact: true }).last().boundingBox()
+        if (activity === null) throw new Error('Activity is not visible')
+        await page.mouse.click(activity.x + activity.width / 2, activity.y + activity.height / 2)
+        await expect(fields).toBeHidden()
       } finally {
         if (viewport !== null) await page.setViewportSize(viewport)
         await closeMeetingContexts([{ ctx, pages: [page] }])
         await dropStaleMeetings({ eventTitlePrefixes: [name], permanentMeetingNames: [name] })
+      }
+    })
+
+    test('scheduled session hides its technical room in protocol navigation', async ({ browser }) => {
+      const { ctx, page } = await loveWindow(browser, 'second')
+      const sys = await getSystemRestClient()
+      const roomId = generateId<MeetingMinutes>()
+      const scheduledId = generateId<MeetingMinutes>()
+      const name = `Sanity protocol ${Date.now()}`
+      const scheduledName = `${name} scheduled`
+      try {
+        const rooms = await sys.findAll<Room>(love.class.Room, {})
+        const room = rooms.find(
+          (item) => item._id !== love.ids.ScheduledRoom && item.name !== '' && item.name !== 'Scheduled'
+        )
+        if (room === undefined) throw new Error('No real room available')
+        const data = {
+          name,
+          description: '',
+          private: false,
+          archived: false,
+          members: [],
+          owners: [],
+          descriptionRef: null,
+          summary: null,
+          status: MeetingStatus.Finished,
+          transcriptionState: TranscriptionState.NotStarted,
+          recordingState: RecordingState.NotStarted,
+          language: 'en' as const,
+          startWithRecording: false,
+          startWithTranscription: false
+        }
+        await sys.createDoc(love.class.MeetingMinutes, roomId, { ...data, roomId: room._id }, roomId)
+        await sys.createDoc(
+          love.class.MeetingMinutes,
+          scheduledId,
+          {
+            ...data,
+            name: scheduledName,
+            roomId: love.ids.ScheduledRoom
+          },
+          scheduledId
+        )
+        const workspace = new URL(page.url()).pathname.split('/')[2]
+        const panel = page.locator('.popupPanel').last()
+        const header = panel.locator('.hulyHeader-titleGroup').first()
+        const properties = panel.locator('.popupPanel-body__aside')
+        await page.goto(
+          new URL(
+            `/workbench/${workspace}/love#view:component:EditDoc|${roomId}|love:class:MeetingMinutes|content`,
+            page.url()
+          ).toString()
+        )
+        await expect(header.getByText(room.name, { exact: true })).toBeVisible()
+        await expect(properties.getByText('Finished', { exact: true })).toBeVisible()
+        await page.goto(
+          new URL(
+            `/workbench/${workspace}/love#view:component:EditDoc|${scheduledId}|love:class:MeetingMinutes|content`,
+            page.url()
+          ).toString()
+        )
+        await expect(header.getByText(scheduledName, { exact: true })).toBeVisible()
+        await expect(panel.locator('[data-id="meeting-name-input"]')).toBeVisible()
+        await expect(properties.getByText('Finished', { exact: true })).toBeVisible()
+        await expect(header.getByText('Scheduled', { exact: true })).toHaveCount(0)
+        await expect(properties.getByText('Scheduled', { exact: true })).toHaveCount(0)
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        for (const id of [roomId, scheduledId]) {
+          const doc = await sys.findOne(love.class.MeetingMinutes, { _id: id })
+          if (doc !== undefined) await sys.remove(doc)
+        }
       }
     })
 

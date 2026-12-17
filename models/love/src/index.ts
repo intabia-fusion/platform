@@ -991,9 +991,8 @@ export function createModel (builder: Builder): void {
       ],
       configOptions: { hiddenKeys: MODEL_HIDDEN_KEYS, sortable: true },
       viewOptions: {
-        // Every key offered in the view settings comes from this list: an empty one left the grouping
-        // dropdown with nothing to pick.
-        groupBy: ['members', 'private'],
+        groupBy: [],
+        groupDepth: 0,
         orderBy: PERMANENT_MEETING_ORDER,
         other: [hideArchivedOption]
       }

@@ -15,9 +15,21 @@
 
 // The URL identifies either the meetings view, a person, or a floor grid.
 import { loveId } from '@hcengineering/love'
-import type { Location } from '@hcengineering/ui'
+import type { Location, PopupAlignment } from '@hcengineering/ui'
 
 export type OfficeView = 'meetings' | 'person' | 'floor' | 'room' | 'meeting'
+
+export function meetingSchedulePosition (anchor: HTMLElement | undefined): PopupAlignment | undefined {
+  if (anchor === undefined) return undefined
+  return {
+    getBoundingClientRect: () => {
+      const rect = anchor.getBoundingClientRect()
+      const right = Math.min(rect.right, document.body.clientWidth - 16)
+      const left = Math.min(rect.left, right)
+      return DOMRect.fromRect({ x: left, y: rect.y, width: right - left, height: rect.height })
+    }
+  }
+}
 
 export function officeViewOf (segment: string | undefined, id?: string): OfficeView {
   if (segment === 'rooms' && id !== undefined) return 'room'

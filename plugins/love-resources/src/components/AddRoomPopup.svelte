@@ -13,7 +13,7 @@
   import { Button, Label } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import love from '../plugin'
-  import { rooms, selectedFloor } from '../stores'
+  import { rooms } from '../stores'
 
   export let floor: Ref<Floor>
 
@@ -100,21 +100,6 @@
       creatingRoom = false
     }
   }
-
-  let creatingFloor = false
-  async function createFloor (): Promise<void> {
-    if (creatingFloor) return
-    creatingFloor = true
-    try {
-      const client = getClient()
-      const name = await translate(love.string.Floor, {})
-      const _id = await client.createDoc(love.class.Floor, core.space.Workspace, { name })
-      selectedFloor.set(_id)
-      dispatch('close')
-    } finally {
-      creatingFloor = false
-    }
-  }
 </script>
 
 <div class="antiPopup room-popup">
@@ -179,15 +164,6 @@
           }}
         />
       {/each}
-      <Button
-        label={love.string.Floor}
-        kind="ghost"
-        size="medium"
-        width="100%"
-        justify="left"
-        loading={creatingFloor}
-        on:click={createFloor}
-      />
     </div>
   {/if}
 </div>
