@@ -12,7 +12,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { MeetingMinutes } from '@hcengineering/love'
+  import love, { type MeetingMinutes } from '@hcengineering/love'
   import { DocNavLink } from '@hcengineering/view-resources'
   import { tooltip } from '@hcengineering/ui'
   import { getEmbeddedLabel } from '@hcengineering/platform'
@@ -22,7 +22,7 @@
 
   export let value: MeetingMinutes
 
-  $: room = $rooms.find((it) => it._id === value.roomId)
+  $: room = value.roomId === love.ids.ScheduledRoom ? undefined : $rooms.find((it) => it._id === value.roomId)
 
   let roomName: string = ''
   $: if (room) {

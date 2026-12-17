@@ -14,6 +14,10 @@ export interface Query {
   callbacks: Map<string, Callback>
   refresh: () => Promise<void>
   refreshId: number
+  refreshing: boolean
+  securityStale: boolean
+  waitingCallbacks: Set<string>
+  notifyAfterRefresh?: boolean
   // False while the whole result still has to be registered in Refs. Documents that enter the
   // result one at a time are registered on the spot, so the full walk is only for a fresh result.
   refsRegistered: boolean

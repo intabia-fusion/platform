@@ -123,7 +123,7 @@
 
 <div class="antiCard dialog menu">
   <div class="antiCard-menu__spacer" />
-  {#if hasMultipleSelections(config.groupBy)}
+  {#if maxGroupDepth > 0 && hasMultipleSelections(config.groupBy)}
     {#each groups as group, i}
       <div class="antiCard-menu__item grouping">
         <span class="overflow-label"><Label label={i === 0 ? view.string.Grouping : view.string.Then} /></span>
@@ -171,7 +171,7 @@
       />
     </div>
   {/if}
-  {#if visibleOthers.length > 0 && (hasMultipleSelections(config.groupBy) || hasMultipleSelections(config.orderBy))}
+  {#if visibleOthers.length > 0 && ((maxGroupDepth > 0 && hasMultipleSelections(config.groupBy)) || hasMultipleSelections(config.orderBy))}
     <div class="antiCard-menu__divider" />
   {/if}
   {#each visibleOthers as model}

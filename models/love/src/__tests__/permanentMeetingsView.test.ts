@@ -23,8 +23,6 @@ import { createModel as createCoreModel } from '@hcengineering/model-core'
 import { createModel } from '..'
 import love from '../plugin'
 
-// The view settings offer a key only when the viewlet names it in `viewOptions`: an empty
-// `groupBy` or a single `orderBy` entry left the dropdowns with nothing to pick (QA-2).
 const builder = new Builder()
 createCoreModel(builder)
 createCalendarModel(builder)
@@ -50,9 +48,9 @@ describe('permanent meetings view settings', () => {
   const orderingKeys = (id: Ref<Viewlet>): string[] =>
     (viewlet(id).attributes.viewOptions?.orderBy ?? []).map((it) => it[0])
 
-  it('groups the table by members and visibility', () => {
-    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).not.toContain('group')
-    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual(expect.arrayContaining(['members', 'private']))
+  it('does not offer unsupported table grouping', () => {
+    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual([])
+    expect(viewlet(love.viewlet.TablePermanentMeetings).attributes.viewOptions?.groupDepth).toBe(0)
   })
 
   it('sorts the table by name, creation and change date', () => {

@@ -28,6 +28,7 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import love from '../plugin'
   import { isPermanentMeetingCreator } from '../permissions'
+  import { meetingSchedulePosition } from '../officeView'
   import { joinMeeting, joinMeetingBySession, leaveMeeting } from '../meetings'
   import { currentMeetingMinutes } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
@@ -121,18 +122,10 @@
   function openSchedule (): void {
     if (!canEdit || readonly || scheduleMenuPressed || scheduleElement === undefined) return
     scheduleMenuPressed = true
-    const anchor = scheduleElement
     showPopup(
       PermanentMeetingForm,
       { object: live, scheduleOnly: true },
-      {
-        getBoundingClientRect: () => {
-          const rect = anchor.getBoundingClientRect()
-          const right = Math.min(rect.right, document.body.clientWidth - 16)
-          const left = Math.min(rect.left, right)
-          return DOMRect.fromRect({ x: left, y: rect.y, width: right - left, height: rect.height })
-        }
-      },
+      meetingSchedulePosition(scheduleElement),
       () => {
         scheduleMenuPressed = false
       }
@@ -222,7 +215,7 @@
         <Button label={love.string.JoinAsParticipant} size="large" kind="secondary" on:click={joinLive} />
       {/if}
       {#if canEdit && !readonly}
-        <div class="meeting-action flex">
+        <div class="meeting-action flex" data-meeting-schedule={live._id}>
           <SplitButton
             bind:element={scheduleElement}
             icon={ui.icon.Calendar}
