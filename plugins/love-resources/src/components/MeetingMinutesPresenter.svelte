@@ -52,8 +52,12 @@
             <Icon icon={love.icon.MeetingMinutes} size="medium" />
           </div>
         {/if}
-        <div class="label nowrap flex flex-gap-2" class:no-underline={noUnderline || disabled} class:fs-bold={accent}>
-          <span>{value.name}</span>
+        <div
+          class="label nowrap flex flex-gap-2 meeting-name"
+          class:no-underline={noUnderline || disabled}
+          class:fs-bold={accent}
+        >
+          <span class="overflow-label">{value.name}</span>
           {#if value.private}
             <span class="lock-icon" use:tooltip={{ label: getEmbeddedLabel('Private') }}>
               <Icon icon={ui.icon.LockFill} size="small" />
@@ -75,6 +79,10 @@
 {/if}
 
 <style lang="scss">
+  .meeting-name {
+    max-width: min(32rem, 50vw);
+  }
+
   .lock-icon {
     display: inline-flex;
     align-items: center;

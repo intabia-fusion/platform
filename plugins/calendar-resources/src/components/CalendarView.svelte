@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -19,6 +20,7 @@
   import type { Class, Doc, DocumentQuery, FindOptions, Ref, Timestamp } from '@hcengineering/core'
   import { SortingOrder, getCurrentAccount } from '@hcengineering/core'
   import type { IntlString } from '@hcengineering/platform'
+  import type { Viewlet } from '@hcengineering/view'
   import { createQuery } from '@hcengineering/presentation'
   import type { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
   import {
@@ -51,6 +53,7 @@
     CalendarMode.Year
   ]
   export let headerComponent: AnySvelteComponent | undefined = undefined
+  export let viewlet: Viewlet | undefined = undefined
 
   const me = getCurrentEmployee()
   const acc = getCurrentAccount()
@@ -347,7 +350,14 @@
     }}
   >
     <svelte:fragment slot="cell" let:date let:today let:selected let:wrongMonth>
-      <Day events={findEvents(objects, date)} {date} {today} {selected} {wrongMonth} />
+      <Day
+        events={findEvents(objects, date)}
+        {date}
+        {today}
+        {selected}
+        {wrongMonth}
+        meetingCalendar={viewlet?.props?.meetingCalendar === true}
+      />
     </svelte:fragment>
   </YearCalendar>
 {:else if mode === CalendarMode.Month}
@@ -357,6 +367,7 @@
         events={findEvents(objects, date)}
         {date}
         size="huge"
+        meetingCalendar={viewlet?.props?.meetingCalendar === true}
         {today}
         {selected}
         {wrongMonth}

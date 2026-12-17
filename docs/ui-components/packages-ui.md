@@ -34,7 +34,7 @@
 | SearchEdit | Поиск на EditWithIcon, debounce 500ms | `value`, `width`, `kind` |
 | SearchPicker | Поиск с мультивыбором, значения - чипы (tag-input) | `value`, `items`, `placeholder`, `autoFocus` |
 | SearchInput | Поиск, схлопывается в иконку для toolbar | `value`, `collapsed`, `delay`, `kind`, `width` |
-| NumberInput | Числовой ввод с кнопками +/-, min/max | `value`, `minValue`, `maxValue`, `maxDigitsAfterPoint`, `disabled` |
+| NumberInput | Числовой ввод с кнопками +/-, min/max | `value`, `minValue`, `maxValue`, `maxDigitsAfterPoint`, `disabled`, `compactWidth` |
 | CodeForm | Форма полей кода (OTP), валидация paste | `fields`, `size`, `kind`, `padding`, `minHeight` |
 | CodeInput | Одно поле символа кода внутри CodeForm | `value`, `size`, `kind`, `id`, `name` |
 | Html | Рендерит HTML после санитизации DOMPurify | `value` |

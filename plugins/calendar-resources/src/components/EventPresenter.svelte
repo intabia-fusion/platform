@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -23,6 +24,7 @@
   export let value: Event
   export let hideDetails: boolean = false
   export let inline: boolean = false
+  export let meetingList: boolean = false
 
   // Opens the same card the tile does: a meeting in the meeting's window, a plain event in the
   // quick edit. The mixin editor here sent a meeting into the quick edit of its occurrence.
@@ -34,9 +36,13 @@
 
 <!-- svelte-ignore a11y-click-events-have-key-events -->
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="antiSelect w-full cursor-pointer flex-center flex-between" on:click={click}>
+<div
+  class="antiSelect w-full cursor-pointer flex-center flex-between event-presenter"
+  class:meeting-list={meetingList}
+  on:click={click}
+>
   {#if value}
-    <div class="mr-4">
+    <div class="event-title mr-4">
       {#if !hideDetails}
         {value.title}
       {:else}
@@ -55,3 +61,24 @@
     {/if}
   {/if}
 </div>
+
+<style lang="scss">
+  .event-presenter {
+    max-width: min(32rem, calc(100vw - 2rem));
+  }
+
+  .meeting-list {
+    flex: 0 0 auto;
+    min-width: 0;
+
+    @media (max-width: 440px) {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+
+  .event-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+</style>

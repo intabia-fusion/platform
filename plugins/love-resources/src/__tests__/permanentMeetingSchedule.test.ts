@@ -64,6 +64,8 @@ it('defaults the end to one hour after the selected start', () => {
   expect(scheduleEnd(undefined)).toBeUndefined()
   expect(scheduleEnd(startDate)).toBe(startDate + HOUR)
   expect(scheduleEnd(startDate, 2 * HOUR)).toBe(startDate + 2 * HOUR)
+  expect(scheduleEnd(startDate, undefined, true)).toBe(new Date(startDate).setHours(23, 59, 59, 999))
+  expect(scheduleEnd(startDate, 2 * HOUR, true)).toBe(startDate + 2 * HOUR)
 })
 
 it('rounds the suggested start up after fifteen minutes', () => {
@@ -220,6 +222,23 @@ function find (calls: Recorded[], method: string): Recorded[] {
 }
 
 describe('createPermanentMeetingWithSchedule', () => {
+  it('creates no calendar reminder when reminders are disabled', async () => {
+    const { client, calls } = createFakeClient()
+    await createPermanentMeetingWithSchedule(client, input({ reminderBefore: 0 }), createContext())
+    expect(find(calls, 'addCollection')[0].args[5].reminders).toEqual([])
+  })
+
+  it('keeps the final day of a multi-day all-day meeting', async () => {
+    const { client, calls } = createFakeClient()
+    const end = startDate + 2 * 24 * HOUR
+    await createPermanentMeetingWithSchedule(
+      client,
+      input({ allDay: true, duration: end - startDate }),
+      createContext()
+    )
+    expect(find(calls, 'addCollection')[0].args[5].dueDate).toBe(end)
+  })
+
   it('rejects an incomplete calendar schedule before writing', async () => {
     const { client, calls } = createFakeClient()
     await expect(
@@ -522,6 +541,32 @@ describe('withOwners', () => {
 })
 
 describe('updatePermanentMeetingWithSchedule', () => {
+  it('keeps the final day when an all-day meeting is rescheduled', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: startDate,
+      dueDate: startDate + HOUR
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Meeting',
+      event: master._id,
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+    const end = startDate + 2 * 24 * HOUR
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ allDay: true, duration: end - startDate }),
+      createContext()
+    )
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
+    expect(update?.args[1].dueDate).toBe(end)
+  })
+
   it('keeps the original and removes a replacement when its link fails', async () => {
     const master = {
       _id: 'event:1',

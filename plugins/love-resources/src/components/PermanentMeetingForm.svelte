@@ -29,7 +29,7 @@
   import presentation from '@hcengineering/presentation'
   import { getCurrentLanguage } from '@hcengineering/theme'
   import { setPlatformStatus, Severity, Status } from '@hcengineering/platform'
-  import ui, { DebouncedCaller, EditBox, getUserTimezone, Label, Spinner } from '@hcengineering/ui'
+  import ui, { DebouncedCaller, getUserTimezone, Label, Spinner } from '@hcengineering/ui'
   import { Dropdown, TextArea, TextInput, WizardDialog } from '@hcengineering/ui/kit'
   import { createEventDispatcher, onDestroy } from 'svelte'
   import love from '../plugin'
@@ -67,8 +67,9 @@
     { id: 'access', label: love.string.MeetingAccessSection, icon: ui.icon.Lock }
   ] as const
   const linkStep = { id: 'link', label: love.string.MeetingLink } as const
-  let section: (typeof sections)[number]['id'] | 'link' = scheduleOnly ? 'schedule' : 'general'
+  let section: (typeof sections)[number]['id'] | 'link' = 'general'
   let createdMeeting: { meeting: Ref<PermanentMeeting>, password?: string } | undefined
+  let recurrenceInvalid = false
 
   const dispatch = createEventDispatcher()
   const client = getClient()
@@ -82,7 +83,7 @@
   const initialDescription = description
   let startDate: number | undefined =
     (object?.event !== undefined ? object.startDate : undefined) ?? (date instanceof Date ? date.getTime() : date)
-  let dueDate = scheduleEnd(startDate, object?.event !== undefined ? object.duration : undefined)
+  let dueDate = scheduleEnd(startDate, object?.event !== undefined ? object.duration : undefined, withTime === false)
   // A save passes the schedule and the description only when the user changed them: a rename must
   // not rewrite the series' date or its description markup.
   let initialStartDate = startDate
@@ -192,33 +193,39 @@
     )
   }
 
-  function queueSchedule (state: ReturnType<typeof scheduleState>): void {
-    if (!isScheduleComplete(state.inCalendar, state.startDate, state.dueDate)) {
+  function queueSchedule (state: ReturnType<typeof scheduleState>, invalid: boolean): void {
+    if (invalid || !isScheduleComplete(state.inCalendar, state.startDate, state.dueDate) || !scheduleChanged(state)) {
       clearTimeout(scheduleDebounce.timeout)
       scheduleDebounce.timeout = undefined
       return
     }
-    if (!scheduleChanged(state)) return
     scheduleDebounce.call(() => {
       void saveSchedule()
     })
   }
 
   $: if (scheduleOnly && seriesChecked) {
-    queueSchedule({
-      inCalendar,
-      startDate,
-      dueDate,
-      allDay,
-      timeZone,
-      rules: structuredClone(rules),
-      period,
-      reminderMinutes: reminderMinutes ?? initialSchedule?.reminderMinutes ?? 15
-    })
+    queueSchedule(
+      {
+        inCalendar,
+        startDate,
+        dueDate,
+        allDay,
+        timeZone,
+        rules: structuredClone(rules),
+        period,
+        reminderMinutes: reminderMinutes ?? initialSchedule?.reminderMinutes ?? 15
+      },
+      recurrenceInvalid
+    )
   }
 
   export function canClose (): boolean {
-    if (!scheduleOnly || !seriesChecked) return true
+    if (!scheduleOnly || !seriesChecked || recurrenceInvalid) {
+      clearTimeout(scheduleDebounce.timeout)
+      scheduleDebounce.timeout = undefined
+      return true
+    }
     if (!saving && !isScheduleComplete(inCalendar, startDate, dueDate)) return true
     if (!saving && !scheduleChanged(scheduleState())) return true
     closeRequested = true
@@ -230,6 +237,10 @@
 
   async function saveSchedule (): Promise<void> {
     if (saving || object === undefined) return
+    if (recurrenceInvalid) {
+      if (closeRequested) dispatch('close')
+      return
+    }
     const state = scheduleState()
     if (!isScheduleComplete(state.inCalendar, state.startDate, state.dueDate)) {
       if (closeRequested) dispatch('close')
@@ -248,15 +259,17 @@
     }
     if (!saved) return
     if (closeRequested) {
-      if (scheduleChanged(scheduleState())) void saveSchedule()
+      if (!recurrenceInvalid && scheduleChanged(scheduleState())) void saveSchedule()
       else dispatch('close')
     } else {
-      queueSchedule(scheduleState())
+      queueSchedule(scheduleState(), recurrenceInvalid)
     }
   }
 
   async function save (snapshot?: ReturnType<typeof scheduleState>): Promise<boolean> {
-    if (saving || createdMeeting !== undefined || (!scheduleOnly && name.trim() === '')) return false
+    if (saving || createdMeeting !== undefined || recurrenceInvalid || (!scheduleOnly && name.trim() === '')) {
+      return false
+    }
     saving = true
     const draft = snapshot ?? scheduleState()
     const { inCalendar, startDate, dueDate, allDay, timeZone, rules, period, reminderMinutes } = draft
@@ -387,6 +400,7 @@
     {:else}
       <PermanentMeetingScheduleFields
         compact
+        bind:recurrenceInvalid
         bind:inCalendar
         bind:startDate
         bind:dueDate
@@ -403,6 +417,7 @@
   </div>
 {:else}
   <WizardDialog
+    id="permanent-meeting-wizard"
     autocomplete="off"
     label={love.string.NewMeeting}
     submitLabel={createdMeeting === undefined ? presentation.string.Create : presentation.string.Ok}
@@ -410,9 +425,8 @@
     bind:selected={section}
     selectableSteps
     completed={createdMeeting !== undefined}
-    canProceed={name.trim() !== ''}
     canSubmit={createdMeeting !== undefined ||
-      (name.trim() !== '' && seriesChecked && isScheduleComplete(inCalendar, startDate, dueDate))}
+      (name.trim() !== '' && seriesChecked && !recurrenceInvalid && isScheduleComplete(inCalendar, startDate, dueDate))}
     earlySubmit
     loading={saving}
     on:submit={() => {
@@ -429,31 +443,19 @@
           <div class="meeting-content">
             <div class="form-section" hidden={section !== 'general'}>
               <section class="antiGrid meeting-form">
-                <h3><Label label={love.string.MeetingGeneralSection} /></h3>
-                <div class="antiGrid-row">
-                  <div class="antiGrid-row__header"><Label label={love.string.MeetingName} /></div>
-                  <EditBox
-                    bind:value={name}
-                    placeholder={love.string.MeetingName}
-                    kind="large-style"
-                    maxWidth="min(100%, 28rem)"
-                    autoFocus
-                    focusIndex={1}
-                  />
+                <div class="description-field">
+                  <span id="meeting-name-label"><Label label={love.string.MeetingName} /></span>
+                  <TextInput bind:value={name} aria-labelledby="meeting-name-label" autofocus />
                 </div>
                 <div class="description-field">
-                  <Label label={love.string.MeetingDescription} />
-                  <TextArea
-                    bind:value={description}
-                    placeholder={love.string.MeetingDescription}
-                    rows={2}
-                    maxRows={5}
-                  />
+                  <span id="meeting-description-label"><Label label={love.string.MeetingDescription} /></span>
+                  <TextArea bind:value={description} aria-labelledby="meeting-description-label" rows={4} maxRows={6} />
                 </div>
               </section>
             </div>
             <div class="form-section" hidden={section !== 'schedule'}>
               <PermanentMeetingScheduleFields
+                bind:recurrenceInvalid
                 bind:inCalendar
                 bind:startDate
                 bind:dueDate
@@ -469,13 +471,11 @@
             </div>
             <div class="form-section" hidden={section !== 'participants'}>
               <section class="antiGrid meeting-form">
-                <h3><Label label={love.string.MeetingParticipantsSection} /></h3>
                 <MeetingParticipants {members} owners={[getCurrentAccount().uuid]} onChange={membersChanged} />
               </section>
             </div>
             <div class="form-section" hidden={section !== 'access'}>
               <section class="antiGrid meeting-form">
-                <h3><Label label={love.string.MeetingAccessSection} /></h3>
                 <div class="antiGrid-row">
                   <div class="antiGrid-row__header"><Label label={love.string.GuestPassword} /></div>
                   <div class="flex-row-center gap-2">
@@ -519,9 +519,11 @@
 
 <style lang="scss">
   .schedule-popup {
-    width: 24rem;
+    width: 42rem;
     max-width: calc(100vw - 2rem);
     container-type: inline-size;
+    max-height: min(75vh, 42rem);
+    overflow-y: auto;
   }
   .schedule-popup--inactive {
     width: 14rem;
@@ -529,7 +531,7 @@
   .meeting-container {
     container-type: inline-size;
     min-width: 0;
-    height: 28rem;
+    min-height: min(28rem, calc(80vh - 10.75rem));
   }
   .meeting-layout {
     display: flex;
@@ -564,7 +566,7 @@
   .meeting-form {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 1.25rem;
   }
 
   // The password keeps its field next to its button, not across the row.
@@ -575,7 +577,12 @@
   .description-field {
     display: flex;
     flex-direction: column;
-    gap: var(--spacing-1);
+    gap: 0.5rem;
+  }
+  @media (max-width: 36rem) {
+    .meeting-container {
+      min-height: 0;
+    }
   }
   @container (max-width: 600px) {
     .meeting-layout {

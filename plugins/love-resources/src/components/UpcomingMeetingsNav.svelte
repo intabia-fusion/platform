@@ -17,11 +17,11 @@
   import { DateRangeMode, getCurrentAccount } from '@hcengineering/core'
   import love, { type PermanentMeeting } from '@hcengineering/love'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { getCurrentResolvedLocation, location, navigate, NavItem, panelstore } from '@hcengineering/ui'
+  import ui, { getCurrentResolvedLocation, location, navigate, NavItem, panelstore } from '@hcengineering/ui'
   import { formatDateValue } from '@hcengineering/ui/kit'
   import { officeDocumentLocation } from '../officeView'
   import { onDestroy } from 'svelte'
-  import { seriesNextOccurrence } from '../period'
+  import { currentOrNextOccurrence } from '../period'
 
   export let selected: boolean = false
 
@@ -29,6 +29,8 @@
   const me = getCurrentAccount().uuid
   let meetings: PermanentMeeting[] = []
   let series: Event[] = []
+  let referencedSeries: Event[] = []
+  let referencedLoaded = false
   let overrides: ReccuringInstance[] = []
   let seriesLoaded = false
   let overridesLoaded = false
@@ -45,6 +47,18 @@
     meetings = result
   })
   const seriesQuery = createQuery()
+  const referencedQuery = createQuery()
+  $: {
+    const refs = meetings.flatMap((meeting) => (meeting.event === undefined ? [] : [meeting.event]))
+    if (
+      referencedQuery.query(calendar.class.Event, { _id: { $in: refs } }, (result) => {
+        referencedSeries = result
+        referencedLoaded = true
+      })
+    ) {
+      referencedLoaded = false
+    }
+  }
   $: {
     const meetingIds = meetings.map((meeting) => meeting._id)
     if (
@@ -64,7 +78,8 @@
     }
   }
   const overrideQuery = createQuery()
-  $: eventIds = series.map((event) => event.eventId)
+  $: allSeries = [...series, ...referencedSeries]
+  $: eventIds = allSeries.map((event) => event.eventId)
   $: {
     if (
       overrideQuery.query(calendar.class.ReccuringInstance, { recurringEventId: { $in: eventIds } }, (result) => {
@@ -75,7 +90,7 @@
       overridesLoaded = false
     }
   }
-  $: eventsByRef = new Map(series.map((event) => [event._id, event]))
+  $: eventsByRef = new Map(allSeries.map((event) => [event._id, event]))
   $: eventsByMeeting = new Map(
     series.flatMap((event) => {
       const meeting = client.getHierarchy().asIf(event, love.mixin.MeetingEventLink)?.permanentMeeting
@@ -91,19 +106,20 @@
     }
     return result
   })()
-  $: entries = seriesLoaded
-    ? meetings
-        .flatMap<{ meeting: PermanentMeeting, next: number | undefined }>((meeting) => {
-          const event =
-            (meeting.event === undefined ? undefined : eventsByRef.get(meeting.event)) ??
-            eventsByMeeting.get(meeting._id)
-          if (event === undefined) return meeting.event === undefined ? [{ meeting, next: undefined }] : []
-          if (!overridesLoaded) return []
-          const next = seriesNextOccurrence(event, now, overridesByEvent.get(event.eventId))
-          return next === undefined ? [] : [{ meeting, next }]
-        })
-        .sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity))
-    : []
+  $: entries =
+    seriesLoaded && referencedLoaded
+      ? meetings
+          .flatMap<{ meeting: PermanentMeeting, next: number | undefined }>((meeting) => {
+            const event =
+              (meeting.event === undefined ? undefined : eventsByRef.get(meeting.event)) ??
+              eventsByMeeting.get(meeting._id)
+            if (event === undefined) return meeting.event === undefined ? [{ meeting, next: undefined }] : []
+            if (!overridesLoaded) return []
+            const next = currentOrNextOccurrence(event, now, overridesByEvent.get(event.eventId))
+            return next === undefined ? [] : [{ meeting, next }]
+          })
+          .sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity))
+      : []
   $: selectedId =
     $location.path[3] === 'meetings' && $location.path[4] !== undefined
       ? $location.path[4]
@@ -124,7 +140,7 @@
     {#each entries as entry (entry.meeting._id)}
       <NavItem
         _id={entry.meeting._id}
-        icon={love.icon.MeetingMinutes}
+        icon={entry.next === undefined ? ui.icon.EyeSlash : love.icon.MeetingMinutes}
         type="type-object"
         title={entry.meeting.name}
         subTitle={entry.next === undefined ? undefined : formatDateValue(entry.next, DateRangeMode.DATETIME)}

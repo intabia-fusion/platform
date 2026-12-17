@@ -22,29 +22,24 @@
   import calendar from '@hcengineering/calendar'
   import type { IntlString } from '@hcengineering/platform'
   import { Label } from '@hcengineering/ui'
+  import { durationUnit } from '../period'
 
   export let value: number | undefined = undefined
-
-  const MINUTE = 60 * 1000
-  const HOUR = 60 * MINUTE
-  const DAY = 24 * HOUR
 
   let label: IntlString = calendar.string.DueMinutes
   let params: Record<string, number> = { minutes: 0 }
 
-  $: if (value === undefined || value <= 0) {
+  $: duration = durationUnit(value)
+  $: if (duration.unit === 'minutes') {
     label = calendar.string.DueMinutes
-    params = { minutes: 0 }
-  } else if (value < HOUR) {
-    label = calendar.string.DueMinutes
-    params = { minutes: Math.round(value / MINUTE) }
-  } else if (value < DAY) {
+    params = { minutes: duration.count }
+  } else if (duration.unit === 'hours') {
     label = calendar.string.DueHours
-    params = { hours: Math.round(value / HOUR) }
+    params = { hours: duration.count }
   } else {
-    label = calendar.string.Day
-    params = { count: Math.round(value / DAY) }
+    label = calendar.string.DueDays
+    params = { days: duration.count }
   }
 </script>
 
-<span class="text-sm" data-id="reminder-before-presenter"><Label {label} {params} /></span>
+<span data-id="reminder-before-presenter"><Label {label} {params} /></span>

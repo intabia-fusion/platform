@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,8 +18,30 @@
   import EventPresenter from './EventPresenter.svelte'
 
   export let value: Event[]
+  export let meetingCalendar = false
 </script>
 
-{#each value as val}
-  <EventPresenter value={val} />
-{/each}
+{#if meetingCalendar}
+  <div class="antiPopup meeting-events" data-id="meeting-events-popup">
+    {#each value as val}
+      <EventPresenter value={val} meetingList />
+    {/each}
+  </div>
+{:else}
+  {#each value as val}
+    <EventPresenter value={val} />
+  {/each}
+{/if}
+
+<style lang="scss">
+  .meeting-events {
+    max-height: min(24rem, calc(100vh - 2rem));
+    max-width: min(32rem, calc(100vw - 2rem));
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+  }
+</style>
