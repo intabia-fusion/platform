@@ -41,11 +41,13 @@ import {
 } from '@hcengineering/server-core'
 import tracker, {
   type Board,
+  type BoardNavigationPreference,
   type Project,
   canEditBoard,
   duplicateColumnIds,
   pruneStatusCondition
 } from '@hcengineering/tracker'
+import { boardBeforeKey, withBoardNavigationLock } from './boardNavigation'
 
 /**
  * Board write rights: only the author or an editor changes a board, only the author removes it.
@@ -67,7 +69,7 @@ export class BoardMiddleware extends BaseMiddleware {
         this.context.hierarchy.isDerived((tx as TxCUD<Doc>).objectClass, tracker.class.Board)
     )
     // Derived writes can re-enter this middleware while the parent request holds its queue entry.
-    if (!hasBoard || this.boardScope.getStore()?.active === true) return await this.processTxes(ctx, txes)
+    if (!hasBoard || this.boardScope.getStore()?.active === true) return await this.processNavigationTxes(ctx, txes)
     // Validation must read the state left by earlier requests, including a concurrent policy switch.
     const previous = this.pendingBoard
     let release: () => void = () => {}
@@ -78,12 +80,55 @@ export class BoardMiddleware extends BaseMiddleware {
     await previous
     const scope = { active: true }
     try {
-      return await this.boardScope.run(scope, async () => await this.processTxes(ctx, txes))
+      return await this.boardScope.run(scope, async () => await this.processNavigationTxes(ctx, txes))
     } finally {
       scope.active = false
       release()
       if (this.pendingBoard === pending) this.pendingBoard = undefined
     }
+  }
+
+  private async processNavigationTxes (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+    const ids = [
+      ...new Set(
+        txes
+          .filter(
+            (tx) =>
+              TxProcessor.isExtendsCUD(tx._class) &&
+              (tx as TxCUD<Doc>).objectClass === tracker.class.BoardNavigationPreference
+          )
+          .map((tx) => (tx as TxCUD<Doc>).objectId)
+      )
+    ].sort()
+    const run = async (index: number): Promise<TxMiddlewareResult> => {
+      const id = ids[index]
+      if (id !== undefined) {
+        return await withBoardNavigationLock(
+          this.context.workspace.uuid,
+          id,
+          ctx.contextData.contextCache,
+          async () => await run(index + 1)
+        )
+      }
+      const filtered: Tx[] = []
+      for (const tx of txes) {
+        if (
+          tx._class === core.class.TxCreateDoc &&
+          (tx as TxCUD<Doc>).objectClass === tracker.class.BoardNavigationPreference
+        ) {
+          const [existing] = await this.provideFindAll(
+            this.systemContext(ctx),
+            tracker.class.BoardNavigationPreference,
+            { _id: (tx as TxCUD<BoardNavigationPreference>).objectId }
+          )
+          // A first-open snapshot can race with a server assignment. Keep the persisted list.
+          if (existing !== undefined) continue
+        }
+        filtered.push(tx)
+      }
+      return await this.processTxes(ctx, filtered)
+    }
+    return await run(0)
   }
 
   private async processTxes (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
@@ -299,6 +344,10 @@ export class BoardMiddleware extends BaseMiddleware {
       : stored !== undefined
         ? stored.get(tx.objectId)
         : (await this.provideFindAll(ctx, tracker.class.Board, { _id: tx.objectId }, { limit: 1 }))[0]
+    // Sync triggers run after persistence; retain the validated preimage for membership changes.
+    if (before !== undefined && tx._class === core.class.TxUpdateDoc) {
+      ctx.contextData.contextCache.set(boardBeforeKey(tx._id), before)
+    }
     // Nothing stored, nothing to protect
     if (before === undefined) return false
 
