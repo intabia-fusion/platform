@@ -1,5 +1,6 @@
 //
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -20,6 +21,7 @@ export default mergeIds(calendarId, calendar, {
   string: {
     Event: '' as IntlString,
     Events: '' as IntlString,
+    NoEvents: '' as IntlString,
     Reminder: '' as IntlString,
     RemindMeAt: '' as IntlString,
     CreateReminder: '' as IntlString,
@@ -50,6 +52,7 @@ export default mergeIds(calendarId, calendar, {
     Every: '' as IntlString,
     On: '' as IntlString,
     OnUntil: '' as IntlString,
+    Starts: '' as IntlString,
     Ends: '' as IntlString,
     Never: '' as IntlString,
     After: '' as IntlString,

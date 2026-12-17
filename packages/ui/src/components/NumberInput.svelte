@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -25,6 +26,7 @@
   import Button from './Button.svelte'
 
   export let maxWidth: string | undefined = undefined
+  export let compactWidth: string | undefined = undefined
   export let value: number | undefined
   export let minValue: number | undefined = undefined
   export let maxValue: number | undefined = undefined
@@ -82,7 +84,7 @@
       .replaceAll(' ', '&nbsp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
-    target.style.width = maxWidth ?? '5rem'
+    target.style.width = compactWidth !== undefined ? `calc(${compactWidth} - 32px)` : (maxWidth ?? '5rem')
     dispatch('input')
   }
 
@@ -134,6 +136,8 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   class="editbox-container"
+  class:compact={compactWidth !== undefined}
+  style:--compact-width={compactWidth}
   on:click={() => {
     input.focus()
   }}
@@ -165,6 +169,7 @@
       <Button
         icon={plugin.icon.ChevronUpSmall}
         kind="stepper"
+        height={compactWidth !== undefined ? '12px' : undefined}
         padding="0"
         {disabled}
         on:click={() => {
@@ -175,6 +180,7 @@
       <Button
         icon={plugin.icon.ChevronDownSmall}
         kind="stepper"
+        height={compactWidth !== undefined ? '12px' : undefined}
         padding="0"
         {disabled}
         on:click={() => {
@@ -195,6 +201,12 @@
     border: 1px solid var(--theme-divider-color);
     border-radius: 0.375rem;
     width: max-content;
+
+    &.compact {
+      box-sizing: border-box;
+      width: var(--compact-width);
+      height: 28px;
+    }
 
     input {
       margin: 0;

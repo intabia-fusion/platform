@@ -130,7 +130,7 @@
   <svelte:fragment slot="footerActions">
     <!-- Back and Next share one width, so the pair does not jump between steps -->
     {#if !completed}
-      <div class="wizard__nav">
+      <div class="wizard__nav" class:wizard__nav--selectable={selectableSteps}>
         <!-- Disabled on the first step, not hidden: the buttons keep their places -->
         <Button
           kind="secondary"
@@ -202,7 +202,7 @@
     :global(button) {
       justify-content: center;
       width: 100%;
-      min-width: 7.5rem;
+      min-width: var(--wizard-nav-min-width, 7.5rem);
     }
   }
 
@@ -220,6 +220,9 @@
   }
 
   @media (max-width: 36rem) {
+    .wizard__nav--selectable {
+      --wizard-nav-min-width: 0;
+    }
     .wizard--selectable {
       flex-direction: column;
 

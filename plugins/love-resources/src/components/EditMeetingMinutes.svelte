@@ -266,6 +266,8 @@
 
 <style lang="scss">
   .title {
+    min-width: 0;
+    max-width: 100%;
     font-weight: 500;
     font-size: 1.25rem;
     color: var(--theme-caption-color);

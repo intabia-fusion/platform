@@ -121,9 +121,22 @@
   function openSchedule (): void {
     if (!canEdit || readonly || scheduleMenuPressed || scheduleElement === undefined) return
     scheduleMenuPressed = true
-    showPopup(PermanentMeetingForm, { object: live, scheduleOnly: true }, scheduleElement, () => {
-      scheduleMenuPressed = false
-    })
+    const anchor = scheduleElement
+    showPopup(
+      PermanentMeetingForm,
+      { object: live, scheduleOnly: true },
+      {
+        getBoundingClientRect: () => {
+          const rect = anchor.getBoundingClientRect()
+          const right = Math.min(rect.right, document.body.clientWidth - 16)
+          const left = Math.min(rect.left, right)
+          return DOMRect.fromRect({ x: left, y: rect.y, width: right - left, height: rect.height })
+        }
+      },
+      () => {
+        scheduleMenuPressed = false
+      }
+    )
   }
 
   async function copyLink (): Promise<void> {
@@ -270,6 +283,7 @@
 
   .title {
     min-width: min(16rem, 100%);
+    max-width: 100%;
     font-weight: 500;
     font-size: 1.25rem;
     color: var(--theme-caption-color);

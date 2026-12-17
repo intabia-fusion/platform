@@ -88,7 +88,7 @@ import notification, { type MessageNotificationType, type TxNotificationType } f
 import { getEmbeddedLabel } from '@hcengineering/platform'
 import setting from '@hcengineering/setting'
 import workbench, { WidgetType } from '@hcengineering/workbench'
-import activity from '@hcengineering/activity'
+import activity, { type ActivityMessageControl } from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
 import attachment from '@hcengineering/attachment'
 import time, { type ToDo, type Todoable } from '@hcengineering/time'
@@ -765,6 +765,12 @@ export function createModel (builder: Builder): void {
 
   builder.mixin(love.class.PermanentMeeting, core.class.Class, activity.mixin.ActivityDoc, {})
 
+  builder.createDoc<ActivityMessageControl<PermanentMeeting>>(activity.class.ActivityMessageControl, core.space.Model, {
+    objectClass: love.class.PermanentMeeting,
+    skip: [],
+    skipFields: ['event']
+  })
+
   builder.mixin(love.class.Room, core.class.Class, activity.mixin.ActivityDoc, {})
   builder.mixin(love.class.Room, core.class.Class, view.mixin.CustomObjectLinkProvider, {
     match: love.function.OfficeDocumentLinkMatch,
@@ -926,6 +932,7 @@ export function createModel (builder: Builder): void {
     {
       attachTo: love.mixin.MeetingEventLink,
       descriptor: calendar.viewlet.Calendar,
+      props: { meetingCalendar: true },
       config: [''],
       configOptions: { hiddenKeys: ['title', 'date'] },
       viewOptions: {
@@ -1459,6 +1466,20 @@ export function createModel (builder: Builder): void {
     love.component.ReminderBeforePresenter,
     love.class.PermanentMeeting,
     'reminderBefore',
+    'attribute'
+  )
+  createAttributePresenter(
+    builder,
+    love.component.ReminderBeforePresenter,
+    love.class.PermanentMeeting,
+    'duration',
+    'attribute'
+  )
+  createAttributePresenter(
+    builder,
+    calendar.component.EventPresenter,
+    love.class.PermanentMeeting,
+    'event',
     'attribute'
   )
 
