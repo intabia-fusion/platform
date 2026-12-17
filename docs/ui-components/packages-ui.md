@@ -101,7 +101,7 @@
 | AccordionItem | Элемент аккордеона с counter/duration, вложенность | `id`, `label`, `size`, `isOpen`, `kind` |
 | ShowMore | Обрезка контента по высоте с кнопкой "показать больше" | `limit`, `ignore`, `fixed`, `bigger` |
 | Panel | Боковая панель с ресайзом через Separator | `isHeader`, `isAside`, `isFullSize`, `floatAside`, `customAside` |
-| PanelInstance | Runtime-обертка Panel для showPanel API | `contentPanel`, `embedded`, `readonly` |
+| PanelInstance | Runtime-обертка Panel для showPanel API | `contentPanel`, `embedded`, `readonly`, `closeAction` (по умолчанию `closePanel`) |
 | Timeline | Таймлайн со строками, чекбоксами, текущим временем | `selectedRows`, `selectedRow`, `lines`, `currentTime` |
 
 ## Navigation

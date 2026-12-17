@@ -49,6 +49,7 @@
     getCurrentLocation,
     getCurrentResolvedLocation,
     getLocation,
+    isHistoryLocation,
     isSameSegments,
     Label,
     languageStore,
@@ -58,6 +59,7 @@
     mainSeparators,
     navigate,
     PanelInstance,
+    panelstore,
     Popup,
     popupstore,
     pushRootBarComponent,
@@ -130,6 +132,14 @@
   let currentQuery: Record<string, string | null> | undefined
   let specialComponent: SpecialNavModel | undefined
   let currentFragment: string | undefined = ''
+  interface PanelReturn {
+    source: Location
+    destination: Location
+    doc: typeof panelDoc
+    previous?: PanelReturn
+  }
+  const panelReturns = new Map<Ref<WorkbenchTab> | undefined, PanelReturn>()
+  const closingPanels = new Set<PanelReturn>()
 
   let currentApplication: Application | undefined
   let navigatorModel: NavigatorModel | undefined
@@ -182,6 +192,14 @@
   let areTabsLoaded = false
 
   const query = createQuery()
+  onDestroy(
+    tabsStore.subscribe((openTabs) => {
+      for (const tab of panelReturns.keys()) {
+        if (tab !== undefined && !openTabs.some(({ _id }) => _id === tab)) panelReturns.delete(tab)
+      }
+    })
+  )
+
   $: query.query(
     workbench.class.WorkbenchTab,
     { attachedTo: account.uuid },
@@ -413,11 +431,16 @@
   async function syncLoc (loc: Location): Promise<void> {
     accessDeniedStore.set(false)
     const originalLoc = JSON.stringify(loc)
+    const destination = getCurrentLocation()
+    const destinationUrl = locationToUrl(destination)
+    const fromHistory = isHistoryLocation(loc)
     // A location that changed during an await has its own sync queued: this one must not navigate or
     // close the panel over it. By reference: every change is a new object, and `loc` is edited in place.
     const startLoc = $location
     const superseded = (): boolean => $location !== startLoc
-    if ($tabIdStore !== $prevTabIdStore) {
+    const tab = $tabIdStore
+    const switchedTab = tab !== $prevTabIdStore
+    if (switchedTab) {
       if ($prevTabIdStore != null) {
         const prevTab = tabs.find((t) => t._id === $prevTabIdStore)
         const prevTabLoc = prevTab ? getTabLocation(prevTab) : undefined
@@ -425,13 +448,43 @@
           clear(1)
         }
       }
-      prevTabIdStore.set($tabIdStore)
+      prevTabIdStore.set(tab)
+    }
+    const previousReturn = panelReturns.get(tab)
+    // History can revisit a document already in the chain.
+    let returnTo = previousReturn
+    while (returnTo !== undefined && locationToUrl(returnTo.destination) !== destinationUrl) {
+      returnTo = fromHistory ? returnTo.previous : undefined
     }
     if (loc.path.length > 3 && getSpecialComponent(loc.path[3]) === undefined) {
       // resolve short links
       const resolvedLoc = await resolveShortLink(loc)
+      if (superseded()) return
       if (resolvedLoc !== undefined && !areLocationsEqual(loc, resolvedLoc.loc)) {
+        const previous = getCurrentResolvedLocation()
+        if (
+          returnTo === undefined &&
+          resolvedLoc.returnToPreviousPanel === true &&
+          !switchedTab &&
+          previous.path[2] === currentAppAlias &&
+          loc.path[2] !== currentAppAlias &&
+          apps.some((app) => app.alias === currentAppAlias) &&
+          isSameSegments(previous, loc)
+        ) {
+          const doc =
+            previous.fragment !== undefined && previous.fragment !== '' && previous.fragment === currentFragment
+              ? panelDoc
+              : undefined
+          if (doc === undefined) previous.fragment = undefined
+          returnTo = { source: previous, destination, doc, previous: doc !== undefined ? previousReturn : undefined }
+        }
+        const query = resolvedLoc.loc.query ?? loc.query ?? returnTo?.source.query ?? resolvedLoc.defaultLocation.query
         loc = mergeLoc(loc, resolvedLoc)
+        // The resolver supplies the panel while the active page supplies the full path underneath it.
+        if (returnTo !== undefined) {
+          loc.path = returnTo.source.path.slice()
+          loc.query = query
+        }
       }
     }
     setResolvedLocation(loc)
@@ -534,6 +587,8 @@
     }
 
     if (superseded()) return
+    if (returnTo === undefined) panelReturns.delete(tab)
+    else panelReturns.set(tab, returnTo)
     if (app !== undefined) {
       localStorage.setItem(`${locationStorageKeyId}_${app}`, originalLoc)
     }
@@ -545,6 +600,44 @@
       } else {
         closePanel()
       }
+    }
+  }
+
+  async function closeWorkbenchPanel (): Promise<void> {
+    if ($panelstore.panel === undefined) return
+    const tab = $tabIdStore
+    const returnTo = panelReturns.get(tab)
+    const startLoc = $location
+    const stillAtDestination = (): boolean =>
+      tab === $tabIdStore &&
+      returnTo !== undefined &&
+      locationToUrl(returnTo.destination) === locationToUrl(getCurrentLocation())
+    if (returnTo === undefined || !stillAtDestination()) {
+      closePanel()
+      return
+    }
+    if (closingPanels.has(returnTo)) return
+
+    closingPanels.add(returnTo)
+    try {
+      let restorePanel = false
+      if (returnTo.doc !== undefined) {
+        const { _class, _id } = returnTo.doc
+        try {
+          restorePanel = (await client.findOne(client.getHierarchy().getParentClass(_class), { _id })) !== undefined
+        } catch (err) {
+          Analytics.handleError(err)
+        }
+      }
+      if ($location !== startLoc || panelReturns.get(tab) !== returnTo || !stillAtDestination()) return
+
+      closePanel(false)
+      const previous = restorePanel ? returnTo.previous : undefined
+      if (previous !== undefined) panelReturns.set(tab, previous)
+      else panelReturns.delete(tab)
+      navigate(previous?.destination ?? { ...returnTo.source, fragment: restorePanel ? returnTo.source.fragment : undefined })
+    } finally {
+      closingPanels.delete(returnTo)
     }
   }
 
@@ -1061,7 +1154,13 @@
   <Dock />
   <div class="cover" />
   <TooltipInstance />
-  <PanelInstance bind:this={panelInstance} contentPanel={elementPanel}>
+  <PanelInstance
+    bind:this={panelInstance}
+    contentPanel={elementPanel}
+    closeAction={() => {
+      void closeWorkbenchPanel()
+    }}
+  >
     <svelte:fragment slot="panel-header">
       <ActionContext context={{ mode: 'panel' }} />
     </svelte:fragment>
