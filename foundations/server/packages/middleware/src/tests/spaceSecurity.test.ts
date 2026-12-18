@@ -2900,6 +2900,45 @@ describe('SpaceSecurityMiddleware', () => {
     })
   })
 
+  describe('Webhook history writes', () => {
+    it('reserves the history space and its membership for system writes', async () => {
+      const mw = await createMiddleware([])
+      const space = 'setting:space:WebhookMissHistory' as Ref<Space>
+      const historySpace = 'setting:class:WebhookMissSpace' as Ref<Class<Space>>
+      const txes = [
+        txFactory.createTxCreateDoc(core.class.Space, core.space.Space, createSpace('other', []), space),
+        txFactory.createTxUpdateDoc(historySpace, core.space.Space, space, { private: false }),
+        txFactory.createTxRemoveDoc(core.class.Space, core.space.Space, space)
+      ]
+      for (const tx of txes) {
+        ctx.contextData = createSessionData(createAccount('user1', AccountRole.Owner))
+        await expect(mw.tx(ctx, [tx])).rejects.toMatchObject({
+          status: { params: { kind: ForbiddenKind.SystemOnly } }
+        })
+      }
+    })
+
+    it('only accepts history from the system even if the client sets the derived flag', async () => {
+      const mw = await createMiddleware([createSpace(core.space.Workspace, [], { _class: core.class.SystemSpace })])
+      const history = 'setting:class:WebhookMissHistory' as Ref<Class<Doc>>
+      const id = 'history' as Ref<Doc>
+      const factory = new TxFactory(core.account.System, true)
+      const changes = [
+        factory.createTxCreateDoc(history, core.space.Workspace, {}, id),
+        factory.createTxUpdateDoc(history, core.space.Workspace, id, {}),
+        factory.createTxRemoveDoc(history, core.space.Workspace, id)
+      ]
+      for (const tx of changes) {
+        ctx.contextData = createSessionData(createAccount('user1', AccountRole.Owner))
+        await expect(mw.tx(ctx, [tx])).rejects.toMatchObject({
+          status: { params: { kind: ForbiddenKind.SystemOnly } }
+        })
+        ctx.contextData = createSessionData(createAccount(systemAccountUuid))
+        await expect(mw.tx(ctx, [tx])).resolves.not.toThrow()
+      }
+    })
+  })
+
   describe('PublicLink writes', () => {
     const linkClass = 'guest:class:PublicLink' as Ref<Class<Doc>>
     const createLink = (space: string, attrs: Record<string, any>): TxCreateDoc<Doc> =>

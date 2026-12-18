@@ -93,22 +93,24 @@ export function createServer (config: Config, store: DeliveryStore = new Deliver
     res.status(200).json({ mode: responseMode })
   })
 
-  // Relays "send incoming webhook" calls to the real pod-webhook - the browser only ever talks to
-  // this pod, so no CORS setup is needed and one place shows the address it is currently pointed at.
+  // Relay for action presets and standalone mock instances without a same-origin /_webhook proxy.
   app.post(
     '/api/send',
-    express.json(),
+    express.json({ limit: '2mb' }),
     wrap(async (req, res) => {
       const body = req.body as Record<string, unknown>
-      const { key, keyLocation, payload } = body
+      const { key, keyLocation, payload, mode = 'action' } = body
+      if (mode !== 'action' && mode !== 'rules') {
+        res.status(400).json({ error: 'unknown mode' })
+        return
+      }
       if (typeof key !== 'string' || typeof payload !== 'object' || payload === null) {
         res.status(400).json({ error: 'key and payload are required' })
         return
       }
-      const url =
-        keyLocation === 'path'
-          ? `${config.WebhookUrl}/api/v1/webhook/k/${encodeURIComponent(key)}`
-          : `${config.WebhookUrl}/api/v1/webhook/action`
+      const prefix = keyLocation === 'path' ? `/k/${encodeURIComponent(key)}` : ''
+      const route = mode === 'rules' ? `${prefix}/in` : prefix === '' ? '/action' : prefix
+      const url = `${config.WebhookUrl}/api/v1/webhook${route}`
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (keyLocation !== 'path') headers.Authorization = `Bearer ${key}`
       const upstream = await fetch(url, { method: 'POST', headers, body: JSON.stringify(payload) })

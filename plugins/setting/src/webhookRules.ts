@@ -14,7 +14,29 @@
 //
 
 import type { ApiKeyOperation } from '@hcengineering/account-client'
-import type { Doc, Rank } from '@hcengineering/core'
+import type { Doc, Rank, Space } from '@hcengineering/core'
+
+export interface WebhookMissReason {
+  rule: string
+  reason: 'match' | 'forEach' | 'where' | 'forbidden' | 'not_found'
+  paths?: string[]
+}
+
+/** Private workspace space whose membership is maintained by the webhook service. */
+export type WebhookMissSpace = Space
+
+/** One bounded history document per key in the owner-only diagnostics space. */
+export interface WebhookMissHistory extends Doc {
+  keyId: string
+  entries: WebhookMissEntry[]
+}
+
+export interface WebhookMissEntry {
+  id: string
+  receivedOn: number
+  body: string
+  reasons: WebhookMissReason[]
+}
 
 export type WebhookRuleOp = 'eq' | 'neq' | 'exists' | 'regex' | 'in'
 

@@ -83,6 +83,9 @@ const guestRoles = new Set<AccountRole>([AccountRole.Guest, AccountRole.DocGuest
 
 // guest.class.PublicLink: the guest plugin is not a dependency of this package.
 const publicLinkClass = 'guest:class:PublicLink' as Ref<Class<Doc>>
+// The setting plugin is not a dependency of server middleware.
+const webhookHistorySpace = 'setting:space:WebhookMissHistory' as Ref<Space>
+const webhookHistoryClass = 'setting:class:WebhookMissHistory' as Ref<Class<Doc>>
 
 interface PublicLinkDoc extends Doc {
   attachedTo?: Ref<Doc>
@@ -667,6 +670,17 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     }
     if (TxProcessor.isExtendsCUD(tx._class)) {
       const cudTx = tx as TxCUD<Doc>
+      // Check the reserved space id before the usual Owner bypass, including a create under a different class.
+      if (
+        !derived &&
+        ctx.contextData.isTriggerCtx !== true &&
+        !isSystem(ctx.contextData.account, ctx) &&
+        (cudTx.objectId === webhookHistorySpace ||
+          cudTx.objectSpace === webhookHistorySpace ||
+          cudTx.objectClass === webhookHistoryClass)
+      ) {
+        throw this.forbiddenTx(ctx, ForbiddenKind.SystemOnly, 'Only the system can write webhook history', cudTx)
+      }
       const isSpace = h.isDerived(cudTx.objectClass, core.class.Space)
       if (isSpace) {
         await this.checkSpacePermissions(ctx, cudTx as TxCUD<Space>, derived)

@@ -15,13 +15,14 @@
 <script lang="ts">
   import type { ApiKeyInfo } from '@hcengineering/account-client'
   import { getCurrentEmployeeSpace } from '@hcengineering/contact'
-  import { getCurrentAccount, type Ref, type Space } from '@hcengineering/core'
+  import { AccountRole, getCurrentAccount, hasAccountRole, type Ref, type Space } from '@hcengineering/core'
   import { createQuery } from '@hcengineering/presentation'
   import setting from '@hcengineering/setting'
   import { ticker } from '@hcengineering/ui'
   import { Button, Label, showPopup } from '@hcengineering/ui'
   import { getCurrentLanguage } from '@hcengineering/theme'
   import settingsRes from '../plugin'
+  import WebhookMisses from './WebhookMisses.svelte'
   import WebhookRulesSection from './WebhookRulesSection.svelte'
 
   export let apiKey: ApiKeyInfo
@@ -30,6 +31,7 @@
   // Operation -> received count for this key, e.g. { 'issue:create': 12 }. Undefined/empty = no traffic yet.
   export let stats: Map<string, number> | undefined = undefined
 
+  const isOwner = hasAccountRole(getCurrentAccount(), AccountRole.Owner)
   let expanded = false
 
   function formatDate (timestamp: number): string {
@@ -139,7 +141,7 @@
           on:click={openRules}
         />
       {/if}
-      {#if !revoked && !expired}
+      {#if !revoked && !expired && (apiKey.personal !== true || apiKey.createdBy === getCurrentAccount().uuid)}
         <Button
           label={settingsRes.string.RevokeApiKey}
           kind="dangerous"
@@ -175,6 +177,9 @@
             <span class="statBadge">{op}: {count}</span>
           {/each}
         </div>
+      {/if}
+      {#if isOwner && apiKey.incoming === true}
+        <WebhookMisses keyId={apiKey.keyId} />
       {/if}
     </td>
   </tr>
