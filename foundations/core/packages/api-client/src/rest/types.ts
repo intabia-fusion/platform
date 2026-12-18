@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -48,6 +49,14 @@ import {
   type WithLookup
 } from '@hcengineering/core'
 import type { MarkupFormat, MarkupRef } from '../markup'
+
+/** Controls requests made by the REST client to the transactor. */
+export interface RestClientOptions {
+  /** Cancels requests and any retry or rate-limit waits. */
+  signal?: AbortSignal
+  /** Set to false to make at most one attempt without rate-limit waits. Defaults to true. */
+  retry?: boolean
+}
 
 /**
  * A list of client operations to perform on.

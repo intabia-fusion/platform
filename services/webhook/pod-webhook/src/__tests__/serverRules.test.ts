@@ -29,9 +29,19 @@ jest.mock('../rules', () => ({
   loadRules: jest.fn()
 }))
 
+jest.mock('../workspaceClient', () => ({ getSystemTransactorTarget: jest.fn() }))
+jest.mock('../misses', () => ({
+  MissQueue: jest.fn().mockImplementation(() => ({ enqueue: jest.fn(), close: jest.fn() })),
+  readMisses: jest.fn(),
+  MISS_TIMEOUT_MS: 3000
+}))
+
 /* eslint-disable import/first */
-import { getClient as getAccountClient, type ApiKeyCheck } from '@hcengineering/account-client'
-import type { WebhookIncomingRule } from '@hcengineering/setting'
+import { getSystemTransactorTarget } from '../workspaceClient'
+import { MissQueue } from '../misses'
+import { type WebhookIncomingRule } from '@hcengineering/setting'
+import type { ApiKeyCheck } from '@hcengineering/account-client'
+
 import { loadRules } from '../rules'
 import { lookupTarget } from '../targets'
 import { startWebhookSender, type WebhookSender } from './webhookSender'
@@ -74,10 +84,18 @@ function rule (overrides: Partial<WebhookIncomingRule> = {}): WebhookIncomingRul
 describe('POST /api/v1/webhook/in', () => {
   let sender: WebhookSender
 
+  const rest = {
+    createDoc: jest.fn(),
+    findOne: jest.fn(),
+    findAll: jest.fn(),
+    removeDoc: jest.fn()
+  }
+
   beforeEach(() => {
-    ;(getAccountClient as jest.Mock).mockReturnValue({
-      selectWorkspace: jest.fn().mockResolvedValue({ endpoint: 'ws://transactor.local', workspaceUrl: 'ws-slug' })
-    })
+    jest.clearAllMocks()
+    rest.findOne.mockResolvedValue({ _id: 'space-mine' })
+    rest.findAll.mockResolvedValue([])
+    ;(getSystemTransactorTarget as jest.Mock).mockResolvedValue({ rest })
     ;(lookupTarget as jest.Mock).mockReset().mockResolvedValue({ found: true, space: 'ch-1' })
     ;(loadRules as jest.Mock).mockReset().mockResolvedValue([])
   })
@@ -92,6 +110,7 @@ describe('POST /api/v1/webhook/in', () => {
     const res = await sender.in(KEY, { text: 'hello' })
     expect(res.status).toBe(202)
     const body = await res.json()
+    expect(rest.createDoc).not.toHaveBeenCalled()
     expect(body.jobs).toHaveLength(1)
     expect(body.skipped).toEqual([])
     expect(sender.producer.send).toHaveBeenCalledTimes(1)
@@ -126,6 +145,57 @@ describe('POST /api/v1/webhook/in', () => {
     expect(await res.json()).toEqual({ jobs: [] })
   })
 
+  test('unmatched payload is never written to the transactor transaction log', async () => {
+    sender = await startWebhookSender(baseCheck)
+    const res = await sender.in(KEY, { text: 'private payload' })
+    expect(res.status).toBe(202)
+    expect(rest.createDoc).not.toHaveBeenCalled()
+  })
+
+  test('a stalled diagnostic write does not delay the ingest response', async () => {
+    sender = await startWebhookSender(baseCheck)
+    const queue = (MissQueue as jest.Mock).mock.results.slice(-1)[0].value
+    queue.enqueue.mockImplementationOnce(() => new Promise(() => {}))
+    const response = sender.in(KEY, { text: 'hello' })
+    const result = await Promise.race([
+      response,
+      new Promise<'timeout'>((resolve) =>
+        setTimeout(() => {
+          resolve('timeout')
+        }, 300)
+      )
+    ])
+    expect(result).not.toBe('timeout')
+  })
+
+  test('passes the verified key and body to the diagnostic queue', async () => {
+    sender = await startWebhookSender(baseCheck)
+    await sender.pathIn(KEY, { nested: { api_key: 'private' }, text: 'Bearer sensitive', id: 3 })
+    const queue = (MissQueue as jest.Mock).mock.results.slice(-1)[0].value
+    expect(queue.enqueue).toHaveBeenCalledWith(
+      expect.anything(),
+      baseCheck,
+      { nested: { api_key: 'private' }, text: 'Bearer sensitive', id: 3 },
+      []
+    )
+  })
+
+  test('distinguishes failed conditions, missing arrays and excluded items', async () => {
+    sender = await startWebhookSender(baseCheck)
+    ;(loadRules as jest.Mock).mockResolvedValue([
+      rule({ match: [{ path: 'kind', op: 'exists' }] }),
+      rule({ forEach: 'missing' }),
+      rule({ forEach: 'alerts', where: [{ path: 'status', op: 'eq', value: 'firing' }] })
+    ])
+    await sender.in(KEY, { alerts: [{ status: 'resolved' }] })
+    const queue = (MissQueue as jest.Mock).mock.results.slice(-1)[0].value
+    expect(queue.enqueue.mock.calls[0][3]).toEqual([
+      { rule: 'r1', reason: 'match', paths: ['kind'] },
+      { rule: 'r1', reason: 'forEach', paths: ['missing'] },
+      { rule: 'r1', reason: 'where', paths: ['status'] }
+    ])
+  })
+
   test('more than 50 rendered items -> 413, nothing queued', async () => {
     sender = await startWebhookSender(baseCheck)
     const many = Array.from({ length: 51 }, (_, i) => ({ text: `item-${i}` }))
@@ -155,6 +225,8 @@ describe('POST /api/v1/webhook/in', () => {
     const body = await res.json()
     expect(body.jobs).toEqual([])
     expect(body.skipped).toEqual([{ rule: 'rule_1', reason: 'not_found' }])
+    const queue = (MissQueue as jest.Mock).mock.results.slice(-1)[0].value
+    expect(queue.enqueue.mock.calls[0][3]).toEqual([{ rule: 'r1', reason: 'not_found' }])
   })
 
   test('a target outside the key spaces is skipped forbidden', async () => {

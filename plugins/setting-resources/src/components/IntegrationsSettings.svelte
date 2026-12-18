@@ -56,10 +56,12 @@
     return key.revokedOn === undefined && (key.expiresOn === undefined || key.expiresOn > Date.now())
   }
 
-  // Owner's listApiKeys() returns every key in the workspace - keep only the caller's own personal keys here.
-  $: personalKeys = keys.filter((k) => k.personal === true && k.createdBy === myAccount)
+  // Owners can inspect every personal key's diagnostics, but the quota remains per creator.
+  $: personalKeys = keys.filter(
+    (k) => k.personal === true && (k.createdBy === myAccount || (isOwner && k.incoming === true))
+  )
   $: integrationKeys = keys.filter((k) => k.personal !== true)
-  $: personalUsed = personalKeys.filter(isUsable).length
+  $: personalUsed = personalKeys.filter((k) => k.createdBy === myAccount && isUsable(k)).length
   $: integrationUsed = integrationKeys.filter(isUsable).length
 
   function loadKeys (): void {

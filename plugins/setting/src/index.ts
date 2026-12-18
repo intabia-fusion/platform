@@ -36,7 +36,7 @@ import { Action, AnyComponent } from '@hcengineering/ui'
 import { type Integration as AccountIntegration } from '@hcengineering/account-client'
 
 import { SpaceTypeCreator, SpaceTypeEditor } from './spaceTypeEditor'
-import type { WebhookIncomingRule } from './webhookRules'
+import type { WebhookIncomingRule, WebhookMissHistory, WebhookMissSpace } from './webhookRules'
 
 export type * from './spaceTypeEditor'
 export * from './utils'
@@ -401,6 +401,9 @@ export interface WebhookStat extends Doc {
 export const settingId = 'setting' as Plugin
 
 export default plugin(settingId, {
+  space: {
+    WebhookMissHistory: '' as Ref<WebhookMissSpace>
+  },
   ids: {
     SettingApp: '' as Ref<Doc>,
     Profile: '' as Ref<Doc>,
@@ -444,6 +447,8 @@ export default plugin(settingId, {
     WebhookEndpoint: '' as Ref<Class<WebhookEndpoint>>,
     WebhookDelivery: '' as Ref<Class<WebhookDelivery>>,
     WebhookStat: '' as Ref<Class<WebhookStat>>,
+    WebhookMissHistory: '' as Ref<Class<WebhookMissHistory>>,
+    WebhookMissSpace: '' as Ref<Class<WebhookMissSpace>>,
     WebhookIncomingRule: '' as Ref<Class<WebhookIncomingRule>>,
     AttributeUsageProvider: '' as Ref<Class<AttributeUsageProvider>>
   },

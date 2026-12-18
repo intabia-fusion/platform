@@ -59,7 +59,7 @@ export async function startWebhookSender (
     RateLimitWindowMs: opts.rateLimitWindowMs ?? 60000,
     RateLimitPathMax: opts.rateLimitPathMax ?? 20
   }
-  const { app } = createServer(newCtx(), config, accountClient, producer)
+  const { app, close } = createServer(newCtx(), config, accountClient, producer)
   const server = createHttpServer(app)
   await new Promise<void>((resolve) => server.listen(0, resolve))
   const { port } = server.address() as AddressInfo
@@ -99,6 +99,9 @@ export async function startWebhookSender (
         body: JSON.stringify(body)
       }),
     job: async (key, id) => await fetch(`${base}/job/${id}`, { headers: { Authorization: `Bearer ${key}` } }),
-    close: () => server.close()
+    close: () => {
+      close()
+      server.close()
+    }
   }
 }

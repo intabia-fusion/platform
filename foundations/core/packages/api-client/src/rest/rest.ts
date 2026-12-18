@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -56,16 +57,17 @@ import { PlatformError, type Status, unknownError } from '@hcengineering/platfor
 import { AuthOptions } from '../types'
 import { getWorkspaceToken } from '../utils'
 import { createMarkupOperations, type MarkupFormat, type MarkupOperations, type MarkupRef } from '../markup'
-import type { EnsurePersonOptions, RestClient } from './types'
-import { extractJson, withRetry } from './utils'
+import type { EnsurePersonOptions, RestClient, RestClientOptions } from './types'
+import { extractJson, waitForRetry, withRetry } from './utils'
 
 export function createRestClient (
   endpoint: string,
   workspaceId: string,
   token: string,
-  collaboratorEndpoint?: string
+  collaboratorEndpoint?: string,
+  options?: RestClientOptions
 ): RestClient {
-  return new RestClientImpl(endpoint, workspaceId, token, collaboratorEndpoint)
+  return new RestClientImpl(endpoint, workspaceId, token, collaboratorEndpoint, options)
 }
 
 export async function connectRest (url: string, options: AuthOptions): Promise<RestClient> {
@@ -119,7 +121,8 @@ export class RestClientImpl implements RestClient {
     endpoint: string,
     readonly workspace: string,
     readonly token: string,
-    readonly collaboratorEndpoint?: string
+    readonly collaboratorEndpoint?: string,
+    private readonly options: RestClientOptions = {}
   ) {
     this.endpoint = endpoint.replace('ws', 'http')
   }
@@ -149,8 +152,17 @@ export class RestClientImpl implements RestClient {
     return {
       method: 'GET',
       keepalive: true,
+      signal: this.options.signal,
       headers: this.jsonHeaders()
     }
+  }
+
+  private async retryRequest<T>(
+    fn: () => Promise<T>,
+    ignoreAttemptCheck?: (err: any) => boolean,
+    shouldAbort?: (err: any) => boolean
+  ): Promise<T> {
+    return await withRetry(fn, ignoreAttemptCheck, shouldAbort, this.options)
   }
 
   async findAll<T extends Doc>(
@@ -167,7 +179,7 @@ export class RestClientImpl implements RestClient {
       params.append('options', JSON.stringify(options))
     }
     const requestUrl = concatLink(this.endpoint, `/api/v1/find-all/${this.workspace}?${params.toString()}`)
-    const result = await withRetry<FindResult<T> & { error?: Status }>(async () => {
+    const result = await this.retryRequest<FindResult<T> & { error?: Status }>(async () => {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
@@ -216,6 +228,8 @@ export class RestClientImpl implements RestClient {
   }
 
   private async checkRate (): Promise<void> {
+    this.options.signal?.throwIfAborted()
+    if (this.options.retry === false) return
     if (this.currentRateLimit.remaining < this.currentRateLimit.limit / 3) {
       if (this.slowDownTimer < 50) {
         this.slowDownTimer += 50
@@ -226,7 +240,7 @@ export class RestClientImpl implements RestClient {
     }
     if (this.slowDownTimer > 0) {
       // We need to wait a bit to avoid ban.
-      await new Promise((resolve) => setTimeout(resolve, this.slowDownTimer))
+      await waitForRetry(this.slowDownTimer, this.options.signal)
     }
   }
 
@@ -238,6 +252,15 @@ export class RestClientImpl implements RestClient {
 
   private async checkRateLimits (response: Response): Promise<void> {
     if (response.status === 429) {
+      if (this.options.retry === false) {
+        this.updateRateLimit(response)
+        void response.body?.cancel().catch(() => {})
+        const error = new PlatformError(
+          unknownError(response.statusText === '' ? 'Too Many Requests' : response.statusText)
+        )
+        ;(error as any).httpStatus = response.status
+        throw error
+      }
       // Extract rate limit information from headers
       const retryAfter = response.headers.get('Retry-After')
       const retryAfterMS = response.headers.get('Retry-After-ms')
@@ -251,7 +274,7 @@ export class RestClientImpl implements RestClient {
           : rateLimitReset != null
             ? new Date(parseInt(rateLimitReset)).getTime() - Date.now()
             : 1000) // Default to 1 seconds if no headers are provided
-      await new Promise((resolve) => setTimeout(resolve, waitTime))
+      await waitForRetry(waitTime, this.options.signal)
       throw new Error(rateLimitError)
     }
   }
@@ -259,7 +282,7 @@ export class RestClientImpl implements RestClient {
   async getAccount (): Promise<Account> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/account/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<Account & { error?: Status }>(async () => {
+    const result = await this.retryRequest<Account & { error?: Status }>(async () => {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
@@ -280,7 +303,7 @@ export class RestClientImpl implements RestClient {
       requestUrl.searchParams.append('full', 'true')
     }
     await this.checkRate()
-    const result = await withRetry<{ hierarchy: Hierarchy, model: ModelDb, error?: Status }>(async () => {
+    const result = await this.retryRequest<{ hierarchy: Hierarchy, model: ModelDb, error?: Status }>(async () => {
       const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
@@ -315,12 +338,13 @@ export class RestClientImpl implements RestClient {
   async tx (tx: Tx): Promise<TxResult> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/tx/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<TxResult & { error?: Status }>(
+    const result = await this.retryRequest<TxResult & { error?: Status }>(
       async () => {
         const response = await fetch(requestUrl, {
           method: 'POST',
           headers: this.jsonHeaders(),
           keepalive: true,
+          signal: this.options.signal,
           body: JSON.stringify(tx)
         })
         if (!response.ok) {
@@ -340,7 +364,7 @@ export class RestClientImpl implements RestClient {
   }
 
   async searchFulltext (query: SearchQuery, options: SearchOptions): Promise<SearchResult> {
-    const result = await withRetry<SearchResult & { error?: Status }>(async () => {
+    const result = await this.retryRequest<SearchResult & { error?: Status }>(async () => {
       const params = new URLSearchParams()
       params.append('query', query.query)
       if (query.allowEmptyQuery === true) params.append('allowEmptyQuery', 'true')
@@ -372,11 +396,7 @@ export class RestClientImpl implements RestClient {
         params.append('highlight', JSON.stringify(options.highlight))
       }
       const requestUrl = concatLink(this.endpoint, `/api/v1/search-fulltext/${this.workspace}?${params.toString()}`)
-      const response = await fetch(requestUrl, {
-        method: 'GET',
-        headers: this.jsonHeaders(),
-        keepalive: true
-      })
+      const response = await fetch(requestUrl, this.requestInit())
       if (!response.ok) {
         await this.checkRateLimits(response)
         throw new PlatformError(unknownError(response.statusText))
@@ -398,11 +418,12 @@ export class RestClientImpl implements RestClient {
     const requestUrl = concatLink(this.endpoint, `/api/v1/request/${domain}/${this.workspace}`)
 
     await this.checkRate()
-    return await withRetry(async () => {
+    return await this.retryRequest(async () => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
         keepalive: true,
+        signal: this.options.signal,
         body: JSON.stringify(params)
       })
       if (!response.ok) {
@@ -424,11 +445,12 @@ export class RestClientImpl implements RestClient {
   ): Promise<{ uuid: PersonUuid, socialId: PersonId, localPerson: string }> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/ensure-person/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry(async () => {
+    const result = await this.retryRequest(async () => {
       const response = await fetch(requestUrl, {
         method: 'POST',
         headers: this.jsonHeaders(),
         keepalive: true,
+        signal: this.options.signal,
         body: JSON.stringify({
           socialType,
           socialValue,
@@ -453,12 +475,13 @@ export class RestClientImpl implements RestClient {
   private async v1op<T extends Doc, P>(op: string, data: any): Promise<P> {
     const requestUrl = concatLink(this.endpoint, `/api/v1/${op}/${this.workspace}`)
     await this.checkRate()
-    const result = await withRetry<{ result?: Ref<T>, error?: Status }>(
+    const result = await this.retryRequest<{ result?: Ref<T>, error?: Status }>(
       async () => {
         const response = await fetch(requestUrl, {
           method: 'POST',
           headers: this.jsonHeaders(),
           keepalive: true,
+          signal: this.options.signal,
           body: JSON.stringify(data)
         })
         if (!response.ok) {

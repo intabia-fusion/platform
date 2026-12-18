@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import type { Server } from 'http'
+import { createServer as createHttpServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
 import { buildDeliveryHeaders, signStandard } from '@hcengineering/pod-webhook/src/signature'
 
@@ -22,6 +22,45 @@ import { DeliveryStore } from '../store'
 import { verifyStandardSignature } from '../verify'
 
 describe('webhook mock', () => {
+  test.each([
+    ['rules', 'header', '/in'],
+    ['rules', 'path', '/k/test-key/in'],
+    [undefined, 'header', '/action'],
+    [undefined, 'path', '/k/test-key']
+  ])('relays %s with key in %s', async (mode, keyLocation, route) => {
+    const payload = { alerts: [{ status: 'firing' }], custom: { id: 123 } }
+    const received = jest.fn()
+    const upstream = createHttpServer((req, res) => {
+      let body = ''
+      req.setEncoding('utf8')
+      req.on('data', (chunk: string) => {
+        body += chunk
+      })
+      req.on('end', () => {
+        received(req.url, req.headers.authorization, JSON.parse(body))
+        res.writeHead(202).end(JSON.stringify({ jobs: [] }))
+      })
+    }).listen(0)
+    const WebhookUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`
+    const mock = createServer({ Port: 0, WebhookUrl }).listen(0)
+    try {
+      const response = await fetch(`http://127.0.0.1:${(mock.address() as AddressInfo).port}/api/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'test-key', mode, keyLocation, payload })
+      })
+      expect(await response.json()).toEqual({ status: 202, body: { jobs: [] } })
+      expect(received).toHaveBeenCalledWith(
+        '/api/v1/webhook' + route,
+        keyLocation === 'header' ? 'Bearer test-key' : undefined,
+        payload
+      )
+    } finally {
+      mock.close()
+      upstream.close()
+    }
+  })
+
   test('verifyStandardSignature matches a correctly signed body and rejects a wrong secret', () => {
     const secret = 'whsec_test'
     const body = '{"hello":"world"}'
