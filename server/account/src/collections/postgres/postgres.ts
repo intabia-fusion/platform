@@ -34,6 +34,7 @@ import {
   type AccountUuid,
   type PersonUuid,
   type PersonId,
+  type SocialKey,
   SocialIdType
 } from '@hcengineering/core'
 
@@ -875,6 +876,77 @@ export class PostgresAccountDB implements AccountDB {
       }
       return { account, socialId }
     })
+  }
+
+  async createProviderAccount (data: {
+    socialId: SocialKey
+    email: string
+    firstName: string
+    lastName: string
+    onboarding?: OnboardingState
+  }): Promise<PersonId | undefined> {
+    const emailKey = { type: SocialIdType.EMAIL, value: data.email }
+    try {
+      return await this.withRetry(async (tx) => {
+        const provider = await this.socialId.findOne(data.socialId, tx)
+        const email = data.email === '' ? null : await this.findEmailForUpdate(data.email, tx)
+        if (provider !== null && email !== null && provider.personUuid !== email.personUuid) {
+          throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+        }
+        const existing = provider?.personUuid ?? email?.personUuid
+        const accountExists =
+          existing !== undefined && (await this.account.findOne({ uuid: existing as AccountUuid }, tx)) !== null
+        // Match email OTP registration: the verified mailbox owner gets a new account
+        // when an existing account has only made an unverified claim to that address.
+        const reassignEmail = accountExists && provider === null && email !== null && (email.verifiedOn ?? 0) <= 0
+        if (accountExists && !reassignEmail) return undefined
+
+        this.checkLicenseExpiry()
+        const names = { firstName: data.firstName, lastName: data.lastName }
+        const person = existing === undefined || reassignEmail ? await this.person.insertOne(names, tx) : existing
+        if (person === existing) await this.person.update({ uuid: person }, names, tx)
+
+        const now = Date.now()
+        let id = provider?._id
+        if (provider === null) {
+          id = await this.socialId.insertOne({ ...data.socialId, personUuid: person, verifiedOn: now }, tx)
+        } else if (provider.verifiedOn == null) {
+          await this.socialId.update({ _id: provider._id }, { verifiedOn: now }, tx)
+        }
+        if (email === null && data.email !== '') {
+          await this.socialId.insertOne({ ...emailKey, personUuid: person, verifiedOn: now }, tx)
+        } else if (email !== null && (email.verifiedOn ?? 0) <= 0) {
+          await this.socialId.update({ _id: email._id }, { personUuid: person, verifiedOn: now }, tx)
+        }
+
+        await this.socialId.insertOne(
+          { type: SocialIdType.HULY, value: person, personUuid: person, verifiedOn: now },
+          tx
+        )
+        const account = person as AccountUuid
+        await this.account.insertOne(
+          { uuid: account, automatic: false, consentAcceptedOn: now, onboarding: data.onboarding },
+          tx
+        )
+        await this.accountEvent.insertOne(
+          { accountUuid: account, eventType: AccountEventType.ACCOUNT_CREATED, time: now },
+          tx
+        )
+        await this.userProfile.insertOne({ personUuid: person, isPublic: false }, tx)
+        return id
+      })
+    } catch (err: any) {
+      // A concurrent sign-up can win either identity. Our transaction has already rolled back.
+      if (err?.code === '23505') {
+        const provider = await this.socialId.findOne(data.socialId)
+        const email = data.email === '' ? null : await this.socialId.findOne(emailKey)
+        const account = provider?.personUuid ?? ((email?.verifiedOn ?? 0) > 0 ? email?.personUuid : undefined)
+        if (account !== undefined && (await this.account.findOne({ uuid: account as AccountUuid })) !== null) {
+          return undefined
+        }
+      }
+      throw err
+    }
   }
 
   async setLicensedAccountBlocked (account: AccountUuid, blocked: boolean): Promise<void> {
@@ -2358,6 +2430,14 @@ export class PostgresAccountDB implements AccountDB {
     )
   }
 
+  private async findEmailForUpdate (email: string, tx: TransactionSql): Promise<SocialId | null> {
+    const [row] = await tx.unsafe(
+      `SELECT * FROM ${this.socialId.getTableName()} WHERE type = 'email' AND value = $1 FOR UPDATE`,
+      [email]
+    )
+    return row === undefined ? null : this.socialId.convertToObj(row)
+  }
+
   async withEmailOtp<T>(
     email: string,
     fn: (
@@ -2398,7 +2478,7 @@ export class PostgresAccountDB implements AccountDB {
         consentAccepted?: boolean
       ): Promise<{ socialId: SocialId, account: Account, created: boolean } | null> => {
         let created = false
-        let socialId = await this.socialId.findOne({ type: SocialIdType.EMAIL, value: email }, tx)
+        let socialId = await this.findEmailForUpdate(email, tx)
         if (socialId === null) {
           if (!allowSignUp) return null
           const personUuid = await this.person.insertOne({ firstName: '', lastName: '' }, tx)

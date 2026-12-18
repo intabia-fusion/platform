@@ -211,6 +211,9 @@ services:
       - LAST_NAME_FIRST=true
       # - WS_LIVENESS_DAYS=1
       - ACCOUNTS_URL=http://localhost:8087/_account
+      - VK_CLIENT_ID=${VK_CLIENT_ID:-}
+      - YANDEX_CLIENT_ID=${YANDEX_CLIENT_ID:-}
+      - YANDEX_CLIENT_SECRET=${YANDEX_CLIENT_SECRET:-}
       - BRANDING_PATH=/var/cfg/branding.json
       # - DISABLE_SIGNUP=true
       # - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318

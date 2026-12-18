@@ -826,22 +826,34 @@ export function getHref (path: Pages): string {
   return host + url
 }
 
-export async function afterConfirm (clearQuery = false): Promise<void> {
+export async function afterConfirm (clearQuery = false, navigateUrl?: string): Promise<void> {
   const joinedWS = await getWorkspaces()
   if (joinedWS.length === 0) {
     goTo('createWorkspace', clearQuery)
-  } else if (joinedWS.length === 1) {
-    const result = (await selectWorkspace(joinedWS[0].url, null))[1]
-    if (result != null) {
-      setMetadata(presentation.metadata.Token, result.token)
-      setMetadata(presentation.metadata.WorkspaceUuid, result.workspace)
-      setMetadata(presentation.metadata.WorkspaceDataId, result.workspaceDataId)
+    return
+  }
 
-      setLoginInfo(result)
-
-      navigateToWorkspace(joinedWS[0].url, result, undefined, clearQuery)
+  let requested: string | undefined
+  if (navigateUrl !== undefined) {
+    try {
+      const loc = JSON.parse(decodeURIComponent(navigateUrl)) as Location
+      if (Array.isArray(loc.path) && loc.path[0] === workbenchId) requested = loc.path[1]
+    } catch {
+      // Ignore an invalid destination and use the normal workspace selection.
     }
-  } else {
+  }
+
+  const target = joinedWS.find(({ url }) => url === requested) ?? (joinedWS.length === 1 ? joinedWS[0] : undefined)
+  if (target === undefined) {
+    goTo('selectWorkspace', clearQuery)
+    return
+  }
+
+  const returnUrl = locationToUrl(getCurrentLocation())
+  const [, result] = await selectWorkspace(target.url, null)
+  if (result != null) {
+    navigateToWorkspace(target.url, result, target.url === requested ? navigateUrl : undefined, clearQuery)
+  } else if (returnUrl === locationToUrl(getCurrentLocation())) {
     goTo('selectWorkspace', clearQuery)
   }
 }

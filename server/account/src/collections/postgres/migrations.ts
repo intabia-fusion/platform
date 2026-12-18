@@ -139,7 +139,9 @@ export function getMigrations (ns: string, flavor: DBFlavor): [string, string][]
     getV66Migration(ns),
     getV67Migration(ns, flavor),
     getV68Migration(ns),
-    getV69Migration(ns, flavor)
+    getV69Migration(ns, flavor),
+    getV70Migration(ns),
+    getV71Migration(ns)
   ]
 }
 
@@ -177,6 +179,14 @@ function getV69Migration (ns: string, flavor: DBFlavor): [string, string] {
      ADD COLUMN IF NOT EXISTS password_otp_misses ${types.int4} NOT NULL DEFAULT 0,
      ADD COLUMN IF NOT EXISTS password_otp_missed_on ${types.int8} NOT NULL DEFAULT 0;`
   ]
+}
+
+function getV71Migration (ns: string): [string, string] {
+  return ['account_db_v71_yandex_social_id_type', `ALTER TYPE ${ns}.social_id_type ADD VALUE IF NOT EXISTS 'yandex';`]
+}
+
+function getV70Migration (ns: string): [string, string] {
+  return ['account_db_v70_vk_social_id_type', `ALTER TYPE ${ns}.social_id_type ADD VALUE IF NOT EXISTS 'vk';`]
 }
 
 function getV65Migration (ns: string, flavor: DBFlavor): [string, string] {
