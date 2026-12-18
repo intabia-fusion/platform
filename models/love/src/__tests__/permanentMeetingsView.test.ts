@@ -18,6 +18,7 @@ import view, { type AttrPresenter, type Viewlet } from '@hcengineering/view'
 import activity, { type ActivityMessageControl } from '@hcengineering/activity'
 import modelView from '@hcengineering/model-view'
 import calendar, { createModel as createCalendarModel } from '@hcengineering/model-calendar'
+import { RoomType } from '@hcengineering/love'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 
 import { createModel } from '..'
@@ -74,6 +75,37 @@ describe('permanent meetings view settings', () => {
 
   it('enables meeting calendar cells', () => {
     expect(viewlet(love.viewlet.CalendarScheduledMeetings).attributes.props).toEqual({ meetingCalendar: true })
+  })
+
+  it('offers colors only in the minutes list', () => {
+    for (const id of [love.viewlet.TableMeetingMinutes, love.viewlet.TableMeetingMinutesEmbedded]) {
+      expect(viewlet(id).attributes.viewOptions?.other?.map((option) => option.key)).not.toContain('shouldShowColors')
+    }
+    expect(
+      viewlet(love.viewlet.ListMeetingMinutes).attributes.viewOptions?.other?.map((option) => option.key)
+    ).toContain('shouldShowColors')
+  })
+
+  it('offers archive filtering and excludes technical rooms from room choices', () => {
+    const tx = builder
+      .getTxes()
+      .find(
+        (item) =>
+          item._class === core.class.TxMixin &&
+          'objectId' in item &&
+          item.objectId === love.class.MeetingMinutes &&
+          'mixin' in item &&
+          item.mixin === view.mixin.ClassFilters
+      )
+    expect(tx).toBeDefined()
+    const filters = (tx as unknown as { attributes: { filters: unknown[] } }).attributes.filters
+    expect(filters).toContain('archived')
+    expect(filters).toContainEqual(
+      expect.objectContaining({
+        key: 'roomId',
+        targetQuery: { type: { $nin: [RoomType.Reception, RoomType.Scheduled] } }
+      })
+    )
   })
 })
 

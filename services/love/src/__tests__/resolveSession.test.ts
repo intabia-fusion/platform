@@ -165,6 +165,87 @@ function permanentSeries (extra: Record<string, unknown> = {}, link: Record<stri
 }
 
 describe('WorkspaceClient.resolveSession', () => {
+  it('pins an early authorized start to the next occurrence', async () => {
+    const { wc, created } = makeClient({ events: [masterEvent()] })
+
+    const result = await wc.resolveSession('E1', start - 2 * hour, 'early', 'event')
+
+    expect(result).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start)
+  })
+
+  it('pins an early start to a moved occurrence and skips cancellations', async () => {
+    const series = masterEvent({ rules: [{ freq: 'DAILY', interval: 1 }] })
+    const instances = [
+      { recurringEventId: 'E1', originalStartTime: start, date: start, isCancelled: true },
+      { recurringEventId: 'E1', originalStartTime: start + 24 * hour, date: start + 20 * hour }
+    ]
+    const { wc, created } = makeClient({ events: [series], instances })
+
+    expect(await wc.resolveSession('E1', start - 2 * hour, 'early')).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start + 24 * hour)
+  })
+
+  it('pins an early start of a permanent meeting to its series', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master' })
+    const { wc, created } = makeClient({ events: [permanentSeries()], permanentMeetings: [meeting] })
+
+    expect(await wc.resolveSession('PM1', start - 2 * hour, 'early', 'meeting')).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start)
+  })
+
+  it('lets a guest find an already started early session without creating one', async () => {
+    const live = liveSession({ occurrence: start })
+    const { wc, created } = makeClient({ events: [masterEvent()], meetings: [live] })
+
+    expect(await wc.resolveSession('E1', start - 2 * hour, false)).toEqual({ meeting: live })
+    expect(created).toHaveLength(0)
+  })
+
+  it('does not hand an unpinned legacy session to a guest before the next occurrence', async () => {
+    const live = liveSession()
+    const { wc } = makeClient({ events: [masterEvent()], meetings: [live] })
+
+    expect(await wc.resolveSession('E1', start - 2 * hour, false)).toMatchObject({ error: 'no-occurrence' })
+  })
+
+  it('starts a long one-off while it is still in progress', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master' })
+    const { wc, created } = makeClient({
+      events: [permanentSeries({ dueDate: start + 24 * hour })],
+      permanentMeetings: [meeting]
+    })
+
+    expect(await wc.resolveSession('PM1', start + 6 * hour, 'early', 'meeting')).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start)
+  })
+
+  it('pins a distant one-off meeting to its date', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master' })
+    const { wc, created } = makeClient({ events: [permanentSeries()], permanentMeetings: [meeting] })
+
+    expect(await wc.resolveSession('PM1', start - 100 * 24 * hour, 'early', 'meeting')).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start)
+  })
+
+  it('pins a distant one-off event to its date', async () => {
+    const { wc, created } = makeClient({ events: [masterEvent()] })
+
+    expect(await wc.resolveSession('E1', start - 100 * 24 * hour, 'early')).toMatchObject({ created: true })
+    expect(created[0].occurrence).toBe(start)
+  })
+
+  it('does not open an expired recurring permanent meeting without an occurrence', async () => {
+    const meeting = permanentMeeting({ event: 'ev-master' })
+    const series = permanentSeries({ rules: [{ freq: 'DAILY', interval: 1, count: 1 }] })
+    const { wc, created } = makeClient({ events: [series], permanentMeetings: [meeting] })
+
+    expect(await wc.resolveSession('PM1', start + 100 * 24 * hour, 'early', 'meeting')).toEqual({
+      error: 'no-occurrence'
+    })
+    expect(created).toHaveLength(0)
+  })
+
   it('returns the session already running for the series', async () => {
     const { wc, created } = makeClient({ events: [masterEvent()], meetings: [liveSession()] })
 

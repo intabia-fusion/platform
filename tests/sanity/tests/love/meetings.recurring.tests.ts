@@ -120,15 +120,14 @@ export function registerRecurringTests (): void {
       expect(sessions).toHaveLength(0)
     })
 
-    test('a series outside its window reports when to come back', async () => {
+    test('a participant starts a series before its window', async () => {
       const { eventId } = await createSeries({ startsIn: 3 * DAY, weekly: true })
 
       const { status, body } = await resolveSession(eventId)
 
-      expect(status).toBe(403)
-      // The date is the occurrence itself, so a client can show a countdown rather than a refusal.
-      expect(typeof body.nextOccurrence).toBe('number')
-      expect(body.nextOccurrence).toBeGreaterThan(Date.now())
+      expect(status).toBe(200)
+      expect(typeof body.occurrence).toBe('number')
+      expect(body.occurrence).toBeGreaterThan(Date.now())
     })
 
     test('the service opens one session per occurrence, pinned to its start', async () => {

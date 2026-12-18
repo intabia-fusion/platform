@@ -437,7 +437,6 @@
         loading={joining}
         on:click={() => {
           protectedWindow = undefined
-          void join(firstName, lastName)
         }}
       />
     {/if}

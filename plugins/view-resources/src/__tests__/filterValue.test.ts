@@ -14,6 +14,7 @@
 //
 
 import type { Filter } from '@hcengineering/view'
+import core from '@hcengineering/core'
 import { valueInResult, valueNinResult } from '../filter'
 
 jest.mock('@hcengineering/presentation', () => ({
@@ -50,5 +51,11 @@ describe('value filter modes', () => {
     const filter = makeFilter([[null, [null, '', '   ']]])
     expect(await valueInResult(filter)).toEqual({ $in: [null, '', '   '] })
     expect(await valueNinResult(filter)).toEqual({ $nin: [null, '', '   '] })
+  })
+
+  it('includes missing archive flags among active documents', async () => {
+    const filter = makeFilter([[false, [false]]])
+    Object.assign(filter, { key: { key: 'archived', attribute: { type: { _class: core.class.TypeBoolean } } } })
+    expect(await valueInResult(filter)).toEqual({ $in: [false, null] })
   })
 })

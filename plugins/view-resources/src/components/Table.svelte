@@ -179,7 +179,7 @@
   $: void update(_class, query, _sortKey, sortOrder, lookup, associations, limit, resultOptions)
 
   $: void getResultOptions(options, viewOptionsConfig, viewOptions).then((p) => {
-    resultOptions = p
+    resultOptions = query.archived !== undefined ? { ...p, showArchived: true } : p
   })
 
   $: dispatch('content', objects)

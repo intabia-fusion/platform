@@ -49,7 +49,7 @@ import {
   type RoomInfo,
   type MeetingAccess,
   type RoomLanguage,
-  type RoomType,
+  RoomType,
   type TranscriptionState,
   type RecordingState,
   type UserMeetingInvite
@@ -1021,7 +1021,21 @@ export function createModel (builder: Builder): void {
   })
 
   builder.mixin(love.class.MeetingMinutes, core.class.Class, view.mixin.ClassFilters, {
-    filters: ['status', 'owners', 'members', 'roomId', 'private', 'createdOn', 'meetingEnd'],
+    filters: [
+      'status',
+      'owners',
+      'members',
+      {
+        _class: love.class.MeetingMinutes,
+        key: 'roomId',
+        component: view.component.ObjectFilter,
+        targetQuery: { type: { $nin: [RoomType.Reception, RoomType.Scheduled] } }
+      },
+      'private',
+      'archived',
+      'createdOn',
+      'meetingEnd'
+    ],
     ignoreKeys: ['description', 'summary', 'transcription', 'messages', 'attachments', 'recordings']
   })
 
@@ -1068,7 +1082,7 @@ export function createModel (builder: Builder): void {
           ['meetingEnd', SortingOrder.Descending],
           ['createdOn', SortingOrder.Descending]
         ],
-        other: [hideArchivedOption, showColorsViewOption]
+        other: [hideArchivedOption]
       },
       options: {}
     },
@@ -1111,7 +1125,7 @@ export function createModel (builder: Builder): void {
           ['meetingEnd', SortingOrder.Descending],
           ['createdOn', SortingOrder.Descending]
         ],
-        other: [hideArchivedOption, showColorsViewOption]
+        other: [hideArchivedOption]
       },
       variant: 'embedded'
     },

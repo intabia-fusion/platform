@@ -40,7 +40,7 @@
 
   import { LoginAppBase, loginTheme, Label } from '@hcengineering/login-resources'
   import loginResources from '@hcengineering/login-resources/src/plugin'
-  import { restoreSession } from '@hcengineering/login-resources/src/utils'
+  import { getWorkspaces, restoreSession } from '@hcengineering/login-resources/src/utils'
 
   import { type Room as LKRoom, RoomEvent, type RemoteParticipant } from 'livekit-client'
 
@@ -331,18 +331,20 @@
 
       // Attempt automatic workspace resolve/select if URL is present. Skipped while a password
       // is pending: no meetingId to deep-link into yet, and a member goes through it too.
-      const wsUrl = guestInfo?.workspaceUrl ?? guestInfo?.workspace ?? null
-      if (!polling && wsUrl != null && guestInfo?.passwordRequired !== true) {
+      if (!polling && guestInfo?.workspace != null && guestInfo?.passwordRequired !== true) {
         try {
           const account = await restoreSession()
           if (account?.token == null || signal.aborted) return
+          const wsUrl =
+            guestInfo.workspaceUrl ?? (await getWorkspaces()).find((ws) => ws.uuid === guestInfo?.workspace)?.url
+          if (wsUrl == null || signal.aborted) return
           const selectFn = await getResource(login.function.SelectWorkspace)
           if (signal.aborted) return
           const selectResult = await selectFn?.(wsUrl, null, false)
           if (signal.aborted) return
           const [, loginInfo, ok] = selectResult ?? [undefined, null, false]
           // If selection completed successfully and returned login token — perform login/navigation
-          if (ok && loginInfo?.token != null) {
+          if (ok && loginInfo?.token != null && loginInfo.workspace === guestInfo.workspace) {
             const memberResponse = await fetch(`${endpoint}/guestInfo`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loginInfo.token}` },
