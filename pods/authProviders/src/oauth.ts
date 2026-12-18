@@ -378,7 +378,8 @@ function registerOAuth (
           }
         }
         if (body?.action === 'send') {
-          await requestEmailOtp(log, db, branding ?? null, '', { email }, pending.invite)
+          const allowSignUp = pending.invite || (signUpDisabled !== true && auth.autoJoin !== true)
+          await requestEmailOtp(log, db, branding ?? null, '', { email }, allowSignUp)
           redirectToLink(ctx, auth, 'code')
           return
         }

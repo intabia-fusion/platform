@@ -48,7 +48,10 @@ describe('VK ID and Yandex ID', () => {
   const findEmail = jest.mocked(getEmailSocialId)
   const verifyEmail = jest.mocked(confirmProviderEmailOtp)
 
-  async function withServer (test: (base: string) => Promise<void>, linkedId: object | null = null): Promise<void> {
+  async function withServer (
+    test: (base: string, otp: { code: string | null }) => Promise<void>,
+    linkedId: object | null = null
+  ): Promise<void> {
     const app = new Koa()
     app.use(async (ctx, next) => {
       if (ctx.method === 'POST') {
@@ -59,9 +62,17 @@ describe('VK ID and Yandex ID', () => {
       await next()
     })
     const router = new Router()
-    const db = { socialId: { findOne: jest.fn().mockResolvedValue(linkedId) } }
+    const otp = { code: null as string | null, createdOn: 0, expiresOn: 0, attempts: 0, misses: 0, missedOn: 0 }
+    const db = {
+      socialId: {
+        findOne: async (key: { type: string, value: string }) =>
+          key.type === 'email' ? await findEmail(db as any, key.value) : linkedId
+      },
+      account: { findOne: jest.fn().mockResolvedValue(null) },
+      withEmailOtp: async (_email: string, update: (state: typeof otp) => Promise<unknown>) => await update(otp)
+    }
     registerProviders(
-      { info: jest.fn(), error: jest.fn() } as any,
+      { info: jest.fn(), warn: jest.fn(), error: jest.fn() } as any,
       app,
       router,
       Promise.resolve(db as any),
@@ -76,7 +87,7 @@ describe('VK ID and Yandex ID', () => {
         server.once('listening', resolve)
         server.once('error', reject)
       })
-      await test(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+      await test(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, otp)
     } finally {
       if (server.listening) {
         await new Promise<void>((resolve) => {
@@ -209,13 +220,13 @@ describe('VK ID and Yandex ID', () => {
     }
   )
 
-  it('keeps an existing email out of OAuth sign-in until the user proves ownership', async () => {
-    findEmail.mockResolvedValue({} as any)
+  it('issues an email code for an existing contact without an account and checks ownership', async () => {
+    findEmail.mockResolvedValue({ personUuid: 'existing-contact' } as any)
     jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(Response.json({ access_token: 'provider-token' }))
       .mockResolvedValueOnce(Response.json({ id: '123', client_id: 'yandex-test', default_email: 'user@example.com' }))
-    await withServer(async (base) => {
+    await withServer(async (base, otp) => {
       const start = await localFetch(base + '/auth/yandex', { redirect: 'manual' })
       const state = new URL(start.headers.get('location') ?? '').searchParams.get('state') ?? ''
       const callback = await localFetch(`${base}/auth/yandex/callback?code=code&state=${state}`, {
@@ -224,6 +235,14 @@ describe('VK ID and Yandex ID', () => {
       })
       expect(loggedIn).not.toHaveBeenCalled()
       expect(callback.headers.get('location')).toContain('providerLink=' + state)
+      const sent = await localFetch(base + '/auth/yandex/link', {
+        method: 'POST',
+        body: new URLSearchParams({ nonce: state, action: 'send' }),
+        headers: { cookie: cookies(callback), origin: 'https://front.example' },
+        redirect: 'manual'
+      })
+      expect(otp.code).toMatch(/^\d{6}$/)
+      expect(sent.headers.get('location')).toContain('stage=code')
       const submit = async (): Promise<Response> =>
         await localFetch(base + '/auth/yandex/link', {
           method: 'POST',
