@@ -25,6 +25,7 @@ import core, {
   type OperationDomain,
   type Ref,
   type SessionData,
+  type Status as DocStatus,
   systemAccount,
   TxOperations,
   type Tx,
@@ -46,6 +47,7 @@ import task, {
   type MergeStatusesResult,
   type ProjectType,
   statusMergeDomain,
+  skippedStatusTransfersKey,
   type StatusUsageParams,
   type StatusUsageResult,
   statusUsageDomain,
@@ -85,6 +87,12 @@ interface SystemContext {
  * @public
  */
 export class TaskMiddleware extends BaseMiddleware {
+  private readonly pendingStatusAssignments = new Set<Promise<void>>()
+  private readonly finalizingRemovals = new Set<{
+    kinds: Array<Ref<TaskType>>
+    statuses: Array<Ref<DocStatus>>
+  }>()
+
   static async create (ctx: MeasureContext, context: PipelineContext, next?: Middleware): Promise<Middleware> {
     return new TaskMiddleware(context, next)
   }
@@ -149,6 +157,8 @@ export class TaskMiddleware extends BaseMiddleware {
 
   private async runMerge (ctx: MeasureContext, params: MergeStatusesParams): Promise<MergeStatusesResult> {
     const { head, sctx, data } = this.systemContext(ctx, 'status-merge')
+    const skippedTransfers = new Set<Ref<Doc>>()
+    data.contextCache.set(skippedStatusTransfersKey, skippedTransfers)
     let buffer: Tx[] = []
     let written = false
     const clearBroadcast = (): void => {
@@ -222,7 +232,10 @@ export class TaskMiddleware extends BaseMiddleware {
         {
           client: new TxOperations(client, core.account.System),
           derived: new TxOperations(client, core.account.System, true),
-          flush
+          skippedTransfers,
+          flush,
+          finalizeStatusRemoval: async (kinds, statuses, finalize) =>
+            await this.finalizeStatusRemoval(kinds, statuses, finalize)
         },
         params
       )
@@ -249,13 +262,36 @@ export class TaskMiddleware extends BaseMiddleware {
     }
   }
 
+  private async finalizeStatusRemoval (
+    kinds: Array<Ref<TaskType>>,
+    statuses: Array<Ref<DocStatus>>,
+    finalize: () => Promise<MergeStatusesResult>
+  ): Promise<MergeStatusesResult> {
+    if ([...this.finalizingRemovals].some((removal) => removal.kinds.some((kind) => kinds.includes(kind)))) {
+      throw new Error('Another status removal is finishing for this task type. Retry the operation')
+    }
+    const removal = { kinds, statuses }
+    this.finalizingRemovals.add(removal)
+    try {
+      // New assignments to the source are refused from this point. Let writes already admitted finish
+      // before checking the remaining tasks and removing the status from the model.
+      await Promise.all(this.pendingStatusAssignments)
+      return await finalize()
+    } finally {
+      this.finalizingRemovals.delete(removal)
+    }
+  }
+
   async tx (ctx: MeasureContext, txes: Tx[]): Promise<TxMiddlewareResult> {
+    let assignsStatus = false
     for (const _tx of txes) {
       if (!TxProcessor.isExtendsCUD(_tx._class)) continue
       const tx = _tx as TxCUD<Doc>
       if (tx._class === core.class.TxCreateDoc && this.context.hierarchy.isDerived(tx.objectClass, task.class.Task)) {
         const createTx = tx as TxCreateDoc<Task>
         const kind = createTx.attributes.kind
+        assignsStatus = true
+        this.checkStatusAssignment(kind, createTx.attributes.status)
         if (kind != null) {
           const taskType = this.context.modelDb.findAllSync<TaskType>(task.class.TaskType, { _id: kind })[0]
           if (taskType == null) {
@@ -274,6 +310,17 @@ export class TaskMiddleware extends BaseMiddleware {
         this.context.hierarchy.isDerived(tx.objectClass, task.class.Task)
       ) {
         const updateTx = tx as TxUpdateDoc<Task>
+        const changes = updateTx.operations as typeof updateTx.operations & {
+          $set?: Partial<Pick<Task, 'status' | 'kind'>>
+          $rename?: Record<string, string>
+        }
+        const kind = changes.kind ?? changes.$set?.kind
+        const status = changes.status ?? changes.$set?.status
+        const rename = Object.values(changes.$rename ?? {}).some((field) => field === 'status' || field === 'kind')
+        if (kind != null || status != null || rename) {
+          assignsStatus = true
+          this.checkStatusAssignment(kind, status, rename)
+        }
         const newKind = updateTx.operations.kind
         if (newKind != null) {
           const taskType = this.context.modelDb.findAllSync<TaskType>(task.class.TaskType, { _id: newKind })[0]
@@ -288,6 +335,29 @@ export class TaskMiddleware extends BaseMiddleware {
         }
       }
     }
-    return await this.provideTx(ctx, txes)
+    if (!assignsStatus) return await this.provideTx(ctx, txes)
+    let release = (): void => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    this.pendingStatusAssignments.add(pending)
+    try {
+      return await this.provideTx(ctx, txes)
+    } finally {
+      this.pendingStatusAssignments.delete(pending)
+      release()
+    }
+  }
+
+  private checkStatusAssignment (kind?: Ref<TaskType>, status?: Ref<DocStatus>, rename = false): void {
+    for (const removal of this.finalizingRemovals) {
+      if (removal.kinds.length === 0) continue
+      if (
+        rename ||
+        ((kind == null || removal.kinds.includes(kind)) && (status == null || removal.statuses.includes(status)))
+      ) {
+        throw badRequest('The status is being removed. Retry the task change after the removal finishes')
+      }
+    }
   }
 }

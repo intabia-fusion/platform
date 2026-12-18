@@ -34,9 +34,13 @@ export interface StatusWorkflowRef {
 export async function loadWorkflowUsage (
   client: TxOperations,
   typeId: Ref<ProjectType>,
-  taskTypes: TaskType[]
+  taskTypes: TaskType[],
+  taskType?: Ref<TaskType>
 ): Promise<Map<Ref<Status>, StatusWorkflowRef[]>> {
-  const workflows = await client.findAll(workflow.class.Workflow, { projectType: typeId })
+  const workflows = await client.findAll(workflow.class.Workflow, {
+    projectType: typeId,
+    ...(taskType !== undefined ? { taskType } : {})
+  })
   const transitions =
     workflows.length > 0
       ? await client.findAll(

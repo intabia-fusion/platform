@@ -13,12 +13,15 @@
 // limitations under the License.
 //
 
+import { statusMergeDomain } from '@hcengineering/task'
 import { expect, test, type Page } from '../fixtures'
 import { SettingsPage } from '../model/settings-page'
+import { ProjectWorkflowsPage, WorkflowPage } from '../model/workflow-page'
 import { IssuesDetailsPage } from '../model/tracker/issues-details-page'
 import { IssuesPage } from '../model/tracker/issues-page'
 import { NewProjectPage } from '../model/tracker/new-project-page'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
+import { enableJsonProtocol } from '../rage-click/tx-frames'
 import { createAccountAndWorkspace, generateId, generateTestData, setTestOptions } from '../utils'
 import { generateProjectId } from './tracker.utils'
 
@@ -31,6 +34,7 @@ test.describe('Status management in a project type', () => {
   let newProject: NewProjectPage
   let issues: IssuesPage
   let details: IssuesDetailsPage
+  let holdNextForcedMerge: ((release: () => void) => void) | undefined
 
   const typeName = `Manage-${generateId(4)}`
   const secondType = `Second-${generateId(4)}`
@@ -43,6 +47,25 @@ test.describe('Status management in a project type', () => {
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext()
     page = await context.newPage()
+    await enableJsonProtocol(page)
+    await page.routeWebSocket(/.*/, (socket) => {
+      const server = socket.connectToServer()
+      socket.onMessage((message) => {
+        if (typeof message === 'string' && message.includes('"method":"hello"')) {
+          server.send(JSON.stringify({ ...JSON.parse(message), compression: false }))
+          return
+        }
+        if (holdNextForcedMerge !== undefined && typeof message === 'string' && message.includes(statusMergeDomain)) {
+          const request = JSON.parse(message)
+          if (request.method === 'domainRequest' && request.params?.[1]?.forceTaskTransfer === true) {
+            holdNextForcedMerge(() => server.send(message))
+            holdNextForcedMerge = undefined
+            return
+          }
+        }
+        server.send(message)
+      })
+    })
     await createAccountAndWorkspace(page, page.request, generateTestData())
     await setTestOptions(page)
     await page.reload()
@@ -133,6 +156,103 @@ test.describe('Status management in a project type', () => {
     await issues.searchIssueByName(issueTitle)
     await issues.openIssueByName(issueTitle)
     await details.checkIssue({ title: issueTitle, description: 'd', status: 'Todo' })
+  })
+
+  test('a missing workflow transition offers a separate confirmation to force the move', async () => {
+    const source = `Blocked-${generateId(4)}`
+    const scopedSource = `Scoped-${generateId(4)}`
+    const scopedIssue = `Issue-${generateId(4)}`
+    const projectTitle = `Proj-${generateId(4)}`
+    const issueTitle = `Issue-${generateId(4)}`
+    const workflowName = `Workflow-${generateId(4)}`
+
+    await settings.openProfileMenu()
+    await settings.openSettings()
+    await settings.selectSpaceType(typeName, 'Tracker')
+    await new WorkflowPage(page).createWorkflow(workflowName)
+    await settings.openTaskType('Classic Issue')
+    await settings.addState(source)
+    await settings.addState(scopedSource)
+
+    await issues.clickOnApplicationButton()
+    await navigation.pressCreateProjectButton()
+    await newProject.selectType(typeName)
+    await newProject.inputTitle().fill(projectTitle)
+    await newProject.inputIdentifier().fill(generateProjectId())
+    await newProject.goToStep('workflow')
+    await new ProjectWorkflowsPage(page).setWorkflow('Classic Issue', workflowName)
+    await newProject.buttonCreateProject().click()
+    await navigation.checkProjectExist(projectTitle)
+    await navigation.openIssuesForProject(projectTitle)
+    await issues.createNewIssue({ title: issueTitle, description: 'd', status: source, projectName: projectTitle })
+    await issues.createNewIssue({
+      title: scopedIssue,
+      description: 'd',
+      status: scopedSource,
+      projectName: projectTitle
+    })
+
+    await settings.openProfileMenu()
+    await settings.openSettings()
+    await settings.selectSpaceType(typeName, 'Tracker')
+    await settings.projectStatusRow(source).click()
+    await settings.deleteStateButton().click()
+    await expect(page.getByText('The status is in use. Tasks: 1, workflows: 0.')).toBeVisible()
+    await page.getByRole('button', { name: 'In Progress', exact: true }).click()
+    await page
+      .locator('div.selectPopup button')
+      .filter({ has: page.getByText('Todo', { exact: true }) })
+      .click()
+    await settings.popupDeleteButton().click()
+    const force = page.getByRole('button', { name: 'Force move', exact: true })
+    await expect(force).toHaveCount(0)
+    await settings.popupDeleteButton().click()
+    await expect(page.locator('.hulyModal-container.type-popup').getByRole('alert')).toHaveText("Can't delete status")
+    await expect(force).toBeVisible()
+    await expect(settings.projectStatusRow(source)).toHaveCount(1)
+    await force.click()
+    await expect(settings.projectStatusRow(source)).toHaveCount(0)
+
+    await settings.openTaskType('Classic Issue')
+    await settings.stateButton(scopedSource).click()
+    const description = settings.statusEditorAside().getByPlaceholder('Description', { exact: true })
+    const save = settings.statusEditorAside().getByRole('button', { name: 'Save', exact: true })
+    await description.fill('Unsaved edit before status deletion')
+    await expect(save).toBeEnabled()
+    await settings.deleteStateButton().click()
+    await expect(page.getByText('The status is in use. Tasks: 1, workflows: 0.')).toBeVisible()
+    await settings.popupDeleteButton().click()
+    await expect(force).toHaveCount(0)
+    await settings.popupDeleteButton().click()
+    await expect(page.locator('.hulyModal-container').getByRole('button', { name: 'Force move' })).toBeVisible()
+    await expect(settings.popupDeleteButton()).toBeVisible()
+    await expect(settings.stateButton(scopedSource)).toHaveCount(1)
+    let release: (() => void) | undefined
+    holdNextForcedMerge = (send) => {
+      release = send
+    }
+    try {
+      await force.click()
+      await expect.poll(() => release !== undefined).toBe(true)
+      await expect(description).toBeDisabled()
+      await expect(save).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(settings.popupDeleteButton()).toBeVisible()
+    } finally {
+      holdNextForcedMerge = undefined
+      release?.()
+    }
+    await expect(settings.stateButton(scopedSource)).toHaveCount(0)
+
+    await issues.clickOnApplicationButton()
+    await navigation.openIssuesForProject(projectTitle)
+    await issues.searchIssueByName(issueTitle)
+    await issues.openIssueByName(issueTitle)
+    await details.checkIssue({ title: issueTitle, description: 'd', status: 'Todo' })
+    await navigation.openIssuesForProject(projectTitle)
+    await issues.searchIssueByName(scopedIssue)
+    await issues.openIssueByName(scopedIssue)
+    await details.checkIssue({ title: scopedIssue, description: 'd', status: 'In Progress' })
   })
 
   test('statuses of a deleted project type are listed as not linked', async () => {

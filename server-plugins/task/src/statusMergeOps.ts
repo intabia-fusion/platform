@@ -13,7 +13,15 @@
 // limitations under the License.
 //
 
-import core, { SortingOrder, type Class, type Doc, type Ref, type Status, type TxOperations } from '@hcengineering/core'
+import core, {
+  SortingOrder,
+  type Class,
+  type Doc,
+  type DocumentQuery,
+  type Ref,
+  type Status,
+  type TxOperations
+} from '@hcengineering/core'
 import task, {
   addStatusTarget,
   addTargetStatusEntries,
@@ -32,6 +40,7 @@ import task, {
   type StatusAttributeUpdates,
   type StatusUsageParams,
   type StatusUsageResult,
+  type Task,
   type TaskType
 } from '@hcengineering/task'
 import workflow, { getTransitionConflict, hasSelfTransition, type WorkflowTransition } from '@hcengineering/workflow'
@@ -52,7 +61,13 @@ export interface MergeEnv {
   client: TxOperations
   // Same writer with derived txes, used for tasks and projects: activity and webhook skip those.
   derived?: TxOperations
+  skippedTransfers?: ReadonlySet<Ref<Doc>>
   flush: () => Promise<void>
+  finalizeStatusRemoval?: (
+    kinds: Array<Ref<TaskType>>,
+    statuses: Array<Ref<Status>>,
+    finalize: () => Promise<MergeStatusesResult>
+  ) => Promise<MergeStatusesResult>
 }
 
 type Conflict = MergeStatusesResult['conflicts'][number]
@@ -76,8 +91,18 @@ export function checkMergeParams (params: unknown): string | undefined {
   if (!isId(params.projectType) || !isId(params.target)) return 'projectType and target must be non-empty strings'
   if (!isIds(params.sources) || params.sources.length === 0) return 'sources must be a non-empty array of strings'
   if (params.transfer !== undefined && typeof params.transfer !== 'boolean') return 'transfer must be a boolean'
+  if (params.forceTaskTransfer !== undefined && typeof params.forceTaskTransfer !== 'boolean') {
+    return 'forceTaskTransfer must be a boolean'
+  }
   if (params.taskTypes !== undefined && (!isIds(params.taskTypes) || params.taskTypes.length === 0)) {
     return 'taskTypes must be a non-empty array of strings'
+  }
+  if (
+    params.forceTaskTransfer === true &&
+    (params.sources.length !== 1 ||
+      (params.transfer !== true && (!isIds(params.taskTypes) || params.taskTypes.length !== 1)))
+  ) {
+    return 'forceTaskTransfer requires a single status deletion'
   }
 }
 
@@ -156,7 +181,9 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
   const scoped = new Set(workflows.filter((w) => inScope((w as any).taskType)).map((w) => w._id as string))
 
   const planned = planTransitions(transitions, map, (workflowId) => scoped.has(workflowId))
-  const conflicts = [...planned.conflicts, ...checkTaskMoves(h, tasks, projects, planned.byWorkflow, map)]
+  const missingTransitions = new Set<Ref<Doc>>()
+  const moveConflicts = checkTaskMoves(h, tasks, projects, planned.byWorkflow, map, missingTransitions)
+  const conflicts = params.forceTaskTransfer === true ? planned.conflicts : [...planned.conflicts, ...moveConflicts]
   if (conflicts.length > 0) return refused(conflicts)
   const rules = planRules(transitions, map, scope)
 
@@ -211,14 +238,21 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
 
   // 3. Tasks, modifiedOn and modifiedBy stay. Derived txes: no "status changed" message per task.
   let done = 0
-  for (const t of tasks) {
+  const forced = params.forceTaskTransfer === true ? tasks.filter((t) => missingTransitions.has(t._id)) : []
+  const ordinary = forced.length === 0 ? tasks : tasks.filter((t) => !missingTransitions.has(t._id))
+  for (const t of [...ordinary, ...forced]) {
+    // Let ordinary transition validators fail before sending any forced updates.
+    const force = params.forceTaskTransfer === true && missingTransitions.has(t._id)
+    if (force && done === ordinary.length) await env.flush()
     await derived.update(
       t,
       { status: mapStatusId((t as any).status, map) } as any,
       false,
       t.modifiedOn,
       t.modifiedBy,
-      silent
+      params.forceTaskTransfer === true
+        ? { ...silent, forcedStatusTransfer: true, statusTransferFrom: t.status, statusTransferKind: t.kind }
+        : silent
     )
     if (++done % 200 === 0) await env.flush()
   }
@@ -241,18 +275,9 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
     }
   }
 
-  // 5. History: status messages of the moved tasks if scoped, of the whole projects otherwise
+  // 5. History must also include tasks moved by an earlier attempt.
   const hasHistory = h.hasClass(docUpdateMessage)
-  const base = { action: 'update', 'attributeUpdates.attrKey': 'status' }
-  const queries: any[] = []
-  if (hasHistory && scope === undefined) {
-    queries.push({ ...base, space: { $in: projects.map((p) => p._id) } })
-  } else if (hasHistory) {
-    for (let i = 0; i < tasks.length; i += 100) {
-      queries.push({ ...base, attachedTo: { $in: tasks.slice(i, i + 100).map((t) => t._id) } })
-    }
-  }
-  for (const query of queries) {
+  for await (const query of hasHistory ? historyQueries(client, kinds, scope === undefined ? projects : undefined) : []) {
     let last: string | undefined
     for (;;) {
       // Every status change of every task has a message: read them by pages of _id
@@ -283,62 +308,103 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
   }
   await env.flush()
 
-  // 6. Only now the sources leave the lists and the order. Read again: the model may have been
-  // edited while the tasks moved.
-  const fresh = (await loadProjectType(client, params.projectType)) ?? loaded
-  for (const tt of fresh.taskTypes) {
-    if (inScope(tt._id) && tt.statuses.some((id) => ids.has(id))) {
-      await client.update(tt, { statuses: mapStatusIds(tt.statuses, map) } as any, false, undefined, undefined, silent)
+  const sourceStatuses = sources as Array<Ref<Status>>
+  const finalize = async (): Promise<MergeStatusesResult> => {
+    // 6. Only now the sources leave the lists and the order. Read again: the model may have been
+    // edited while the tasks moved.
+    const fresh = (await loadProjectType(client, params.projectType)) ?? loaded
+    const covered = fresh.taskTypes.filter((tt) => inScope(tt._id))
+    if (covered.some((tt) => !kinds.includes(tt._id) && tt.statuses.some((id) => ids.has(id)))) {
+      throw new Error('The task types changed during the status transfer')
+    }
+    if (
+      kinds.length > 0 &&
+      (await client.findOne(task.class.Task, { kind: { $in: kinds }, status: { $in: sourceStatuses } })) !== undefined
+    ) {
+      throw new Error('Some tasks still use the source status. Retry to include them in the transfer')
+    }
+    for (const tt of covered) {
+      if (tt.statuses.some((id) => ids.has(id))) {
+        await client.update(tt, { statuses: mapStatusIds(tt.statuses, map) } as any, false, undefined, undefined, silent)
+      }
+    }
+    for (const [id, rule] of rules) {
+      const t = transitionById.get(id) as WorkflowTransition
+      if (rule.replaced !== undefined) {
+        await client.update(t as any, { validators: rule.replaced } as any, false, t.modifiedOn, t.modifiedBy, silent)
+      }
+    }
+    const current = fresh.projectType
+    const statusesNow = mergeProjectStatusEntries(current.statuses as any, map, scope)
+    const stay = new Set(
+      sources.filter((id) => fresh.taskTypes.some((tt) => !inScope(tt._id) && (tt.statuses as string[]).includes(id)))
+    )
+    const orderNow = current.statusOrder === undefined ? undefined : mapStatusOrder(current.statusOrder, map, stay)
+    const patch = {
+      ...(JSON.stringify(statusesNow) !== JSON.stringify(current.statuses) ? { statuses: statusesNow } : {}),
+      ...(orderNow !== undefined && JSON.stringify(orderNow) !== JSON.stringify(current.statusOrder)
+        ? { statusOrder: orderNow }
+        : {})
+    }
+    if (Object.keys(patch).length > 0) {
+      await client.update(current, patch as any, false, undefined, undefined, silent)
+    }
+    await env.flush()
+
+    // 7. Sources go only when nothing refers to them any more
+    const { removable, kept } = await splitReferenced(env, sources)
+
+    // Saved filters carry global ids: rewritten only for statuses that disappear
+    if (removable.length > 0 && h.hasClass(filteredView)) {
+      const removeMap = new Map(removable.map((id) => [id, params.target as string]))
+      for (const v of await client.findAll(filteredView, {})) {
+        const filters = String((v as any).filters ?? '')
+        const next = replaceStatusIdsInJson(filters, removeMap)
+        if (next !== filters) await client.update(v, { filters: next } as any, false, v.modifiedOn, v.modifiedBy, silent)
+      }
+    }
+    for (const id of removable) {
+      const s = statuses.get(id)
+      if (s !== undefined) await client.remove(s, undefined, undefined, silent)
+    }
+    await env.flush()
+
+    return {
+      ok: true,
+      merged: sources as Array<Ref<Status>>,
+      tasksMoved: tasks.length - (env.skippedTransfers?.size ?? 0),
+      removed: removable as Array<Ref<Status>>,
+      kept: kept as Array<Ref<Status>>,
+      conflicts: []
     }
   }
-  for (const [id, rule] of rules) {
-    const t = transitionById.get(id) as WorkflowTransition
-    if (rule.replaced !== undefined) {
-      await client.update(t as any, { validators: rule.replaced } as any, false, t.modifiedOn, t.modifiedBy, silent)
-    }
-  }
-  const current = fresh.projectType
-  const statusesNow = mergeProjectStatusEntries(current.statuses as any, map, scope)
-  const stay = new Set(
-    sources.filter((id) => fresh.taskTypes.some((tt) => !inScope(tt._id) && (tt.statuses as string[]).includes(id)))
-  )
-  const orderNow = current.statusOrder === undefined ? undefined : mapStatusOrder(current.statusOrder, map, stay)
-  const patch = {
-    ...(JSON.stringify(statusesNow) !== JSON.stringify(current.statuses) ? { statuses: statusesNow } : {}),
-    ...(orderNow !== undefined && JSON.stringify(orderNow) !== JSON.stringify(current.statusOrder)
-      ? { statusOrder: orderNow }
-      : {})
-  }
-  if (Object.keys(patch).length > 0) {
-    await client.update(current, patch as any, false, undefined, undefined, silent)
-  }
-  await env.flush()
+  return await (env.finalizeStatusRemoval?.(kinds, sourceStatuses, finalize) ?? finalize())
+}
 
-  // 7. Sources go only when nothing refers to them any more
-  const { removable, kept } = await splitReferenced(env, sources)
-
-  // Saved filters carry global ids: rewritten only for statuses that disappear
-  if (removable.length > 0 && h.hasClass(filteredView)) {
-    const removeMap = new Map(removable.map((id) => [id, params.target as string]))
-    for (const v of await client.findAll(filteredView, {})) {
-      const filters = String((v as any).filters ?? '')
-      const next = replaceStatusIdsInJson(filters, removeMap)
-      if (next !== filters) await client.update(v, { filters: next } as any, false, v.modifiedOn, v.modifiedBy, silent)
-    }
+async function * historyQueries (
+  client: TxOperations,
+  kinds: Array<Ref<TaskType>>,
+  projects: Doc[] | undefined
+): AsyncGenerator<Record<string, unknown>> {
+  const base = { action: 'update', 'attributeUpdates.attrKey': 'status' }
+  if (projects !== undefined) {
+    yield { ...base, space: { $in: projects.map((project) => project._id) } }
+    return
   }
-  for (const id of removable) {
-    const s = statuses.get(id)
-    if (s !== undefined) await client.remove(s, undefined, undefined, silent)
-  }
-  await env.flush()
+  if (kinds.length === 0) return
 
-  return {
-    ok: true,
-    merged: sources as Array<Ref<Status>>,
-    tasksMoved: tasks.length,
-    removed: removable as Array<Ref<Status>>,
-    kept: kept as Array<Ref<Status>>,
-    conflicts: []
+  const limit = 100
+  let last: Ref<Task> | undefined
+  for (;;) {
+    const query = { kind: { $in: kinds }, ...(last === undefined ? {} : { _id: { $gt: last } }) }
+    const page = await client.findAll(task.class.Task, query as DocumentQuery<Task>, {
+      limit,
+      sort: { _id: SortingOrder.Ascending },
+      projection: { _id: 1 }
+    })
+    if (page.length > 0) yield { ...base, attachedTo: { $in: page.map((item) => item._id) } }
+    if (page.length < limit) return
+    last = page[page.length - 1]._id
   }
 }
 
@@ -469,7 +535,8 @@ function checkTaskMoves (
   tasks: Doc[],
   projects: Doc[],
   byWorkflow: Map<string, Array<{ from: string[] | null, to: string }>>,
-  map: Map<string, string>
+  map: Map<string, string>,
+  missingTransitions: Set<Ref<Doc>>
 ): Conflict[] {
   const conflicts: Conflict[] = []
   if (!h.hasClass(projectWorkflowMixin)) return conflicts
@@ -492,6 +559,7 @@ function checkTaskMoves (
     const ok =
       allowed.some((tr) => tr.from?.includes(from) === true) ||
       allowed.some((tr) => tr.from == null || tr.from.length === 0)
+    if (!ok) missingTransitions.add(t._id)
     const key = `${wfId}:${from}`
     if (!ok && !seen.has(key)) {
       seen.add(key)

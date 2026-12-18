@@ -217,6 +217,8 @@
     "MergeConflictSelf": "トランジション \"{name}\" はステータスから同じステータスへ遷移することになります",
     "MergeConflictClash": "トランジション \"{name}\" はトランジション \"{other}\" と競合します",
     "MergeConflictTask": "ステータス \"{from}\" のタスクを \"{to}\" に移動できませんでした: ワークフローにそのトランジションがありません",
+    "ForceStatusTransfer": "強制的に移動",
+    "ForceStatusTransferHint": "利用できる遷移がないタスクは、ワークフローの遷移を実行せずに移動します。",
     "StatusReuseHint": "既存のステータスが使用されます",
     "StatusUsageNone": "未使用",
     "StatusOrphansTitle": "プロジェクトタイプに紐づいていません ({count})",

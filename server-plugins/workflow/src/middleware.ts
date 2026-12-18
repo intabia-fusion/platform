@@ -25,6 +25,7 @@ import core, {
   type TxCUD,
   type Ref,
   TxProcessor,
+  systemAccountUuid,
   MeasureContext,
   SessionData,
   type TxCreateDoc,
@@ -33,7 +34,7 @@ import core, {
   TxMixin,
   type Status as DocStatus
 } from '@hcengineering/core'
-import task, { Project, type Task, type TaskType } from '@hcengineering/task'
+import task, { Project, skippedStatusTransfersKey, type Task, type TaskType } from '@hcengineering/task'
 import workflow from '@hcengineering/model-workflow'
 import {
   getResource,
@@ -60,6 +61,11 @@ import serverWorkflow, { type ValidatorImpl } from './index'
 
 const StatusBarError: StatusOptions = { propagate: true, timeout: 3 * 1000 }
 
+interface StatusTransfer {
+  task: Task
+  transitions: WorkflowTransition[]
+}
+
 function notification (title: IntlString, code: string, target: string): StatusOptions {
   return {
     propagate: true,
@@ -73,12 +79,87 @@ function notification (title: IntlString, code: string, target: string): StatusO
 
 export class WorkflowMiddleware extends BaseMiddleware {
   private readonly projectWorkflowsCache = new Map<Ref<Project>, Record<Ref<TaskType>, Ref<Workflow>> | null>()
+  private readonly taskWrites = new Map<Ref<Doc>, Promise<void>>()
 
   static async create (ctx: MeasureContext, context: PipelineContext, next?: Middleware): Promise<Middleware> {
     return new WorkflowMiddleware(context, next)
   }
 
   async tx (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+    // Synchronous triggers may re-enter this pipeline while their parent transaction is still writing.
+    if (ctx.contextData.isTriggerCtx === true) return await this.validateAndWrite(ctx, txes)
+    const taskIds = new Set<Ref<Doc>>()
+    for (const t of txes) {
+      if (TxProcessor.isExtendsCUD(t._class)) {
+        const cud = t as TxCUD<Doc>
+        if (this.context.hierarchy.isDerived(cud.objectClass, task.class.Task)) taskIds.add(cud.objectId)
+      }
+    }
+    // Reserve all tasks in this batch before waiting, so overlapping batches cannot deadlock.
+    // Both user updates and transfers use this queue through validation and storage.
+    const previous: Array<Promise<void>> = []
+    let release = (): void => {}
+    const done = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    for (const id of taskIds) {
+      const pending = this.taskWrites.get(id)
+      if (pending !== undefined) previous.push(pending)
+      this.taskWrites.set(id, done)
+    }
+    try {
+      if (previous.length > 0) await Promise.all(previous)
+      return await this.validateAndWrite(ctx, txes)
+    } finally {
+      release()
+      for (const id of taskIds) {
+        if (this.taskWrites.get(id) === done) this.taskWrites.delete(id)
+      }
+    }
+  }
+
+  private async validateAndWrite (ctx: MeasureContext<SessionData>, txes: Tx[]): Promise<TxMiddlewareResult> {
+    const candidates: Array<TxUpdateDoc<Task>> = []
+    const skipped = new Set<Ref<Tx>>()
+    for (const t of txes) {
+      if (ctx.contextData.account.uuid !== systemAccountUuid || t.space !== core.space.DerivedTx) continue
+      const meta = t.meta
+      if (
+        t._class !== core.class.TxUpdateDoc ||
+        meta?.forcedStatusTransfer !== true ||
+        typeof meta.statusTransferFrom !== 'string' ||
+        typeof meta.statusTransferKind !== 'string'
+      ) continue
+      const update = t as TxUpdateDoc<Task>
+      if (this.context.hierarchy.isDerived(update.objectClass, task.class.Task)) candidates.push(update)
+    }
+
+    const currentTasks = candidates.length > 0
+      ? await this.provideFindAll(ctx, task.class.Task, { _id: { $in: candidates.map((update) => update.objectId) } })
+      : []
+    const currentById = new Map(currentTasks.map((current) => [current._id, current]))
+    const transfers = new Map<Ref<Tx>, StatusTransfer>()
+    for (const update of candidates) {
+      const current = currentById.get(update.objectId)
+      if (
+        current === undefined ||
+        current.status !== update.meta?.statusTransferFrom ||
+        current.kind !== update.meta?.statusTransferKind ||
+        current.space !== update.objectSpace
+      ) {
+        skipped.add(update._id)
+        const skippedTasks: Set<Ref<Doc>> | undefined = ctx.contextData.contextCache?.get(skippedStatusTransfersKey)
+        skippedTasks?.add(update.objectId)
+      } else {
+        update.modifiedOn = current.modifiedOn
+        update.modifiedBy = current.modifiedBy
+        transfers.set(update._id, { task: current, transitions: [] })
+      }
+    }
+    if (transfers.size > 0) await this.loadTransferWorkflows(ctx, transfers.values())
+    if (skipped.size > 0) txes = txes.filter((tx) => !skipped.has(tx._id))
+    if (txes.length === 0) return {}
+
     for (const t of txes) {
       if (TxProcessor.isExtendsCUD(t._class)) {
         const cud = t as TxCUD<Doc>
@@ -93,12 +174,37 @@ export class WorkflowMiddleware extends BaseMiddleware {
           if (cud._class === core.class.TxCreateDoc) {
             await this.validateTaskCreate(ctx, cud as TxCreateDoc<Task>)
           } else if (cud._class === core.class.TxUpdateDoc) {
-            await this.validateTaskUpdate(ctx, cud as TxUpdateDoc<Task>, txes)
+            await this.validateTaskUpdate(ctx, cud as TxUpdateDoc<Task>, txes, transfers.get(t._id))
           }
         }
       }
     }
     return await this.provideTx(ctx, txes)
+  }
+
+  private async loadTransferWorkflows (
+    ctx: MeasureContext<SessionData>,
+    transfers: IterableIterator<StatusTransfer>
+  ): Promise<void> {
+    const entries = [...transfers]
+    const projectIds = [...new Set(entries.map(({ task }) => task.space as Ref<Project>))]
+    const projects = await this.provideFindAll(ctx, task.class.Project, { _id: { $in: projectIds } })
+    const assignments = new Map(projects.map((project) => [project._id, this.projectWorkflows(project)]))
+    const workflowFor = (doc: Task): Ref<Workflow> | undefined => assignments.get(doc.space as Ref<Project>)?.[doc.kind]
+    const workflowIds = [...new Set(entries.map(({ task }) => workflowFor(task)).filter((id) => id !== undefined))]
+    const transitions = workflowIds.length > 0
+      ? await this.provideFindAll(ctx, workflow.class.WorkflowTransition, { attachedTo: { $in: workflowIds } })
+      : []
+    const byWorkflow = new Map<Ref<Workflow>, WorkflowTransition[]>()
+    for (const transition of transitions) {
+      const list = byWorkflow.get(transition.attachedTo) ?? []
+      list.push(transition)
+      byWorkflow.set(transition.attachedTo, list)
+    }
+    for (const entry of entries) {
+      const id = workflowFor(entry.task)
+      if (id !== undefined) entry.transitions = byWorkflow.get(id) ?? []
+    }
   }
 
   private updateCache (cud: TxCUD<Doc>): void {
@@ -144,15 +250,14 @@ export class WorkflowMiddleware extends BaseMiddleware {
 
     const project = (await this.provideFindAll(ctx, task.class.Project, { _id: projectId }, { limit: 1 }))[0]
 
-    if (project == null || !this.context.hierarchy.hasMixin(project, workflow.mixin.ProjectWorkflow)) {
-      this.projectWorkflowsCache.set(projectId, null)
-      return undefined
-    }
-
-    const projectWorkflow = this.context.hierarchy.as<Project, ProjectWorkflow>(project, workflow.mixin.ProjectWorkflow)
-    const workflows = projectWorkflow.workflows ?? {}
+    const workflows = this.projectWorkflows(project)
     this.projectWorkflowsCache.set(projectId, workflows)
-    return workflows[taskTypeRef]
+    return workflows?.[taskTypeRef]
+  }
+
+  private projectWorkflows (project: Project | undefined): Record<Ref<TaskType>, Ref<Workflow>> | null {
+    if (project == null || !this.context.hierarchy.hasMixin(project, workflow.mixin.ProjectWorkflow)) return null
+    return this.context.hierarchy.as<Project, ProjectWorkflow>(project, workflow.mixin.ProjectWorkflow).workflows ?? {}
   }
 
   private async validateTaskCreate (ctx: MeasureContext<SessionData>, createTx: TxCreateDoc<Task>): Promise<void> {
@@ -186,23 +291,27 @@ export class WorkflowMiddleware extends BaseMiddleware {
   private async validateTaskUpdate (
     ctx: MeasureContext<SessionData>,
     updateTx: TxUpdateDoc<Task>,
-    txes: Tx[]
+    txes: Tx[],
+    transfer?: StatusTransfer
   ): Promise<void> {
     const toStatus = getUpdatedFieldValue(updateTx.operations, 'status')
     if (toStatus == null) return
 
     const projectId = updateTx.objectSpace as Ref<Project>
-    if (this.projectWorkflowsCache.has(projectId) && this.projectWorkflowsCache.get(projectId) === null) {
+    if (transfer === undefined && this.projectWorkflowsCache.get(projectId) === null) {
       return
     }
 
-    const oldTask = (await this.provideFindAll(ctx, task.class.Task, { _id: updateTx.objectId }, { limit: 1 }))[0]
+    const oldTask =
+      transfer?.task ?? (await this.provideFindAll(ctx, task.class.Task, { _id: updateTx.objectId }, { limit: 1 }))[0]
     if (oldTask == null) return
 
     const fromStatus = oldTask.status
-    updateTx.meta ??= {}
-    updateTx.meta.fromStatus = fromStatus
-    updateTx.meta.fromKind = oldTask.kind
+    if (transfer === undefined) {
+      updateTx.meta ??= {}
+      updateTx.meta.fromStatus = fromStatus
+      updateTx.meta.fromKind = oldTask.kind
+    }
 
     if (fromStatus === toStatus) return
 
@@ -211,18 +320,21 @@ export class WorkflowMiddleware extends BaseMiddleware {
     const toKind = getUpdatedFieldValue(updateTx.operations, 'kind')
     if (toKind != null && toKind !== oldTask.kind) return
 
-    const workflowRef = await this.getWorkflowRef(ctx, oldTask.space as Ref<Project>, oldTask.kind)
-    if (workflowRef == null) return
-
-    const transitions = await this.provideFindAll(ctx, workflow.class.WorkflowTransition, {
-      attachedTo: workflowRef
-    })
+    let transitions = transfer?.transitions
+    if (transitions === undefined) {
+      const workflowRef = await this.getWorkflowRef(ctx, oldTask.space as Ref<Project>, oldTask.kind)
+      if (workflowRef == null) return
+      transitions = await this.provideFindAll(ctx, workflow.class.WorkflowTransition, { attachedTo: workflowRef })
+    }
 
     const allowedTransitions = transitions.filter((t) => {
       return (t.from == null || t.from.length === 0 || t.from.includes(fromStatus)) && t.to === toStatus
     })
 
     if (allowedTransitions.length === 0) {
+      // Only a trusted, still-current status transfer may bypass a missing transition.
+      // Without fromStatus the post-functions also skip it.
+      if (transfer !== undefined) return
       throw await this.forbiddenTransition(ctx, oldTask, toStatus)
     }
 
@@ -234,6 +346,11 @@ export class WorkflowMiddleware extends BaseMiddleware {
       throw await this.forbiddenTransition(ctx, oldTask, toStatus)
     }
 
+    if (transfer !== undefined) {
+      updateTx.meta ??= {}
+      updateTx.meta.fromStatus = fromStatus
+      updateTx.meta.fromKind = oldTask.kind
+    }
     const updatedTask = TxProcessor.updateDoc2Doc(oldTask, updateTx)
     await this.validateTransitionValidators(ctx, transition, updatedTask, txes)
   }

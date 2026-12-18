@@ -14,8 +14,8 @@
 -->
 <script lang="ts">
   import core from '@hcengineering/core'
-  import type { Status } from '@hcengineering/core'
-  import { translate } from '@hcengineering/platform'
+  import type { Ref, Status } from '@hcengineering/core'
+  import { translate, type IntlString } from '@hcengineering/platform'
   import { getClient } from '@hcengineering/presentation'
   import taskPlugin from '@hcengineering/task'
   import type { MergeStatusesResult, ProjectType, TaskType } from '@hcengineering/task'
@@ -30,8 +30,12 @@
   export let sources: Status[]
   export let target: Status
   export let taskTypes: TaskType[]
+  export let taskType: Ref<TaskType> | undefined = undefined
   // Why the merge was refused, set by the confirmation dialog
+  export let onForceTransfer: (() => Promise<void>) | undefined = undefined
+  export let transferring = false
   export let conflicts: MergeStatusesResult['conflicts'] = []
+  export let conflictTitle: IntlString
 
   const client = getClient()
 
@@ -49,21 +53,25 @@
   async function load (): Promise<void> {
     let total = 0
     for (const source of sources) {
-      // The confirmation merges without taskTypes: every task type of the project type moves
-      total += await loadStatusTaskCount({ projectType: type._id, status: source._id }, undefined, async () => {
-        const found = await client.findAll(taskPlugin.class.Task, { status: source._id }, { limit: 1, total: true })
+      const kinds = taskType === undefined ? undefined : [taskType]
+      total += await loadStatusTaskCount({ projectType: type._id, status: source._id }, kinds, async () => {
+        const found = await client.findAll(
+          taskPlugin.class.Task,
+          { status: source._id, ...(taskType !== undefined ? { kind: taskType } : {}) },
+          { limit: 1, total: true }
+        )
         return found.total
       })
     }
     tasks = total
-    const usage = await loadWorkflowUsage(client, type._id, taskTypes)
+    const usage = await loadWorkflowUsage(client, type._id, taskTypes, taskType)
     const used = new Map(sources.flatMap((it) => usage.get(it._id) ?? []).map((wf) => [wf.id, wf.name] as const))
     workflowNames = [...used.values()]
   }
   void load()
 
   $: affectedTaskTypes = taskTypes
-    .filter((tt) => sources.some((it) => tt.statuses.includes(it._id)))
+    .filter((tt) => (taskType === undefined || tt._id === taskType) && sources.some((it) => tt.statuses.includes(it._id)))
     .map((tt) => tt.name)
 </script>
 
@@ -102,12 +110,10 @@
     </div>
   {/if}
   {#if conflicts.length > 0}
-    <div class="flex-col flex-gap-1" style="color: var(--global-error-TextColor)">
-      <Label label={task.string.MergeStatusesFailed} />
-      <MergeConflicts {conflicts} />
+    <MergeConflicts title={conflictTitle} {conflicts} {onForceTransfer} {transferring} inModal>
       {#if conflicts.some((it) => it.kind === 'self' || it.kind === 'conflict')}
         <Label label={task.string.MergeStatusesSameTaskType} />
       {/if}
-    </div>
+    </MergeConflicts>
   {/if}
 </div>

@@ -15,6 +15,7 @@
 
 import core, {
   AccountRole,
+  systemAccount,
   type Doc,
   type Ref,
   type Space,
@@ -830,10 +831,12 @@ describe('WorkflowMiddleware', () => {
         collection: 'transitions'
       }
 
-      jest.spyOn(privateMiddleware, 'provideFindAll').mockImplementation(async (_ctx, _class, query) => {
-        if (query._id === 'task-1') return [oldTask]
-        if (query._id === 'proj-1') return [project]
-        if (query.attachedTo === 'wf-1') return [transition]
+      const contains = (filter: unknown, id: string): boolean =>
+        filter === id || (filter as { $in?: string[] } | undefined)?.$in?.includes(id) === true
+      const reads = jest.spyOn(privateMiddleware, 'provideFindAll').mockImplementation(async (_ctx, _class, query) => {
+        if (contains(query._id, 'task-1')) return [oldTask]
+        if (contains(query._id, 'proj-1')) return [project]
+        if (contains(query.attachedTo, 'wf-1')) return [transition]
         return []
       })
 
@@ -843,6 +846,27 @@ describe('WorkflowMiddleware', () => {
         { status: 'done' },
         'proj-1' as Ref<Space>
       )
+
+      const markedTx = {
+        ...updateTx,
+        space: core.space.DerivedTx,
+        meta: { forcedStatusTransfer: true, statusTransferFrom: 'todo', statusTransferKind: 'kind-1' }
+      }
+      await expect(middleware.tx(defaultCtx, [{ ...markedTx, meta: { ...markedTx.meta } }])).rejects.toThrow(
+        'workflow:status:ForbiddenTransition'
+      )
+      const systemCtx: MeasureContext<SessionData> = {
+        ...defaultCtx,
+        contextData: { ...defaultCtx.contextData, account: systemAccount }
+      }
+      await expect(middleware.tx(systemCtx, [markedTx])).resolves.not.toThrow()
+      expect(markedTx.meta).not.toHaveProperty('fromStatus')
+
+      nextMock.tx.mockClear()
+      oldTask.status = 'in-progress' as Ref<DocStatus>
+      await middleware.tx(systemCtx, [{ ...markedTx, meta: { ...markedTx.meta } }])
+      expect(nextMock.tx).not.toHaveBeenCalled()
+      oldTask.status = 'todo' as Ref<DocStatus>
 
       const result = middleware.tx(defaultCtx, [updateTx])
       await expect(result).rejects.toThrow('workflow:status:ForbiddenTransition')
@@ -864,6 +888,55 @@ describe('WorkflowMiddleware', () => {
           }
         }
       })
+      nextMock.tx.mockClear()
+      oldTask.kind = 'other-kind' as Ref<TaskType>
+      await middleware.tx(systemCtx, [{ ...markedTx, meta: { ...markedTx.meta } }])
+      expect(nextMock.tx).not.toHaveBeenCalled()
+      oldTask.kind = 'kind-1' as Ref<TaskType>
+
+      transition.to = 'done' as Ref<DocStatus>
+      const withTransition = { ...markedTx, meta: { ...markedTx.meta } }
+      await middleware.tx(systemCtx, [withTransition])
+      expect(withTransition.meta).toMatchObject({ fromStatus: 'todo', fromKind: 'kind-1' })
+
+      const started = Promise.withResolvers<undefined>()
+      const persisted = Promise.withResolvers<undefined>()
+      nextMock.tx.mockClear()
+      nextMock.tx.mockImplementationOnce(async (_ctx, txes) => {
+        started.resolve(undefined)
+        await persisted.promise
+        oldTask.status = 'done' as Ref<DocStatus>
+        return { txes, broadcast: [] }
+      })
+      const userWrite = middleware.tx(defaultCtx, [updateTx])
+      await started.promise
+      const forcedWrite = middleware.tx(systemCtx, [{ ...markedTx, meta: { ...markedTx.meta } }])
+      persisted.resolve(undefined)
+      await Promise.all([userWrite, forcedWrite])
+      expect(nextMock.tx).toHaveBeenCalledTimes(1)
+
+      const tasks = Array.from({ length: 100 }, (_, i) => ({
+        ...oldTask,
+        _id: `batch-${i}` as Ref<Task>,
+        status: 'todo' as Ref<DocStatus>
+      }))
+      reads.mockClear()
+      reads.mockImplementation(async (_ctx, cls, query) => {
+        if (cls === task.class.Task) return tasks.filter((doc) => contains(query._id, doc._id))
+        if (cls === task.class.Project && contains(query._id, project._id)) return [project]
+        if (cls === workflow.class.WorkflowTransition && contains(query.attachedTo, 'wf-1')) return [transition]
+        return []
+      })
+      const batch = tasks.map((doc) => ({
+        ...createMockUpdateTx(task.class.Task, doc._id, { status: 'done' }, doc.space),
+        space: core.space.DerivedTx,
+        meta: { ...markedTx.meta }
+      }))
+      await middleware.tx(systemCtx, batch)
+      expect(reads).toHaveBeenCalledTimes(3)
+      expect(batch.map((tx) => tx.meta)).toEqual(
+        tasks.map(() => expect.objectContaining({ fromStatus: 'todo', fromKind: 'kind-1' }))
+      )
     })
 
     it('should allow an otherwise forbidden status when the task type changes in the same tx', async () => {

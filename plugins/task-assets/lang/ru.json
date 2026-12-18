@@ -217,6 +217,8 @@
     "MergeConflictSelf": "Переход \"{name}\" вёл бы из статуса в него же",
     "MergeConflictClash": "Переход \"{name}\" конфликтовал бы с переходом \"{other}\"",
     "MergeConflictTask": "Задачи в статусе \"{from}\" нельзя перенести в \"{to}\": в воркфлоу нет такого перехода",
+    "ForceStatusTransfer": "Перенести принудительно",
+    "ForceStatusTransferHint": "Задачи, для которых нет перехода, будут перенесены без выполнения перехода воркфлоу.",
     "StatusReuseHint": "Будет использован существующий статус",
     "StatusUsageNone": "Не используется",
     "StatusOrphansTitle": "Не привязаны к типам проектов ({count})",

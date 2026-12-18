@@ -217,6 +217,8 @@
     "MergeConflictSelf": "Transition \"{name}\" would lead from a status to itself",
     "MergeConflictClash": "Transition \"{name}\" would clash with transition \"{other}\"",
     "MergeConflictTask": "Tasks in status \"{from}\" could not move to \"{to}\": the workflow has no such transition",
+    "ForceStatusTransfer": "Force move",
+    "ForceStatusTransferHint": "Move tasks without running a workflow transition where none is available.",
     "StatusReuseHint": "An existing status will be used",
     "StatusUsageNone": "Not used",
     "StatusOrphansTitle": "Not linked to project types ({count})",
