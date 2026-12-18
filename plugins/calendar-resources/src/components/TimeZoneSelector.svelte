@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,8 +15,9 @@
 -->
 <script lang="ts">
   import type { TimeZone } from '@hcengineering/ui'
-  import {
+  import ui, {
     Button,
+    Icon,
     TimeZonesPopup,
     convertTimeZone,
     eventToHTMLElement,
@@ -27,6 +29,7 @@
   export let timeZone: string
   export let disabled: boolean = false
   export let flex: string | undefined = undefined
+  export let valueOnly = false
 
   function open (e: MouseEvent) {
     if (disabled) {
@@ -59,7 +62,9 @@
 
 <Button
   {disabled}
-  label={calendar.string.TimeZone}
+  label={valueOnly ? undefined : calendar.string.TimeZone}
+  icon={valueOnly ? undefined : calendar.icon.Globe}
+  iconRight={valueOnly ? undefined : ui.icon.ChevronDown}
   kind="ghost"
   padding="0 .5rem"
   justify="left"
@@ -67,8 +72,13 @@
   on:click={open}
 >
   <svelte:fragment slot="content">
-    <span class="ml-2 content-darker-color">
+    <span class:ml-2={!valueOnly} class:content-darker-color={!valueOnly}>
       {getTimeZoneName(timeZone)}
     </span>
+  </svelte:fragment>
+  <svelte:fragment slot="iconRight">
+    {#if valueOnly}
+      <span class="ml-2"><Icon icon={ui.icon.ChevronDown} size="x-small" /></span>
+    {/if}
   </svelte:fragment>
 </Button>

@@ -54,6 +54,7 @@ import { createAttribute, createClass, genMinModel } from './minmodel'
 import { createTaskModel, type Task, taskPlugin } from './tasks'
 import { withDatabase } from './utils'
 import { postgresUrl } from '@hcengineering/test-containers'
+import { createDBClient } from '@hcengineering/postgres-base'
 
 interface Tagged extends Doc {
   tags: string[]
@@ -150,6 +151,24 @@ describe('postgres query bugs (real database)', () => {
   })
 
   const sp = '' as Ref<Space>
+
+  it('queries scalar booleans with multiple boolean values', async () => {
+    const connection = createDBClient(await clientRef.getClient())
+    const rows = await connection.execute('SELECT $1::boolean[] AS flags, $2::boolean AS flag', [[true, false], true])
+    expect(rows[0]).toMatchObject({ flags: [true, false], flag: true })
+    for (const isPrivate of [true, false]) {
+      await operations.createDoc(spaceLikeClass, core.space.Space, {
+        name: `boolean-${isPrivate}`,
+        description: '',
+        private: isPrivate,
+        members: [],
+        archived: false
+      })
+    }
+    const docs = await client.findAll<Space>(spaceLikeClass, { private: { $in: [true, false] } })
+    expect(docs.map((doc) => doc.private)).toEqual(expect.arrayContaining([false, true]))
+    expect(docs).toHaveLength(2)
+  })
 
   it('passes no rows through an empty $in on text', async () => {
     const domain = 'test-task' as Domain

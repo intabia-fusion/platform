@@ -29,8 +29,8 @@
   } from '@hcengineering/ui'
   import { SearchInput } from '@hcengineering/ui/kit'
   import { getClient } from '@hcengineering/presentation'
-  import love from '@hcengineering/love'
-  import { NavFooter, NavHeader, TreeSeparator } from '@hcengineering/workbench-resources'
+  import love, { loveId } from '@hcengineering/love'
+  import { NavFooter, NavHeader, SavedView, TreeSeparator } from '@hcengineering/workbench-resources'
   import plugin from '../plugin'
   import { officeView } from '../stores'
   import EditFloorPopup from './EditFloorPopup.svelte'
@@ -40,6 +40,7 @@
   import CreatePermanentMeetingPopup from './CreatePermanentMeetingPopup.svelte'
 
   let search: string | undefined = ''
+  let savedViewSelected = false
   $: normalizedSearch = (search ?? '').trim().toLowerCase()
 
   const canAddFloor =
@@ -86,9 +87,11 @@
       ]}
     />
     <Scroller shrink>
+      <SavedView alias={loveId} on:select={(event) => (savedViewSelected = event.detail)} />
       <div class="flex-col flex-no-shrink">
         <UpcomingMeetingsNav
-          selected={($officeView === 'meetings' || $officeView === 'meeting') &&
+          selected={!savedViewSelected &&
+            ($officeView === 'meetings' || $officeView === 'meeting') &&
             $panelstore.panel?._class !== love.class.Room}
           on:click={() => {
             open('meetings')
@@ -97,7 +100,7 @@
       </div>
       <TreeSeparator line />
       <div class="flex-col flex-no-shrink">
-        <FloorsNav search={normalizedSearch} />
+        <FloorsNav search={normalizedSearch} deselect={savedViewSelected} />
       </div>
       <div class="min-h-3 flex-no-shrink" />
       <div class="flex-col flex-no-shrink">

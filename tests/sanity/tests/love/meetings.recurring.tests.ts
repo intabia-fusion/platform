@@ -42,9 +42,12 @@ async function createSeries (opts: { startsIn: number, weekly: boolean }): Promi
   const _id = generateId<Event>()
 
   // A link is only issued to a participant, so the author has to be one.
-  const me = await client.findOne(contact.class.Person, { personUuid: account as any })
+  const me = await client.findOne(contact.mixin.Employee, { personUuid: account })
+  if (me === undefined) throw new Error('Employee not found')
+  const socialIdentity = await client.findOne(contact.class.SocialIdentity, { attachedTo: me._id })
+  if (socialIdentity === undefined) throw new Error('No social identity for the user')
   // Filtered: meetings-ws holds three accounts, and an unfiltered findOne picks any of them.
-  const personSpace = await client.findOne(contact.class.PersonSpace, { account })
+  const personSpace = await client.findOne(contact.class.PersonSpace, { person: me._id })
   // Older backups keep calendars in the system space, so prefer this account's own and fall back.
   const cal =
     (personSpace !== undefined
@@ -66,13 +69,13 @@ async function createSeries (opts: { startsIn: number, weekly: boolean }): Promi
       allDay: false,
       title: `${SERIES_TITLE}${eventId.slice(0, 6)}`,
       description: '',
-      participants: me !== undefined ? [me._id] : [],
+      participants: [me._id],
       reminders: [],
       visibility: 'public',
       access: AccessLevel.Owner,
       blockTime: true,
       calendar: cal?._id as any,
-      user: account as any,
+      user: socialIdentity._id,
       ...(opts.weekly
         ? { rules: [{ freq: 'WEEKLY', interval: 1 }], rdate: [], exdate: [], originalStartTime: date }
         : {})
@@ -117,15 +120,14 @@ export function registerRecurringTests (): void {
       expect(sessions).toHaveLength(0)
     })
 
-    test('a series outside its window reports when to come back', async () => {
+    test('a participant starts a series before its window', async () => {
       const { eventId } = await createSeries({ startsIn: 3 * DAY, weekly: true })
 
       const { status, body } = await resolveSession(eventId)
 
-      expect(status).toBe(403)
-      // The date is the occurrence itself, so a client can show a countdown rather than a refusal.
-      expect(typeof body.nextOccurrence).toBe('number')
-      expect(body.nextOccurrence).toBeGreaterThan(Date.now())
+      expect(status).toBe(200)
+      expect(typeof body.occurrence).toBe('number')
+      expect(body.occurrence).toBeGreaterThan(Date.now())
     })
 
     test('the service opens one session per occurrence, pinned to its start', async () => {

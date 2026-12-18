@@ -391,6 +391,12 @@ export class LiveQuery implements WithTx, Client {
         if (q.result instanceof Promise) {
           q.result = await q.result
         }
+        if (!q.callbacks.has(callback.callbackId)) return
+        if (q.refreshing || q.securityStale) {
+          q.waitingCallbacks.add(callback.callbackId)
+          if (!q.refreshing) void this.refresh(q)
+          return
+        }
         callback.callback(toFindResult(q.result.getResult(callback.callbackId), q.total))
       })()
     })
@@ -442,6 +448,9 @@ export class LiveQuery implements WithTx, Client {
       callbacks: new Map(),
       refresh: reduceCalls(() => this.doRefresh(q)),
       refreshId: 0,
+      refreshing: false,
+      securityStale: false,
+      waitingCallbacks: new Set(),
       refsRegistered: false
     }
     if (callback !== undefined) {
@@ -504,6 +513,7 @@ export class LiveQuery implements WithTx, Client {
 
     return () => {
       q.callbacks.delete(callbackId)
+      q.waitingCallbacks.delete(callbackId)
       if (q.callbacks.size === 0) {
         if (!(q.result instanceof Promise)) {
           q.result.clean()
@@ -1075,25 +1085,45 @@ export class LiveQuery implements WithTx, Client {
   }
 
   private async refresh (q: Query): Promise<void> {
-    this.queriesToUpdate.delete(q.id)
+    if (this.queriesToUpdate.delete(q.id)) {
+      q.notifyAfterRefresh = true
+    }
+    q.refreshing = true
+    q.refreshId++
     await q.refresh()
   }
 
   private async doRefresh (q: Query): Promise<void> {
-    const qid = ++q.refreshId
-    const res = await this.client.findAll(q._class, q.query, q.options)
-    const current = q.result instanceof Promise ? await q.result : q.result
-    if (
-      q.refreshId === qid &&
-      (!deepEqual(res, current.getDocs()) || (res.total !== q.total && q.options?.total === true))
-    ) {
-      // The callback registers only the new result: a document gone from it
-      // would stay in Refs and keep serving findOne.
-      this.refs.updateDocuments(q, current.getDocs(), true)
-      q.result = new ResultArray(res, this.getHierarchy())
-      q.refsRegistered = false
-      q.total = res.total
-      await this.callback(q)
+    const qid = q.refreshId
+    try {
+      const res = await this.client.findAll(q._class, q.query, q.options)
+      const current = q.result instanceof Promise ? await q.result : q.result
+      if (q.refreshId !== qid) return
+      q.securityStale = false
+      const pending = q.notifyAfterRefresh === true
+      q.notifyAfterRefresh = false
+      const changed = !deepEqual(res, current.getDocs()) || (res.total !== q.total && q.options?.total === true)
+      if (changed) {
+        // The callback registers only the new result: a document gone from it
+        // would stay in Refs and keep serving findOne.
+        this.refs.updateDocuments(q, current.getDocs(), true)
+        q.result = new ResultArray(res, this.getHierarchy())
+        q.refsRegistered = false
+        q.total = res.total
+      }
+      q.refreshing = false
+      if (changed || pending) {
+        await this.callback(q)
+      } else {
+        for (const id of q.waitingCallbacks) {
+          q.callbacks.get(id)?.(toFindResult(current.getResult(id), q.total))
+        }
+        q.waitingCallbacks.clear()
+      }
+    } finally {
+      if (q.refreshId === qid) {
+        q.refreshing = false
+      }
     }
   }
 
@@ -1370,8 +1400,11 @@ export class LiveQuery implements WithTx, Client {
 
     if (bulkUpdate) {
       this.queriesToUpdate.set(q.id, q)
+    } else if (q.refreshing || q.securityStale) {
+      q.notifyAfterRefresh = true
     } else {
       this.queriesToUpdate.delete(q.id)
+      q.waitingCallbacks.clear()
       for (const [id, callback] of q.callbacks.entries()) {
         callback(toFindResult(result.getResult(id), q.total))
       }
@@ -1691,12 +1724,17 @@ export class LiveQuery implements WithTx, Client {
       this.queriesToUpdate.clear()
 
       for (const q of copy.values()) {
-        if (q.result instanceof Promise) {
-          q.result = await q.result
-        }
-        const qr = q.result
-        for (const [id, callback] of q.callbacks.entries()) {
-          callback(toFindResult(qr.getResult(id), q.total))
+        if (q.refreshing || q.securityStale || q.notifyAfterRefresh === true || q.waitingCallbacks.size > 0) {
+          q.notifyAfterRefresh = true
+          await this.refresh(q)
+        } else {
+          if (q.result instanceof Promise) {
+            q.result = await q.result
+          }
+          const qr = q.result
+          for (const [id, callback] of q.callbacks.entries()) {
+            callback(toFindResult(qr.getResult(id), q.total))
+          }
         }
       }
     }
@@ -1774,6 +1812,7 @@ export class LiveQuery implements WithTx, Client {
         if (typeof q.query.space !== 'string' || q.query.space === evt.objectSpace) {
           if (!this.removeFromQueue(q)) {
             try {
+              q.securityStale = true
               await this.refresh(q)
             } catch (err: any) {
               Analytics.handleError(err)
@@ -1788,6 +1827,7 @@ export class LiveQuery implements WithTx, Client {
         for (const q of v.values()) {
           if (typeof q.query.space !== 'string' || q.query.space === evt.objectSpace) {
             try {
+              q.securityStale = true
               await this.refresh(q)
             } catch (err: any) {
               Analytics.handleError(err)

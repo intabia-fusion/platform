@@ -87,6 +87,17 @@ describe('authorizeTarget', () => {
     expect(wsClient.mayManageMeeting).not.toHaveBeenCalled()
   })
 
+  it('refuses guest tokens before resolving a target', async () => {
+    ;(decodeToken as jest.Mock).mockReturnValue({ workspace, account: participant, extra: { guest: 'true' } })
+    const response = res()
+
+    const authorized = await authorizeTarget(createMockContext(), req(), response, 'PM1', 'meeting')
+
+    expect(authorized).toBeUndefined()
+    expect(response.status).toHaveBeenCalledWith(401)
+    expect(wsClient.findMeetingTarget).not.toHaveBeenCalled()
+  })
+
   it('lets the system account manage any meeting', async () => {
     ;(decodeToken as jest.Mock).mockReturnValue({ workspace, account: systemAccountUuid })
     const response = res()

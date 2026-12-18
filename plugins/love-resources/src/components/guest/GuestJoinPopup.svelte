@@ -15,7 +15,7 @@
   // Asks the guest for a name, exchanges a guest invite token for a LiveKit token
   // (/guestJoin), then connects and shows a minimal video UI with mute/camera toggles.
 
-  import { createEventDispatcher, onMount, onDestroy } from 'svelte'
+  import { createEventDispatcher, onMount, onDestroy, tick } from 'svelte'
   import { get } from 'svelte/store'
   import type { IntlString } from '@hcengineering/platform'
   import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
@@ -52,6 +52,7 @@
   let password: string = initialPassword ?? ''
   let error: string | null = null
   let errorLabel: IntlString | null = null
+  let joinErrorElement: HTMLDivElement | undefined
   let videoContainer: HTMLDivElement | null = null
 
   // Local media state
@@ -335,6 +336,10 @@
       error = err?.message ?? String(err)
     } finally {
       joining = false
+      if (error != null || errorLabel != null) {
+        await tick()
+        joinErrorElement?.scrollIntoView({ block: 'nearest' })
+      }
     }
   }
 
@@ -432,7 +437,6 @@
         loading={joining}
         on:click={() => {
           protectedWindow = undefined
-          void join(firstName, lastName)
         }}
       />
     {/if}
@@ -453,17 +457,8 @@
     <svelte:fragment slot="before-form">
       <div class="actions center">
         <div class="form" data-id="guest-join-form" role="dialog" aria-label={love.string.GuestJoin}>
-          {#if error != null || errorLabel != null || previewError != null}
-            <div class="error" data-id="guest-join-error">
-              {#if errorLabel != null}
-                <Label label={errorLabel} />
-              {:else if error != null}
-                {error}
-              {/if}
-              {#if previewError}
-                <Label label={previewError} />
-              {/if}
-            </div>
+          {#if previewError != null}
+            <div class="error" data-id="guest-preview-error"><Label label={previewError} wrap /></div>
           {/if}
           {#if passwordRequired}
             <!-- The login input, not the app one: `EditBox` takes its colors from the app theme, and on
@@ -545,6 +540,13 @@
         </div>
       </div>
     </svelte:fragment>
+    <svelte:fragment slot="after-form">
+      {#if error != null || errorLabel != null}
+        <div class="error join-error" data-id="guest-join-error" role="alert" bind:this={joinErrorElement}>
+          {#if errorLabel != null}<Label label={errorLabel} wrap />{:else}{error}{/if}
+        </div>
+      {/if}
+    </svelte:fragment>
   </AuthLikeForm>
 {/if}
 <div class="guest-join" data-id="guest-join">
@@ -578,6 +580,9 @@
     flex-direction: column;
     gap: 12px;
     align-items: center;
+    width: 360px;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .preview-area {
@@ -694,6 +699,12 @@
     color: var(--color-danger, #c0392b);
     font-size: 0.9rem;
     margin-top: 6px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .join-error {
+    text-align: center;
   }
 
   .controls {

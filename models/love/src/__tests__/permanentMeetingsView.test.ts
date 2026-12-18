@@ -13,17 +13,17 @@
 // limitations under the License.
 //
 import { Builder } from '@hcengineering/model'
-import core, { type Ref, type TxCreateDoc } from '@hcengineering/core'
-import view, { type Viewlet } from '@hcengineering/view'
+import core, { type Doc, type Ref, type TxCreateDoc } from '@hcengineering/core'
+import view, { type AttrPresenter, type Viewlet } from '@hcengineering/view'
+import activity, { type ActivityMessageControl } from '@hcengineering/activity'
 import modelView from '@hcengineering/model-view'
-import { createModel as createCalendarModel } from '@hcengineering/model-calendar'
+import calendar, { createModel as createCalendarModel } from '@hcengineering/model-calendar'
+import { RoomType } from '@hcengineering/love'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 
 import { createModel } from '..'
 import love from '../plugin'
 
-// The view settings offer a key only when the viewlet names it in `viewOptions`: an empty
-// `groupBy` or a single `orderBy` entry left the dropdowns with nothing to pick (QA-2).
 const builder = new Builder()
 createCoreModel(builder)
 createCalendarModel(builder)
@@ -49,9 +49,9 @@ describe('permanent meetings view settings', () => {
   const orderingKeys = (id: Ref<Viewlet>): string[] =>
     (viewlet(id).attributes.viewOptions?.orderBy ?? []).map((it) => it[0])
 
-  it('groups the table by members and visibility', () => {
-    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).not.toContain('group')
-    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual(expect.arrayContaining(['members', 'private']))
+  it('does not offer unsupported table grouping', () => {
+    expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual([])
+    expect(viewlet(love.viewlet.TablePermanentMeetings).attributes.viewOptions?.groupDepth).toBe(0)
   })
 
   it('sorts the table by name, creation and change date', () => {
@@ -71,5 +71,71 @@ describe('permanent meetings view settings', () => {
     expect(viewlet(love.viewlet.CalendarScheduledMeetings).attributes.viewOptions?.storageKey).toBe(
       love.viewlet.TablePermanentMeetings
     )
+  })
+
+  it('enables meeting calendar cells', () => {
+    expect(viewlet(love.viewlet.CalendarScheduledMeetings).attributes.props).toEqual({ meetingCalendar: true })
+  })
+
+  it('offers colors only in the minutes list', () => {
+    for (const id of [love.viewlet.TableMeetingMinutes, love.viewlet.TableMeetingMinutesEmbedded]) {
+      expect(viewlet(id).attributes.viewOptions?.other?.map((option) => option.key)).not.toContain('shouldShowColors')
+    }
+    expect(
+      viewlet(love.viewlet.ListMeetingMinutes).attributes.viewOptions?.other?.map((option) => option.key)
+    ).toContain('shouldShowColors')
+  })
+
+  it('offers archive filtering and excludes technical rooms from room choices', () => {
+    const tx = builder
+      .getTxes()
+      .find(
+        (item) =>
+          item._class === core.class.TxMixin &&
+          'objectId' in item &&
+          item.objectId === love.class.MeetingMinutes &&
+          'mixin' in item &&
+          item.mixin === view.mixin.ClassFilters
+      )
+    expect(tx).toBeDefined()
+    const filters = (tx as unknown as { attributes: { filters: unknown[] } }).attributes.filters
+    expect(filters).toContain('archived')
+    expect(filters).toContainEqual(
+      expect.objectContaining({
+        key: 'roomId',
+        targetQuery: { type: { $nin: [RoomType.Reception, RoomType.Scheduled] } }
+      })
+    )
+  })
+})
+
+describe('permanent meeting activity presenters', () => {
+  it('omits the internal event reference from activity', () => {
+    const control = builder
+      .getTxes()
+      .find(
+        (tx) =>
+          tx._class === core.class.TxCreateDoc &&
+          (tx as TxCreateDoc<ActivityMessageControl>).objectClass === activity.class.ActivityMessageControl &&
+          (tx as TxCreateDoc<ActivityMessageControl>).attributes.objectClass === love.class.PermanentMeeting
+      ) as TxCreateDoc<ActivityMessageControl> | undefined
+    expect(control?.attributes.skipFields).toContain('event')
+  })
+  it('resolves the schedule and duration attributes', () => {
+    const presenters = builder
+      .getTxes()
+      .filter(
+        (tx) =>
+          tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === view.class.AttrPresenter
+      ) as Array<TxCreateDoc<AttrPresenter>>
+    for (const [key, component] of [
+      ['event', calendar.component.EventPresenter],
+      ['duration', love.component.ReminderBeforePresenter]
+    ] as const) {
+      const attribute = builder.hierarchy.getAttribute(love.class.PermanentMeeting, key)
+      expect(
+        presenters.some((tx) => tx.attributes.attribute === attribute._id && tx.attributes.component === component)
+      ).toBe(true)
+    }
   })
 })

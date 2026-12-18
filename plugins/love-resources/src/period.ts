@@ -120,6 +120,23 @@ export function seriesNextOccurrence (
   }
 }
 
+export function currentOrNextOccurrence (
+  master: Event,
+  now: Timestamp,
+  overrides: Array<OccurrenceOverride & { dueDate?: Timestamp }> = []
+): Timestamp | undefined {
+  const duration = Math.max(0, master.dueDate - master.date)
+  const longest = Math.max(
+    duration,
+    ...overrides.map((it) => Math.max(0, (it.dueDate ?? it.date + duration) - it.date))
+  )
+  const current = meetingOccurrences(master, now - longest, now + 1, overrides).find((date) => {
+    const override = overrides.find((it) => it.date === date && it.isCancelled !== true)
+    return (override?.dueDate ?? date + duration) > now
+  })
+  return current ?? seriesNextOccurrence(master, now, overrides)
+}
+
 export function meetingHeaderOccurrence (
   master: Event,
   now: Timestamp,
@@ -128,4 +145,15 @@ export function meetingHeaderOccurrence (
   const recurring = master as ReccuringEvent
   if ((recurring.rules?.length ?? 0) === 0 && (recurring.rdate?.length ?? 0) === 0) return master.date
   return seriesNextOccurrence(master, now, overrides)
+}
+
+export function durationUnit (value: number | undefined): { unit: 'minutes' | 'hours' | 'days', count: number } {
+  const minute = 60 * 1000
+  const hour = 60 * minute
+  const day = 24 * hour
+  const duration = value !== undefined && value % day === day - 1 ? value + 1 : (value ?? 0)
+  if (duration <= 0) return { unit: 'minutes', count: 0 }
+  if (duration % hour !== 0) return { unit: 'minutes', count: Math.round(duration / minute) }
+  if (duration % day !== 0) return { unit: 'hours', count: Math.round(duration / hour) }
+  return { unit: 'days', count: Math.round(duration / day) }
 }

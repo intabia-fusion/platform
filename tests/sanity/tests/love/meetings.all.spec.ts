@@ -38,6 +38,7 @@ import { registerPrivateSummaryTests } from './meetings.private-summary.tests'
 import { registerRageClickTests } from './meetings.rage-click.tests'
 import { registerRecordingTests } from './meetings.recording.tests'
 import { registerPermanentMeetingTests, registerPermanentMeetingUiTests } from './meetings.permanent.tests'
+import { registerProtocolFilterTests } from './meetings.protocol-filters.tests'
 import { registerRecurringTests } from './meetings.recurring.tests'
 import { registerScenariosTests } from './meetings.scenarios.tests'
 import { registerSessionTests } from './meetings.session.tests'
@@ -84,6 +85,7 @@ test.describe('love (meetings) — suite', () => {
   registerRecurringTests()
   registerPermanentMeetingTests()
   registerPermanentMeetingUiTests()
+  registerProtocolFilterTests()
   registerMultiTabTests()
   registerRageClickTests()
 })

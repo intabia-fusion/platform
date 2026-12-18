@@ -126,8 +126,10 @@ export function isScheduleComplete (inCalendar: boolean, startDate?: number, due
   )
 }
 
-export function scheduleEnd (startDate: number | undefined, duration = 60 * 60 * 1000): number | undefined {
-  return startDate === undefined ? undefined : startDate + duration
+export function scheduleEnd (startDate: number | undefined, duration?: number, allDay = false): number | undefined {
+  if (startDate === undefined) return undefined
+  if (duration !== undefined) return startDate + duration
+  return allDay ? new Date(startDate).setHours(23, 59, 59, 999) : startDate + 60 * 60 * 1000
 }
 
 export function defaultMeetingStart (day: number, now: number): number {
@@ -332,7 +334,7 @@ async function createMeetingEvent (
   const members = input.members.includes(ctx.me) ? input.members : [ctx.me, ...input.members]
   const participants = await participantsOf(client, members)
   const eventId = generateEventId()
-  const dueDate = allDay ? new Date(input.startDate).setHours(23, 59, 59, 999) : input.startDate + input.duration
+  const dueDate = input.startDate + input.duration
 
   const common = {
     calendar: eventCalendar,
@@ -346,7 +348,7 @@ async function createMeetingEvent (
         : (previous?.description ?? descriptionMarkup('')),
     participants,
     externalParticipants: previous?.externalParticipants ?? [],
-    reminders: input.reminders ?? previous?.reminders ?? [input.reminderBefore],
+    reminders: input.reminders ?? previous?.reminders ?? (input.reminderBefore > 0 ? [input.reminderBefore] : []),
     visibility: 'private' as const,
     blockTime: true,
     allDay,
@@ -781,7 +783,7 @@ export async function updatePermanentMeetingWithSchedule (
         const date = input.startDate ?? event.date
         const length = input.duration ?? event.dueDate - event.date
         update.date = date
-        update.dueDate = allDay ? new Date(date).setHours(23, 59, 59, 999) : date + length
+        update.dueDate = date + length
       }
       if (input.rules !== undefined) {
         update.rules = input.rules

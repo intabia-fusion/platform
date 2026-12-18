@@ -113,38 +113,35 @@ test.describe('Rage click: love (office)', () => {
     }
   })
 
-  test('AddRoomPopup "Floor" creates one floor, not three', async ({ page }) => {
+  test('EditFloorPopup creates one floor on three clicks', async ({ page }) => {
     test.setTimeout(60000)
     const office = new OfficePage(page)
     const sys = await sanityRestClient()
-    const before = await sys.findAll<Floor>(love.class.Floor, {})
-    const beforeIds = new Set(before.map((f) => f._id))
-    let newDocs: Doc[] = []
+    const floorName = `Rage click floor ${generateId(8)}`
 
     try {
-      await enterFloorEditMode(office)
-      await addRoomButton(office).click()
-      const popup = page.locator('.antiPopup')
-      const floorBtn = popup.getByRole('button', { name: 'Floor', exact: true })
-      await expect(floorBtn).toBeVisible({ timeout: 5000 })
-
-      await rageClick(floorBtn)
+      await office.openMainFloor(SANITY_WS)
+      const navigator = page.locator('.antiPanel-navigator')
+      await navigator.locator('.antiNav-subheader button').last().click()
+      await page.getByText('Add a floor', { exact: true }).click()
+      const popup = page.locator('form.antiCard').filter({ has: page.getByPlaceholder('Floor', { exact: true }) })
+      await popup.getByPlaceholder('Floor', { exact: true }).fill(floorName)
+      await rageClick(popup.getByRole('button', { name: 'Add a floor', exact: true }))
+      await expect(popup).toBeHidden()
 
       await expect
-        .poll(async () => (await sys.findAll<Floor>(love.class.Floor, {})).length, { timeout: 15000 })
-        .toBe(before.length + 1)
-      const after = await sys.findAll<Floor>(love.class.Floor, {})
-      newDocs = after.filter((f) => !beforeIds.has(f._id))
-      expect(newDocs).toHaveLength(1)
+        .poll(async () => (await sys.findAll<Floor>(love.class.Floor, { name: floorName })).length, { timeout: 15000 })
+        .toBe(1)
 
-      // Works again: creating a floor switches onto it and closes the popup; reopening and
-      // the Floor button must not be stuck loading.
-      await addRoomButton(office).click()
-      const floorBtnAgain = page.locator('.antiPopup').getByRole('button', { name: 'Floor', exact: true })
-      await expect(floorBtnAgain).toBeEnabled({ timeout: 5000 })
+      await navigator.locator('.antiNav-subheader button').last().click()
+      await page.getByText('Add a floor', { exact: true }).click()
+      await popup.getByPlaceholder('Floor', { exact: true }).fill(`Another ${floorName}`)
+      await expect(popup.getByRole('button', { name: 'Add a floor', exact: true })).toBeEnabled()
+      expect(await sys.findAll<Floor>(love.class.Floor, { name: floorName })).toHaveLength(1)
       await page.keyboard.press('Escape')
     } finally {
-      await Promise.all(newDocs.map((d) => sys.removeDoc(d._class, d.space, d._id).catch(() => {})))
+      const created = await sys.findAll<Floor>(love.class.Floor, { name: floorName })
+      await Promise.all(created.map((d) => sys.removeDoc(d._class, d.space, d._id)))
     }
   })
 

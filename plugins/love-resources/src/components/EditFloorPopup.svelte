@@ -32,8 +32,8 @@
 <Card
   label={love.string.Floor}
   okAction={() => {
-    if (id === undefined) void createFloor()
-    else void updateFloor()
+    if (id === undefined) return createFloor()
+    return updateFloor()
   }}
   okLabel={id === undefined ? love.string.AddAFloor : love.string.RenameAFloor}
   canSave={name.trim().length > 0}
