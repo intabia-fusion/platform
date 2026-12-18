@@ -33,7 +33,7 @@ import { expect, type Browser, type BrowserContext, type Locator, type Page } fr
 import { OfficePage } from '../model/love/office-page'
 import { RoomServiceClient } from 'livekit-server-sdk'
 
-const MEETINGS_WS = 'meetings-ws'
+export const MEETINGS_WS = 'meetings-ws'
 
 let cachedRestClient: RestClient | undefined
 let cachedAccount: AccountUuid | undefined

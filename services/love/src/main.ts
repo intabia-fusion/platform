@@ -664,7 +664,7 @@ export const main = async (): Promise<void> => {
       const authorized = await authorizeTarget(ctx, req, res, eventId, kind)
       if (authorized === undefined) return
       const { wsClient, target } = authorized
-      resolved = await wsClient.resolveSession(eventId, Date.now(), true, kind, target)
+      resolved = await wsClient.resolveSession(eventId, Date.now(), 'early', kind, target)
     } catch (err: any) {
       // Without this the caller waits for a response that never comes.
       ctx.error('Failed to resolve a meeting session', { error: err?.message ?? String(err), eventId })

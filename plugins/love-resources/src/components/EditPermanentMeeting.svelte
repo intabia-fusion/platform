@@ -215,7 +215,7 @@
         <Button label={love.string.JoinAsParticipant} size="large" kind="secondary" on:click={joinLive} />
       {/if}
       {#if canEdit && !readonly}
-        <div class="meeting-action flex" data-meeting-schedule={live._id}>
+        <div class="meeting-action flex">
           <SplitButton
             bind:element={scheduleElement}
             icon={ui.icon.Calendar}
@@ -252,7 +252,7 @@
         />
       </div>
       <Button
-        label={love.string.JoinMeeting}
+        label={liveSession === undefined ? love.string.StartMeeting : love.string.JoinMeeting}
         size="large"
         kind="primary"
         on:click={() => {

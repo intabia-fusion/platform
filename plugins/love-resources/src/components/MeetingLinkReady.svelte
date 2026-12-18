@@ -60,10 +60,10 @@
     <Label label={ui.string.StatusError} />
     <Button label={ui.string.Retry} {loading} on:click={loadLink} />
   {:else}
-    <h3><Label label={love.string.LinkReady} /></h3>
+    <h3 id="guest-link-label"><Label label={love.string.LinkReady} /></h3>
     <div class="link-ready__row">
       <div class="link-ready__field">
-        <span>{link}</span>
+        <input value={link} readonly aria-labelledby="guest-link-label" />
       </div>
       <Button
         icon={ui.icon.Copy}
@@ -110,9 +110,17 @@
   }
 
   .link-ready__field {
-    overflow-wrap: anywhere;
     flex: 1;
     min-width: 0;
+  }
+
+  .link-ready__field input {
+    width: 100%;
+    border: 0;
+    outline-offset: 2px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
   }
 
   .link-ready__copied {

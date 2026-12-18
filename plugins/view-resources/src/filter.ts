@@ -71,6 +71,14 @@ export async function objectNinResult (filter: Filter): Promise<ObjQueryType<any
 
 export async function valueInResult (filter: Filter): Promise<ObjQueryType<any>> {
   const values = filter.value.map((p) => p[1]).flat()
+  if (
+    filter.key?.key === 'archived' &&
+    filter.key.attribute.type._class === core.class.TypeBoolean &&
+    values.includes(false) &&
+    !values.includes(null)
+  ) {
+    values.push(null)
+  }
   return values.length > 0 ? { $in: values } : {}
 }
 

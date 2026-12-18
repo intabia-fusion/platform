@@ -63,7 +63,11 @@ export interface DBClient {
 export function createDBClient (client: postgres.Sql, release: () => void = () => {}): DBClient {
   return {
     execute: (query, parameters) =>
-      client.unsafe(query, doFetchTypes ? parameters : convertArrayParams(parameters), getPrepare()),
+      client.unsafe(
+        query,
+        doFetchTypes ? bindBooleanArrays(client, parameters) : convertArrayParams(parameters),
+        getPrepare()
+      ),
     release,
     reserve: async () => {
       const reserved = await client.reserve()
@@ -73,6 +77,21 @@ export function createDBClient (client: postgres.Sql, release: () => void = () =
     },
     raw: () => client
   }
+}
+
+export function bindBooleanArrays (
+  client: postgres.Sql,
+  params?: ParameterOrJSON<any>[]
+): ParameterOrJSON<any>[] | undefined {
+  if (
+    params?.some((param) => Array.isArray(param) && typeof param.find((value) => value != null) === 'boolean') !== true
+  ) {
+    return params
+  }
+  // postgres.js infers a boolean array as scalar bool; OID 16 lets it bind the array type.
+  return params.map((param) =>
+    Array.isArray(param) && typeof param.find((value) => value != null) === 'boolean' ? client.array(param, 16) : param
+  )
 }
 
 export function convertArrayParams (params?: unknown[]): any[] | undefined {

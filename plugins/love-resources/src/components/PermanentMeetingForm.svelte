@@ -420,7 +420,7 @@
     id="permanent-meeting-wizard"
     autocomplete="off"
     label={love.string.NewMeeting}
-    submitLabel={createdMeeting === undefined ? presentation.string.Create : presentation.string.Ok}
+    submitLabel={createdMeeting === undefined ? presentation.string.Create : presentation.string.Close}
     steps={createdMeeting === undefined ? sections : [...sections, linkStep]}
     bind:selected={section}
     selectableSteps

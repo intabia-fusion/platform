@@ -46,6 +46,7 @@
   import EditFloorPopup from './EditFloorPopup.svelte'
 
   export let search: string = ''
+  export let deselect = false
 
   // Only the people who arrange the office see the plus and the room menu at all.
   const canManageRooms =
@@ -157,7 +158,8 @@
           collapsedPrefix="love-floor"
           isFold
           type="selectable-header"
-          selected={$officeView === 'floor' &&
+          selected={!deselect &&
+            $officeView === 'floor' &&
             floor._id === $currentFloor &&
             $panelstore.panel?._class !== love.class.PermanentMeeting &&
             $panelstore.panel?._class !== love.class.Room}

@@ -130,6 +130,7 @@
   $: configOptions = options
   $: resultOptions = {
     ...configOptions,
+    ...(query.archived !== undefined ? { showArchived: true } : {}),
     ...(Object.keys(lookup).length > 0 ? { lookup } : {}),
     ...(sortValue !== undefined ? { sort: sortValue } : {})
   }
