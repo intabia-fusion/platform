@@ -16,13 +16,18 @@
 import type { Status } from '@hcengineering/core'
 import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
-import { getProjectTypeStates, type ProjectType, type StatusUsageResult } from '@hcengineering/task'
+import task, {
+  getProjectTypeStates,
+  type ProjectType,
+  type StatusUsageResult,
+  type TaskType
+} from '@hcengineering/task'
 import { showPopup } from '@hcengineering/ui'
 import { statusStore } from '@hcengineering/view-resources'
 import { get } from 'svelte/store'
 import DeleteStateConfirmationPopup from './components/state/DeleteStateConfirmationPopup.svelte'
 import { taskTypeStore, typeStore } from '.'
-import { countStatusTasks, getStatusUsage } from './statusMergeApi'
+import { countStatusTasks, getStatusUsage, loadStatusTaskCount } from './statusMergeApi'
 import { removeStatusFromType, loadWorkflowUsage } from './statusUsage'
 
 /**
@@ -30,7 +35,12 @@ import { removeStatusFromType, loadWorkflowUsage } from './statusUsage'
  * otherwise the dialog asks where tasks, defaults and workflows move and the server merges.
  * @public
  */
-export async function deleteProjectTypeStatus (type: ProjectType, status: Status, onDone?: () => void): Promise<void> {
+export async function deleteProjectTypeStatus (
+  type: ProjectType,
+  status: Status,
+  onDone?: () => void,
+  onBusyChange?: (busy: boolean) => void
+): Promise<void> {
   const client = getClient()
   const taskTypes = [...get(taskTypeStore).values()].filter((it) => it.parent === type._id)
   let usage: StatusUsageResult | undefined
@@ -65,7 +75,49 @@ export async function deleteProjectTypeStatus (type: ProjectType, status: Status
         })
         onDone?.()
       },
-      transferDone: onDone
+      transferDone: onDone,
+      onBusyChange
+    },
+    undefined
+  )
+}
+
+/**
+ * Delete and transfer within one task type, using the same two dialogs as a project type transfer.
+ * @public
+ */
+export async function deleteTaskTypeStatus (
+  type: ProjectType,
+  taskType: TaskType,
+  status: Status,
+  selectableStates: Status[],
+  onDone: () => void,
+  onBusyChange?: (busy: boolean) => void
+): Promise<void> {
+  const client = getClient()
+  const [tasks, usage] = await Promise.all([
+    loadStatusTaskCount({ projectType: type._id, status: status._id }, [taskType._id], async () => {
+      const found = await client.findAll(
+        task.class.Task,
+        { status: status._id, kind: taskType._id },
+        { limit: 1, total: true }
+      )
+      return found.total
+    }),
+    loadWorkflowUsage(client, type._id, [taskType], taskType._id)
+  ])
+  showPopup(
+    DeleteStateConfirmationPopup,
+    {
+      object: status,
+      type,
+      taskType,
+      taskTypes: [taskType],
+      tasks,
+      workflows: usage.get(status._id)?.length ?? 0,
+      selectableStates,
+      transferDone: onDone,
+      onBusyChange
     },
     undefined
   )

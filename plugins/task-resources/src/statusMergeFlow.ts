@@ -68,11 +68,25 @@ export function confirmStatusMerge (
   target: Status,
   taskTypes: TaskType[],
   onDone?: () => void,
-  options: { transfer?: boolean, origin?: 'merge' | 'delete' } = {}
+  options: {
+    transfer?: boolean
+    origin?: 'merge' | 'delete'
+    taskType?: Ref<TaskType>
+    onBusyChange?: (busy: boolean) => void
+  } = {}
 ): void {
   showPopup(
     MergeStatusesConfirm,
-    { type, sources, target, taskTypes, transfer: options.transfer === true, origin: options.origin ?? 'merge' },
+    {
+      type,
+      sources,
+      target,
+      taskTypes,
+      taskType: options.taskType,
+      onBusyChange: options.onBusyChange,
+      transfer: options.transfer === true,
+      origin: options.origin ?? 'merge'
+    },
     'top',
     (res) => {
       if (res === true) onDone?.()
