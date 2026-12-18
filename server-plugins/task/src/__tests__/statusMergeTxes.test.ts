@@ -68,7 +68,8 @@ const hierarchy = (): any => ({
   hasClass: (c: string) => [WF, TR, DUM, FV].includes(c),
   hasMixin: () => false,
   isMixin: () => false,
-  isDerived: (c: string, b: string) => c === b || (b === core.class.AttachedDoc && [TR, DUM, task.class.Task].includes(c as any))
+  isDerived: (c: string, b: string) =>
+    c === b || (b === core.class.AttachedDoc && [TR, DUM, task.class.Task].includes(c as any))
 })
 
 const base = (id: string, _class: string, extra: Record<string, any> = {}): any => ({

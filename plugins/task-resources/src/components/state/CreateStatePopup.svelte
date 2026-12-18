@@ -209,7 +209,15 @@
     nameError === undefined
 
   async function save (): Promise<void> {
-    if (readonly || !needUpdate || saving || deleting || checkingUsage || renamePending || get(settingsStore).id !== openedId) return
+    if (
+      readonly ||
+      !needUpdate ||
+      saving ||
+      deleting ||
+      checkingUsage ||
+      renamePending ||
+      get(settingsStore).id !== openedId
+    ) { return }
     // The decision below needs the count of the current status and kinds
     checkingUsage = true
     try {
@@ -242,7 +250,15 @@
   let saveConflicts: MergeStatusesResult['conflicts'] = []
 
   async function performSave (): Promise<void> {
-    if (readonly || !needUpdate || saving || deleting || checkingUsage || renamePending || get(settingsStore).id !== openedId) return
+    if (
+      readonly ||
+      !needUpdate ||
+      saving ||
+      deleting ||
+      checkingUsage ||
+      renamePending ||
+      get(settingsStore).id !== openedId
+    ) { return }
     attemptedName = value.trim()
     saving = true
     saveError = undefined

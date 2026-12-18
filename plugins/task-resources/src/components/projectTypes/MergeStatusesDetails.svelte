@@ -71,7 +71,9 @@
   void load()
 
   $: affectedTaskTypes = taskTypes
-    .filter((tt) => (taskType === undefined || tt._id === taskType) && sources.some((it) => tt.statuses.includes(it._id)))
+    .filter(
+      (tt) => (taskType === undefined || tt._id === taskType) && sources.some((it) => tt.statuses.includes(it._id))
+    )
     .map((tt) => tt.name)
 </script>
 

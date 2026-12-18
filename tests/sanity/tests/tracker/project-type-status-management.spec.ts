@@ -58,7 +58,7 @@ test.describe('Status management in a project type', () => {
         if (holdNextForcedMerge !== undefined && typeof message === 'string' && message.includes(statusMergeDomain)) {
           const request = JSON.parse(message)
           if (request.method === 'domainRequest' && request.params?.[1]?.forceTaskTransfer === true) {
-            holdNextForcedMerge(() => server.send(message))
+            holdNextForcedMerge(() => { server.send(message) })
             holdNextForcedMerge = undefined
             return
           }

@@ -277,7 +277,9 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
 
   // 5. History must also include tasks moved by an earlier attempt.
   const hasHistory = h.hasClass(docUpdateMessage)
-  for await (const query of hasHistory ? historyQueries(client, kinds, scope === undefined ? projects : undefined) : []) {
+  for await (const query of hasHistory
+    ? historyQueries(client, kinds, scope === undefined ? projects : undefined)
+    : []) {
     let last: string | undefined
     for (;;) {
       // Every status change of every task has a message: read them by pages of _id
@@ -325,7 +327,14 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
     }
     for (const tt of covered) {
       if (tt.statuses.some((id) => ids.has(id))) {
-        await client.update(tt, { statuses: mapStatusIds(tt.statuses, map) } as any, false, undefined, undefined, silent)
+        await client.update(
+          tt,
+          { statuses: mapStatusIds(tt.statuses, map) } as any,
+          false,
+          undefined,
+          undefined,
+          silent
+        )
       }
     }
     for (const [id, rule] of rules) {
@@ -360,7 +369,7 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
       for (const v of await client.findAll(filteredView, {})) {
         const filters = String((v as any).filters ?? '')
         const next = replaceStatusIdsInJson(filters, removeMap)
-        if (next !== filters) await client.update(v, { filters: next } as any, false, v.modifiedOn, v.modifiedBy, silent)
+        if (next !== filters) { await client.update(v, { filters: next } as any, false, v.modifiedOn, v.modifiedBy, silent) }
       }
     }
     for (const id of removable) {

@@ -129,14 +129,15 @@ export class WorkflowMiddleware extends BaseMiddleware {
         meta?.forcedStatusTransfer !== true ||
         typeof meta.statusTransferFrom !== 'string' ||
         typeof meta.statusTransferKind !== 'string'
-      ) continue
+      ) { continue }
       const update = t as TxUpdateDoc<Task>
       if (this.context.hierarchy.isDerived(update.objectClass, task.class.Task)) candidates.push(update)
     }
 
-    const currentTasks = candidates.length > 0
-      ? await this.provideFindAll(ctx, task.class.Task, { _id: { $in: candidates.map((update) => update.objectId) } })
-      : []
+    const currentTasks =
+      candidates.length > 0
+        ? await this.provideFindAll(ctx, task.class.Task, { _id: { $in: candidates.map((update) => update.objectId) } })
+        : []
     const currentById = new Map(currentTasks.map((current) => [current._id, current]))
     const transfers = new Map<Ref<Tx>, StatusTransfer>()
     for (const update of candidates) {
@@ -192,9 +193,10 @@ export class WorkflowMiddleware extends BaseMiddleware {
     const assignments = new Map(projects.map((project) => [project._id, this.projectWorkflows(project)]))
     const workflowFor = (doc: Task): Ref<Workflow> | undefined => assignments.get(doc.space as Ref<Project>)?.[doc.kind]
     const workflowIds = [...new Set(entries.map(({ task }) => workflowFor(task)).filter((id) => id !== undefined))]
-    const transitions = workflowIds.length > 0
-      ? await this.provideFindAll(ctx, workflow.class.WorkflowTransition, { attachedTo: { $in: workflowIds } })
-      : []
+    const transitions =
+      workflowIds.length > 0
+        ? await this.provideFindAll(ctx, workflow.class.WorkflowTransition, { attachedTo: { $in: workflowIds } })
+        : []
     const byWorkflow = new Map<Ref<Workflow>, WorkflowTransition[]>()
     for (const transition of transitions) {
       const list = byWorkflow.get(transition.attachedTo) ?? []

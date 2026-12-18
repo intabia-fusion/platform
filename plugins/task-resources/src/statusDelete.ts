@@ -16,7 +16,12 @@
 import type { Status } from '@hcengineering/core'
 import { setPlatformStatus, unknownError } from '@hcengineering/platform'
 import { getClient } from '@hcengineering/presentation'
-import task, { getProjectTypeStates, type ProjectType, type StatusUsageResult, type TaskType } from '@hcengineering/task'
+import task, {
+  getProjectTypeStates,
+  type ProjectType,
+  type StatusUsageResult,
+  type TaskType
+} from '@hcengineering/task'
 import { showPopup } from '@hcengineering/ui'
 import { statusStore } from '@hcengineering/view-resources'
 import { get } from 'svelte/store'
