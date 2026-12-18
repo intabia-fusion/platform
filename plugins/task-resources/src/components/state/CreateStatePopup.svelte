@@ -217,7 +217,9 @@
       checkingUsage ||
       renamePending ||
       get(settingsStore).id !== openedId
-    ) { return }
+    ) {
+      return
+    }
     // The decision below needs the count of the current status and kinds
     checkingUsage = true
     try {
@@ -258,7 +260,9 @@
       checkingUsage ||
       renamePending ||
       get(settingsStore).id !== openedId
-    ) { return }
+    ) {
+      return
+    }
     attemptedName = value.trim()
     saving = true
     saveError = undefined

@@ -129,7 +129,9 @@ export class WorkflowMiddleware extends BaseMiddleware {
         meta?.forcedStatusTransfer !== true ||
         typeof meta.statusTransferFrom !== 'string' ||
         typeof meta.statusTransferKind !== 'string'
-      ) { continue }
+      ) {
+        continue
+      }
       const update = t as TxUpdateDoc<Task>
       if (this.context.hierarchy.isDerived(update.objectClass, task.class.Task)) candidates.push(update)
     }

@@ -369,7 +369,9 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
       for (const v of await client.findAll(filteredView, {})) {
         const filters = String((v as any).filters ?? '')
         const next = replaceStatusIdsInJson(filters, removeMap)
-        if (next !== filters) { await client.update(v, { filters: next } as any, false, v.modifiedOn, v.modifiedBy, silent) }
+        if (next !== filters) {
+          await client.update(v, { filters: next } as any, false, v.modifiedOn, v.modifiedBy, silent)
+        }
       }
     }
     for (const id of removable) {
