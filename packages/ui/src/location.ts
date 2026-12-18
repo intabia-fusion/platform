@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -139,22 +140,28 @@ function isRunningInElectron (): boolean {
 
 export const desktopPlatform = window.desktopPlatform ?? isRunningInElectron()
 const locationWritable = writable(getRawCurrentLocation())
+const historyLocations = new WeakSet<PlatformLocation>()
 
 console.log('desktopPlatform', window.desktopPlatform)
 
-if (!desktopPlatform) {
-  window.addEventListener('popstate', () => {
-    locationWritable.set(getRawCurrentLocation())
-  })
-} else {
-  window.addEventListener('popstate', (state) => {
-    if (state.state.location !== undefined) {
-      locationWritable.set(state.state.location)
-    }
-  })
-}
+window.addEventListener('popstate', (event) => {
+  const loc: PlatformLocation | undefined = desktopPlatform ? event.state?.location : getRawCurrentLocation()
+  if (loc !== undefined) {
+    historyLocations.add(loc)
+    locationWritable.set(loc)
+  }
+})
 
-export const location = derived(locationWritable, (loc) => clone(loc))
+export const location = derived(locationWritable, (loc) => {
+  const result = clone(loc)
+  if (historyLocations.has(loc)) historyLocations.add(result)
+  return result
+})
+
+/** Whether a value emitted by `location` came from browser history. */
+export function isHistoryLocation (loc: PlatformLocation): boolean {
+  return historyLocations.has(loc)
+}
 
 /**
  * Unlike {@link location}, exposes raw browser location as seen in URL
