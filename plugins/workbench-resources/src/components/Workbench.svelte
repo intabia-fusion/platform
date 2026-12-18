@@ -451,8 +451,10 @@
       prevTabIdStore.set(tab)
     }
     const previousReturn = panelReturns.get(tab)
+    const savedReturn: { tab?: Ref<WorkbenchTab>, route: PanelReturn } | undefined = history.state?.workbenchPanelReturn
     // History can revisit a document already in the chain.
-    let returnTo = previousReturn
+    let returnTo =
+      fromHistory && savedReturn !== undefined && savedReturn.tab === tab ? savedReturn.route : previousReturn
     while (returnTo !== undefined && locationToUrl(returnTo.destination) !== destinationUrl) {
       returnTo = fromHistory ? returnTo.previous : undefined
     }
@@ -471,12 +473,17 @@
           apps.some((app) => app.alias === currentAppAlias) &&
           isSameSegments(previous, loc)
         ) {
-          const doc =
-            previous.fragment !== undefined && previous.fragment !== '' && previous.fragment === currentFragment
-              ? panelDoc
-              : undefined
-          if (doc === undefined) previous.fragment = undefined
-          returnTo = { source: previous, destination, doc, previous: doc !== undefined ? previousReturn : undefined }
+          if (previous.fragment === resolvedLoc.loc.fragment) {
+            // A different slug can resolve to the panel that is already open.
+            if (previousReturn !== undefined) returnTo = { ...previousReturn, destination }
+          } else {
+            const doc =
+              previous.fragment !== undefined && previous.fragment !== '' && previous.fragment === currentFragment
+                ? panelDoc
+                : undefined
+            if (doc === undefined) previous.fragment = undefined
+            returnTo = { source: previous, destination, doc, previous: doc !== undefined ? previousReturn : undefined }
+          }
         }
         const query = resolvedLoc.loc.query ?? loc.query ?? returnTo?.source.query ?? resolvedLoc.defaultLocation.query
         loc = mergeLoc(loc, resolvedLoc)
@@ -588,7 +595,11 @@
 
     if (superseded()) return
     if (returnTo === undefined) panelReturns.delete(tab)
-    else panelReturns.set(tab, returnTo)
+    else {
+      panelReturns.set(tab, returnTo)
+      // Leaving for a task clears the active chain, but Back can restore this entry.
+      history.replaceState({ ...history.state, workbenchPanelReturn: { tab, route: returnTo } }, '')
+    }
     if (app !== undefined) {
       localStorage.setItem(`${locationStorageKeyId}_${app}`, originalLoc)
     }
