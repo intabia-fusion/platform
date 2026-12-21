@@ -15,8 +15,7 @@
 
 export interface Config {
   Port: number
-  // Base URL of the real pod-webhook, used server-side to relay "send incoming webhook" calls -
-  // the browser never talks to pod-webhook directly, so no CORS setup is needed.
+  // Base URL of the real pod-webhook, used server-side to relay "send incoming webhook" calls.
   WebhookUrl: string
 }
 

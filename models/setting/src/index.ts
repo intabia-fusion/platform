@@ -28,7 +28,7 @@ import {
 } from '@hcengineering/core'
 import exportPlugin from '@hcengineering/export'
 import { Mixin, Model, Prop, TypeRank, UX, type Builder } from '@hcengineering/model'
-import core, { defineCollaborators, TClass, TConfiguration, TDoc } from '@hcengineering/model-core'
+import core, { defineCollaborators, TClass, TConfiguration, TDoc, TSpace } from '@hcengineering/model-core'
 import view, { createAction } from '@hcengineering/model-view'
 import notification, { type MessageNotificationType } from '@hcengineering/notification'
 import type { Asset, IntlString } from '@hcengineering/platform'
@@ -51,6 +51,8 @@ import {
   type WebhookDelivery,
   type WebhookEndpoint,
   type WebhookIncomingRule,
+  type WebhookMissHistory,
+  type WebhookMissSpace,
   type WebhookRuleCondition,
   type WebhookRuleTarget,
   type WebhookSecretEntry,
@@ -181,6 +183,15 @@ export class TWebhookStat extends TDoc implements WebhookStat {
   lastOn!: Timestamp
 }
 
+@Model(setting.class.WebhookMissHistory, core.class.Doc, DOMAIN_SETTING)
+export class TWebhookMissHistory extends TDoc implements WebhookMissHistory {
+  keyId!: string
+  entries!: WebhookMissHistory['entries']
+}
+
+@Model(setting.class.WebhookMissSpace, core.class.Space)
+export class TWebhookMissSpace extends TSpace implements WebhookMissSpace {}
+
 @Model(setting.class.WebhookIncomingRule, core.class.Doc, DOMAIN_SETTING)
 export class TWebhookIncomingRule extends TDoc implements WebhookIncomingRule {
   keyId!: string
@@ -228,6 +239,8 @@ export function createModel (builder: Builder): void {
     TWebhookDelivery,
     TWebhookStat,
     TWebhookIncomingRule,
+    TWebhookMissHistory,
+    TWebhookMissSpace,
     TSpaceTypeEditor,
     TSpaceTypeCreator,
     TAttributeUsageProvider

@@ -62,16 +62,25 @@ export const PAGE_HTML = `<!doctype html>
     <label><input type="radio" name="keyloc" value="header" checked> key in Authorization header</label>
     <label><input type="radio" name="keyloc" value="path"> key in path (/k/:key)</label>
   </div>
-  <label>Action preset</label>
-  <select id="action"></select>
-  <label>Body (editable JSON)</label>
+  <label for="mode">Request type</label>
+  <select id="mode">
+    <option value="action">Action preset (/action)</option>
+    <option value="rules">Match rules · custom JSON (/in)</option>
+  </select>
+  <div id="preset">
+    <label for="action">Action preset</label>
+    <select id="action"></select>
+  </div>
+  <p id="rules-hint" hidden>Paste the source JSON below. Matching rules run real actions.</p>
+  <code id="endpoint"></code>
+  <label for="body">Body (editable JSON)</label>
   <textarea id="body"></textarea>
   <button id="send-btn">Send</button>
   <div id="send-result"></div>
   <div id="job-area" style="display:none">
-    <label>jobId</label>
+    <label for="jobid">Queued jobs</label>
     <div class="row">
-      <input type="text" id="jobid" readonly>
+      <select id="jobid"></select>
       <button id="poll-btn" style="flex:0 0 auto">Poll job</button>
     </div>
     <pre id="job-result"></pre>
@@ -139,6 +148,39 @@ function fillPreset () {
 actionSelect.addEventListener('change', fillPreset)
 fillPreset()
 
+const mode = document.getElementById('mode')
+const send = document.getElementById('send-btn')
+const jobSelect = document.getElementById('jobid')
+const proxied = API_BASE === '/_webhook-mock/'
+const keyLocation = () => document.querySelector('input[name=keyloc]:checked').value
+function route (key) {
+  const prefix = keyLocation() === 'path' ? '/k/' + key : ''
+  return mode.value === 'rules' ? prefix + '/in' : prefix || '/action'
+}
+function updateEndpoint () {
+  document.getElementById('endpoint').textContent = 'POST ' +
+    (proxied ? location.origin + '/_webhook' : '') + '/api/v1/webhook' + route(':key')
+}
+const drafts = {
+  action: bodyArea.value,
+  rules: JSON.stringify({ alerts: [{ status: 'firing', labels: { alertname: 'HighErrorRate', severity: 'critical', instance: 'api-1' }, annotations: { summary: 'High error rate' } }] }, null, 2)
+}
+let currentMode = mode.value
+mode.addEventListener('change', () => {
+  drafts[currentMode] = bodyArea.value
+  currentMode = mode.value
+  bodyArea.value = drafts[currentMode]
+  document.getElementById('preset').hidden = currentMode === 'rules'
+  document.getElementById('rules-hint').hidden = currentMode !== 'rules'
+  document.getElementById('send-result').replaceChildren()
+  document.getElementById('job-area').style.display = 'none'
+  send.textContent = currentMode === 'rules' ? 'Send to rules' : 'Send'
+  updateEndpoint()
+})
+document.querySelectorAll('input[name=keyloc]').forEach(el => el.addEventListener('change', updateEndpoint))
+updateEndpoint()
+jobSelect.addEventListener('change', () => { document.getElementById('job-result').textContent = '' })
+
 // Dev tool: key and signing secret survive a reload, so a test run is not retyping them.
 for (const [id, slot] of [['apikey', 'wh-mock-apikey'], ['secret', 'wh-mock-secret']]) {
   const el = document.getElementById(id)
@@ -146,37 +188,60 @@ for (const [id, slot] of [['apikey', 'wh-mock-apikey'], ['secret', 'wh-mock-secr
   el.addEventListener('input', () => { localStorage.setItem(slot, el.value.trim()) })
 }
 
-document.getElementById('send-btn').addEventListener('click', async () => {
+async function submit (key, payload) {
+  const headers = { 'Content-Type': 'application/json' }
+  if (proxied && mode.value === 'rules') {
+    if (keyLocation() === 'header') headers.Authorization = 'Bearer ' + key
+    const res = await fetch('/_webhook/api/v1/webhook' + route(encodeURIComponent(key)), {
+      method: 'POST', headers, body: bodyArea.value
+    })
+    return { status: res.status, body: await res.json() }
+  }
+  const res = await fetch(api('send'), {
+    method: 'POST', headers,
+    body: JSON.stringify({ key, keyLocation: keyLocation(), mode: mode.value, payload })
+  })
+  const data = await res.json()
+  return res.ok ? data : { status: res.status, body: data }
+}
+
+send.addEventListener('click', async () => {
   const key = document.getElementById('apikey').value.trim()
-  const keyLocation = document.querySelector('input[name=keyloc]:checked').value
-  const resultEl = document.getElementById('send-result')
+  const result = document.getElementById('send-result')
   const jobArea = document.getElementById('job-area')
   jobArea.style.display = 'none'
-  let payload
+  jobSelect.replaceChildren()
+  const status = document.createElement('p')
+  result.replaceChildren(status)
+  send.disabled = mode.disabled = true
   try {
-    payload = JSON.parse(bodyArea.value)
-  } catch (err) {
-    resultEl.innerHTML = '<p class="status-bad">Body is not valid JSON: ' + err.message + '</p>'
-    return
-  }
-  resultEl.innerHTML = '<p class="muted">Sending...</p>'
-  try {
-    const res = await fetch(api('send'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key, keyLocation, payload })
-    })
-    const data = await res.json()
-    const cls = data.status >= 200 && data.status < 300 ? 'status-ok' : 'status-bad'
-    resultEl.innerHTML = '<p class="' + cls + '">HTTP ' + data.status + '</p><pre>' + escapeHtml(JSON.stringify(data.body, null, 2)) + '</pre>'
-    const jobId = data.body && data.body.jobId
-    if (typeof jobId === 'string') {
-      document.getElementById('jobid').value = jobId
+    if (!key) throw new Error('Enter an API key')
+    const payload = JSON.parse(bodyArea.value)
+    if (payload === null || typeof payload !== 'object') throw new Error('Expected a JSON object or array')
+    status.textContent = 'Sending...'
+    const { status: code, body } = await submit(key, payload)
+    const jobs = Array.isArray(body?.jobs) ? body.jobs : body?.jobId ? [body] : []
+    const skipped = body?.skipped?.length || 0
+    status.textContent = 'HTTP ' + code
+    status.className = code >= 200 && code < 300 ? 'status-ok' : 'status-bad'
+    if (Array.isArray(body?.jobs)) {
+      status.textContent += jobs.length ? ' · Jobs queued: ' + jobs.length : skipped ? ' · All matches skipped' : ' · No match'
+      if (skipped) status.textContent += ' · Rules skipped: ' + skipped
+      if (!jobs.length) status.className = 'status-bad'
+    }
+    const raw = document.createElement('pre')
+    raw.textContent = JSON.stringify(body, null, 2)
+    result.appendChild(raw)
+    for (const job of jobs) jobSelect.add(new Option(job.jobId, job.jobId))
+    if (jobs.length) {
       jobArea.style.display = 'block'
       document.getElementById('job-result').textContent = ''
     }
   } catch (err) {
-    resultEl.innerHTML = '<p class="status-bad">' + escapeHtml(String(err)) + '</p>'
+    status.className = 'status-bad'
+    status.textContent = err.message
+  } finally {
+    send.disabled = mode.disabled = false
   }
 })
 

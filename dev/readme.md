@@ -48,11 +48,17 @@ docker compose exec postgres psql -U postgres -c 'select * from time_machine.del
 to Kafka/Postgres/account and needs no secret of its own.
 
 ```bash
-rush fast-build:docker-build --to @hcengineering/pod-webhook-mock
+pnpm -w docker:build --to @hcengineering/pod-webhook-mock
 docker compose up -d webhook-mock --force-recreate
 ```
 
-Open the UI: <http://localhost:8087/_webhook-mock/>
+Open <http://localhost:8080/_webhook-mock/> with the dev frontend or <http://localhost:8087/_webhook-mock/> through nginx.
+
+**Checking incoming rules.** Choose **Match rules · custom JSON (/in)**, enter an incoming API key,
+and paste the original JSON payload. **Send to rules** posts to `/_webhook/api/v1/webhook/in`
+on the current origin with Bearer authentication, or to `/k/:key/in` for path authentication.
+Matching rules execute real actions. Check the queued jobs, skipped rules and raw response.
+Choose any queued job and press **Poll job** to see its result.
 
 **Sending an incoming webhook.** In the workspace, issue an API key with the `ops` you want to try
 (Settings -> API keys, or whatever the current UI location is - see `docs/memory/webhook_api_keys.md`

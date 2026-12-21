@@ -282,6 +282,13 @@ export default mergeIds(settingId, setting, {
 
     WebhookRules: '' as IntlString,
     WebhookRulesCount: '' as IntlString,
+    WebhookMissHistory: '' as IntlString,
+    WebhookMissNoRules: '' as IntlString,
+    WebhookMissMatch: '' as IntlString,
+    WebhookMissArray: '' as IntlString,
+    WebhookMissFilter: '' as IntlString,
+    WebhookMissForbidden: '' as IntlString,
+    WebhookMissTarget: '' as IntlString,
     NoWebhookRules: '' as IntlString,
     WebhookRuleMoveUp: '' as IntlString,
     WebhookRuleMoveDown: '' as IntlString,

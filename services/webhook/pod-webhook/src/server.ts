@@ -32,6 +32,8 @@ import { PlatformError } from '@hcengineering/platform'
 import { decodeToken } from '@hcengineering/server-token'
 import setting, {
   evaluateWebhookRule,
+  getWebhookPath,
+  type WebhookMissReason,
   WEBHOOK_RULE_MAX_JOBS,
   type WebhookEndpoint,
   type WebhookIncomingRule
@@ -43,6 +45,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type { Config } from './config'
 import { recordDeliveryOutcome } from './delivery'
 import { sendError } from './errors'
+import { MissQueue } from './misses'
 import { isKnownOperation } from './operations'
 import { loadRules, safeRegexTest } from './rules'
 import { buildDeliveryHeaders } from './signature'
@@ -66,6 +69,7 @@ export function createServer (
   // A key in the path leaks whole into logs and is meant for narrow-scoped use - stricter than the header form.
   const perKeyPathLimiter = new SlidingWindowRateLimitter(config.RateLimitPathMax, config.RateLimitWindowMs)
   const perIpLimiter = new SlidingWindowRateLimitter(config.RateLimitMax, config.RateLimitWindowMs)
+  const misses = new MissQueue(ctx, config.AccountsUrl)
 
   app.set('trust proxy', 1) // client IP for the per-source rate limit comes from X-Forwarded-For
   app.use(cors())
@@ -77,6 +81,7 @@ export function createServer (
     accountClient,
     producer,
     store,
+    misses,
     perKeyLimiter: perKeyHeaderLimiter,
     perIpLimiter,
     keySource: 'header'
@@ -87,6 +92,7 @@ export function createServer (
     accountClient,
     producer,
     store,
+    misses,
     perKeyLimiter: perKeyPathLimiter,
     perIpLimiter,
     keySource: 'path'
@@ -157,7 +163,12 @@ export function createServer (
     sendError(res, 500, 'internal_error')
   })
 
-  return { app, close: () => {} }
+  return {
+    app,
+    close: () => {
+      misses.close()
+    }
+  }
 }
 
 const wrap =
@@ -220,6 +231,7 @@ interface IngestDeps {
   accountClient: AccountClient
   producer: PlatformQueueProducer<WebhookJobMessage>
   store: WebhookStore
+  misses: MissQueue
   perKeyLimiter: SlidingWindowRateLimitter
   perIpLimiter: SlidingWindowRateLimitter
   keySource: 'header' | 'path'
@@ -399,11 +411,35 @@ interface RuleMatch {
 }
 
 // Evaluated against the whole body; only rules that matched AND produced at least one item carry work.
-function matchRules (rules: WebhookIncomingRule[], body: Record<string, unknown>): RuleMatch[] {
-  return rules
-    .map((rule) => ({ rule, evaluation: evaluateWebhookRule(rule, body, safeRegexTest) }))
-    .filter((m) => m.evaluation.matched && m.evaluation.items.length > 0)
-    .map((m) => ({ rule: m.rule, items: m.evaluation.items }))
+function matchRules (
+  rules: WebhookIncomingRule[],
+  body: Record<string, unknown>
+): {
+    matches: RuleMatch[]
+    reasons: WebhookMissReason[]
+  } {
+  const matches: RuleMatch[] = []
+  const reasons: WebhookMissReason[] = []
+  for (const rule of rules) {
+    const { matched, conditions, items } = evaluateWebhookRule(rule, body, safeRegexTest)
+    if (!matched) {
+      reasons.push({
+        rule: rule.name,
+        reason: 'match',
+        paths: conditions.filter((c) => !c.passed).map((c) => c.condition.path)
+      })
+    } else if (items.length === 0 && rule.forEach !== undefined) {
+      const array = getWebhookPath(body, rule.forEach)
+      if (!Array.isArray(array) || array.length === 0) {
+        reasons.push({ rule: rule.name, reason: 'forEach', paths: [rule.forEach] })
+      } else {
+        reasons.push({ rule: rule.name, reason: 'where', paths: rule.where?.map((c) => c.path) })
+      }
+    } else {
+      matches.push({ rule, items })
+    }
+  }
+  return { matches, reasons }
 }
 
 // One lookup per distinct (action, target) pair even when several matched rules share it. A failed
@@ -525,7 +561,7 @@ async function handleRulesIngest (deps: IngestDeps, req: Request, res: Response)
     return
   }
 
-  const matches = matchRules(rules, body)
+  const { matches, reasons } = matchRules(rules, body)
   const totalItems = matches.reduce((sum, m) => sum + m.items.length, 0)
   if (totalItems > WEBHOOK_RULE_MAX_JOBS) {
     logCall(ctx, check.keyId, undefined, keySource, 'payload_too_large')
@@ -533,6 +569,7 @@ async function handleRulesIngest (deps: IngestDeps, req: Request, res: Response)
     return
   }
   if (totalItems === 0) {
+    deps.misses.enqueue(system, check, body, reasons)
     logCall(ctx, check.keyId, undefined, keySource, 'no_match')
     res.status(202).json({ jobs: [] })
     return
@@ -544,7 +581,10 @@ async function handleRulesIngest (deps: IngestDeps, req: Request, res: Response)
   for (const match of matches) {
     const classified = classifyRuleMatch(check, lookups, match)
     jobs.push(...classified.jobs)
-    if (classified.skipped !== undefined) skipped.push(classified.skipped)
+    if (classified.skipped !== undefined) {
+      skipped.push(classified.skipped)
+      reasons.push({ rule: match.rule.name, reason: classified.skipped.reason })
+    }
   }
 
   const created = await queueRuleJobs(deps, workspace, check, jobs)
@@ -554,6 +594,7 @@ async function handleRulesIngest (deps: IngestDeps, req: Request, res: Response)
     return
   }
 
+  if (created.length === 0) deps.misses.enqueue(system, check, body, reasons)
   logCall(ctx, check.keyId, undefined, keySource, created.length > 0 ? 'queued' : 'no_match')
   res.status(202).json({ jobs: created, skipped })
 }
