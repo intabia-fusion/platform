@@ -149,6 +149,7 @@
   // The reception is a waiting area, not a place people talk in.
   function isHiddenRoom (doc: Doc | undefined): boolean {
     if (doc === undefined) return false
+    if (doc._id === love.ids.ScheduledRoom) return true
     if ((doc as Room).type === RoomType.Reception) return true
     if (!hierarchy.isDerived(doc._class, love.class.Office)) return false
     return (doc as Office).person !== me
@@ -248,7 +249,13 @@
       const seen = new Set<Ref<Doc>>()
 
       for (const obj of picked) {
-        if (obj.title === '' || seen.has(obj._id) || isHiddenRoom(obj.doc) || isForeignSpace(obj._class, obj.doc)) {
+        if (
+          obj._id === love.ids.ScheduledRoom ||
+          obj.title === '' ||
+          seen.has(obj._id) ||
+          isHiddenRoom(obj.doc) ||
+          isForeignSpace(obj._class, obj.doc)
+        ) {
           continue
         }
         seen.add(obj._id)
@@ -275,9 +282,11 @@
   }
 
   $: selectedIds = new Set(selected.map((s) => s._id))
+  $: visibleSelected = selected.filter((item) => item._id !== love.ids.ScheduledRoom)
 
   function toggle (obj: PickedObject): void {
-    const next = selectedIds.has(obj._id) ? selected.filter((s) => s._id !== obj._id) : [...selected, obj]
+    if (obj._id === love.ids.ScheduledRoom) return
+    const next = selectedIds.has(obj._id) ? visibleSelected.filter((s) => s._id !== obj._id) : [...visibleSelected, obj]
     selected = next
     dispatch('update', next)
   }
@@ -300,9 +309,9 @@
     <div class="empty"><Label label={chunter.string.SearchNoResultsTitle} /></div>
   {:else}
     <Scroller padding="var(--spacing-0_5)">
-      {#if selected.length > 0}
+      {#if visibleSelected.length > 0}
         <PopupCategory label={chunter.string.SearchFilterSelected} kind="heading" />
-        {#each selected as item (item._id)}
+        {#each visibleSelected as item (item._id)}
           <SearchObjectRow
             {item}
             selected={selectedIds.has(item._id)}

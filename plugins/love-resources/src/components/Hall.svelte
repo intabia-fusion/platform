@@ -48,7 +48,7 @@
 </script>
 
 <div class="antiPanel-component filledNav" bind:this={replacedPanel}>
-  {#if $officeView === 'room' || $officeView === 'meeting'}
+  {#if ($officeView === 'room' && $location.path[4] !== love.ids.ScheduledRoom) || $officeView === 'meeting'}
     {#key $location.path[4]}
       <Component
         is={view.component.EditDoc}

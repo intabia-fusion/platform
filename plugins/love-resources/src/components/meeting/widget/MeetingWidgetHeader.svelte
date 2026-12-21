@@ -18,6 +18,8 @@
   import { IconButton } from '@hcengineering/ui/kit'
   import type { MeetingMinutes, Room } from '@hcengineering/love'
   import { onDestroy } from 'svelte'
+  import love from '@hcengineering/love'
+  import { callRoomTitle, meetingTitle } from '../../../officeView'
 
   import RoomModal from '../../RoomModal.svelte'
   import { currentRoom } from '../../../stores'
@@ -32,10 +34,16 @@
   let breadcrumbs: BreadcrumbItem[]
   let popup: PopupResult | undefined
 
+  $: roomTitle = callRoomTitle(room)
+  $: title = meetingTitle(doc?.name)
   $: breadcrumbs = [
     {
       id: 'meeting',
-      title: doc?.name ?? room.name
+      ...(title !== undefined
+        ? { title }
+        : doc === undefined && roomTitle !== undefined && roomTitle !== ''
+          ? { title: roomTitle }
+          : { label: love.string.Meeting })
     }
   ]
 

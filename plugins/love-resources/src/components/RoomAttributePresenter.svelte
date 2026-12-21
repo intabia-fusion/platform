@@ -12,7 +12,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Room } from '@hcengineering/love'
+  import { isServiceRoom, type Room } from '@hcengineering/love'
   import type { Ref, WithLookup } from '@hcengineering/core'
   import { createQuery } from '@hcengineering/presentation'
   import { tooltip, Icon, getPlatformColorForTextDef, themeStore } from '@hcengineering/ui'
@@ -56,7 +56,7 @@
   }
 </script>
 
-{#if room && roomName}
+{#if room && !isServiceRoom(room) && roomName}
   {#if kind === 'list-header'}
     <span class="flex-presenter" use:tooltip={{ label: getEmbeddedLabel(roomName) }} class:fs-bold={accent}>
       <div class="icon">

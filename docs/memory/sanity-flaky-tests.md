@@ -5,6 +5,9 @@
 ## Diagnosing
 
 - CI `50274367370`, tracker status tests: deleting an unused status from a task type still opens a replacement summary after the first confirmation. A refused rename renders an alert apart from the inline name validation. Both outdated locators failed on all three attempts.
+
+- Sanity `20261221-110850`: `Navigation timeout` в print до `finally` оставлял страницу открытой; проверки ошибок `setViewport` и `goto` падали до исправления и проходят после. Причина исходного timeout не доказана.
+
 - CI `43855636060`, `report-time-from-main-view`: все три попытки искали удаленный `.reported-container`; снимки показывали ожидаемое время в объединенной колонке. Проверка привязана к строке задачи и читает факт перед `/`.
 
 - `polls-form.spec.ts`, horizontal drafts: `AppletTile` is 18rem wide. Requiring the whole tile inside the strip gives a false failure when the strip is narrower (Chromium: 288px tile in a 240px strip). After viewport changes, recompute the scroll end on each poll; verify the last tile's right edge is reachable rather than requiring full containment.
@@ -24,6 +27,8 @@ Playwright marks a test flaky when a retry passes, so the cause is in the *first
 Service logs for the failure window: `startTime` in the report is UTC, containers log UTC, host `date` is local - `docker logs --since <ISO>Z --until <ISO>Z sanity-<svc>-1`. Client-side causes (who called disconnect, console errors) are visible only in a trace: repro with `--trace on`. The JSON reporter carries no steps and `error-context.md` no snapshot for those.
 
 ## Recurring shapes
+
+- Guest layout resize, `.work/dec21-1116/probe.log`: mobile preview x was -377, then 32 on the next attempt; after desktop resize, x was 1288. Wait for mobile geometry and desktop viewport intersection before interaction.
 
 - Kanban selection uses category-query projections (`plugins/tracker-resources/src/components/issues/KanbanView.svelte:341`, `plugins/view-resources/src/selection.ts:205`); header statistics require `estimation`, `reportedTime`, `remainingTime` (`plugins/tracker-resources/src/components/issues/IssuesView.svelte:235`). Missing fields leave cards checked but remove them from statistics.
 

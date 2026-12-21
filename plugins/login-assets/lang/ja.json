@@ -91,6 +91,7 @@
     "SetPasswordLater": "後でパスワードを設定します",
     "SetPasswordNow": "今すぐパスワードを設定する",
     "AgreedRules": "<a href=\"{linkLicense}\" target=\"_blank\">ライセンス契約</a>、<a href=\"{linkUserAgreement}\" target=\"_blank\">利用規約</a>、<a href=\"{linkConfidential}\" target=\"_blank\">プライバシーポリシー</a>に同意します",
+    "GuestConsent": "<a href=\"{link}\" target=\"_blank\">個人情報の処理</a>に同意し、<a href=\"{linkLicense}\" target=\"_blank\">ライセンス契約</a>、<a href=\"{linkUserAgreement}\" target=\"_blank\">利用規約</a>、<a href=\"{linkConfidential}\" target=\"_blank\">プライバシーポリシー</a>を承諾します",
     "AgreedPersonalData": "<a href=\"{link}\" target=\"_blank\">個人情報の取り扱い</a>に同意します",
     "LoginAsGuest": "ゲストとして続行",
     "SignUpToCreateWorkspace": "ゲストアクセス可能なワークスペースはありません。登録して独自のワークスペースを作成してください。",

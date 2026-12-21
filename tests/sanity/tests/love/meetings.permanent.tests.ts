@@ -110,6 +110,53 @@ export function registerPermanentMeetingTests (): void {
   test.describe('meeting minutes - permanent meetings', () => {
     test.use({ storageState: PlatformSetting })
 
+    test('service room cannot be opened through room links', async ({ browser }) => {
+      const { ctx, page } = await loveWindow(browser, 'second')
+      try {
+        const sys = await getSystemRestClient()
+        const room = await sys.findOne<Room>(love.class.Room, { name: 'Meeting Room 1', floor: love.ids.MainFloor })
+        if (room === undefined) throw new Error('Meeting Room 1 is missing')
+        const workspace = new URL(page.url()).pathname.split('/')[2]
+        const base = `/workbench/${workspace}/love`
+        await page.goto(new URL(`${base}/rooms/${room._id}`, page.url()).toString())
+        await expect(page.locator('[data-id="room-panel"]')).toBeVisible()
+
+        await page.goto(new URL(`/workbench/${workspace}/love/rooms/${love.ids.ScheduledRoom}`, page.url()).toString())
+        await expect(page.locator('div.floorGrid')).toBeVisible({ timeout: 15000 })
+        await expect(page.locator('[data-id="room-panel"]')).toHaveCount(0)
+        await expect(page.locator('[data-id="meeting-knock"]')).toHaveCount(0)
+
+        await page.goto(
+          new URL(`${base}#view:component:EditDoc|${room._id}|love:class:Room|content`, page.url()).toString()
+        )
+        await expect(page.locator('.popupPanel [data-id="room-panel"]')).toBeVisible()
+        await page.goto(
+          new URL(
+            `${base}#view:component:EditDoc|${love.ids.ScheduledRoom}|love:class:Room|content`,
+            page.url()
+          ).toString()
+        )
+        await expect.poll(() => new URL(page.url()).hash).toBe('')
+        await expect(page.locator('.popupPanel')).toHaveCount(0)
+        await expect(page.locator('.popupPanel-body__aside').getByText('Scheduled', { exact: true })).toHaveCount(0)
+        await expect(page.locator('[data-id="room-panel"]')).toHaveCount(0)
+        await expect(page.locator('[data-id="meeting-knock"]')).toHaveCount(0)
+
+        await page.goto(new URL(`${base}/${love.ids.MainFloor}`, page.url()).toString())
+        await expect(page.locator('div.floorGrid')).toBeVisible({ timeout: 15000 })
+        await page.goto(
+          new URL(
+            `${base}#view:component:EditDoc|${love.ids.ScheduledRoom}|love:class:Room|content`,
+            page.url()
+          ).toString()
+        )
+        await expect.poll(() => new URL(page.url()).hash).toBe('')
+        await expect(page.locator('.popupPanel')).toHaveCount(0)
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+      }
+    })
+
     // Nothing in meetings-ws is cleaned up between runs; only this spec's own names are dropped.
     test.beforeAll(async () => {
       await dropStaleMeetings({ permanentMeetingNames: PERMANENT_NAMES })
@@ -453,6 +500,13 @@ export function registerPermanentMeetingUiTests (): void {
         await expect(observer.locator('[data-id="permanent-meeting-join"]')).toHaveText('Join meeting', {
           timeout: 30000
         })
+        const roomButton = page.locator('.hulyStatusBarButton').filter({ hasText: name }).first()
+        await expect(roomButton).toBeVisible({ timeout: 30000 })
+        await roomButton.click()
+        const roomPopup = page.locator('.room-popup')
+        await expect(roomPopup).toContainText(name)
+        await expect(roomPopup.getByText('Scheduled', { exact: true })).toHaveCount(0)
+        await page.keyboard.press('Escape')
         await observer.getByRole('button', { name: 'More actions' }).click()
         await expect(observer.locator('.popup button').first()).toBeVisible()
         await expect(observer.getByText('Meeting settings', { exact: true })).toHaveCount(0)
@@ -754,19 +808,38 @@ export function registerPermanentMeetingUiTests (): void {
         await dialog.getByRole('button', { name: 'Create', exact: true }).click()
         await expect(dialog.getByText('Guest link is ready')).toBeVisible({ timeout: 30000 })
         await guest.goto((await dialog.locator('.link-ready__field input').inputValue()).trim())
+        await expect(guest.locator('input[name="first_name"]')).toBeVisible()
+        await expect(guest.getByText(/требуется заполнить.*имя/i)).toHaveCount(0)
+        const previewToggle = guest.locator('[data-id="guest-preview-toggle"]')
+        await previewToggle.focus()
+        await guest.keyboard.press('Enter')
+        const previewError = guest.locator('[data-id="guest-preview-error"]')
+        await expect(previewError).toBeVisible()
         await guest.locator('input[name="first_name"]').fill('Guest')
         await guest.locator('input[name="last_name"]').fill('Tester')
-        await guest.locator('[data-testid="checkbox-personal-data"]').check()
-        await guest.locator('[data-testid="checkbox-rules"]').check()
+        await guest.locator('[data-testid="checkbox-guest-consent"]').check()
         const password = guest.locator('[data-id="guest-password-row"] input')
+        const passwordRow = guest.locator('[data-id="guest-password-row"]')
+        const joinButton = guest.getByRole('button', { name: /join meeting|присоединиться к встрече/i }).first()
+        await expect(passwordRow).toBeVisible()
+        const passwordBox = await passwordRow.boundingBox()
+        const joinBox = await joinButton.boundingBox()
+        if (passwordBox == null || joinBox == null) throw new Error('Password or join button is not visible')
+        expect(joinBox.y - (passwordBox.y + passwordBox.height)).toBeGreaterThanOrEqual(0)
+        expect(joinBox.y - (passwordBox.y + passwordBox.height)).toBeLessThan(32)
+        await password.fill('')
+        await expect(joinButton).toBeDisabled()
         await password.fill('wrong')
+        const recording = guest.locator('[data-id="guest-recording"] input')
+        await recording.uncheck()
+        await expect(joinButton).toBeDisabled()
+        await recording.check()
+        await expect(joinButton).toBeEnabled()
         const before = await password.evaluate((el) => el.getBoundingClientRect().width)
-        await guest
-          .getByRole('button', { name: /join meeting|присоединиться к встрече/i })
-          .first()
-          .click()
+        await joinButton.click()
         const error = guest.locator('[data-id="guest-join-error"]')
         await expect(error).toContainText('Неверный пароль')
+        await expect(previewError).toBeVisible()
         const after = await password.evaluate((el) => el.getBoundingClientRect().width)
         expect(Math.abs(after - before)).toBeLessThan(2)
         await expect(error).toBeInViewport({ ratio: 1 })
@@ -1350,8 +1423,7 @@ export function registerPermanentMeetingUiTests (): void {
         await guest.locator('input[name="first_name"]').fill('Guest')
         await guest.locator('input[name="last_name"]').fill('Tester')
         await guest.locator('[data-id="guest-password-row"] input').fill('sunny-otter-42')
-        await guest.locator('[data-testid="checkbox-personal-data"]').check()
-        await guest.locator('[data-testid="checkbox-rules"]').check()
+        await guest.locator('[data-testid="checkbox-guest-consent"]').check()
         const join = guest.getByRole('button', { name: /join meeting|присоединиться к встрече/i }).first()
         const language = /join meeting/i.test(await join.innerText()) ? 'en' : 'ru'
         await join.click()
@@ -1386,8 +1458,7 @@ export function registerPermanentMeetingUiTests (): void {
         await expect(guest.locator('input[name="first_name"]')).toHaveValue('Guest again')
         expect(joinRequests).toBe(0)
         await guest.locator('[data-id="guest-password-row"] input').fill('sunny-otter-42')
-        await guest.locator('[data-testid="checkbox-personal-data"]').check()
-        await guest.locator('[data-testid="checkbox-rules"]').check()
+        await guest.locator('[data-testid="checkbox-guest-consent"]').check()
         await join.click()
         await expect(availability).toBeVisible()
       } finally {

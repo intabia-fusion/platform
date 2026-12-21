@@ -28,6 +28,7 @@
     defaultMeetingAccess,
     descriptionMarkup,
     descriptionText,
+    isServiceRoom,
     type MeetingAccess,
     type MeetingEventLink,
     type MeetingLinkKind,
@@ -413,7 +414,7 @@
   })
 
   $: roomItems = rooms
-    .filter((it) => it._id !== love.ids.Reception)
+    .filter((it) => it._id !== love.ids.Reception && !isServiceRoom(it))
     // A personal office carries no name of its own: it reads as the person behind it, otherwise a
     // dozen of them showed up as a dozen identical "Комната" rows.
     .map((it) => {
@@ -428,7 +429,6 @@
 
   // A permanent meeting runs in the workspace room and has no choice of its own: the row reads
   // the room's name instead of offering a list.
-  $: scheduledRoom = rooms.find((it) => it._id === love.ids.ScheduledRoom)
 
   // Labels are translated here, not in the menu: the menu takes one `params` for every item, so a
   // plural label lost its number and came out as a raw string id.
@@ -764,40 +764,37 @@
       {/if}
     </Section>
 
-    <Section label={calendar.string.Where} icon={ui.icon.DoorOpen} level={3}>
-      {#if !isRecurring}
-        <SettingRow label={love.string.MeetingRoom}>
-          <div class="meeting__field">
-            <Dropdown
-              items={roomItems}
-              selected={room}
-              placeholder={love.string.Room}
-              size="medium"
-              kind="secondary"
-              fullWidth
-              withSearch={roomItems.length > 8}
+    {#if !isRecurring || permanent !== undefined}
+      <Section label={calendar.string.Where} icon={ui.icon.DoorOpen} level={3}>
+        {#if !isRecurring}
+          <SettingRow label={love.string.MeetingRoom}>
+            <div class="meeting__field">
+              <Dropdown
+                items={roomItems}
+                selected={room}
+                placeholder={love.string.Room}
+                size="medium"
+                kind="secondary"
+                fullWidth
+                withSearch={roomItems.length > 8}
+                disabled={!canEdit}
+                on:selected={(event) => (room = event.detail)}
+              />
+            </div>
+          </SettingRow>
+        {/if}
+        {#if permanent !== undefined}
+          <SettingRow label={love.string.ShowInCalendar} let:labelId>
+            <Toggle
+              aria-labelledby={labelId}
+              checked={inCalendar ?? true}
               disabled={!canEdit}
-              on:selected={(event) => (room = event.detail)}
+              on:change={(event) => (inCalendar = event.detail)}
             />
-          </div>
-        </SettingRow>
-      {:else if scheduledRoom !== undefined}
-        <!-- A recurring meeting runs in the workspace room: there is nothing to pick. -->
-        <SettingRow label={love.string.Room}>
-          <span class="meeting__value"><Label label={getEmbeddedLabel(scheduledRoom.name)} /></span>
-        </SettingRow>
-      {/if}
-      {#if permanent !== undefined}
-        <SettingRow label={love.string.ShowInCalendar} let:labelId>
-          <Toggle
-            aria-labelledby={labelId}
-            checked={inCalendar ?? true}
-            disabled={!canEdit}
-            on:change={(event) => (inCalendar = event.detail)}
-          />
-        </SettingRow>
-      {/if}
-    </Section>
+          </SettingRow>
+        {/if}
+      </Section>
+    {/if}
 
     <Section label={calendar.string.Participants} icon={ui.icon.People} level={3}>
       <SettingRow label={calendar.string.Participants}>

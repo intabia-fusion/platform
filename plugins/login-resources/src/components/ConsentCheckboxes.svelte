@@ -5,10 +5,27 @@
 
   export let agreedPersonalData: boolean = false
   export let agreedRules: boolean = false
+  export let agreedGuest: boolean = false
+  export let combined: boolean = false
   export let highlight: boolean = false
   export let compact = false
 
   let personalDatalabel = ''
+  let guestLabel = ''
+  $: if (combined) {
+    void translate(
+      login.string.GuestConsent,
+      {
+        link: getMetadata(login.metadata.PersonalDataUrl),
+        linkLicense: getMetadata(login.metadata.LicenseUrl),
+        linkUserAgreement: getMetadata(login.metadata.UserAgreementUrl),
+        linkConfidential: getMetadata(login.metadata.ConfidentialUrl)
+      },
+      $themeStore.language
+    ).then((res) => {
+      guestLabel = res
+    })
+  }
   $: void translate(
     login.string.AgreedPersonalData,
     { link: getMetadata(login.metadata.PersonalDataUrl) },
@@ -57,30 +74,51 @@
   }
 </script>
 
-<label class="check-label" class:compact>
-  <input
-    type="checkbox"
-    data-testid="checkbox-personal-data"
-    class:invalid={highlight && !agreedPersonalData}
-    bind:checked={agreedPersonalData}
-  />
-  <span class="consent-link" role="presentation" on:click={handleLinkClick} on:keydown={handleLinkKeyDown}>
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    {@html personalDatalabel}
-  </span>
-</label>
-<label class="check-label" class:compact>
-  <input
-    type="checkbox"
-    data-testid="checkbox-rules"
-    class:invalid={highlight && !agreedRules}
-    bind:checked={agreedRules}
-  />
-  <span class="consent-link" role="presentation" on:click={handleLinkClick} on:keydown={handleLinkKeyDown}>
-    <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    {@html rulesLabel}
-  </span>
-</label>
+{#if combined}
+  <label class="check-label" class:compact>
+    <input
+      type="checkbox"
+      data-testid="checkbox-guest-consent"
+      class:invalid={highlight && !agreedGuest}
+      bind:checked={agreedGuest}
+    />
+    <span
+      class="consent-link"
+      data-testid="guest-consent-links"
+      role="presentation"
+      on:click={handleLinkClick}
+      on:keydown={handleLinkKeyDown}
+    >
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      {@html guestLabel}
+    </span>
+  </label>
+{:else}
+  <label class="check-label" class:compact>
+    <input
+      type="checkbox"
+      data-testid="checkbox-personal-data"
+      class:invalid={highlight && !agreedPersonalData}
+      bind:checked={agreedPersonalData}
+    />
+    <span class="consent-link" role="presentation" on:click={handleLinkClick} on:keydown={handleLinkKeyDown}>
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      {@html personalDatalabel}
+    </span>
+  </label>
+  <label class="check-label" class:compact>
+    <input
+      type="checkbox"
+      data-testid="checkbox-rules"
+      class:invalid={highlight && !agreedRules}
+      bind:checked={agreedRules}
+    />
+    <span class="consent-link" role="presentation" on:click={handleLinkClick} on:keydown={handleLinkKeyDown}>
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      {@html rulesLabel}
+    </span>
+  </label>
+{/if}
 
 <style lang="scss">
   .check-label.compact {

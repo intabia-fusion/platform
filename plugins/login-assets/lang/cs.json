@@ -110,6 +110,7 @@
     "SetPasswordLater": "Nastavím heslo později",
     "SetPasswordNow": "Nastavit heslo nyní",
     "AgreedRules": "Souhlasím s <a href=\"{linkLicense}\" target=\"_blank\">Licenční smlouvou</a>, <a href=\"{linkUserAgreement}\" target=\"_blank\">Uživatelskou smlouvou</a> a <a href=\"{linkConfidential}\" target=\"_blank\">Zásadami ochrany osobních údajů</a>",
+    "GuestConsent": "Souhlasím se <a href=\"{link}\" target=\"_blank\">zpracováním osobních údajů</a> a přijímám <a href=\"{linkLicense}\" target=\"_blank\">licenční smlouvu</a>, <a href=\"{linkUserAgreement}\" target=\"_blank\">uživatelskou smlouvu</a> a <a href=\"{linkConfidential}\" target=\"_blank\">zásady ochrany osobních údajů</a>",
     "AgreedPersonalData": "Udělením <a href=\"{link}\" target=\"_blank\">Souhlasu se zpracováním osobních údajů</a>",
     "LoginAsGuest": "Pokračovat jako host",
     "SignUpToCreateWorkspace": "Neexistují žádné pracovní prostory s přístupem pro hosty. Prosím, zaregistrujte se a vytvořte si vlastní.",

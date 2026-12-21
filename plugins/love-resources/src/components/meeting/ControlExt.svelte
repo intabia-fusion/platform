@@ -13,10 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IdMap, Ref } from '@hcengineering/core'
-  import { toIdMap } from '@hcengineering/core'
-  import type { ParticipantInfo, Room, MeetingMinutes } from '@hcengineering/love'
-  import { isOffice } from '@hcengineering/love'
+  import type { Ref } from '@hcengineering/core'
+  import type { ParticipantInfo, Room } from '@hcengineering/love'
+  import { isServiceRoom } from '@hcengineering/love'
   import { getMetadata, translateCB } from '@hcengineering/platform'
   import presentation, { getClient } from '@hcengineering/presentation'
   import { closePopup, eventToHTMLElement, location, showPopup, closeTooltip, themeStore } from '@hcengineering/ui'
@@ -33,51 +32,9 @@
   import { lkIsConnecting, lkSessionConnected } from '../../liveKitClient'
   import RoomPopup from '../RoomPopup.svelte'
   import { currentMeeting, leaveMeeting } from '../../meetings'
+  import { getActiveMeetings, type ActiveRoom } from '../../officeView'
 
   const client = getClient()
-
-  interface ActiveRoom extends Room {
-    participants: ParticipantInfo[]
-    meeting: Ref<MeetingMinutes>
-  }
-
-  function getActiveMeetings (rooms: Room[], infos: ParticipantInfo[], meetings: MeetingMinutes[]): ActiveRoom[] {
-    const roomMap = toIdMap(rooms)
-    const map: IdMap<ActiveRoom> = new Map()
-
-    // Group participants by their meeting to find active meetings
-    const participantsByMeeting = new Map<Ref<MeetingMinutes>, ParticipantInfo[]>()
-    for (const info of infos) {
-      if (info.meeting === undefined) continue
-      const existing = participantsByMeeting.get(info.meeting) ?? []
-      existing.push(info)
-      participantsByMeeting.set(info.meeting, existing)
-    }
-
-    for (const [meetingId, participants] of participantsByMeeting) {
-      if (participants.length === 0) continue
-
-      // Find the meeting to get room info
-      const meeting = meetings.find((m) => m._id === meetingId)
-      if (meeting?.roomId === undefined) continue
-
-      // Skip reception
-      if (meeting.roomId === love.ids.Reception) continue
-
-      const roomObj = roomMap.get(meeting.roomId)
-      if (roomObj === undefined) continue
-
-      const _id = roomObj._id as Ref<ActiveRoom>
-      const active = map.get(_id) ?? { ...roomObj, _id, participants: [], meeting: meetingId }
-      active.participants.push(...participants)
-      map.set(_id, active)
-    }
-
-    const arr = Array.from(map.values()).filter(
-      (r) => !isOffice(r) || r.participants.length > 1 || r.person !== r.participants[0]?.person
-    )
-    return arr
-  }
 
   $: activeMeetings = getActiveMeetings($rooms, $infos, $meetings)
 
@@ -155,7 +112,9 @@
     $myInfo?.meeting !== undefined
       ? ($meetings.find((m) => m._id === $myInfo.meeting)?.roomId as Ref<Room>)
       : $myInfo?.room
-  $: joined = activeMeetings.filter((r) => myRoomAttached === r._id)
+  $: joined = activeMeetings.filter((r) =>
+    isServiceRoom(r) ? r.meeting === $myInfo?.meeting : myRoomAttached === r._id
+  )
 
   // Get busy participants (those in private meetings we don't have access to)
   $: busyParticipants = $infos.filter((info) => $busyPersons.has(info.person) && info.meeting !== undefined)
@@ -192,11 +151,11 @@
   {#if activeMeetings.length > 0}
     <!--    <div class="divider" />-->
     {#each activeMeetings as active}
-      {#await getRoomName(active) then name}
+      {#await getRoomName(active, active.meetingName) then name}
         <RoomButton
           label={name}
           participants={active.participants}
-          active={joined.find((r) => r._id === active._id) != null}
+          active={joined.includes(active)}
           on:click={openRoom(active)}
         />
       {/await}

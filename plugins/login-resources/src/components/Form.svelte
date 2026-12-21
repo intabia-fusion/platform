@@ -58,6 +58,9 @@
   export let isLoading: boolean = false
   export let testId: string | undefined = undefined
   export let proceedDisabled: boolean = false
+  export let splitLayout: boolean = false
+  export let deferInitialValidation: boolean = false
+  let validationStarted = false
   // Optional analytics event for every submit attempt; disabled-button clicks are caught on the wrapper.
   export let submitEvent: string | undefined = undefined
   export let submitEventParams: Record<string, any> = {}
@@ -119,7 +122,7 @@
   let validatedLanguage: string | undefined
   $: if ($themeStore.language != null && $themeStore.language !== '' && $themeStore.language !== validatedLanguage) {
     validatedLanguage = $themeStore.language
-    void validate($themeStore.language)
+    if (!deferInitialValidation || validationStarted) void validate($themeStore.language)
   }
 
   let inAction = false
@@ -141,6 +144,7 @@
   function reportBlockedPress (via: 'click' | 'enter'): void {
     // A press while the request is in flight is impatience, not a dead button.
     if (inAction) return
+    if (deferInitialValidation && (proceedDisabled || consentDisabled)) submitAttempted = true
     const reason =
       proceedDisabled || consentDisabled ? 'consents' : via === 'click' && submitDisabled ? 'invalid' : undefined
     if (reason !== undefined) reportAttempt(via, reason)
@@ -168,8 +172,10 @@
 
   function submit (via: 'click' | 'enter'): void {
     if (inAction) return
+    validationStarted = true
     if (proceedDisabled || consentDisabled) {
       submitAttempted = true
+      if (deferInitialValidation) void validate($themeStore.language)
       return
     }
     void validate($themeStore.language).then((res) => {
@@ -231,6 +237,7 @@
   on:keydown={(evt) => {
     if (evt.key === 'Enter') {
       if (evt.target instanceof Element && evt.target.closest('a') !== null) return
+      if (evt.target instanceof Element && evt.target.closest('[data-form-side]') !== null) return
       evt.preventDefault()
       evt.stopPropagation()
       if (!evt.repeat) {
@@ -248,92 +255,100 @@
   {/if}
   <div class="flex-row-center">
     {#if caption !== undefined}
-      <div class="title"><Label label={caption} /></div>
+      <div class="title" class:split-caption={splitLayout}><Label label={caption} wrap={splitLayout} /></div>
     {/if}
     <slot name="region-selector" />
   </div>
+  <slot name="after-caption" />
   {#if hint !== undefined}
     <div class="intro"><Label label={hint} /></div>
   {/if}
-  <div class="form">
-    {#each fields as field (field.name)}
+  <div class="form" class:split-layout={splitLayout} class:with-caption={caption !== undefined}>
+    {#if splitLayout}<div class="side" data-form-side><slot name="side" /></div>{/if}
+    <div class="form-fields">
+      {#each fields as field (field.name)}
+        <div
+          class={field.short !== undefined && !($deviceInfo.docWidth <= 600) ? 'form-col' : 'form-row'}
+          data-testid={field.testId}
+        >
+          <StylishEdit
+            label={field.i18n}
+            name={field.idOverride ?? field.id}
+            password={field.password}
+            inputmode={field.inputmode}
+            maxLength={field.maxLength}
+            disabled={inAction || field.disabled}
+            bind:value={object[field.name]}
+            on:input={() => {
+              validationStarted = true
+              if (field.name === 'phone') {
+                object[field.name] = formatPhone(object[field.name] ?? '')
+              }
+
+              void validate($themeStore.language)
+            }}
+            on:blur={() => {
+              trim(field.name)
+            }}
+          />
+        </div>
+      {/each}
+      <slot name="after-fields" {submitAttempted} />
+      {#if consentRequired}
+        <div class="form-row">
+          <ConsentCheckboxes
+            bind:agreedPersonalData
+            bind:agreedRules
+            highlight={submitAttempted}
+            compact={consentCompact ?? compact}
+          />
+        </div>
+      {/if}
+      {#if !splitLayout || status.severity !== Severity.OK}
+        <div class="status">
+          <StatusControl {status} />
+        </div>
+      {/if}
+      <slot name="before-submit" />
+
+      <!-- |capture: read the form state at press time, before the button handler starts the request. -->
+      <!-- svelte-ignore a11y-click-events-have-key-events -->
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
       <div
-        class={field.short !== undefined && !($deviceInfo.docWidth <= 600) ? 'form-col' : 'form-row'}
-        data-testid={field.testId}
-      >
-        <StylishEdit
-          label={field.i18n}
-          name={field.idOverride ?? field.id}
-          password={field.password}
-          inputmode={field.inputmode}
-          maxLength={field.maxLength}
-          disabled={inAction || field.disabled}
-          bind:value={object[field.name]}
-          on:input={() => {
-            if (field.name === 'phone') {
-              object[field.name] = formatPhone(object[field.name] ?? '')
-            }
-
-            void validate($themeStore.language)
-          }}
-          on:blur={() => {
-            trim(field.name)
-          }}
-        />
-      </div>
-    {/each}
-    <slot name="after-fields" {submitAttempted} />
-    {#if consentRequired}
-      <div class="form-row">
-        <ConsentCheckboxes
-          bind:agreedPersonalData
-          bind:agreedRules
-          highlight={submitAttempted}
-          compact={consentCompact ?? compact}
-        />
-      </div>
-    {/if}
-    <div class="status">
-      <StatusControl {status} />
-    </div>
-
-    <!-- |capture: read the form state at press time, before the button handler starts the request. -->
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div
-      class="form-row send"
-      data-testid={testId}
-      on:click|capture={() => {
-        reportBlockedPress('click')
-      }}
-    >
-      <FormButton
-        label={action.i18n}
-        kind="contrast"
-        shape="round"
-        size="x-large"
-        width="100%"
-        loading={inAction}
-        disabled={submitDisabled}
-        on:click={(e) => {
-          e.preventDefault()
-          submit('click')
+        class="form-row send"
+        data-testid={testId}
+        on:click|capture={() => {
+          reportBlockedPress('click')
         }}
-      />
-    </div>
-    {#if secondaryButtonLabel !== undefined && secondaryButtonAction}
-      <slot name="before-secondary" />
-      <div class="form-row">
+      >
         <FormButton
-          label={secondaryButtonLabel}
+          label={action.i18n}
+          kind="contrast"
+          shape="round"
+          size="x-large"
           width="100%"
+          loading={inAction}
+          disabled={submitDisabled}
           on:click={(e) => {
             e.preventDefault()
-            secondaryButtonAction?.()
+            submit('click')
           }}
         />
       </div>
-    {/if}
+      {#if secondaryButtonLabel !== undefined && secondaryButtonAction}
+        <slot name="before-secondary" />
+        <div class="form-row">
+          <FormButton
+            label={secondaryButtonLabel}
+            width="100%"
+            on:click={(e) => {
+              e.preventDefault()
+              secondaryButtonAction?.()
+            }}
+          />
+        </div>
+      {/if}
+    </div>
   </div>
   {#if withProviders}
     <Providers />
@@ -364,6 +379,10 @@
       color: var(--login-caption-color, var(--theme-caption-color));
     }
 
+    .title.split-caption {
+      min-width: 0;
+    }
+
     .intro {
       margin-top: 1.25rem;
       color: var(--login-label-color, var(--theme-caption-color));
@@ -377,7 +396,7 @@
       grid-column-end: 3;
     }
 
-    .form {
+    .form-fields {
       background: var(--login-form-bg, transparent);
       padding: var(--login-form-padding, 0);
       border-radius: var(--login-form-border-radius, 0);
@@ -424,7 +443,7 @@
   }
 
   .compact {
-    .form {
+    .form-fields {
       row-gap: 1.25rem;
       margin-top: 1.25rem;
     }
@@ -434,13 +453,50 @@
     }
   }
 
+  .container .form.split-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 2rem;
+
+    .form-fields {
+      grid-column: 1;
+      grid-row: 1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 1rem;
+      margin-top: 0;
+    }
+    .status:empty {
+      display: none;
+    }
+    .side {
+      grid-column: 2;
+      grid-row: 1;
+      min-height: 0;
+    }
+  }
+
+  .container .form.split-layout.with-caption {
+    margin-top: var(--login-form-margin-top, 1.5rem);
+  }
+
+  @media (max-width: 700px) {
+    .container .form.split-layout {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      .side {
+        order: -1;
+      }
+    }
+  }
+
   @media (max-width: 600px) {
     .container {
       // The page scrolls as a whole; clipping here would hide tall forms.
       overflow: visible;
 
       /* Grid stays 2-column: slotted content elsewhere hardcodes a 1/3 span. */
-      .form {
+      .form-fields {
         row-gap: 1rem;
         margin-top: 1rem;
       }

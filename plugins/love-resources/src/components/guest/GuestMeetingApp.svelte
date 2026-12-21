@@ -486,11 +486,20 @@
   }
   $: if (((document.fullscreenElement && !$isFullScreen) || $isFullScreen) && roomEl) checkFullscreen()
   $: updateStyle(lk.numParticipants, withScreenSharing)
+  $: showGuestForm =
+    guestToken != null &&
+    guestToken !== '' &&
+    guestInfo != null &&
+    guestInfo.mode !== 'before' &&
+    guestInfo.mode !== 'after' &&
+    errorMessage == null &&
+    !resolving &&
+    !$lkSessionConnected
 </script>
 
-<LoginAppBase wide={$lkSessionConnected ?? false}>
+<LoginAppBase wide={$lkSessionConnected ?? false} panelWidth={showGuestForm ? '850px' : undefined}>
   <svelte:fragment slot="form-content">
-    {#if $loginTheme.showLoginTitle}
+    {#if $loginTheme.showLoginTitle && ($loginTheme.name !== 'intabia' || !showGuestForm)}
       <div class="center main-heading mb-4">
         <Label
           className="login-label main-heading__label"
@@ -535,23 +544,7 @@
           <GuestControlBar {leaveGuest} {onFullScreen} />
         </div>
       {:else if guestInfo != null}
-        <div>
-          <div class="flex flex-col justify-center fs-title mb-2">
-            {#if guestInfo.workspaceUrl != null && guestInfo.workspaceUrl !== '' && guestInfo.passwordRequired !== true}
-              <div class="message flex flex-row-center justify-center">
-                <Label label={love.string.Meeting} />
-                <div class="p-1">
-                  {guestInfo.title ?? ''}
-                </div>
-                -
-                <div class="p-1">{guestInfo.workspaceUrl}</div>
-              </div>
-            {/if}
-            {#if resolveError}
-              <div class="message" role="alert"><Label label={love.string.Error} />: {resolveError}</div>
-            {/if}
-          </div>
-
+        <div class="guest-form" class:intabia={$loginTheme.name === 'intabia'}>
           <!-- Show join UI (handles name prompt and connecting to LiveKit).
                        We pass workspace info so GuestJoinPopup can persist guest-id / prefill name. -->
           <GuestJoinPopup
@@ -567,7 +560,25 @@
               if (guestInfo != null) guestInfo = { ...guestInfo, ...event.detail }
             }}
             bind:hostRequired
-          />
+          >
+            <svelte:fragment slot="meeting-info">
+              {#if $loginTheme.name !== 'intabia' || (guestInfo.workspaceUrl != null && guestInfo.workspaceUrl !== '' && guestInfo.passwordRequired !== true) || (resolveError != null && resolveError !== '')}
+                <div class="flex flex-col justify-center fs-title mb-2">
+                  {#if guestInfo.workspaceUrl != null && guestInfo.workspaceUrl !== '' && guestInfo.passwordRequired !== true}
+                    <div class="message flex flex-row-center justify-center">
+                      <Label label={love.string.Meeting} />
+                      <div class="p-1">{guestInfo.title ?? ''}</div>
+                      -
+                      <div class="p-1">{guestInfo.workspaceUrl}</div>
+                    </div>
+                  {/if}
+                  {#if resolveError}
+                    <div class="message" role="alert"><Label label={love.string.Error} />: {resolveError}</div>
+                  {/if}
+                </div>
+              {/if}
+            </svelte:fragment>
+          </GuestJoinPopup>
         </div>
       {/if}
     {:else if resolvingShortLink}
@@ -584,6 +595,9 @@
 </LoginAppBase>
 
 <style lang="scss">
+  .guest-form.intabia :global(form.container) {
+    padding-top: 1.25rem !important;
+  }
   .error {
     font-weight: 500;
     font-size: 1.5rem;

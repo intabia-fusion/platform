@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
   import type { Room } from '@hcengineering/love'
-  import love from '@hcengineering/love'
+  import love, { isServiceRoom } from '@hcengineering/love'
   import type { WithLookup } from '@hcengineering/core'
   import type { ObjectPresenterType } from '@hcengineering/view'
   import { getEmbeddedLabel } from '@hcengineering/platform'
@@ -37,7 +37,7 @@
   })
 </script>
 
-{#if value}
+{#if value && !isServiceRoom(value)}
   {#if inline}
     <ObjectMention object={value} {disabled} />
   {:else if type === 'link'}

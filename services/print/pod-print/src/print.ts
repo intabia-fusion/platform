@@ -64,32 +64,32 @@ export async function print (ctx: MeasureContext, url: string, options?: PrintOp
   const browser = await getBrowser()
   const page = await browser.newPage()
 
-  page
-    .on('pageerror', (err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err)
-      ctx.warn('pageerror', { message })
-    })
-    .on('requestfailed', (request) => {
-      ctx.warn('requestfailed', { url: request.url(), errorText: request.failure()?.errorText })
-    })
-    .on('console', (message) => {
-      const type = message.type()
-      if (type === 'error') {
-        ctx.error(`${message.text()}`)
-      }
-    })
-
-  await page.setViewport(viewport)
-
-  // NOTE: Issues opened with a guest link worked fine only with networkidle0 here and
-  // waitForNetworkIdle 1000 afterwards. Also tried 700 but sometimes it was not enough.
-  await page.goto(url, {
-    waitUntil: ['domcontentloaded', 'networkidle0']
-  })
-
   let res: Uint8Array | undefined
 
   try {
+    page
+      .on('pageerror', (err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err)
+        ctx.warn('pageerror', { message })
+      })
+      .on('requestfailed', (request) => {
+        ctx.warn('requestfailed', { url: request.url(), errorText: request.failure()?.errorText })
+      })
+      .on('console', (message) => {
+        const type = message.type()
+        if (type === 'error') {
+          ctx.error(`${message.text()}`)
+        }
+      })
+
+    await page.setViewport(viewport)
+
+    // NOTE: Issues opened with a guest link worked fine only with networkidle0 here and
+    // waitForNetworkIdle 1000 afterwards. Also tried 700 but sometimes it was not enough.
+    await page.goto(url, {
+      waitUntil: ['domcontentloaded', 'networkidle0']
+    })
+
     if (kind === 'pdf') {
       await page.emulateMediaType('print')
       await waitForPrintLayout(page)

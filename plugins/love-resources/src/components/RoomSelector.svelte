@@ -54,7 +54,8 @@
       .filter(notEmpty)
   )
   $: selectedRoom = $rooms.find((p) => p._id === value)
-  $: selected = selectedRoom !== undefined ? makeRoomItem(selectedRoom, true) : undefined
+  $: selected =
+    selectedRoom !== undefined && !isServiceRoom(selectedRoom) ? makeRoomItem(selectedRoom, true) : undefined
 
   function makeRoomItem (room: Room, forSelected: boolean): { _id: string, label: string } {
     const item = { _id: room._id, label: room.name }

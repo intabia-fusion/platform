@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,7 +15,7 @@
 -->
 <script lang="ts">
   import aiBot from '@hcengineering/ai-bot'
-  import { EditBox, Label } from '@hcengineering/ui'
+  import { closePanel, EditBox, Label, panelstore } from '@hcengineering/ui'
   import { Button } from '@hcengineering/ui/kit'
   import type { Room } from '@hcengineering/love'
   import {
@@ -55,6 +56,10 @@
 
   let connecting = false
 
+  $: if (isServiceRoom(object) && $panelstore.panel?._id === object._id) {
+    closePanel()
+  }
+
   onMount(() => {
     const ignoreKeys = ['name']
     if (!canOpenRoomSettings(getCurrentAccount(), getMetadata(aiBot.metadata.EndpointURL) ?? '')) {
@@ -74,7 +79,7 @@
   }
 
   async function connect (): Promise<void> {
-    if ($connectingToMeeting) return
+    if ($connectingToMeeting || isServiceRoom(object)) return
     const mm = pickRoomMeeting(object._id, get(meetings))
     if (mm !== undefined) {
       await joinMeeting(mm)
@@ -156,32 +161,34 @@
 
 <!-- data-id: the MeetingMinutes page carries its own `meeting-connect`, so tests need to say which
      Connect they mean - the one on the floor's room panel is this one. -->
-<div class="flex flex-col" data-id="room-panel">
-  <div class="flex flex-row">
-    <div class="flex flex-grow space-between gap-2 mb-4">
-      <div class="name">
-        <EditBox disabled={true} placeholder={love.string.Room} bind:value={roomName} focusIndex={1} />
-      </div>
-
-      {#if !isLockedByPrivateMeeting && showConnectionButton(object, connecting, $lkSessionConnected, $infos, $myOffice, $currentRoom, getCurrentAccount().role) && connectLabel != null}
-        <div data-id="meeting-connect">
-          <Button label={connectLabel} size="large" kind="primary" on:click={connect} loading={connecting} />
+{#if !isServiceRoom(object)}
+  <div class="flex flex-col" data-id="room-panel">
+    <div class="flex flex-row">
+      <div class="flex flex-grow space-between gap-2 mb-4">
+        <div class="name">
+          <EditBox disabled={true} placeholder={love.string.Room} bind:value={roomName} focusIndex={1} />
         </div>
-      {/if}
-      <RoomKnock {object} bind:locked={isLockedByPrivateMeeting} />
+
+        {#if !isLockedByPrivateMeeting && showConnectionButton(object, connecting, $lkSessionConnected, $infos, $myOffice, $currentRoom, getCurrentAccount().role) && connectLabel != null}
+          <div data-id="meeting-connect">
+            <Button label={connectLabel} size="large" kind="primary" on:click={connect} loading={connecting} />
+          </div>
+        {/if}
+        <RoomKnock {object} bind:locked={isLockedByPrivateMeeting} />
+      </div>
     </div>
-  </div>
-  {#if object != null && roomInfos.length > 0}
-    <div class="room-preview">
-      <RoomPreview room={object} info={roomInfos} preview />
-    </div>
-  {/if}
-  {#if isOffice(object) && object.person === null}
-    <!-- An office is a seat of a person: with nobody in it there is no one to call, and the connect
+    {#if object != null && roomInfos.length > 0}
+      <div class="room-preview">
+        <RoomPreview room={object} info={roomInfos} preview />
+      </div>
+    {/if}
+    {#if isOffice(object) && object.person === null}
+      <!-- An office is a seat of a person: with nobody in it there is no one to call, and the connect
          button stays hidden - so the panel says why instead of looking broken. -->
-    <div class="office-hint" data-id="office-no-owner"><Label label={love.string.OfficeNoOwnerHint} /></div>
-  {/if}
-</div>
+      <div class="office-hint" data-id="office-no-owner"><Label label={love.string.OfficeNoOwnerHint} /></div>
+    {/if}
+  </div>
+{/if}
 
 <style lang="scss">
   .office-hint {

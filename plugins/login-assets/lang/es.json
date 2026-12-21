@@ -111,6 +111,7 @@
     "SetPasswordLater": "Estableceré una contraseña más tarde",
     "SetPasswordNow": "Establecer contraseña ahora",
     "AgreedRules": "Acepto el <a href=\"{linkLicense}\" target=\"_blank\">Acuerdo de Licencia</a>, el <a href=\"{linkUserAgreement}\" target=\"_blank\">Acuerdo de Usuario</a> y la <a href=\"{linkConfidential}\" target=\"_blank\">Política de Privacidad</a>",
+    "GuestConsent": "Consiento el <a href=\"{link}\" target=\"_blank\">tratamiento de datos personales</a> y acepto el <a href=\"{linkLicense}\" target=\"_blank\">Acuerdo de licencia</a>, el <a href=\"{linkUserAgreement}\" target=\"_blank\">Acuerdo de usuario</a> y la <a href=\"{linkConfidential}\" target=\"_blank\">Política de privacidad</a>",
     "AgreedPersonalData": "Doy mi <a href=\"{link}\" target=\"_blank\">Consentimiento para el procesamiento de datos personales</a>",
     "LoginAsGuest": "Continuar como invitado",
     "SignUpToCreateWorkspace": "No hay espacios de trabajo con acceso de invitado. Por favor, regístrese para crear el suyo.",
