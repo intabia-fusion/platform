@@ -123,6 +123,7 @@ export async function generateLocation (loc: Location, id: Ref<Document>): Promi
   const workspace = loc.path[1] ?? ''
 
   return {
+    returnToPreviousPanel: true,
     loc: {
       path: [appComponent, workspace],
       fragment: getPanelURI(document.component.EditDoc, doc._id, doc._class, 'content')

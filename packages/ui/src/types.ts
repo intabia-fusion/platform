@@ -35,6 +35,8 @@ export interface Location {
 export interface ResolvedLocation {
   loc: Location
   defaultLocation: Location
+  /** Restore the underlying page and panel when the resolved panel is closed. */
+  returnToPreviousPanel?: boolean
 }
 
 /**
