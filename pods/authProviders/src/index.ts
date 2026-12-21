@@ -1,3 +1,17 @@
+//
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 import Koa from 'koa'
 import passport from 'koa-passport'
 import Router from 'koa-router'
@@ -5,6 +19,7 @@ import session from 'koa-session'
 import { registerGithub } from './github'
 import { registerGoogle } from './google'
 import { registerOpenid } from './openid'
+import { registerVk, registerYandex } from './oauth'
 import { registerToken } from './token'
 import { BrandingMap, MeasureContext } from '@hcengineering/core'
 import { type AccountDB } from '@hcengineering/account'
@@ -110,7 +125,7 @@ export function registerProviders (
   })
 
   const res: ProviderInfo[] = []
-  const providers: AuthProvider[] = [registerGoogle, registerGithub, registerOpenid]
+  const providers: AuthProvider[] = [registerGoogle, registerGithub, registerOpenid, registerVk, registerYandex]
   for (const provider of providers) {
     const value = provider(ctx, passport, router, accountsUrl, db, frontUrl, brandings, signUpDisabled)
     if (value !== undefined) res.push(value)

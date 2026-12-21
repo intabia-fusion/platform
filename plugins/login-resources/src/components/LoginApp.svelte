@@ -28,6 +28,7 @@
   } from '@hcengineering/ui'
   import { onDestroy, onMount } from 'svelte'
   import Auth from './Auth.svelte'
+  import Label from './internal/Label.svelte'
   import Confirmation from './Confirmation.svelte'
   import ConfirmationSend from './ConfirmationSend.svelte'
   import LoginLink from './LoginLink.svelte'
@@ -62,6 +63,7 @@
   const useOTP = getMetadata(presentation.metadata.UseOTP) === true
   let navigateUrl: string | undefined
   let resumedOnboarding = false
+  let providerError: string | undefined
 
   onDestroy(location.subscribe(updatePageLoc))
 
@@ -71,6 +73,7 @@
       navigate({ path: ['admin'] }, true)
       return
     }
+    providerError = loc.query?.providerError ?? undefined
     const token = getMetadata(presentation.metadata.Token)
     if (['recovery', 'create-password'].includes(loc.path[1] ?? '')) {
       navigate({ path: ['login', 'password'] }, true)
@@ -149,6 +152,11 @@
 
 <LoginAppBase>
   <svelte:fragment slot="form-content">
+    {#if providerError === 'failed' || providerError === 'cancelled'}
+      <div role="status" class="provider-error">
+        <Label label={providerError === 'cancelled' ? login.string.OAuthCancelled : login.string.OAuthFailed} wrap />
+      </div>
+    {/if}
     {#if page === 'login' || page === 'login-password'}
       {#if localLoginHidden}
         <ProvidersOnlyForm />
@@ -229,6 +237,11 @@
 <style lang="scss">
   @use './themes/intabia.scss';
   @use './themes/huly.scss';
+
+  .provider-error {
+    margin-bottom: 1rem;
+    text-align: center;
+  }
 
   .back-image {
     position: fixed;

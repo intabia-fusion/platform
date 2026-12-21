@@ -1,5 +1,21 @@
+<!--
+//
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+-->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { getCurrentLocation, Loading, navigate, TimeLeft } from '@hcengineering/ui'
   import Label from './internal/Label.svelte'
   import { logIn } from '@hcengineering/workbench'
@@ -21,9 +37,35 @@
   } from '../utils'
   import Form from './Form.svelte'
   import login from '../plugin'
+  import type { IntlString } from '@hcengineering/platform'
 
   let request: LoginInfoRequest | undefined
   let providerConsent: string | undefined
+  let providerLink: { nonce: string, provider: string, stage: string } | undefined
+  let linkForm: HTMLFormElement
+  let linkAction: string
+  let linkData = { code: '' }
+  const linkFields: Field[] = [
+    { id: 'provider_code', name: 'code', i18n: login.string.EnterCode, inputmode: 'tel', maxLength: 6 }
+  ]
+  const accountsUrl = getMetadata(login.metadata.AccountsUrl) ?? ''
+  let linkCode = false
+  let linkMessage: IntlString
+  $: linkCode = providerLink?.stage === 'code' || providerLink?.stage === 'invalid'
+  $: linkMessage =
+    providerLink?.stage === 'invalid'
+      ? login.string.OAuthLinkInvalid
+      : providerLink?.stage === 'sendFailed'
+        ? login.string.OAuthFailed
+        : linkCode
+          ? login.string.OAuthLinkCode
+          : login.string.OAuthLinkPrompt
+  async function submitProviderLink (action: 'send' | 'confirm'): Promise<void> {
+    linkAction = action
+    await tick()
+    linkForm.submit()
+  }
+
   let fields: Field[]
   let status: Status = OK
   $: fields =
@@ -40,6 +82,13 @@
 
   onMount(async () => {
     const location = getCurrentLocation()
+    const nonce = location.query?.providerLink
+    const provider = location.query?.provider
+    const stage = location.query?.stage
+    if (typeof nonce === 'string' && /^[a-f0-9]{64}$/.test(nonce) && (provider === 'vk' || provider === 'yandex')) {
+      providerLink = { nonce, provider, stage: stage ?? 'start' }
+      return
+    }
     const consent = location.query?.providerConsent
     if (typeof consent === 'string' && consent !== '') {
       providerConsent = consent
@@ -104,7 +153,7 @@
         return
       }
 
-      await afterConfirm(true)
+      await afterConfirm(true, getCurrentLocation().query?.navigateUrl ?? undefined)
     }
   }
 
@@ -140,7 +189,35 @@
   let timer: TimeLeft | undefined
 </script>
 
-{#if providerConsent !== undefined}
+{#if providerLink !== undefined}
+  <form
+    bind:this={linkForm}
+    method="post"
+    action={concatLink(accountsUrl, `/auth/${providerLink.provider}/link`)}
+    hidden
+  >
+    <input type="hidden" name="nonce" value={providerLink.nonce} />
+    <input type="hidden" name="action" value={linkAction} />
+    <input type="hidden" name="code" value={linkCode ? linkData.code : ''} />
+  </form>
+  <div role="status"><Label label={linkMessage} wrap /></div>
+  <Form
+    caption={login.string.OAuthLinkTitle}
+    {status}
+    fields={linkCode ? linkFields : []}
+    bind:object={linkData}
+    action={{
+      i18n: linkCode ? login.string.ConfirmCode : login.string.GetCode,
+      func: async () => {
+        await submitProviderLink(linkCode ? 'confirm' : 'send')
+      }
+    }}
+    secondaryButtonLabel={linkCode ? login.string.ResendCode : undefined}
+    secondaryButtonAction={() => {
+      void submitProviderLink('send')
+    }}
+  />
+{:else if providerConsent !== undefined}
   <Form caption={login.string.SignUp} {status} fields={[]} object={{}} action={providerConsentAction} consentRequired />
 {:else if status?.code === platform.status.TokenExpired}
   <span class="text ml-8">

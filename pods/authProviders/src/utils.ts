@@ -218,12 +218,21 @@ export async function handleProviderAuth (
       await recordAccountAccess(measureCtx, db, loginInfo.account, accessMeta(request), providerType)
       const origin = concatLink(branding?.front ?? frontUrl, '/login/auth')
       const queryObj: any = { token: loginInfo.token }
+      if (state.navigateUrl !== undefined) {
+        try {
+          // The frontend supplies a serialized location, which may already be URI-encoded.
+          queryObj.navigateUrl = state.navigateUrl.startsWith('{')
+            ? state.navigateUrl
+            : decodeURIComponent(state.navigateUrl)
+        } catch {
+          // A malformed destination must not interrupt login.
+        }
+      }
       if (state.autoJoin === true) {
         queryObj.autoJoin = state.autoJoin
       }
       if (state.autoJoin === true || (loginInfo.onboarding != null && loginInfo.onboarding.stage !== 'complete')) {
         queryObj.inviteId = loginInfo.inviteId ?? state.inviteId
-        queryObj.navigateUrl = state.navigateUrl
       }
 
       const query = encodeURIComponent(qs.stringify(queryObj))

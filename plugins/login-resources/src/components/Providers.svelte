@@ -1,3 +1,19 @@
+<!--
+//
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+-->
 <script lang="ts">
   import { concatLink } from '@hcengineering/core'
   import platform, { getMetadata } from '@hcengineering/platform'
@@ -13,6 +29,8 @@
   import Github from './icons/Github.svelte'
   import Google from './icons/Google.svelte'
   import OpenId from './icons/OpenId.svelte'
+  import VkId from './icons/VkId.svelte'
+  import YandexId from './icons/YandexId.svelte'
 
   export let disabled = false
 
@@ -22,10 +40,12 @@
     displayName?: string
   }
 
-  const providerMap: Record<string, AnySvelteComponent> = {
+  const providerMap: Record<string, AnySvelteComponent | undefined> = {
     google: Google,
     github: Github,
-    openid: OpenId
+    openid: OpenId,
+    vk: VkId,
+    yandex: YandexId
   }
 
   let enabledProviders: Provider[] = []
@@ -33,12 +53,9 @@
   onMount(() => {
     if (getMetadata(platform.metadata.DevModel) !== true) {
       void getProviders().then((res: ProviderInfo[]) => {
-        enabledProviders = res.map((provider) => {
+        enabledProviders = res.flatMap((provider) => {
           const component = providerMap[provider.name]
-          return {
-            ...provider,
-            component
-          }
+          return component === undefined ? [] : [{ ...provider, component }]
         })
       })
     } else {
@@ -64,18 +81,28 @@
     const autoJoin = location.query?.autoJoin !== undefined
     const navigateUrl = location.query?.navigateUrl
     const accountsUrl = getMetadata(login.metadata.AccountsUrl) ?? ''
-    let path = `/auth/${provider.name}`
+    const supportsReturnContext = provider.name === 'vk' || provider.name === 'yandex'
+    const query = new URLSearchParams()
+    if (supportsReturnContext) {
+      query.set('entry', location.path[1] ?? 'login')
+    }
     if (inviteId != null) {
-      path += `?inviteId=${inviteId}`
+      query.set('inviteId', inviteId)
       if (autoJoin) {
-        path += '&autoJoin'
-      }
-      if (navigateUrl != null) {
-        path += `&navigateUrl=${navigateUrl}`
+        query.set('autoJoin', '')
+        if (supportsReturnContext) {
+          const firstName = location.query?.firstName
+          const lastName = location.query?.lastName
+          if (firstName != null) query.set('firstName', firstName)
+          if (lastName != null) query.set('lastName', lastName)
+        }
       }
     }
+    if (navigateUrl != null && (inviteId != null || supportsReturnContext)) {
+      query.set('navigateUrl', navigateUrl)
+    }
 
-    return concatLink(accountsUrl, path)
+    return concatLink(accountsUrl, `/auth/${provider.name}${query.size > 0 ? '?' + query.toString() : ''}`)
   }
 
   function handleProviderClick (provider: Provider): void {
@@ -91,27 +118,31 @@
 
 {#if enabledProviders.length > 0}
   <div class="container">
-    <Label label={login.string.SignInVia} />
-    {#each enabledProviders as provider}
-      <a
-        class="provider-icon"
-        href={disabled ? undefined : getLink(provider)}
-        aria-disabled={disabled}
-        tabindex={disabled ? -1 : undefined}
-        title={provider.displayName ?? provider.name}
-        on:click={(event) => {
-          if (disabled) event.preventDefault()
-          else handleProviderClick(provider)
-        }}
-      >
-        <span aria-hidden="true"><svelte:component this={provider.component} /></span>
-        <Label
-          className="visually-hidden"
-          label={login.string.ContinueWith}
-          params={{ provider: provider.displayName ?? provider.name }}
-        />
-      </a>
-    {/each}
+    <span class="provider-caption"><Label label={login.string.SignInVia} /></span>
+    <div class="provider-buttons">
+      {#each enabledProviders as provider}
+        <a
+          class="provider-icon"
+          class:vk-button={provider.name === 'vk'}
+          class:yandex-button={provider.name === 'yandex'}
+          href={disabled ? undefined : getLink(provider)}
+          aria-disabled={disabled}
+          tabindex={disabled ? -1 : undefined}
+          title={provider.displayName ?? provider.name}
+          on:click={(event) => {
+            if (disabled) event.preventDefault()
+            else handleProviderClick(provider)
+          }}
+        >
+          <span class="provider-art" aria-hidden="true"><svelte:component this={provider.component} /></span>
+          <Label
+            className="visually-hidden"
+            label={login.string.ContinueWith}
+            params={{ provider: provider.displayName ?? provider.name }}
+          />
+        </a>
+      {/each}
+    </div>
   </div>
 {/if}
 
@@ -122,7 +153,20 @@
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    column-gap: 0.25rem;
+    row-gap: 0.125rem;
+  }
+
+  .provider-caption {
+    margin-inline-end: 0.25rem;
+  }
+
+  .provider-buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 0.125rem 0.25rem;
   }
 
   .provider-icon {
@@ -135,8 +179,12 @@
     color: var(--login-content-color, var(--theme-content-color));
     text-decoration: none;
 
-    &:hover,
     &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+
+    &:hover {
       background: var(--theme-button-hovered);
     }
 
@@ -144,6 +192,37 @@
       opacity: 0.5;
       cursor: not-allowed;
     }
+  }
+
+  .vk-button {
+    box-sizing: border-box;
+    width: 64px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    background: #fff;
+
+    &:hover {
+      background: #f5f5f7;
+    }
+  }
+
+  .yandex-button {
+    border-radius: 12px;
+
+    &:hover {
+      background: transparent;
+    }
+
+    .provider-art {
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  .provider-art {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
   }
 
   .provider-icon :global(.visually-hidden) {

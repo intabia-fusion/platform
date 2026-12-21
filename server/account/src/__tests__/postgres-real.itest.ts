@@ -1,3 +1,17 @@
+//
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
 /**
  * A set of tests against a real database, once per flavor configured in realDbFlavors.
  */
@@ -6,7 +20,7 @@ import { AccountRole, generateUuid, SocialIdType, type AccountUuid, type PersonI
 import { shutdownPostgres, type PostgresClientReference } from '@hcengineering/postgres'
 import { type PostgresAccountDB } from '../collections/postgres/postgres'
 import { SubscriptionStatus, SubscriptionType, type SocialId } from '../types'
-import { createAccount, normalizeValue } from '../utils'
+import { createAccount, loginOrSignUpWithProvider, normalizeValue } from '../utils'
 import { clearTables, openRealDb, realDbFlavors } from './realDbFlavors'
 
 jest.setTimeout(90000)
@@ -720,6 +734,105 @@ describe.each(realDbFlavors)('real-account [$flavor]', ({ flavor, adminUri, dbUr
       firstName: 'Pavel',
       role: AccountRole.Guest,
       email: undefined
+    })
+  })
+  it('accepts a named invitation on the original OAuth account after verifying the invited address', async () => {
+    const ctx = { info: jest.fn(), error: jest.fn() } as any
+    const socialId = { type: SocialIdType.YANDEX, value: '7301225' }
+    const original = await loginOrSignUpWithProvider(
+      ctx,
+      accountDb,
+      null,
+      undefined,
+      'Anna',
+      'Smith',
+      socialId,
+      false,
+      true
+    )
+    if (original === null) throw new Error('Expected an OAuth account')
+    const email = 'named-oauth@example.com'
+    const workspace = await accountDb.createWorkspace(
+      { name: 'Named OAuth invite', url: 'named-oauth-invite', allowGuestSignUp: true, allowReadOnlyGuest: true },
+      { isDisabled: false, mode: 'active', versionMajor: 0, versionMinor: 7, versionPatch: 0 }
+    )
+    const inviteId = await accountDb.invite.insertOne({
+      email,
+      workspaceUuid: workspace,
+      expiresOn: Date.now() + 60000,
+      remainingUses: 1,
+      role: AccountRole.User
+    })
+    await expect(accountDb.completeOnboardingInvite(original.account, inviteId, workspace)).resolves.toEqual({
+      result: 'forbidden'
+    })
+
+    const verified = await loginOrSignUpWithProvider(ctx, accountDb, null, email, 'Anna', 'Smith', socialId, true)
+    expect(verified?.account).toBe(original.account)
+    await expect(accountDb.completeOnboardingInvite(original.account, inviteId, workspace)).resolves.toMatchObject({
+      result: 'ok',
+      workspace
+    })
+    expect(await accountDb.getWorkspaceRole(original.account, workspace)).toBe(AccountRole.User)
+  })
+
+  it('creates one account when two OAuth registrations confirm at the same time', async () => {
+    const state = { type: SocialIdType.VK, value: '7301224' }
+    const before = (await accountDb.account.find({})).length
+    const beforeProfiles = (await accountDb.userProfile.find({})).length
+    const beforeEvents = (await accountDb.accountEvent.find({})).length
+    const findOne = accountDb.socialId.findOne.bind(accountDb.socialId)
+    let misses = 0
+    let release!: () => void
+    const bothRead = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const sync = jest.spyOn(accountDb.socialId, 'findOne').mockImplementation(async (filter, client) => {
+      const row = await findOne(filter, client)
+      if (filter.type === state.type && filter.value === state.value && row === null && client === undefined) {
+        misses++
+        if (misses === 2) release()
+        await bothRead
+      }
+      return row
+    })
+    const ctx = { info: jest.fn(), error: jest.fn() } as any
+    try {
+      const signUp = async (): Promise<Awaited<ReturnType<typeof loginOrSignUpWithProvider>>> =>
+        await loginOrSignUpWithProvider(ctx, accountDb, null, undefined, 'OAuth', 'Test', state, false, true)
+      const attempts = await Promise.allSettled([signUp(), signUp()])
+      expect((await accountDb.account.find({})).length - before).toBe(1)
+      expect((await accountDb.userProfile.find({})).length - beforeProfiles).toBe(1)
+      expect((await accountDb.accountEvent.find({})).length - beforeEvents).toBe(1)
+      expect(attempts.map((attempt) => attempt.status)).toEqual(['fulfilled', 'fulfilled'])
+      if (attempts[0].status === 'fulfilled' && attempts[1].status === 'fulfilled') {
+        expect(attempts[0].value?.account).toBeDefined()
+        expect(attempts[0].value?.account).toBe(attempts[1].value?.account)
+      }
+    } finally {
+      sync.mockRestore()
+    }
+  })
+
+  it('requires consent before using an email that was never verified on another account', async () => {
+    const email = 'oauth-unverified@example.com'
+    const original = users[0].uuid
+    await accountDb.socialId.insertOne({ type: SocialIdType.EMAIL, value: email, personUuid: original })
+    const ctx = { info: jest.fn(), error: jest.fn() } as any
+    const key = { type: SocialIdType.VK, value: '7301226' }
+
+    // The provider and the platform have already verified the two credentials at this boundary.
+    const beforeConsent = await loginOrSignUpWithProvider(ctx, accountDb, null, email, 'OAuth', 'User', key, true)
+    expect(beforeConsent?.account).toBeUndefined()
+    expect(await accountDb.socialId.findOne(key)).toBeNull()
+
+    const afterConsent = await loginOrSignUpWithProvider(ctx, accountDb, null, email, 'OAuth', 'User', key, false, true)
+    expect(afterConsent?.account).toBeDefined()
+    expect(afterConsent?.account).not.toBe(original)
+    expect(await accountDb.socialId.findOne(key)).toMatchObject({ personUuid: afterConsent?.account })
+    expect(await accountDb.socialId.findOne({ type: SocialIdType.EMAIL, value: email })).toMatchObject({
+      personUuid: afterConsent?.account,
+      verifiedOn: expect.any(Number)
     })
   })
 })
