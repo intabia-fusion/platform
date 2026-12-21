@@ -17,6 +17,7 @@ import core, {
   AccountRole,
   MeasureMetricsContext,
   systemAccount,
+  TxFactory,
   TxOperations,
   type Client,
   type MeasureContext,
@@ -67,7 +68,8 @@ const hierarchy = (): any => ({
   hasClass: (c: string) => [WF, TR, DUM, FV].includes(c),
   hasMixin: () => false,
   isMixin: () => false,
-  isDerived: (c: string, b: string) => b === core.class.AttachedDoc && [TR, DUM, task.class.Task].includes(c as any)
+  isDerived: (c: string, b: string) =>
+    c === b || (b === core.class.AttachedDoc && [TR, DUM, task.class.Task].includes(c as any))
 })
 
 const base = (id: string, _class: string, extra: Record<string, any> = {}): any => ({
@@ -226,11 +228,11 @@ describe('status merge through the pipeline head', () => {
     mw: Promise<TaskMiddleware>
     batches: Tx[][]
     broadcasts: Tx[][]
-    hooks: { before?: (batch: Tx[]) => void, after?: (ctx: any) => void }
+    hooks: { before?: (batch: Tx[]) => void | Promise<void>, after?: (ctx: any) => void }
   } {
     const batches: Tx[][] = []
     const broadcasts: Tx[][] = []
-    const hooks: { before?: (batch: Tx[]) => void, after?: (ctx: any) => void } = {}
+    const hooks: { before?: (batch: Tx[]) => void | Promise<void>, after?: (ctx: any) => void } = {}
     const head = {
       findAll: async (_ctx: unknown, _class: string, query: Record<string, any>, options?: any) => {
         const found: any = find(data, _class, query, options)
@@ -238,7 +240,7 @@ describe('status merge through the pipeline head', () => {
         return found
       },
       tx: async (ctx: any, batch: Tx[]) => {
-        hooks.before?.(batch)
+        await hooks.before?.(batch)
         batches.push(batch)
         for (const tx of batch) apply(data, tx)
         ctx.contextData.broadcast.txes.push(...batch)
@@ -272,6 +274,27 @@ describe('status merge through the pipeline head', () => {
     // one broadcast per batch, with the txes of that batch and no others
     expect(broadcasts.map(ids)).toEqual(batches.map(ids))
     expect(Math.max(...broadcasts.map((it) => it.length))).toBeLessThanOrEqual(100)
+  })
+
+  it('refuses assignments to the source during finalization and lets other status writes proceed', async () => {
+    const data = docs()
+    const { mw, hooks } = setup(data)
+    const middleware = await mw
+    const factory = new TxFactory(core.account.System)
+    const tx = (status: string): Tx =>
+      factory.createTxUpdateDoc(task.class.Task, 'prj' as any, 't1' as any, { status: status as any })
+    let checked = false
+    hooks.before = async (batch) => {
+      if (!batch.some((item: any) => item.objectClass === task.class.TaskType)) return
+      await expect(middleware.tx(maintainer(), [tx('b')])).rejects.toThrow('The status is being removed')
+      await expect(middleware.tx(maintainer(), [tx('o')])).resolves.toBeDefined()
+      checked = true
+    }
+
+    await expect(middleware.domainRequest(maintainer(), statusMergeDomain, request)).resolves.toMatchObject({
+      value: { ok: true, removed: ['b'] }
+    })
+    expect(checked).toBe(true)
   })
 
   it('announces what a failed merge saved and is finished by the next run', async () => {

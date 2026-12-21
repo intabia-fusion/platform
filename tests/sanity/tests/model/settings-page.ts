@@ -160,7 +160,14 @@ export class SettingsPage extends CommonPage {
   async deleteState (name: string): Promise<void> {
     await this.stateButton(name).click()
     await this.deleteStateButton().click()
-    await this.viewStringDeleteObjectButtonPrimary().click()
+    const confirmation = this.page.locator('div.popup')
+    await expect(
+      confirmation.getByText('The status is not used by any task or workflow.', { exact: true })
+    ).toBeVisible()
+    await this.popupDeleteButton().click()
+    // Removing a status from a task type still requires confirming its replacement.
+    await expect(confirmation.getByText('Will be removed:', { exact: true })).toBeVisible()
+    await this.popupDeleteButton().click()
     // The state panel closes once the state is deleted
     await expect(this.statusNameInput()).toBeHidden()
     await expect(this.stateButton(name)).toHaveCount(0)

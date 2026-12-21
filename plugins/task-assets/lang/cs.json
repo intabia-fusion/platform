@@ -217,6 +217,8 @@
     "MergeConflictSelf": "Přechod \"{name}\" by vedl ze stavu do něj samotného",
     "MergeConflictClash": "Přechod \"{name}\" by kolidoval s přechodem \"{other}\"",
     "MergeConflictTask": "Úkoly ve stavu \"{from}\" nelze přesunout do stavu \"{to}\": workflow takový přechod nemá",
+    "ForceStatusTransfer": "Vynutit přesun",
+    "ForceStatusTransferHint": "Přesunout úkoly bez spuštění přechodu, pokud žádný není dostupný.",
     "StatusReuseHint": "Bude použit existující stav",
     "StatusUsageNone": "Nepoužívá se",
     "StatusOrphansTitle": "Nepřiřazeno k typům projektů ({count})",

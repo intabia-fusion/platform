@@ -217,6 +217,8 @@
     "MergeConflictSelf": "La transizione \"{name}\" porterebbe da uno stato a se stesso",
     "MergeConflictClash": "La transizione \"{name}\" sarebbe in conflitto con la transizione \"{other}\"",
     "MergeConflictTask": "I task nello stato \"{from}\" non possono essere spostati in \"{to}\": il flusso di lavoro non ha questa transizione",
+    "ForceStatusTransfer": "Forza spostamento",
+    "ForceStatusTransferHint": "Sposta le attività senza eseguire una transizione quando non è disponibile.",
     "StatusReuseHint": "Verrà usato uno stato esistente",
     "StatusUsageNone": "Non usato",
     "StatusOrphansTitle": "Non collegati ai tipi di progetto ({count})",

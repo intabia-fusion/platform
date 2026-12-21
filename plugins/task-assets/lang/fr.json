@@ -217,6 +217,8 @@
     "MergeConflictSelf": "La transition \"{name}\" mènerait d'un statut à lui-même",
     "MergeConflictClash": "La transition \"{name}\" entrerait en conflit avec la transition \"{other}\"",
     "MergeConflictTask": "Les tâches au statut \"{from}\" n'ont pas pu passer à \"{to}\" : le flux de travail n'a pas une telle transition",
+    "ForceStatusTransfer": "Forcer le déplacement",
+    "ForceStatusTransferHint": "Déplacer les tâches sans exécuter de transition si aucune n’est disponible.",
     "StatusReuseHint": "Un statut existant sera utilisé",
     "StatusUsageNone": "Non utilisé",
     "StatusOrphansTitle": "Non rattachés aux types de projet ({count})",

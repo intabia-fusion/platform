@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Status } from '@hcengineering/core'
+  import type { Ref, Status } from '@hcengineering/core'
   import type { MergeStatusesResult, ProjectType, TaskType } from '@hcengineering/task'
   import { Label, Modal } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
@@ -25,8 +25,10 @@
   export let sources: Status[]
   export let target: Status
   export let taskTypes: TaskType[]
+  export let taskType: Ref<TaskType> | undefined = undefined
   export let transfer: boolean = false
   export let origin: 'merge' | 'delete' = 'merge'
+  export let onBusyChange: ((busy: boolean) => void) | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -36,16 +38,24 @@
 
   $: quoted = sources.map((it) => `"${it.name}"`).join(', ')
 
-  async function merge (): Promise<void> {
+  export function canClose (): boolean {
+    return !merging
+  }
+
+  async function merge (forceTaskTransfer = false): Promise<void> {
+    if (merging) return
     merging = true
-    conflicts = []
+    onBusyChange?.(true)
+    if (!forceTaskTransfer) conflicts = []
     failure = undefined
     try {
       const res = await mergeStatuses({
         projectType: type._id,
         target: target._id,
         sources: sources.map((it) => it._id),
-        ...(transfer ? { transfer } : {})
+        ...(taskType !== undefined ? { taskTypes: [taskType] } : {}),
+        ...(transfer ? { transfer } : {}),
+        ...(forceTaskTransfer ? { forceTaskTransfer } : {})
       })
       if (res.ok) {
         dispatch('close', true)
@@ -56,6 +66,7 @@
       failure = err?.message ?? String(err)
     } finally {
       merging = false
+      onBusyChange?.(false)
     }
   }
 </script>
@@ -65,16 +76,28 @@
   label={origin === 'delete' ? task.string.StatusDelete : task.string.MergeStatusesTitle}
   okLabel={origin === 'delete' ? task.string.Delete : task.string.MergeStatuses}
   okKind="negative"
-  okLoading={merging}
+  okLoading={merging && conflicts.length === 0}
   canSave={!merging}
-  okAction={merge}
+  okAction={() => merge()}
   onCancel={() => {
-    dispatch('close')
+    if (canClose()) dispatch('close')
   }}
 >
   <div class="flex-col flex-gap-2">
-    <Label label={task.string.MergeConfirmNote} params={{ sources: quoted }} />
-    <MergeStatusesDetails {type} {sources} {target} {taskTypes} {conflicts} />
+    {#if taskType === undefined}
+      <Label label={task.string.MergeConfirmNote} params={{ sources: quoted }} />
+    {/if}
+    <MergeStatusesDetails
+      {type}
+      {sources}
+      {target}
+      {taskTypes}
+      {taskType}
+      {conflicts}
+      conflictTitle={origin === 'delete' ? task.string.CantStatusDelete : task.string.MergeStatusesFailed}
+      transferring={merging}
+      onForceTransfer={origin === 'delete' ? () => merge(true) : undefined}
+    />
     {#if failure !== undefined}
       <div style="color: var(--global-error-TextColor)">{failure}</div>
     {/if}

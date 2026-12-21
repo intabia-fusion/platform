@@ -136,6 +136,8 @@ export default mergeIds(taskId, task, {
     MergeConflictSelf: '' as IntlString,
     MergeConflictClash: '' as IntlString,
     MergeConflictTask: '' as IntlString,
+    ForceStatusTransfer: '' as IntlString,
+    ForceStatusTransferHint: '' as IntlString,
     MergeStatusesRowAction: '' as IntlString,
     MergeStatusesSameTaskType: '' as IntlString,
     StatusesColumnWorkflows: '' as IntlString,

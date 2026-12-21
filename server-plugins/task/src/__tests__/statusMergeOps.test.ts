@@ -249,6 +249,19 @@ function multi (): FakeClient {
 }
 
 describe('mergeStatuses', () => {
+  it('keeps the source in the task type if another task enters it during the transfer', async () => {
+    const fake = fixture()
+    const derived = fake.asDerived()
+    const write = derived.update.bind(derived)
+    jest.spyOn(derived, 'update').mockImplementation(async (doc, ...args) => {
+      await write(doc, ...args)
+      if (doc._id === 't1') fake.docs.find((item) => item._id === 't2').status = 'b'
+    })
+    await expect(run(fake, { ...params(), transfer: true }, derived)).rejects.toThrow('still use the source status')
+    expect(fake.docs.find((item) => item._id === 'T1').statuses).toContain('b')
+    await expect(run(fake, { ...params(), transfer: true })).resolves.toMatchObject({ ok: true, tasksMoved: 1 })
+  })
+
   it('writes in the agreed order, silent, keeping modifiedOn of tasks only', async () => {
     const fake = fixture()
     const res = await run(fake)
@@ -342,6 +355,40 @@ describe('mergeStatuses', () => {
     // an any-to-target transition makes the move legal
     fake.docs.find((d) => d._id === 'tr1').from = []
     expect((await run(fake)).ok).toBe(true)
+  })
+
+  it('guards every task on a forced retry and sends the tasks with a planned transition first', async () => {
+    const fake = fixture()
+    fake.docs.find((d) => d._id === 'w1').taskType = 'T1'
+    fake.docs.find((d) => d._id === 'prj')[MIXIN] = { workflows: { T1: 'w1' } }
+    fake.docs.push(
+      { _id: 'prj2', _class: task.class.Project, type: 'P', [MIXIN]: { workflows: { T1: 'w2' } } },
+      { _id: 'w2', _class: WF, projectType: 'P', taskType: 'T1' },
+      { _id: 'tr3', _class: TR, attachedTo: 'w2', rank: '1', from: [], to: 'a' },
+      { _id: 't3', _class: task.class.Task, kind: 'T1', status: 'b', space: 'prj2' }
+    )
+
+    expect((await run(fake)).ok).toBe(false)
+    expect(fake.writes).toEqual([])
+    expect(await run(fake, { ...params(), transfer: true, forceTaskTransfer: true })).toMatchObject({
+      ok: true,
+      tasksMoved: 2
+    })
+    const taskWrites = fake.writes.filter((write) => write._class === task.class.Task)
+    expect(taskWrites.map((write) => write.id)).toEqual(['t3', 't1'])
+    expect(taskWrites.every((write) => write.meta.forcedStatusTransfer === true)).toBe(true)
+    expect(taskWrites[1].meta).toMatchObject({ statusTransferFrom: 'b', statusTransferKind: 'T1' })
+    expect(fake.docs.find((doc) => doc._id === 'b')).toBeUndefined()
+  })
+
+  it('still rejects a self-transition before writing on forced deletion', async () => {
+    const fake = fixture()
+    fake.docs.find((d) => d._id === 'tr2').to = 'a'
+    expect(await run(fake, { ...params(), transfer: true, forceTaskTransfer: true })).toMatchObject({
+      ok: false,
+      conflicts: expect.arrayContaining([expect.objectContaining({ kind: 'self' })])
+    })
+    expect(fake.writes).toEqual([])
   })
 
   it('refuses statuses of different categories and unknown targets without writing', async () => {
@@ -559,14 +606,14 @@ describe('mergeStatuses scope', () => {
     expect(fake.docs.some((d) => d._id === 'b')).toBe(true)
   })
 
-  it('rewrites the history of the moved tasks only', async () => {
+  it('rewrites status history of the covered task types only', async () => {
     const fake = multi()
     const doc = (id: string): any => fake.docs.find((d) => d._id === id)
     await run(fake, scoped())
     expect(doc('m1').attributeUpdates.set).toEqual(['a'])
     expect(doc('m3').attributeUpdates.set).toEqual(['b'])
-    expect(doc('m2').attributeUpdates).toEqual({ attrKey: 'status', set: ['a'], prevValue: 'b' })
-    expect(fake.queries.filter((q) => q._class === DUM).map((q) => q.query.attachedTo)).toEqual([{ $in: ['t1'] }])
+    expect(doc('m2').attributeUpdates).toEqual({ attrKey: 'status', set: ['a'], prevValue: 'a' })
+    expect(fake.queries.filter((q) => q._class === DUM).map((q) => q.query.attachedTo)).toEqual([{ $in: ['t1', 't2'] }])
   })
 
   it('maps the order for the covered task types: a listed source stays and the target joins it', async () => {
@@ -598,7 +645,7 @@ describe('mergeStatuses scope', () => {
     expect(doc('prj').defaultIssueStatus).toBe('a')
   })
 
-  it('covering every task type is the same merge, except for the history of tasks that stay', async () => {
+  it('rewrites history for all existing tasks when every task type is covered', async () => {
     const fake = multi()
     const doc = (id: string): any => fake.docs.find((d) => d._id === id)
     expect(await run(fake, scoped(['T1', 'T3']))).toMatchObject({ ok: true, tasksMoved: 2, removed: ['b'], kept: [] })
@@ -606,8 +653,7 @@ describe('mergeStatuses scope', () => {
     expect(doc('T3').statuses).toEqual(['a', 'o'])
     expect(doc('m1').attributeUpdates.set).toEqual(['a'])
     expect(doc('m3').attributeUpdates.set).toEqual(['a'])
-    // t2 did not move: with a scope its history stays as it is
-    expect(doc('m2').attributeUpdates.prevValue).toBe('b')
+    expect(doc('m2').attributeUpdates.prevValue).toBe('a')
   })
 
   it('refuses task types that do not belong to the project type, without writing', async () => {
@@ -620,6 +666,31 @@ describe('mergeStatuses scope', () => {
 })
 
 describe('mergeStatuses history', () => {
+  it('repairs scoped history when a retry finds that the tasks have already moved', async () => {
+    const fake = fixture()
+    const find = (id: string): any => fake.docs.find((doc) => doc._id === id)
+    find('prj')[MIXIN] = { workflows: { T1: 'w1' } }
+    find('w1').taskType = 'T1'
+    const request = { ...params(), taskTypes: ['T1'], forceTaskTransfer: true }
+    await expect(
+      mergeStatuses(
+        {
+          client: fake as unknown as TxOperations,
+          derived: fake.asDerived() as unknown as TxOperations,
+          flush: async () => {
+            if (find('t1').status === 'a') throw new Error('interrupted after tasks')
+          }
+        },
+        request
+      )
+    ).rejects.toThrow('interrupted after tasks')
+    expect(find('t1').status).toBe('a')
+    expect(find('m1').attributeUpdates.set).toEqual(['b'])
+
+    await expect(run(fake, request)).resolves.toMatchObject({ ok: true, tasksMoved: 0, removed: ['b'] })
+    expect(find('m1').attributeUpdates.set).toEqual(['a'])
+  })
+
   it('reads the status messages by pages of _id and rewrites the ones that name a source', async () => {
     const fake = multi()
     const doc = (id: string): any => fake.docs.find((d) => d._id === id)

@@ -4,6 +4,7 @@
 
 ## Diagnosing
 
+- CI `50274367370`, tracker status tests: deleting an unused status from a task type still opens a replacement summary after the first confirmation. A refused rename renders an alert apart from the inline name validation. Both outdated locators failed on all three attempts.
 - CI `43855636060`, `report-time-from-main-view`: все три попытки искали удаленный `.reported-container`; снимки показывали ожидаемое время в объединенной колонке. Проверка привязана к строке задачи и читает факт перед `/`.
 
 - `polls-form.spec.ts`, horizontal drafts: `AppletTile` is 18rem wide. Requiring the whole tile inside the strip gives a false failure when the strip is narrower (Chromium: 288px tile in a 240px strip). After viewport changes, recompute the scroll end on each poll; verify the last tile's right edge is reachable rather than requiring full containment.

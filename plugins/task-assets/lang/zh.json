@@ -217,6 +217,8 @@
     "MergeConflictSelf": "转换 \"{name}\" 将从一个状态指向其自身",
     "MergeConflictClash": "转换 \"{name}\" 将与转换 \"{other}\" 冲突",
     "MergeConflictTask": "状态 \"{from}\" 中的任务无法移动到 \"{to}\":工作流中没有这样的转换",
+    "ForceStatusTransfer": "强制转移",
+    "ForceStatusTransferHint": "对于没有可用工作流转换的任务，直接转移而不执行转换。",
     "StatusReuseHint": "将使用现有状态",
     "StatusUsageNone": "未使用",
     "StatusOrphansTitle": "未关联到项目类型 ({count})",

@@ -31,9 +31,17 @@ export interface MergeStatusesParams {
   sources: Array<Ref<Status>>
   // Delete-with-transfer: a source may have another category and may be outside the project type
   transfer?: boolean
+  // Retry a status deletion by moving tasks that have no matching workflow transition
+  forceTaskTransfer?: boolean
   // Only these task types of the project type take the target in place of the sources, absent: all
   taskTypes?: Array<Ref<TaskType>>
 }
+
+/**
+ * Request-local set of tasks skipped by the workflow middleware after a concurrent change.
+ * @public
+ */
+export const skippedStatusTransfersKey = 'task:skippedStatusTransfers'
 
 /**
  * Domain request served by the transactor: how much of the workspace uses a status.

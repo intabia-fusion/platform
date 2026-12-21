@@ -217,6 +217,8 @@
     "MergeConflictSelf": "\"{name}\" geçişi bir durumdan yine kendisine gidecekti",
     "MergeConflictClash": "\"{name}\" geçişi \"{other}\" geçişiyle çakışacaktı",
     "MergeConflictTask": "\"{from}\" durumundaki görevler \"{to}\" durumuna taşınamadı: iş akışında böyle bir geçiş yok",
+    "ForceStatusTransfer": "Taşımayı zorla",
+    "ForceStatusTransferHint": "Geçiş yoksa görevleri iş akışı geçişi çalıştırmadan taşı.",
     "StatusReuseHint": "Mevcut bir durum kullanılacak",
     "StatusUsageNone": "Kullanılmıyor",
     "StatusOrphansTitle": "Proje türlerine bağlı değil ({count})",

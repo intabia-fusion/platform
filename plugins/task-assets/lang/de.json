@@ -217,6 +217,8 @@
     "MergeConflictSelf": "Der Übergang \"{name}\" würde von einem Status zu sich selbst führen",
     "MergeConflictClash": "Der Übergang \"{name}\" würde mit dem Übergang \"{other}\" kollidieren",
     "MergeConflictTask": "Aufgaben im Status \"{from}\" konnten nicht in den Status \"{to}\" verschoben werden: Der Workflow hat keinen solchen Übergang",
+    "ForceStatusTransfer": "Verschieben erzwingen",
+    "ForceStatusTransferHint": "Aufgaben ohne Übergang verschieben, wenn kein Workflow-Übergang verfügbar ist.",
     "StatusReuseHint": "Ein vorhandener Status wird verwendet",
     "StatusUsageNone": "Nicht verwendet",
     "StatusOrphansTitle": "Keinem Projekttyp zugeordnet ({count})",
