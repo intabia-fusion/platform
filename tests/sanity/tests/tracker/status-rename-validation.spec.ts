@@ -156,6 +156,7 @@ test('status rename validates the saved order instead of the temporary placement
     const orderWarning = page.getByText('The status order differs from the project type', { exact: false })
     const duplicate = page.getByText('A status with this name already exists in this task type', { exact: false })
     const aside = settings.statusEditorAside()
+    const refused = aside.getByRole('alert').filter({ hasText: 'The change was not applied' })
     const original = settings.stateButton('Backlog').filter({ has: page.getByText('Backlog', { exact: true }) })
 
     await settings.stateButton('Backlog').click()
@@ -169,8 +170,12 @@ test('status rename validates the saved order instead of the temporary placement
     await expect.poll(() => merge.release !== undefined).toBe(true)
     await expect(settings.stateButton('Backlogg')).toBeVisible()
     await expect(original).toBeVisible()
-    const validationMessages = await Promise.all([aside.locator('.name-error').count(), orderWarning.count()])
-    expect(validationMessages).toEqual([0, 0])
+    const validationMessages = await Promise.all([
+      aside.locator('.name-error').count(),
+      orderWarning.count(),
+      refused.count()
+    ])
+    expect(validationMessages).toEqual([0, 0, 0])
     await expect(settings.asideFooterButton('Saving...')).toBeDisabled()
 
     // Let the server acknowledge rollback before its broadcasts reach the editor.
@@ -181,11 +186,12 @@ test('status rename validates the saved order instead of the temporary placement
     await expect(settings.stateButton('Backlogg')).toBeVisible()
     await expect(settings.asideFooterButton('Saving...')).toBeDisabled()
     await expect(orderWarning).toHaveCount(0)
+    await expect(refused).toBeHidden()
     rollback.hold = false
     rollback.frames.splice(0).forEach((deliver) => {
       deliver()
     })
-    await expect(aside.locator('.name-error')).toContainText('The change was not applied')
+    await expect(refused).toBeVisible()
     await expect(settings.stateButton('Backlogg')).toHaveCount(0)
     await expect(orderWarning).toHaveCount(0)
 
@@ -218,8 +224,9 @@ test('status rename validates the saved order instead of the temporary placement
     await expect.poll(() => merge.release !== undefined).toBe(true)
     await expect(settings.projectStatusRow('Todo updated')).toBeVisible()
     await expect(aside.locator('.name-error')).toHaveCount(0)
+    await expect(refused).toBeHidden()
     merge.release?.(true)
-    await expect(aside.locator('.name-error')).toContainText('The change was not applied')
+    await expect(refused).toBeVisible()
     await expect(settings.statusNameInput()).toHaveValue('Todo updated')
     await expect(settings.projectStatusRow('Todo updated')).toHaveCount(0)
     await expect(settings.asideFooterButton('Save')).toBeEnabled()
