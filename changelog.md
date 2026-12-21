@@ -2,6 +2,17 @@
 
 Changelog.
 
+## [0.8.88] - 2026-12-21
+
+* 🚀 FEATURES: · FUSIO-1307: Improve meeting scheduling, calendar views and guest entry, including camera preview and consolidated consent ([#715](https://github.com/hcengineering/platform/issues/715)) · FUSIO-1867: Add sign-in and registration with VK ID and Yandex ID ([#713](https://github.com/hcengineering/platform/issues/713)) · FUSIO-649: Allow users to create or reset a password using an email code ([#708](https://github.com/hcengineering/platform/issues/708)) · FUSIO-2013: Show workspace owners recent webhook requests that did not match a rule ([#717](https://github.com/hcengineering/platform/issues/717)) · FUSIO-1978: Record account access operations and show their history in the admin panel ([#712](https://github.com/hcengineering/platform/issues/712))
+* 🐛 BUG FIXES: · FUSIO-1656: Allow status removal with task reassignment and resolve missing workflow transitions with an explicit forced move ([#716](https://github.com/hcengineering/platform/issues/716)) · FUSIO-1759: Restore the original task view after closing a document or navigating back ([#714](https://github.com/hcengineering/platform/issues/714)) · FUSIO-1701: Make copying documents as Markdown more reliable and report success or failure ([#690](https://github.com/hcengineering/platform/issues/690))
+* QA scope ([#715](https://github.com/hcengineering/platform/issues/715)):
+  * Meeting navigation and views: upcoming meetings and long names (FUSIO-1986, FUSIO-1988), unscheduled meeting icon (FUSIO-1993), list grouping and count (FUSIO-2002, FUSIO-2003), saved views (FUSIO-2012).
+  * Scheduling and calendar: time-range labels (FUSIO-1990), year and month views, tooltips and quick creation (FUSIO-1997, FUSIO-1998, FUSIO-1999, FUSIO-2000), multi-day all-day meetings (FUSIO-1996).
+  * Meeting creation and operation: event presenter (FUSIO-1984), schedule toggle and creation dialog (FUSIO-1992, FUSIO-1994), meeting activity text and duration (FUSIO-1995, FUSIO-2001), creator start permissions and button labels (FUSIO-2005, FUSIO-2006), settings dialog (FUSIO-2007), office creation menu (FUSIO-2010).
+  * Guest links: reuse active browser sessions (FUSIO-1991), password errors (FUSIO-2008) and waiting while guests complete the form (FUSIO-2009).
+  * Meeting minutes and filters: PostgreSQL filter query (FUSIO-1920), list colors (FUSIO-1921), room and archive filters (FUSIO-1926, FUSIO-1928), saved views (FUSIO-1927) and guest links for finished meetings (FUSIO-1930).
+
 ## [0.8.87] - 2026-12-16
 
 * 🚀 FEATURES: · FUSIO-1639: Show remaining time on board cards and indicate the sort direction in board settings ([#689](https://github.com/hcengineering/platform/issues/689))
