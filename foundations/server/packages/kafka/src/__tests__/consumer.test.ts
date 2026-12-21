@@ -115,7 +115,7 @@ async function makeConsumer (kind: 'batch' | 'single', onMessage: any, options: 
   mockState.eachBatch = undefined
   mockState.eachMessage = undefined
   mockState.listeners = {}
-  const q = createPlatformQueue(config)
+  const q = createPlatformQueue(config, 'kafkajs')
   const opts = { retryDelay: 0, maxRetryDelay: 1, deadTimeout: 0, ...options }
   const handle =
     kind === 'batch'
@@ -148,7 +148,7 @@ beforeEach(() => {
 
 describe('kafka client', () => {
   it('configures near-infinite retry with exponential backoff', () => {
-    createPlatformQueue(config)
+    createPlatformQueue(config, 'kafkajs')
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { Kafka } = require('kafkajs')
     const cfg = (Kafka as jest.Mock).mock.calls.at(-1)?.[0]
@@ -426,7 +426,7 @@ describe('dead queue watchdog', () => {
 
 describe('missing topics', () => {
   it('creates the missing regional topics before subscribing to all of them', async () => {
-    const q = createPlatformQueue(config)
+    const q = createPlatformQueue(config, 'kafkajs')
     const handle = q.createBatchConsumer(ctx, QueueTopic.Workspace, 'grp', jest.fn(), { regions: ['', 'eu'] })
     await sleep(20)
     expect(mockState.created).toEqual([{ topic: 'eu.workspace', numPartitions: 1 }])
@@ -440,7 +440,7 @@ describe('missing topics', () => {
 
   it('creates a missing own-region topic with its configured partitions', async () => {
     mockState.topics = []
-    const q = createPlatformQueue(config)
+    const q = createPlatformQueue(config, 'kafkajs')
     const handle = q.createConsumer(ctx, QueueTopic.Fulltext, 'grp', jest.fn(), { deadTimeout: 0 })
     await sleep(20)
     expect(mockState.created).toEqual([{ topic: 'fulltext', numPartitions: 5 }])
@@ -450,7 +450,7 @@ describe('missing topics', () => {
 
   it('does not subscribe until a failed topic creation succeeds', async () => {
     mockState.createFails = 1
-    const q = createPlatformQueue(config)
+    const q = createPlatformQueue(config, 'kafkajs')
     const handle = q.createBatchConsumer(ctx, QueueTopic.Workspace, 'grp', jest.fn(), {
       regions: ['', 'eu'],
       deadTimeout: 0
@@ -465,7 +465,7 @@ describe('missing topics', () => {
 
   it('retries when the admin connect fails', async () => {
     mockState.adminConnectFails = 1
-    const q = createPlatformQueue(config)
+    const q = createPlatformQueue(config, 'kafkajs')
     const handle = q.createBatchConsumer(ctx, QueueTopic.Workspace, 'grp', jest.fn(), { deadTimeout: 0 })
     await sleep(250)
     expect(mockConsumer.subscribe).toHaveBeenCalledWith({ topics: ['workspace'], fromBeginning: undefined })

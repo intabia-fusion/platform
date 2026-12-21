@@ -1,0 +1,99 @@
+diff --git a/dist/ajv.js b/dist/ajv.js
+index 5727d90f4695962eec261147860f53240cf1422c..252c1b1327e35a488df70a46427e7d4794d7f54c 100644
+--- a/dist/ajv.js
++++ b/dist/ajv.js
+@@ -1,13 +1,13 @@
+-import { createRequire } from 'node:module';
+-let require;
++import AjvPkg from 'ajv';
++import Ajv2020Module from 'ajv/dist/2020.js';
++const { _, str, stringify } = AjvPkg;
++const Ajv2020 = Ajv2020Module.Ajv2020 ?? Ajv2020Module;
++
+ let instance;
+ const boundMethods = new WeakMap();
+ // The keywords are defined via code, rather than via a validation function, as that is the only form which
+ // can be written in the generated validators.
+ export function createAjv(options = {}) {
+-    require ??= createRequire(import.meta.url);
+-    const { _, str, stringify } = require('ajv');
+-    const { Ajv2020 } = require('ajv/dist/2020.js');
+     const ajv = new Ajv2020({ allErrors: true, coerceTypes: false, strict: true, ...options });
+     ajv.addKeyword({
+         keyword: 'bigint',
+diff --git a/dist/apis/lazy.js b/dist/apis/lazy.js
+index 049e7b45366370691e5cb631fab736a2a8bde0fd..5a72f57acd91a5eed8fc08914b5ba21fc8846c69 100644
+--- a/dist/apis/lazy.js
++++ b/dist/apis/lazy.js
+@@ -1,12 +1,12 @@
+ import { createRequire } from 'node:module';
+ import { apiLoaders, apiPaths } from "./loaders.js";
+ // The sources are TypeScript files, which is how they are run by the tests
+-const extension = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
++const extension = typeof import.meta.url === 'string' && import.meta.url.endsWith('.ts') ? '.ts' : '.js';
+ const loadedApis = new Map();
+ let require;
+ let deprecationWarned = false;
+ function requireCodec(path) {
+-    require ??= createRequire(import.meta.url);
++    require ??= createRequire(typeof import.meta.url === 'string' ? import.meta.url : __filename);
+     return require(path + extension);
+ }
+ // Returns undefined when the codec does not exist or when it can only be loaded asynchronously
+diff --git a/dist/protocol/compression.js b/dist/protocol/compression.js
+index dc7dae8c8d7feec070bdc08dc7363c9dab90f62c..19f41fb597015fd491b70f044f2eeab239241f42 100644
+--- a/dist/protocol/compression.js
++++ b/dist/protocol/compression.js
+@@ -1,5 +1,5 @@
+ import { DynamicBuffer } from '@platformatic/dynamic-buffer';
+-import { lz4Compress, lz4Decompress, snappyCompress, snappyDecompress } from '@platformatic/wasm-utils';
++import { lz4Compress, lz4Decompress, snappyCompress, snappyDecompress } from '@platformatic/wasm-utils/bundled';
+ import zlib from 'node:zlib';
+ import { UnsupportedCompressionError } from "../errors.js";
+ const { gzip, zstdCompressSync, zstdDecompressSync, gzipSync, gunzipSync } = zlib;
+diff --git a/dist/protocol/crc32c.js b/dist/protocol/crc32c.js
+index 14c53e5b41e17ccddd037ef11f49de7feedd33d3..b3fdec8d37fc7193aa68529d39a8777d6afeab36 100644
+--- a/dist/protocol/crc32c.js
++++ b/dist/protocol/crc32c.js
+@@ -1,5 +1,5 @@
+ import { DynamicBuffer } from '@platformatic/dynamic-buffer';
+-import { crc32c as wasmCRC32C } from '@platformatic/wasm-utils';
++import { crc32c as wasmCRC32C } from '@platformatic/wasm-utils/bundled';
+ import { createRequire } from 'node:module';
+ // Based on the work from: https://github.com/tulios/kafkajs/blob/master/src/protocol/recordBatch/crc32C/crc32C.js
+ /* prettier-ignore */
+@@ -75,7 +75,7 @@ export function loadNativeCRC32C() {
+     if (typeof __webpack_require__ !== 'undefined')
+         return null;
+     try {
+-        const require = createRequire(import.meta.url);
++        const require = createRequire(typeof import.meta.url === 'string' ? import.meta.url : __filename);
+         const { crc32c: nativeImplementation } = require('@node-rs/crc32');
+         return function nativeCRC32C(data) {
+             // A Buffer is a Uint8Array already, there is no need to copy it
+diff --git a/dist/protocol/murmur2.js b/dist/protocol/murmur2.js
+index 1849bda787818433d09d5f18b3e106d8251c8b33..f6e79a4f36411ba6ae3974e56bd7487959ca0c18 100644
+--- a/dist/protocol/murmur2.js
++++ b/dist/protocol/murmur2.js
+@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
+ let cache;
+ try {
+     // mnemonist only exposes its single modules to require(), and its main entry point loads all of them
+-    const require = createRequire(import.meta.url);
++    const require = createRequire(typeof import.meta.url === 'string' ? import.meta.url : __filename);
+     const LRUCache = require('mnemonist/lru-cache.js');
+     cache = new LRUCache(1000);
+     /* c8 ignore next 3 - Only reachable when the package is bundled without mnemonist */
+diff --git a/dist/registries/confluent-schema-registry.js b/dist/registries/confluent-schema-registry.js
+index 37b7b689d54aaf17025ba5ae88f1744d2e7a1890..d08ae4b108f5e9ca6073e4d596c4bc95ac40e0e0 100644
+--- a/dist/registries/confluent-schema-registry.js
++++ b/dist/registries/confluent-schema-registry.js
+@@ -6,7 +6,7 @@ import { EMPTY_BUFFER } from "../protocol/definitions.js";
+ import { getCredential } from "../protocol/sasl/utils.js";
+ import { Writer } from "../protocol/writer.js";
+ import { AbstractSchemaRegistry } from "./abstract.js";
+-const require = createRequire(import.meta.url);
++const require = createRequire(typeof import.meta.url === 'string' ? import.meta.url : __filename);
+ const undiciGlobalDispatcherSymbol = /^undici\.globalDispatcher\.(\d+)$/;
+ export function createUndiciAgent(options) {
+     /*

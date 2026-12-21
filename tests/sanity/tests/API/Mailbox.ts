@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { Kafka, logLevel, type ISocketFactoryArgs } from 'kafkajs'
+import { Admin, Consumer, MessagesStreamFallbackModes, MessagesStreamModes } from '@platformatic/kafka'
 import net from 'net'
 
 export interface Letter {
@@ -42,40 +42,75 @@ const topic = process.env.MAILBOX_TOPIC ?? '^(?:[a-z0-9-]+\\.)?notifications(-.*
 const brokerUrl = new URL(`tcp://${broker}`)
 const loopbackBroker = brokerUrl.hostname === 'localhost' || brokerUrl.hostname === '127.0.0.1'
 const socketFactory = loopbackBroker
-  ? ({ onConnect }: ISocketFactoryArgs) => {
-      const socket = new net.Socket()
-      socket.connect({ host: brokerUrl.hostname, port: Number(brokerUrl.port) }, onConnect)
-      return socket
-    }
+  ? ({ signal }: { signal: AbortSignal }) =>
+      net.connect({ host: brokerUrl.hostname, port: Number(brokerUrl.port), signal })
   : undefined
+
+function sleep (ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function resolveTopics (): Promise<string[]> {
+  const admin = new Admin({ clientId: 'sanity-mailbox-admin', bootstrapBrokers: [broker], socketFactory })
+  const matcher = topic.startsWith('^') ? new RegExp(topic) : undefined
+  try {
+    const deadline = Date.now() + 5000
+    while (true) {
+      const all = await admin.listTopics()
+      const matched = all.filter((t) => (matcher !== undefined ? matcher.test(t) : t === topic))
+      if (matched.length > 0) return matched
+      if (Date.now() >= deadline) {
+        throw new Error(`Mailbox topic ${topic} not found at ${broker}`)
+      }
+      await sleep(100)
+    }
+  } finally {
+    await admin.close()
+  }
+}
 
 /** Starts reading at the end of the topic, so open it before the action that sends the letter. */
 export async function openMailbox (): Promise<Mailbox> {
-  const kafka = new Kafka({ clientId: 'sanity-mailbox', brokers: [broker], logLevel: logLevel.NOTHING, socketFactory })
-  const consumer = kafka.consumer({ groupId: `sanity-mailbox-${Date.now()}-${Math.random()}` })
+  const topics = await resolveTopics()
+  const consumer = new Consumer({
+    clientId: 'sanity-mailbox',
+    groupId: `sanity-mailbox-${Date.now()}-${Math.random()}`,
+    bootstrapBrokers: [broker],
+    socketFactory
+  })
   const seen: Letter[] = []
-
+  let stream
   try {
-    await consumer.connect()
+    stream = await consumer.consume({
+      topics,
+      mode: MessagesStreamModes.LATEST,
+      fallbackMode: MessagesStreamFallbackModes.LATEST,
+      autocommit: false
+    })
   } catch (err) {
+    await consumer.close().catch(() => {})
     throw new Error(`Mailbox cannot reach Kafka at ${broker}: ${(err as Error).message}`)
   }
-  await consumer.subscribe({ topics: [topic.startsWith('^') ? new RegExp(topic) : topic], fromBeginning: false })
-  // Latest offsets are fixed at the group join; a letter sent before it would be missed.
-  const joined = new Promise<void>((resolve) =>
-    consumer.on(consumer.events.GROUP_JOIN, () => {
-      resolve()
-    })
-  )
-  await consumer.run({
-    eachMessage: async ({ message }) => {
-      if (message.value == null) return
-      const parsed = JSON.parse(message.value.toString())
-      if (parsed?.type === 'email' && parsed.data != null) seen.push(parsed.data as Letter)
-    }
+  stream.on('data', (message) => {
+    if (message.value == null) return
+    const parsed = JSON.parse(message.value.toString())
+    if (parsed?.type === 'email' && parsed.data != null) seen.push(parsed.data as Letter)
   })
+  const streamError = new Promise<never>((_resolve, reject) => {
+    stream.once('error', reject)
+  })
+  void streamError.catch(() => {})
 
-  await joined
+  // The group joins in consume(); wait until each assigned partition has its starting offset.
+  const deadline = Date.now() + 10000
+  while (stream.offsetsToFetch.size === 0 && stream.offsetsCommitted.size === 0) {
+    if (Date.now() >= deadline) {
+      await stream.close().catch(() => {})
+      await consumer.close().catch(() => {})
+      throw new Error(`Mailbox cannot reach Kafka at ${broker}: offsets were not resolved`)
+    }
+    await sleep(10)
+  }
 
   const letters = (to: string, part?: string): Letter[] =>
     seen.filter((l) => l.to === to && (part === undefined || l.text.includes(part)))
@@ -87,12 +122,13 @@ export async function openMailbox (): Promise<Mailbox> {
       while (Date.now() < end) {
         const found = letters(to, part)
         if (found.length > 0) return found[0]
-        await new Promise((resolve) => setTimeout(resolve, 200))
+        await sleep(200)
       }
       throw new Error(`No letter to ${to} in topic ${topic} at ${broker} within ${timeoutMs}ms`)
     },
     close: async () => {
-      await consumer.disconnect()
+      await stream.close()
+      await consumer.close()
     }
   }
 }

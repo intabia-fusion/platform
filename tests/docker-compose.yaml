@@ -29,6 +29,7 @@ services:
       # Short poll so a scheduled-retry test doesn't wait the 20s prod default.
       - POLL_INTERVAL=2000
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
       # - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
     restart: unless-stopped
@@ -45,6 +46,7 @@ services:
       - SECRET=secret
       - ACCOUNTS_URL=http://account:3003
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
       # Sanity only: lets the SSRF guard deliver to the plain-http mock below.
       - ALLOW_INSECURE_WEBHOOK_HTTP=true
@@ -73,6 +75,7 @@ services:
     environment:
       - DB_URL=${DB_PG_URL}
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
       - ACCOUNTS_URL=http://account:3003
       - STORAGE_CONFIG=${STORAGE_CONFIG}
@@ -219,6 +222,7 @@ services:
     environment:
       - ACCOUNT_PORT=3003
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - SERVER_SECRET=secret
       - ADMIN_EMAILS=admin,${PLATFORM_ADMIN_EMAILS}
       # Dev/testing only: fixed admin-operation OTP code (email delivery is off in tests). NEVER set in prod.
@@ -256,6 +260,7 @@ services:
       - DB_URL=${DB_PG_URL}
       - REGION_CONFIG=/var/cfg/region-config.yaml
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - REGION=
       - ACCOUNTS_URL=http://account:3003
@@ -349,6 +354,7 @@ services:
       - ./branding-test.json:/var/cfg/branding.json
     environment:
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - REGION=
       - SERVER_PORT=3334
       - SERVER_SECRET=secret
@@ -413,6 +419,7 @@ services:
       - DB_URL=${DB_PG_URL}
       - FULLTEXT_DB_URL=http://elastic:9200
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - ELASTIC_INDEX_NAME=local_storage_index
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - REKONI_URL=http://rekoni:4004
@@ -464,6 +471,7 @@ services:
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - FRONT_URL=http://localhost:8083
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
       # - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
       - BRANDING_PATH=/var/cfg/branding.json
@@ -490,6 +498,7 @@ services:
       - DB_URL=${DB_PG_URL}
       - BUCKETS=blobs,eu|http://minio:9000?accessKey=minioadmin&secretKey=minioadmin
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       # - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
     restart: unless-stopped
   media:
@@ -508,6 +517,7 @@ services:
       - SECRET=secret
       - ACCOUNTS_URL=http://account:3003
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
       # - OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
     restart: unless-stopped
@@ -550,6 +560,7 @@ services:
       # not the global minio one (collectDatalakeStats filters by kind === 'datalake').
       - STORAGE_CONFIG=datalake|http://datalake:4031
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - USAGE_UPDATE_INTERVAL=600
       # Sanity tests drive the workspace token window through reset / set-used.
       - ALLOW_TEST_ENDPOINTS=true
@@ -579,6 +590,7 @@ services:
       - PLAN_CONFIG_RATE_LIMIT_MAX=100000
       - PLAN_CONFIG=/var/cfg/plan-config.yaml
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
     volumes:
       - ./plan-config.yaml:/var/cfg/plan-config.yaml:ro
     restart: unless-stopped
@@ -595,6 +607,7 @@ services:
       - SECRET=secret
       - PORT=4042
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
       - ACCOUNTS_URL=http://account:3003
       - FRONT_URL=http://localhost:8083
@@ -657,6 +670,7 @@ services:
       - PENDING_JOIN_TIMEOUT_MS=60000
       - STATS_URL=http://stats:4901
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - QUEUE_REGION=
     restart: unless-stopped
 
@@ -722,6 +736,7 @@ services:
       - MAX_CONTENT_TOKENS=12800
       - MAX_HISTORY_RECORDS=500
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - CHUNK_STORAGE_CONFIG=minio|minio?accessKey=minioadmin&secretKey=minioadmin&rootBucket=ai-bot-chunks-test
       - STATS_URL=http://stats:4901
@@ -741,6 +756,7 @@ services:
       - MINIO_ENDPOINT=minio
       - REGION=
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - STORAGE_CONFIG=${STORAGE_CONFIG}
       - ACCOUNTS_URL=http://account:3003
       - CERTIFICATE_PATH=/var/cfg/certificate.p12
@@ -777,6 +793,7 @@ services:
       - SECRET=secret
       - REGION=
       - QUEUE_CONFIG=${QUEUE_CONFIG}
+      - QUEUE_BACKEND=${QUEUE_BACKEND:-platformatic}
       - STORAGE_CONFIG=${DATALAKE_STORAGE_CONFIG}
       - STATS_URL=http://stats:4901
       - ACCOUNTS_URL=http://account:3003

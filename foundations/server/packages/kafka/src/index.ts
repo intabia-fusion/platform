@@ -25,7 +25,15 @@ import {
   getRegionTopic
 } from '@hcengineering/server-core'
 import { type Admin, CompressionTypes, type Consumer, Kafka, Partitioners, type Producer } from 'kafkajs'
-import type * as tls from 'tls'
+import {
+  type QueueBackend,
+  type QueueConfig,
+  TOPIC_PARTITIONS,
+  intEnv,
+  parseQueueConfig,
+  resolveSubscription
+} from './config'
+export { type QueueBackend, type QueueConfig, parseQueueConfig } from './config'
 
 // Member is out of the group: heartbeat/commit keep failing until kafkajs rejoins, so bail.
 // Any other heartbeat error is transient and should be retried.
@@ -174,29 +182,6 @@ export function startHeartbeatPump (
   }
 }
 
-export interface QueueConfig {
-  postfix: string // a topic prefix to be used do distinguish between staging and production topics in same broker
-  brokers: string[]
-  clientId: string
-  region: string
-
-  ssl?: tls.ConnectionOptions | boolean
-}
-
-/**
- * Query config parser in the form of 'brokers;clientId'
- * brokers are comma separated
- */
-export function parseQueueConfig (config: string, serviceId: string, region: string): QueueConfig {
-  const [brokers, postfix] = config.split(';')
-  return {
-    postfix: postfix ?? '', // Empty by default
-    brokers: brokers.split(','),
-    clientId: serviceId,
-    region
-  }
-}
-
 // Create a kafka topic (resolved name) if missing; tolerant to creation races between services.
 async function ensureKafkaTopic (
   admin: Admin,
@@ -265,25 +250,6 @@ async function ensureTopics (
   }
 }
 
-// Partitions a topic is created with; Tx and OnlineUserTx follow the createTopics argument.
-const TOPIC_PARTITIONS: Record<string, number> = {
-  [QueueTopic.Tx]: 10,
-  [QueueTopic.OnlineUserTx]: 10,
-  [QueueTopic.Fulltext]: 5,
-  [QueueTopic.Workspace]: 1,
-  [QueueTopic.Users]: 1,
-  [QueueTopic.Process]: 1,
-  [QueueTopic.AIQueue]: 10,
-  [QueueTopic.TranscriptionQueue]: 10,
-  [QueueTopic.UserNotifications]: 10,
-  [QueueTopic.HeldNotifications]: 10,
-  [QueueTopic.NotificationQueue]: 2,
-  [QueueTopic.LoveQueue]: 1,
-  [QueueTopic.CrmQueue]: 1,
-  [QueueTopic.BillingUsage]: 1,
-  [QueueTopic.WorkspaceWakeup]: 1
-}
-
 class PlatformQueueImpl implements PlatformQueue {
   consumers: ConsumerHandle[] = []
   // Keyed by the fully resolved kafka topic name (region prefix + postfix applied)
@@ -338,14 +304,7 @@ class PlatformQueueImpl implements PlatformQueue {
     groupId: string,
     regions?: string[]
   ): { topics: string[], groupId: string, partitions: number } {
-    const partitions = TOPIC_PARTITIONS[topic] ?? 1
-    return regions !== undefined && regions.length > 0
-      ? {
-          topics: regions.map((r) => this.topicId(topic, r)),
-          groupId: `${topic}-${groupId}${this.config.postfix ?? ''}`,
-          partitions
-        }
-      : { topics: [this.topicId(topic)], groupId: `${this.topicId(topic)}-${groupId}`, partitions }
+    return resolveSubscription(topic, groupId, this.config.postfix, this.config.region, regions)
   }
 
   createConsumer<T>(
@@ -937,14 +896,20 @@ export function getPlatformQueue (serviceId: string, region?: string): PlatformQ
   return createPlatformQueue(config)
 }
 
-function intEnv (name: string, def: number): number {
-  const raw = process.env[name]
-  if (raw === undefined || raw === '') return def
-  const v = parseInt(raw, 10)
-  return Number.isFinite(v) ? v : def
+function resolveQueueBackend (backend?: QueueBackend): QueueBackend {
+  const value = (backend ?? process.env.QUEUE_BACKEND ?? 'platformatic').toLowerCase()
+  if (value === 'kafkajs' || value === 'platformatic') return value
+  throw new Error(`Unknown QUEUE_BACKEND "${value}", expected "kafkajs" or "platformatic"`)
 }
 
-export function createPlatformQueue (config: QueueConfig): PlatformQueue {
+export function createPlatformQueue (config: QueueConfig, backend?: QueueBackend): PlatformQueue {
+  const client = resolveQueueBackend(backend)
+  if (client === 'platformatic') {
+    // Loaded lazily: @platformatic/kafka is ESM-only and ts-jest runs the default kafkajs unit tests as CJS.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { createPlatformaticQueue } = require('./platformatic') as typeof import('./platformatic')
+    return createPlatformaticQueue(config)
+  }
   console.info({ message: 'Using queue', config })
 
   return new PlatformQueueImpl(

@@ -32,6 +32,7 @@
     "ts-jest": "catalog:",
     "@types/jest": "catalog:",
     "eslint-plugin-svelte": "catalog:",
+    "esbuild": "catalog:",
     "eslint-config-standard": "catalog:",
     "@stylistic/eslint-plugin": "catalog:",
     "@hcengineering/test-containers": "workspace:^0.7.0",
@@ -41,6 +42,7 @@
     "@hcengineering/core": "workspace:^0.7.24",
     "@hcengineering/platform": "workspace:^0.7.19",
     "@hcengineering/server-core": "workspace:^0.7.18",
+    "@platformatic/kafka": "catalog:",
     "kafkajs": "catalog:"
   },
   "repository": "https://github.com/hcengineering/huly.server",
