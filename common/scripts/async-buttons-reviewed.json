@@ -373,9 +373,9 @@
   },
   {
     "file": "plugins/love-resources/src/components/guest/GuestJoinPopup.svelte",
-    "id": "b3a43034c1cf",
+    "id": "bfbe1dac951d",
     "handler": "on:click={() => {",
-    "reason": "synchronous checkbox toggle; the only async side effect (startLocalPreview) already guards re-entry internally"
+    "reason": "The button cancels an in-flight camera request; previewRequest rejects stale streams and startLocalPreview guards re-entry."
   },
   {
     "file": "plugins/love-resources/src/components/MediaPopupItemExt.svelte",

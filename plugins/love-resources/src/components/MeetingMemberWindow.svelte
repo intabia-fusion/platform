@@ -141,7 +141,7 @@
   $: void resolveRoomLabel(isRecurring, rooms, room)
 
   async function resolveRoomLabel (recurring: boolean, all: Room[], own: Ref<Room> | undefined): Promise<void> {
-    const target = recurring ? all.find((it) => it._id === love.ids.ScheduledRoom) : all.find((it) => it._id === own)
+    const target = recurring || own === love.ids.ScheduledRoom ? undefined : all.find((it) => it._id === own)
     if (target === undefined) {
       roomLabel = ''
       return

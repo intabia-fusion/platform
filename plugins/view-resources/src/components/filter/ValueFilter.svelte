@@ -106,7 +106,7 @@
           sort: { modifiedOn: SortingOrder.Descending },
           projection: { [prefix + filter.key.key]: 1 },
           ...(limit !== undefined ? { limit } : {}),
-          showArchived: viewOptions?.hideArchived === false
+          showArchived: filter.key.key === 'archived' || viewOptions?.hideArchived === false
         }
       )
       if (limit !== undefined) {

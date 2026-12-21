@@ -49,7 +49,7 @@
     "UnsetObject": "Сброшено: {object}",
     "UpdatedObject": "Обновлено: {object}",
     "AttributeSetTo": "Поле {name} установлено в {value}",
-    "AttributeSet": "{attribute} установлен на {value}",
+    "AttributeSet": "Поле {attribute} установлено на {value}",
     "AttributeUnset": "Сброшено: {attribute}",
     "AttributeChanged": "Изменено: {attribute}",
     "AttributeValue": "{attribute}: {value}",

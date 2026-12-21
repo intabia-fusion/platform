@@ -14,7 +14,7 @@
 <script lang="ts">
   import type { WithLookup } from '@hcengineering/core'
   import type { Room } from '@hcengineering/love'
-  import { RoomType, isOffice } from '@hcengineering/love'
+  import { RoomType, isOffice, isServiceRoom } from '@hcengineering/love'
   import { Icon } from '@hcengineering/ui'
   import { DocNavLink } from '@hcengineering/view-resources'
 
@@ -48,7 +48,7 @@
   }
 </script>
 
-{#if value}
+{#if value && !isServiceRoom(value)}
   <DocNavLink object={value}>
     <div class="room-list-item flex-row-center flex-gap-2">
       <div class="icon flex-no-shrink">

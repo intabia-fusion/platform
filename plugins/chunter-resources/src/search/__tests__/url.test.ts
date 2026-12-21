@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 import type { Class, Doc, Ref } from '@hcengineering/core'
+import love from '@hcengineering/love'
 
 // Only the pure address helpers are tested: what resolves names from the platform is stubbed out.
 jest.mock('@hcengineering/view-resources', () => ({ getDocIdentifier: jest.fn(), getDocTitle: jest.fn() }))
@@ -135,6 +136,11 @@ describe('filters from a link', () => {
 
   it('drops only the object whose title fails to load', async () => {
     const filters = await filtersFromLink({ in: 'tracker:class:Issue~good,tracker:class:Issue~bad' })
+    expect(filters.attachedTo?.map((o) => o._id)).toEqual(['good'])
+  })
+
+  it('does not restore the service room from a link', async () => {
+    const filters = await filtersFromLink({ in: `love:class:Room~${love.ids.ScheduledRoom},tracker:class:Issue~good` })
     expect(filters.attachedTo?.map((o) => o._id)).toEqual(['good'])
   })
 

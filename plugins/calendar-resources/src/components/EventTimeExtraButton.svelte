@@ -15,18 +15,8 @@
 -->
 <script lang="ts">
   import type { RecurringRule } from '@hcengineering/calendar'
-  import type { TimeZone } from '@hcengineering/ui'
-  import {
-    Button,
-    CheckBox,
-    Icon,
-    Label,
-    TimeZonesPopup,
-    convertTimeZone,
-    eventToHTMLElement,
-    getUserTimezone,
-    showPopup
-  } from '@hcengineering/ui'
+  import { Button } from '@hcengineering/ui'
+  import { Toggle } from '@hcengineering/ui/kit'
   import { createEventDispatcher } from 'svelte'
   import calendar from '../plugin'
   import RRulePresenter from './RRulePresenter.svelte'
@@ -38,89 +28,28 @@
   export let timeZone: string
   export let readOnly: boolean = false
 
-  const myTimezone = getUserTimezone()
-
   const dispatch = createEventDispatcher()
-
-  function showTimezoneSelector (e: MouseEvent) {
-    const timeZones: TimeZone[] = []
-    const tzs: string[] = []
-    if (!Intl.supportedValuesOf) console.log('Your browser does not support Intl.supportedValuesOf().')
-    else for (const timeZone of Intl.supportedValuesOf('timeZone')) tzs.push(timeZone)
-
-    if (tzs.length > 0) tzs.forEach((tz) => timeZones.push(convertTimeZone(tz)))
-    showPopup(
-      TimeZonesPopup,
-      {
-        timeZones,
-        withAdd: false,
-        selected: timeZone,
-        count: 1,
-        reset: null
-      },
-      eventToHTMLElement(e),
-      (result) => {
-        if (result !== undefined) {
-          timeZone = result
-        }
-      }
-    )
-  }
 </script>
 
-{#if !allDay && rules.length === 0 && myTimezone === timeZone}
-  {#if !readOnly}
-    <div class="antiButton ghost x-small sh-no-shape text-11px pl-1 pr-2 pt-1 pb-1 mt-1 ml-5-5 gap-3 w-min">
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div
-        class="overflow-label cursor-pointer"
-        on:click={() => {
-          allDay = true
-          dispatch('allday')
-        }}
-      >
-        <Label label={calendar.string.AllDay} />
-      </div>
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <!-- svelte-ignore a11y-no-static-element-interactions -->
-      <div class="overflow-label cursor-default" on:click={showTimezoneSelector}>
-        <Label label={calendar.string.TimeZone} />
-      </div>
-      {#if !noRepeat}
-        <!-- svelte-ignore a11y-click-events-have-key-events -->
-        <!-- svelte-ignore a11y-no-static-element-interactions -->
-        <div class="overflow-label cursor-pointer" on:click={() => dispatch('repeat')}>
-          <Label label={calendar.string.Repeat} />
-        </div>
-      {/if}
-    </div>
-  {/if}
-{:else}
-  <div class="flex-row-center gap-1-5 mt-1">
-    <CheckBox bind:checked={allDay} kind="primary" on:value={() => dispatch('allday')} readonly={readOnly} />
-    <Button
+<div class="schedule-options">
+  <div class="schedule-option">
+    <Toggle
       label={calendar.string.AllDay}
-      kind="ghost"
-      padding="0 .5rem"
-      justify="left"
+      checked={allDay}
       disabled={readOnly}
-      on:click={() => {
-        if (!readOnly) {
-          allDay = !allDay
-          dispatch('allday')
-        }
+      on:change={(event) => {
+        allDay = event.detail
+        dispatch('allday')
       }}
     />
   </div>
-  <div class="flex-row-center gap-1 mt-1">
-    <Icon icon={calendar.icon.Globe} size="small" fill="var(--theme-dark-color)" />
+  <div class="schedule-option">
     <TimeZoneSelector bind:timeZone disabled={readOnly} />
   </div>
   {#if !noRepeat}
-    <div class="flex-row-center gap-1 mt-1">
-      <Icon icon={calendar.icon.Repeat} size="small" fill="var(--theme-dark-color)" />
+    <div class="schedule-option">
       <Button
+        icon={calendar.icon.Repeat}
         label={rules.length > 0 ? undefined : calendar.string.Repeat}
         kind="ghost"
         padding="0 .5rem"
@@ -136,4 +65,20 @@
       </Button>
     </div>
   {/if}
-{/if}
+</div>
+
+<style lang="scss">
+  .schedule-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+    min-width: 0;
+  }
+  .schedule-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+</style>

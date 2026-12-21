@@ -40,6 +40,7 @@
 
   import { LoginAppBase, loginTheme, Label } from '@hcengineering/login-resources'
   import loginResources from '@hcengineering/login-resources/src/plugin'
+  import { getWorkspaces, restoreSession } from '@hcengineering/login-resources/src/utils'
 
   import { type Room as LKRoom, RoomEvent, type RemoteParticipant } from 'livekit-client'
 
@@ -330,18 +331,34 @@
 
       // Attempt automatic workspace resolve/select if URL is present. Skipped while a password
       // is pending: no meetingId to deep-link into yet, and a member goes through it too.
-      const wsUrl = guestInfo?.workspaceUrl ?? guestInfo?.workspace ?? null
-      if (wsUrl != null && guestInfo?.meetingId !== undefined && guestInfo.passwordRequired !== true) {
+      if (!polling && guestInfo?.workspace != null && guestInfo?.passwordRequired !== true) {
         try {
+          const account = await restoreSession()
+          if (account?.token == null || signal.aborted) return
+          const wsUrl =
+            guestInfo.workspaceUrl ?? (await getWorkspaces()).find((ws) => ws.uuid === guestInfo?.workspace)?.url
+          if (wsUrl == null || signal.aborted) return
           const selectFn = await getResource(login.function.SelectWorkspace)
           if (signal.aborted) return
           const selectResult = await selectFn?.(wsUrl, null, false)
           if (signal.aborted) return
           const [, loginInfo, ok] = selectResult ?? [undefined, null, false]
           // If selection completed successfully and returned login token — perform login/navigation
-          if (ok && loginInfo?.token != null) {
-            const fragment = `view:component:EditDoc|${guestInfo?.meetingId}|love:class:MeetingMinutes|content`
-            navigate({ path: [workbenchId, wsUrl, 'love'], fragment }, true)
+          if (ok && loginInfo?.token != null && loginInfo.workspace === guestInfo.workspace) {
+            const memberResponse = await fetch(`${endpoint}/guestInfo`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loginInfo.token}` },
+              body: JSON.stringify({ token, shortId }),
+              signal
+            })
+            if (!memberResponse.ok || signal.aborted) return
+            const memberInfo = await memberResponse.json()
+            if (memberInfo.permanentMeetingId !== undefined) {
+              navigate({ path: [workbenchId, wsUrl, 'love', 'meetings', memberInfo.permanentMeetingId] }, true)
+            } else if (memberInfo.memberMeetingId !== undefined) {
+              const fragment = `view:component:EditDoc|${memberInfo.memberMeetingId}|love:class:MeetingMinutes|content`
+              navigate({ path: [workbenchId, wsUrl, 'love'], fragment }, true)
+            }
           }
         } catch (err: any) {
           // Swallow error — we'll remain in Public Guest flow
@@ -469,11 +486,20 @@
   }
   $: if (((document.fullscreenElement && !$isFullScreen) || $isFullScreen) && roomEl) checkFullscreen()
   $: updateStyle(lk.numParticipants, withScreenSharing)
+  $: showGuestForm =
+    guestToken != null &&
+    guestToken !== '' &&
+    guestInfo != null &&
+    guestInfo.mode !== 'before' &&
+    guestInfo.mode !== 'after' &&
+    errorMessage == null &&
+    !resolving &&
+    !$lkSessionConnected
 </script>
 
-<LoginAppBase wide={$lkSessionConnected ?? false}>
+<LoginAppBase wide={$lkSessionConnected ?? false} panelWidth={showGuestForm ? '850px' : undefined}>
   <svelte:fragment slot="form-content">
-    {#if $loginTheme.showLoginTitle}
+    {#if $loginTheme.showLoginTitle && ($loginTheme.name !== 'intabia' || !showGuestForm)}
       <div class="center main-heading mb-4">
         <Label
           className="login-label main-heading__label"
@@ -518,23 +544,7 @@
           <GuestControlBar {leaveGuest} {onFullScreen} />
         </div>
       {:else if guestInfo != null}
-        <div>
-          <div class="flex flex-col justify-center fs-title mb-2">
-            {#if guestInfo.workspaceUrl != null && guestInfo.workspaceUrl !== '' && guestInfo.passwordRequired !== true}
-              <div class="message flex flex-row-center justify-center">
-                <Label label={love.string.Meeting} />
-                <div class="p-1">
-                  {guestInfo.title ?? ''}
-                </div>
-                -
-                <div class="p-1">{guestInfo.workspaceUrl}</div>
-              </div>
-            {/if}
-            {#if resolveError}
-              <div class="message" role="alert"><Label label={love.string.Error} />: {resolveError}</div>
-            {/if}
-          </div>
-
+        <div class="guest-form" class:intabia={$loginTheme.name === 'intabia'}>
           <!-- Show join UI (handles name prompt and connecting to LiveKit).
                        We pass workspace info so GuestJoinPopup can persist guest-id / prefill name. -->
           <GuestJoinPopup
@@ -550,7 +560,25 @@
               if (guestInfo != null) guestInfo = { ...guestInfo, ...event.detail }
             }}
             bind:hostRequired
-          />
+          >
+            <svelte:fragment slot="meeting-info">
+              {#if $loginTheme.name !== 'intabia' || (guestInfo.workspaceUrl != null && guestInfo.workspaceUrl !== '' && guestInfo.passwordRequired !== true) || (resolveError != null && resolveError !== '')}
+                <div class="flex flex-col justify-center fs-title mb-2">
+                  {#if guestInfo.workspaceUrl != null && guestInfo.workspaceUrl !== '' && guestInfo.passwordRequired !== true}
+                    <div class="message flex flex-row-center justify-center">
+                      <Label label={love.string.Meeting} />
+                      <div class="p-1">{guestInfo.title ?? ''}</div>
+                      -
+                      <div class="p-1">{guestInfo.workspaceUrl}</div>
+                    </div>
+                  {/if}
+                  {#if resolveError}
+                    <div class="message" role="alert"><Label label={love.string.Error} />: {resolveError}</div>
+                  {/if}
+                </div>
+              {/if}
+            </svelte:fragment>
+          </GuestJoinPopup>
         </div>
       {/if}
     {:else if resolvingShortLink}
@@ -567,6 +595,9 @@
 </LoginAppBase>
 
 <style lang="scss">
+  .guest-form.intabia :global(form.container) {
+    padding-top: 1.25rem !important;
+  }
   .error {
     font-weight: 500;
     font-size: 1.5rem;

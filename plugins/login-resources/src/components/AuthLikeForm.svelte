@@ -12,11 +12,14 @@
   export let firstName: string | undefined = undefined
   export let lastName: string | undefined = undefined
   export let caption: IntlString | undefined = undefined
-  export let proceedDisabled: boolean = true
+  export let proceedDisabled: boolean = false
+  export let splitLayout: boolean = false
+  export let combinedConsent: boolean = false
 
   let status: Status = OK
   let agreedPersonalData: boolean
   let agreedRules: boolean
+  let agreedGuest = false
 
   let fields: Field[]
   $: fields = [
@@ -42,14 +45,46 @@
       }
     }
   }
-
-  $: proceedDisabled = !agreedPersonalData || !agreedRules
 </script>
 
 <slot name="before-form" />
-<Form {caption} {status} {proceedDisabled} {fields} object={formData} {action} ignoreInitialValidation>
-  <div slot="after-fields" class="form-row" let:submitAttempted>
-    <ConsentCheckboxes bind:agreedPersonalData bind:agreedRules highlight={submitAttempted} />
+<Form
+  {caption}
+  {status}
+  proceedDisabled={proceedDisabled || (combinedConsent ? !agreedGuest : !agreedPersonalData || !agreedRules)}
+  {fields}
+  object={formData}
+  {action}
+  {splitLayout}
+  deferInitialValidation={splitLayout}
+  ignoreInitialValidation
+>
+  <svelte:fragment slot="after-caption"><slot name="after-caption" /></svelte:fragment>
+  <svelte:fragment slot="side"><slot name="side" /></svelte:fragment>
+  <div slot="after-fields" class="form-row" class:split-layout={splitLayout} let:submitAttempted>
+    <slot name="before-consents" />
+    <ConsentCheckboxes
+      bind:agreedPersonalData
+      bind:agreedRules
+      bind:agreedGuest
+      combined={combinedConsent}
+      highlight={submitAttempted}
+    />
   </div>
+  <svelte:fragment slot="before-submit"><slot name="after-consents" /></svelte:fragment>
 </Form>
 <slot name="after-form" />
+
+<style>
+  .form-row {
+    grid-column: 1 / -1;
+  }
+  .split-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .split-layout :global(.check-label) {
+    margin-bottom: 0;
+  }
+</style>

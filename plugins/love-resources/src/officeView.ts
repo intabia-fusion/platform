@@ -14,10 +14,30 @@
 //
 
 // The URL identifies either the meetings view, a person, or a floor grid.
-import { loveId } from '@hcengineering/love'
-import type { Location } from '@hcengineering/ui'
+import love, {
+  isOffice,
+  isServiceRoom,
+  loveId,
+  type Room,
+  type ParticipantInfo,
+  type MeetingMinutes
+} from '@hcengineering/love'
+import { toIdMap, type Ref } from '@hcengineering/core'
+import type { Location, PopupAlignment } from '@hcengineering/ui'
 
 export type OfficeView = 'meetings' | 'person' | 'floor' | 'room' | 'meeting'
+
+export function meetingSchedulePosition (anchor: HTMLElement | undefined): PopupAlignment | undefined {
+  if (anchor === undefined) return undefined
+  return {
+    getBoundingClientRect: () => {
+      const rect = anchor.getBoundingClientRect()
+      const right = Math.min(rect.right, document.body.clientWidth - 16)
+      const left = Math.min(rect.left, right)
+      return DOMRect.fromRect({ x: left, y: rect.y, width: right - left, height: rect.height })
+    }
+  }
+}
 
 export function officeViewOf (segment: string | undefined, id?: string): OfficeView {
   if (segment === 'rooms' && id !== undefined) return 'room'
@@ -31,4 +51,46 @@ export function officeViewOf (segment: string | undefined, id?: string): OfficeV
 
 export function officeDocumentLocation (loc: Location, kind: 'rooms' | 'meetings' | 'people', id: string): Location {
   return { path: [loc.path[0], loc.path[1], loveId, kind, id] }
+}
+
+export function meetingTitle (name?: string): string | undefined {
+  const title = name?.trim()
+  return title === '' ? undefined : title
+}
+
+export function callRoomTitle (room: Room, meetingName?: string): string | undefined {
+  if (!isServiceRoom(room)) return room.name
+  return meetingTitle(meetingName)
+}
+
+export interface ActiveRoom extends Room {
+  participants: ParticipantInfo[]
+  meeting: Ref<MeetingMinutes>
+  meetingName: string
+}
+
+export function getActiveMeetings (rooms: Room[], infos: ParticipantInfo[], meetings: MeetingMinutes[]): ActiveRoom[] {
+  const active = new Map<string, ActiveRoom>()
+  const roomMap = toIdMap(rooms)
+  const meetingMap = toIdMap(meetings)
+  for (const info of infos) {
+    if (info.meeting === undefined) continue
+    const meeting = meetingMap.get(info.meeting)
+    if (meeting?.roomId === undefined || meeting.roomId === love.ids.Reception) continue
+    const room = roomMap.get(meeting.roomId)
+    if (room === undefined) continue
+    const key = isServiceRoom(room) ? meeting._id : room._id
+    const entry: ActiveRoom = active.get(key) ?? {
+      ...room,
+      _id: room._id as Ref<ActiveRoom>,
+      participants: [],
+      meeting: meeting._id,
+      meetingName: meeting.name
+    }
+    entry.participants.push(info)
+    active.set(key, entry)
+  }
+  return [...active.values()].filter(
+    (room) => !isOffice(room) || room.participants.length > 1 || room.person !== room.participants[0]?.person
+  )
 }

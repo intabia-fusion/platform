@@ -111,6 +111,7 @@
     "SetPasswordLater": "稍后设置密码",
     "SetPasswordNow": "现在设置密码",
     "AgreedRules": "我同意<a href=\"{linkLicense}\" target=\"_blank\">许可协议</a>、<a href=\"{linkUserAgreement}\" target=\"_blank\">用户协议</a>和<a href=\"{linkConfidential}\" target=\"_blank\">隐私政策</a>",
+    "GuestConsent": "我同意<a href=\"{link}\" target=\"_blank\">处理个人数据</a>，并接受<a href=\"{linkLicense}\" target=\"_blank\">许可协议</a>、<a href=\"{linkUserAgreement}\" target=\"_blank\">用户协议</a>和<a href=\"{linkConfidential}\" target=\"_blank\">隐私政策</a>",
     "AgreedPersonalData": "我同意<a href=\"{link}\" target=\"_blank\">个人数据处理同意书</a>",
     "LoginAsGuest": "以访客身份继续",
     "SignUpToCreateWorkspace": "没有支持访客访问的工作区。请注册以创建您自己的工作区。",

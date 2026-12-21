@@ -20,7 +20,7 @@
   import ui, { Scroller, getCurrentLocation, location, navigate, panelstore } from '@hcengineering/ui'
   import { Button } from '@hcengineering/ui/kit'
   import type { MeetingMinutes, ParticipantInfo, Room } from '@hcengineering/love'
-  import { loveId } from '@hcengineering/love'
+  import { isServiceRoom, loveId } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
   import view from '@hcengineering/view'
   import { getObjectLinkFragment } from '@hcengineering/view-resources'
@@ -57,11 +57,11 @@
   }
 
   let joined: boolean = false
-  $: joined = $myInfo?.room === room._id
+  $: joined = isServiceRoom(room) ? $myInfo?.meeting === meetingId : $myInfo?.room === room._id
 
   let info: ParticipantInfo[] = []
 
-  $: info = $infos.filter((p) => p.room === room._id)
+  $: info = $infos.filter((p) => (isServiceRoom(room) ? p.meeting === meetingId : p.room === room._id))
 
   const dispatch = createEventDispatcher()
 
@@ -106,7 +106,7 @@
 </script>
 
 <div class="antiPopup room-popup flex-gap-4">
-  <MeetingHeader {room} />
+  <MeetingHeader {room} {meetingId} />
   <div class="room-popup__content">
     <Scroller padding="0.5rem" stickedScrollBars>
       <div class="room-popup__content-grid">

@@ -15,11 +15,25 @@
 import type { RecurringRule } from '@hcengineering/calendar'
 import type { Timestamp } from '@hcengineering/core'
 import type { OccurrenceOverride } from '@hcengineering/love'
-import { meetingHeaderOccurrence, periodRules, retimedRules, ruleToPeriod, seriesNextOccurrence } from '../period'
+import {
+  currentOrNextOccurrence,
+  durationUnit,
+  meetingHeaderOccurrence,
+  periodRules,
+  retimedRules,
+  ruleToPeriod,
+  seriesNextOccurrence
+} from '../period'
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
 const MONTH = 30 * DAY
+
+it('formats durations without losing minutes and accepts inclusive all-day ends', () => {
+  expect(durationUnit(90 * 60 * 1000)).toEqual({ unit: 'minutes', count: 90 })
+  expect(durationUnit(DAY - 1)).toEqual({ unit: 'days', count: 1 })
+  expect(durationUnit(5 * DAY - 1)).toEqual({ unit: 'days', count: 5 })
+})
 
 // Friday, the 6th of November 2026, 10:00 local time: the weekday and the day of month matter for
 // the rules built from a period.
@@ -118,6 +132,24 @@ describe('seriesNextOccurrence', () => {
 
   it('answers with the next weekday of the rule', () => {
     expect(seriesNextOccurrence(series(), monday - DAY)).toBe(monday)
+  })
+
+  it('includes ongoing occurrences and respects cancellation and moved end times', () => {
+    expect(currentOrNextOccurrence(series(), monday + HOUR_MS / 2)).toBe(monday)
+    expect(
+      currentOrNextOccurrence(series(), monday + HOUR_MS / 2, [
+        { originalStartTime: monday, date: monday, isCancelled: true }
+      ])
+    ).toBe(wednesday)
+    expect(
+      currentOrNextOccurrence(series(), tuesday + HOUR_MS, [
+        { originalStartTime: monday, date: tuesday, dueDate: tuesday + 2 * HOUR_MS }
+      ])
+    ).toBe(tuesday)
+  })
+
+  it('does not show an occurrence that ends at the current time', () => {
+    expect(currentOrNextOccurrence(series(), monday + HOUR_MS)).toBe(wednesday)
   })
 
   it('skips a cancelled occurrence', () => {

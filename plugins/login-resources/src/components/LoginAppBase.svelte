@@ -35,6 +35,7 @@
   import intabiaPlatformWordmark from '../../img/intabia-platform-wordmark.png'
 
   export let wide: boolean = false
+  export let panelWidth: string | undefined = undefined
 
   import { loginTheme, setLoginTheme, type LoginThemeName } from '../theme'
   import Label from './internal/Label.svelte'
@@ -117,7 +118,7 @@
         </div>
       {/if}
 
-      <div class:panel-base={!wide} class="panel" class:wide>
+      <div class:panel-base={!wide} class="panel" class:wide style:--panel-width={panelWidth}>
         <Scroller padding="1rem 0" noStretch={!wide}>
           <div class="form-content" class:with-brand={activeTheme.name === 'intabia' && !wide}>
             {#if activeTheme.name === 'intabia' && !wide}
@@ -217,7 +218,8 @@
     flex-direction: column;
     justify-content: center;
     width: 24% !important;
-    width: 460px !important;
+    width: var(--panel-width, 460px) !important;
+    max-width: calc(100vw - 2rem);
     height: auto;
     left: 50% !important;
     top: 50% !important;

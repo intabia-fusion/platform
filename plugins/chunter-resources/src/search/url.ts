@@ -18,6 +18,7 @@ import { type Class, type Doc, type Ref, type SearchSortOrder } from '@hcenginee
 import { type Person } from '@hcengineering/contact'
 import { getClient } from '@hcengineering/presentation'
 import { getDocIdentifier, getDocTitle } from '@hcengineering/view-resources'
+import love from '@hcengineering/love'
 
 import { BrowserTab } from './attachments'
 import { pickAuthors } from './resolve'
@@ -188,6 +189,7 @@ async function resolveObjects (refs: Array<{ _class: Ref<Class<Doc>>, _id: Ref<D
   // One object whose title fails to load drops only itself.
   const found = await Promise.allSettled(
     refs.map(async ({ _class, _id }): Promise<PickedObject | undefined> => {
+      if (_id === love.ids.ScheduledRoom) return undefined
       if (!hierarchy.hasClass(_class)) return undefined
 
       const doc = await client.findOne<Doc>(_class, { _id })

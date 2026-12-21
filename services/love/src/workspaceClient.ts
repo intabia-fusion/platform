@@ -956,11 +956,12 @@ export class WorkspaceClient {
     now: number = Date.now(),
     // A lobby only asks what is going on; opening a session there would start meetings by
     // merely looking at the link.
-    create: boolean = true,
+    create: boolean | 'early' = true,
     kind: MeetingLinkKind = 'event',
     // The target a caller has resolved already - every endpoint gates a join with it first.
     resolved?: MeetingTarget
   ): Promise<ResolveSessionResult> {
+    const allowEarly = create === 'early'
     const target = resolved ?? (await this.findMeetingTarget(id, kind, now))
     if (target === undefined) return { error: 'not-found' }
     const series = target.kind === 'meeting' ? target.series : undefined
@@ -987,11 +988,26 @@ export class WorkspaceClient {
         series !== undefined && ((series as ReccuringEvent).rules?.length ?? 0) === 0 ? series.date : undefined
       const movedOneOff = oneOffDate !== undefined && live?.occurrence !== undefined && live.occurrence !== oneOffDate
       if (target.kind === 'event') {
-        const { current, next } = resolveOccurrence(target.master, now, overrides)
-        if (current === undefined) return { error: 'no-occurrence', nextOccurrence: next }
-        occurrence = current
+        const { current, next: scheduledNext } = resolveOccurrence(target.master, now, overrides)
+        const next =
+          scheduledNext ??
+          (((target.master as ReccuringEvent).rules?.length ?? 0) === 0 &&
+          ((target.master as ReccuringEvent).rdate?.length ?? 0) === 0 &&
+          target.master.date > now
+            ? target.master.date
+            : undefined)
+        if (
+          current === undefined &&
+          live !== undefined &&
+          next !== undefined &&
+          live.occurrence === occurrencePin(next, overrides)
+        ) {
+          return { meeting: live }
+        }
+        occurrence = current ?? (allowEarly ? next : undefined)
+        if (occurrence === undefined) return { error: 'no-occurrence', nextOccurrence: next }
         // What a session is pinned to: the moved occurrence keeps its original start.
-        pin = occurrencePin(current, overrides)
+        pin = occurrencePin(occurrence, overrides)
       } else if (live === undefined || movedOneOff) {
         // A permanent meeting with a series is pinned to the occurrence it is opened in: that pair is
         // what the calendar's cancel and move go by.
@@ -999,12 +1015,19 @@ export class WorkspaceClient {
           // A repeating series is open at any hour; a one-off runs once, around its own event's time.
           if (((series as ReccuringEvent).rules?.length ?? 0) === 0) {
             const ends = series.date + ((series.dueDate ?? series.date) - series.date)
-            if (now < series.date - SCHEDULED_JOIN_LEAD_MS || now >= ends + SCHEDULED_MEETING_WINDOW_MS) {
+            if (
+              (!allowEarly && now < series.date - SCHEDULED_JOIN_LEAD_MS) ||
+              now >= ends + SCHEDULED_MEETING_WINDOW_MS
+            ) {
               return { error: 'no-occurrence', nextOccurrence: series.date }
             }
           }
           const seriesOverrides = target.overrides ?? []
-          pin = occurrencePin(resolveOccurrence(series, now, seriesOverrides).current, seriesOverrides)
+          const { current, next } = resolveOccurrence(series, now, seriesOverrides)
+          if (allowEarly && oneOffDate === undefined && current === undefined && next === undefined) {
+            return { error: 'no-occurrence' }
+          }
+          pin = occurrencePin(current ?? (allowEarly ? (next ?? oneOffDate) : undefined), seriesOverrides)
         }
       }
 
@@ -1015,7 +1038,7 @@ export class WorkspaceClient {
           return { meeting: live }
         }
         // Only a caller who is about to join may end it: a lobby merely looking must not.
-        if (!create) return { error: 'not-started', occurrence }
+        if (create === false) return { error: 'not-started', occurrence }
         this.ctx.info('Meeting moved, replacing the session of the old slot', {
           meeting: live._id,
           pointer: target.pointer,
@@ -1025,7 +1048,7 @@ export class WorkspaceClient {
         await this.finishMeeting(live._id, now)
       }
 
-      if (!create) return { error: 'not-started', occurrence }
+      if (create === false) return { error: 'not-started', occurrence }
 
       const created = await this.createSession(target, pin, queries)
       if (created !== undefined) return { meeting: created, created: true }

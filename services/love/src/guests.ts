@@ -472,6 +472,23 @@ export class GuestManager {
         return
       }
       const { workspace, workspaceUrl } = link
+      let permanentMeetingId: string | undefined
+      let memberMeetingId: string | undefined
+      if (req.headers.authorization !== undefined) {
+        try {
+          const loginInfo = await getAccountClient(extractToken(req.headers)).getLoginInfoByToken()
+          if (isWorkspaceLoginInfo(loginInfo) && loginInfo.workspace === workspace) {
+            const participant =
+              link.target !== undefined
+                ? await link.wsClient.isMeetingParticipant(link.target, loginInfo.account)
+                : 'meeting' in link.session && link.session.meeting.members.includes(loginInfo.account)
+            if (participant && link.target?.kind === 'meeting') permanentMeetingId = link.target.meeting._id
+            if (participant && 'meeting' in link.session) memberMeetingId = link.session.meeting._id
+          }
+        } catch {
+          // An invalid workspace token leaves the visitor in the guest flow.
+        }
+      }
       const resolved = link.session
       if (!('meeting' in resolved)) {
         if (resolved.error === 'not-found') {
@@ -502,6 +519,7 @@ export class GuestManager {
           res.status(200).send({
             workspace,
             workspaceUrl,
+            permanentMeetingId,
             now,
             mode,
             nextOccurrence: occurrence,
@@ -526,6 +544,8 @@ export class GuestManager {
 
       res.status(200).send({
         meetingId,
+        permanentMeetingId,
+        memberMeetingId,
         workspace,
         workspaceUrl,
         now: Date.now(),

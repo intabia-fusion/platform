@@ -28,6 +28,7 @@
   import { createEventDispatcher, onMount } from 'svelte'
   import love from '../plugin'
   import { isPermanentMeetingCreator } from '../permissions'
+  import { meetingSchedulePosition } from '../officeView'
   import { joinMeeting, joinMeetingBySession, leaveMeeting } from '../meetings'
   import { currentMeetingMinutes } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
@@ -121,9 +122,14 @@
   function openSchedule (): void {
     if (!canEdit || readonly || scheduleMenuPressed || scheduleElement === undefined) return
     scheduleMenuPressed = true
-    showPopup(PermanentMeetingForm, { object: live, scheduleOnly: true }, scheduleElement, () => {
-      scheduleMenuPressed = false
-    })
+    showPopup(
+      PermanentMeetingForm,
+      { object: live, scheduleOnly: true },
+      meetingSchedulePosition(scheduleElement),
+      () => {
+        scheduleMenuPressed = false
+      }
+    )
   }
 
   async function copyLink (): Promise<void> {
@@ -246,7 +252,7 @@
         />
       </div>
       <Button
-        label={love.string.JoinMeeting}
+        label={liveSession === undefined ? love.string.StartMeeting : love.string.JoinMeeting}
         size="large"
         kind="primary"
         on:click={() => {
@@ -270,6 +276,7 @@
 
   .title {
     min-width: min(16rem, 100%);
+    max-width: 100%;
     font-weight: 500;
     font-size: 1.25rem;
     color: var(--theme-caption-color);

@@ -645,6 +645,50 @@ describe('GuestManager legacy token session', () => {
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
+  it('reveals the permanent meeting only to its participant in the same workspace', async () => {
+    wsClient.readMeetingById.mockResolvedValue({ _id: meetingId, meeting: 'PM1' } as any)
+    wsClient.findMeetingTarget.mockResolvedValue({
+      kind: 'meeting',
+      pointer: 'PM1',
+      meeting: { _id: 'PM1' },
+      title: 'Meeting',
+      link: {}
+    } as any)
+    wsClient.resolveSession.mockResolvedValue({ error: 'not-started' } as any)
+    mockLoginInfo = { workspace, account: 'member' }
+    wsClient.isMeetingParticipant.mockResolvedValue(true)
+    const request = { ...createMockReq({ token: 'guest-token' }), headers: { authorization: 'Bearer member-token' } }
+    const response = createMockRes()
+
+    await manager.handleGuestInfo(request, response)
+    expect(response.send).toHaveBeenCalledWith(expect.objectContaining({ permanentMeetingId: 'PM1' }))
+
+    wsClient.isMeetingParticipant.mockResolvedValue(false)
+    const stranger = createMockRes()
+    await manager.handleGuestInfo(request, stranger)
+    expect(stranger.send.mock.calls[0][0].permanentMeetingId).toBeUndefined()
+
+    mockLoginInfo = { workspace: 'other', account: 'member' }
+    const otherWorkspace = createMockRes()
+    await manager.handleGuestInfo(request, otherWorkspace)
+    expect(otherWorkspace.send.mock.calls[0][0].permanentMeetingId).toBeUndefined()
+  })
+
+  it('reveals a legacy session only to its member', async () => {
+    wsClient.readMeetingById.mockResolvedValue({ _id: meetingId, members: ['member'] } as any)
+    mockLoginInfo = { workspace, account: 'member' }
+    const request = { ...createMockReq({ token: 'guest-token' }), headers: { authorization: 'Bearer member-token' } }
+    const response = createMockRes()
+
+    await manager.handleGuestInfo(request, response)
+    expect(response.send).toHaveBeenCalledWith(expect.objectContaining({ memberMeetingId: meetingId }))
+
+    mockLoginInfo = { workspace, account: 'stranger' }
+    const stranger = createMockRes()
+    await manager.handleGuestInfo(request, stranger)
+    expect(stranger.send.mock.calls[0][0].memberMeetingId).toBeUndefined()
+  })
+
   it('makes a legacy guest wait when only members may start the parent', async () => {
     // The old token starts the session through the series, so the series' policy decides, exactly
     // as for a pointer link.

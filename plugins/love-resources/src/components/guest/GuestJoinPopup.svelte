@@ -15,17 +15,17 @@
   // Asks the guest for a name, exchanges a guest invite token for a LiveKit token
   // (/guestJoin), then connects and shows a minimal video UI with mute/camera toggles.
 
-  import { createEventDispatcher, onMount, onDestroy } from 'svelte'
+  import { createEventDispatcher, onMount, onDestroy, tick } from 'svelte'
   import { get } from 'svelte/store'
   import type { IntlString } from '@hcengineering/platform'
-  import { getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
+  import { getEmbeddedLabel, getMetadata, translateCB } from '@hcengineering/platform'
   import love from '../../plugin'
   import { getLiveKitEndpoint, liveKitClient, lk } from '../../utils'
   import { lkSessionConnected } from '../../liveKitClient'
-  import ui, { closePanel, CheckBox } from '@hcengineering/ui'
+  import ui, { closePanel, themeStore } from '@hcengineering/ui'
   import type { RemoteTrack, RemoteTrackPublication } from 'livekit-client'
   import { RoomEvent } from 'livekit-client'
-  import { AuthLikeForm, FormButton, Label, StylishEdit } from '@hcengineering/login-resources'
+  import { AuthLikeForm, FormButton, Label, StylishEdit, loginTheme } from '@hcengineering/login-resources'
   import { generateId } from '@hcengineering/core'
   import { guestJoinWindow, type GuestJoinWindow } from '../../meetingClosed'
   import GuestMeetingAvailability from './GuestMeetingAvailability.svelte'
@@ -52,6 +52,7 @@
   let password: string = initialPassword ?? ''
   let error: string | null = null
   let errorLabel: IntlString | null = null
+  let joinErrorElement: HTMLDivElement | undefined
   let videoContainer: HTMLDivElement | null = null
 
   // Local media state
@@ -68,6 +69,15 @@
   let localVideoEl: HTMLVideoElement | null = null
   let previewError: IntlString | null = null
   let previewStarting: boolean = false
+  let previewRequest = 0
+  let guestJoinLabel = ''
+  let startOptionsLabel = ''
+  $: translateCB(love.string.GuestJoin, {}, $themeStore.language, (value) => {
+    guestJoinLabel = value
+  })
+  $: translateCB(love.string.StartOptions, {}, $themeStore.language, (value) => {
+    startOptionsLabel = value
+  })
 
   // Guards double-click and pre-permission race with LiveKit signal: the
   // LiveKit signal websocket has a 20s timeout, and a hanging browser
@@ -102,12 +112,13 @@
   }
 
   async function startLocalPreview (): Promise<void> {
-    if (previewStarting || localStream != null) return
+    if (previewStarting || localStream != null || joining) return
+    const request = ++previewRequest
     previewStarting = true
     previewError = null
     try {
       const stream = await navigator.mediaDevices?.getUserMedia({ video: true, audio: false })
-      if (protectedWindow !== undefined || localVideoEl == null || !startWithVideo) {
+      if (request !== previewRequest || protectedWindow !== undefined || localVideoEl == null) {
         stream?.getTracks().forEach((track) => {
           track.stop()
         })
@@ -124,13 +135,16 @@
     } catch (err: any) {
       console.error('Failed to start local preview', err)
       // Use localized message for camera permission if available
-      previewError = love.string.CamPermission ?? getEmbeddedLabel(err?.message ?? String(err))
+      if (request === previewRequest) {
+        previewError = love.string.CamPermission ?? getEmbeddedLabel(err?.message ?? String(err))
+      }
     } finally {
-      previewStarting = false
+      if (request === previewRequest) previewStarting = false
     }
   }
 
   function stopLocalPreview (): void {
+    previewRequest++
     if (localStream != null) {
       for (const t of localStream.getTracks()) {
         try {
@@ -153,9 +167,6 @@
     if (get(lkSessionConnected)) {
       void liveKitClient.setCameraEnabled(startWithVideo)
       if (!startWithVideo) stopLocalPreview()
-    } else {
-      if (startWithVideo) void startLocalPreview()
-      else stopLocalPreview()
     }
   }
 
@@ -236,6 +247,7 @@
     error = null
     errorLabel = null
     joining = true
+    if (localStream != null || previewStarting) stopLocalPreview()
 
     try {
       // Resolve mic/cam permissions BEFORE LiveKit connect — the browser
@@ -335,6 +347,10 @@
       error = err?.message ?? String(err)
     } finally {
       joining = false
+      if (error != null || errorLabel != null) {
+        await tick()
+        joinErrorElement?.scrollIntoView({ block: 'nearest' })
+      }
     }
   }
 
@@ -404,11 +420,6 @@
     } catch (err) {
       console.error('Failed to load guest info from storage', err)
     }
-
-    // Start local preview automatically if user chose video and not already connected
-    if (startWithVideo && !$lkSessionConnected) {
-      void startLocalPreview()
-    }
   })
 
   onDestroy(() => {
@@ -424,6 +435,7 @@
   })
 </script>
 
+{#if $loginTheme.name !== 'intabia'}<slot name="meeting-info" />{/if}
 {#if protectedWindow !== undefined}
   <GuestMeetingAvailability {...protectedWindow}>
     {#if protectedWindow.mode === 'before'}
@@ -432,14 +444,15 @@
         loading={joining}
         on:click={() => {
           protectedWindow = undefined
-          void join(firstName, lastName)
         }}
       />
     {/if}
   </GuestMeetingAvailability>
 {:else if !$lkSessionConnected}
   <AuthLikeForm
-    caption={undefined}
+    caption={$loginTheme.name === 'intabia' ? love.string.GuestJoinTitle : undefined}
+    splitLayout
+    combinedConsent
     handleProceed={async (f, l) => {
       firstName = f ?? ''
       lastName = l ?? ''
@@ -450,105 +463,93 @@
     proceedDisabled={!acceptRecording || (passwordRequired && password === '')}
     proceedButton={love.string.JoinMeeting}
   >
-    <svelte:fragment slot="before-form">
-      <div class="actions center">
-        <div class="form" data-id="guest-join-form" role="dialog" aria-label={love.string.GuestJoin}>
-          {#if error != null || errorLabel != null || previewError != null}
-            <div class="error" data-id="guest-join-error">
-              {#if errorLabel != null}
-                <Label label={errorLabel} />
-              {:else if error != null}
-                {error}
-              {/if}
-              {#if previewError}
-                <Label label={previewError} />
-              {/if}
-            </div>
-          {/if}
-          {#if passwordRequired}
-            <!-- The login input, not the app one: `EditBox` takes its colors from the app theme, and on
-                 a dark screen its white text sits on the white login panel of the guest page. -->
-            <div class="password-row" data-id="guest-password-row">
-              <StylishEdit password label={love.string.GuestPassword} bind:value={password} />
-            </div>
-          {/if}
-          <div class="preview-area" aria-hidden={startWithVideo ? 'false' : 'true'}>
-            <div class="preview">
-              <video bind:this={localVideoEl} autoplay muted playsinline class="preview-video" />
-            </div>
+    <svelte:fragment slot="after-caption">
+      {#if $loginTheme.name === 'intabia'}<slot name="meeting-info" />{/if}
+    </svelte:fragment>
+    <svelte:fragment slot="before-consents">
+      <label class="check-item recording" data-id="guest-recording">
+        <input type="checkbox" bind:checked={acceptRecording} />
+        <Label label={love.string.AcceptRecording} wrap />
+      </label>
+    </svelte:fragment>
+    <svelte:fragment slot="after-consents">
+      {#if passwordRequired}
+        <!-- The login input, not the app one: `EditBox` takes its colors from the app theme, and on
+             a dark screen its white text sits on the white login panel of the guest page. -->
+        <div class="password-row" data-id="guest-password-row">
+          <StylishEdit password label={love.string.GuestPassword} bind:value={password} />
+        </div>
+      {/if}
+    </svelte:fragment>
+    <svelte:fragment slot="side">
+      <div class="media" data-id="guest-join-form" role="group" aria-label={guestJoinLabel}>
+        <div class="preview" class:active={localStream != null} data-id="guest-preview">
+          <video bind:this={localVideoEl} autoplay muted playsinline class="preview-video" />
+          <div class="preview-controls">
+            {#if localStream == null}
+              <div class="preview-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20a8 8 0 0 1 16 0z" />
+                </svg>
+              </div>
+              <strong><Label label={love.string.CameraPreview} /></strong>
+            {/if}
+            {#if previewError != null}
+              <div class="error" data-id="guest-preview-error" role="alert"><Label label={previewError} wrap /></div>
+            {/if}
+            <button
+              type="button"
+              class="preview-toggle"
+              data-id="guest-preview-toggle"
+              disabled={joining}
+              on:click={() => {
+                if (localStream != null || previewStarting) stopLocalPreview()
+                else void startLocalPreview()
+              }}
+              ><Label
+                label={localStream != null || previewStarting
+                  ? love.string.DisableCameraPreview
+                  : love.string.EnableCameraPreview}
+              /></button
+            >
           </div>
-
-          <div class="checks" role="group" aria-label={love.string.StartOptions}>
-            <div class="check-item">
-              <CheckBox
-                checked={startWithVideo}
-                size="small"
-                kind="primary"
-                on:value={(e) => {
-                  setStartWithVideo(e.detail)
-                }}
-              />
-              <button
-                type="button"
-                class="check-label"
-                on:click={() => {
-                  setStartWithVideo(!startWithVideo)
-                }}
-                aria-pressed={startWithVideo}
-              >
-                <Label label={love.string.StartWithVideo} />
-              </button>
-            </div>
-            <div class="check-item">
-              <CheckBox
-                checked={startWithAudio}
-                size="small"
-                kind="primary"
-                on:value={(e) => {
-                  setStartWithAudio(e.detail)
-                }}
-              />
-              <button
-                type="button"
-                class="check-label"
-                on:click={() => {
-                  setStartWithAudio(!startWithAudio)
-                }}
-                aria-pressed={startWithAudio}
-              >
-                <Label label={love.string.StartWithAudio} />
-              </button>
-            </div>
-          </div>
-          <div class="checks" role="group">
-            <div class="check-item">
-              <CheckBox
-                checked={acceptRecording}
-                size="small"
-                kind="primary"
-                on:value={(e) => {
-                  acceptRecording = e.detail
-                }}
-              />
-              <button
-                type="button"
-                class="check-label"
-                on:click={() => {
-                  acceptRecording = !acceptRecording
-                }}
-                aria-pressed={acceptRecording}
-              >
-                <Label label={love.string.AcceptRecording} wrap />
-              </button>
-            </div>
-          </div>
+        </div>
+        <div class="checks" role="group" aria-label={startOptionsLabel}>
+          <label class="check-item" data-id="guest-start-video">
+            <input
+              type="checkbox"
+              checked={startWithVideo}
+              on:change={(event) => {
+                setStartWithVideo(event.currentTarget.checked)
+              }}
+            />
+            <Label label={love.string.StartWithVideo} />
+          </label>
+          <label class="check-item" data-id="guest-start-audio">
+            <input
+              type="checkbox"
+              checked={startWithAudio}
+              on:change={(event) => {
+                setStartWithAudio(event.currentTarget.checked)
+              }}
+            />
+            <Label label={love.string.StartWithAudio} />
+          </label>
         </div>
       </div>
     </svelte:fragment>
+    <svelte:fragment slot="after-form">
+      {#if error != null || errorLabel != null}
+        <div class="error join-error" data-id="guest-join-error" role="alert" bind:this={joinErrorElement}>
+          {#if errorLabel != null}<Label label={errorLabel} wrap />{:else}{error}{/if}
+        </div>
+      {/if}
+    </svelte:fragment>
   </AuthLikeForm>
 {/if}
-<div class="guest-join" data-id="guest-join">
-  {#if $lkSessionConnected}
+{#if $lkSessionConnected}
+  <div class="guest-join" data-id="guest-join">
     <div data-id="guest-connected">
       <div class="controls">
         <button on:click={toggleMute} disabled={togglingMute}
@@ -563,35 +564,109 @@
       </div>
       <div class="video-grid" bind:this={videoContainer} aria-live="polite" />
     </div>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <style>
+  .media {
+    height: 100%;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) 3.5rem;
+    gap: 1rem;
+    min-height: 0;
+  }
+
+  .media .preview {
+    position: relative;
+    width: 100%;
+    height: auto;
+    max-width: none;
+    min-height: 0;
+  }
+
+  .media .preview-video {
+    position: absolute;
+    inset: 0;
+  }
+
+  .preview-controls {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    pointer-events: none;
+  }
+
+  .preview-toggle {
+    pointer-events: auto;
+    background: #33313a;
+    border: 1px solid #ffffff80;
+    color: white;
+  }
+
+  .preview-avatar {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: #655674;
+    color: white;
+  }
+  .preview-controls strong :global(.login-label) {
+    color: white;
+  }
+  .preview.active .preview-controls {
+    justify-content: flex-end;
+  }
+
+  .preview-toggle :global(.login-label) {
+    color: white;
+  }
+  .preview-controls .error {
+    color: white;
+    text-align: center;
+  }
+  .preview-controls .error :global(.login-label) {
+    color: white;
+  }
+
+  .media .checks {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .check-item input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--login-primary-button-default, #cf13a2);
+    flex-shrink: 0;
+  }
+  .check-item.recording {
+    align-items: flex-start;
+  }
+  .recording input {
+    margin-top: 2px;
+  }
+
+  @media (max-width: 700px) {
+    .media {
+      height: auto;
+      grid-template-rows: auto auto;
+    }
+    .media .preview {
+      aspect-ratio: 16 / 9;
+    }
+  }
+
   .guest-join {
     padding: 12px;
     min-width: 320px;
     /*max-width: 720px;*/
-  }
-
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    align-items: center;
-  }
-
-  .preview-area {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: center;
-    justify-content: center;
-    max-width: 300px;
-  }
-
-  .preview-caption {
-    color: var(--theme-caption-color, #666);
-    font-size: 0.9rem;
   }
 
   .preview {
@@ -614,13 +689,6 @@
     background: black;
   }
 
-  input[type='text'] {
-    padding: 8px;
-    font-size: 1rem;
-    border: 1px solid var(--border-color, #ccc);
-    border-radius: 4px;
-  }
-
   .checks {
     display: flex;
     gap: 16px;
@@ -641,39 +709,17 @@
 
   /* Using UI CheckBox component's built-in styling; custom .check-box rules removed */
 
-  .check-label {
-    background: var(--login-primary-button-default, var(--primary-button-default, #cf13a2));
-    color: var(--login-content-color, var(--theme-content-color));
-    border-color: var(--login-primary-button-default, var(--primary-button-default));
-    font-size: 0.95rem;
-    background: transparent;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-  }
-
-  .input-wrapper {
-    width: 100%;
-    max-width: 520px;
-  }
-
   .password-row {
+    grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
     gap: 4px;
     width: 100%;
     max-width: 520px;
-    margin-bottom: 8px;
   }
-
-  .actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 4px;
-  }
-
-  .actions.center {
-    justify-content: center;
+  .password-row :global(.editbox) {
+    width: 100%;
+    box-sizing: border-box;
   }
 
   button {
@@ -694,6 +740,17 @@
     color: var(--color-danger, #c0392b);
     font-size: 0.9rem;
     margin-top: 6px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .join-error {
+    text-align: center;
+    font-weight: 600;
+    color: var(--system-error-color, #b42318);
+  }
+  .join-error :global(.login-label) {
+    color: var(--system-error-color, #b42318);
   }
 
   .controls {

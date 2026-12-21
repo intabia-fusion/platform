@@ -225,6 +225,23 @@ function buildUpdateResponseTx (
 }
 
 describe('OnUserMeetingInvite - knock fan-out (Scenario Б)', () => {
+  it('does not fan out a knock to the scheduled service room', async () => {
+    const fixtures: Fixtures = {
+      invites: [],
+      meetings: [meetingDoc({ roomId: love.ids.ScheduledRoom })],
+      spaces: [personSpace('space:owner1', owner1), personSpace('space:owner2', owner2)],
+      removedMap: new Map()
+    }
+    const req = invite({
+      _id: 'invite:req' as Ref<UserMeetingInvite>,
+      kind: 'invite-request',
+      room: love.ids.ScheduledRoom,
+      space: 'space:knocker' as Ref<Space>
+    })
+
+    expect(await OnUserMeetingInvite([buildCreateInviteRequestTx(req)], createControl(fixtures))).toEqual([])
+  })
+
   it('emits one invite-response per owner of the private meeting in the room', async () => {
     const fixtures: Fixtures = {
       invites: [],

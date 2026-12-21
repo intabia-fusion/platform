@@ -66,6 +66,7 @@ export interface KeyFilterPreset {
   label?: IntlString
   group?: 'top' | 'bottom'
   showNested?: boolean
+  targetQuery?: DocumentQuery<Doc>
 }
 
 /**

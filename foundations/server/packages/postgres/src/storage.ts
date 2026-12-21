@@ -77,6 +77,7 @@ import {
   type DBFlavor,
   type DBClient,
   type DBResult,
+  bindBooleanArrays,
   doFetchTypes,
   getDBClient
 } from '@hcengineering/postgres-base'
@@ -135,7 +136,9 @@ async function * createCursorGenerator (
   bulkSize = 1000,
   keepHash: boolean = false
 ): AsyncGenerator<Doc[]> {
-  const cursor = client.unsafe(sql, doFetchTypes ? params : convertArrayParams(params)).cursor(bulkSize)
+  const cursor = client
+    .unsafe(sql, doFetchTypes ? bindBooleanArrays(client, params) : convertArrayParams(params))
+    .cursor(bulkSize)
   try {
     let docs: Doc[] = []
     for await (const part of cursor) {
@@ -581,9 +584,9 @@ abstract class PostgresAdapterBase implements DbAdapter {
               let currentSize = 0
               // For unlimited requests, use cursor and check for sizes
               const params = vars.getValues()
-              const cursor = connection
-                .raw()
-                .unsafe(finalSql, doFetchTypes ? params : convertArrayParams(params))
+              const rawClient = connection.raw()
+              const cursor = rawClient
+                .unsafe(finalSql, doFetchTypes ? bindBooleanArrays(rawClient, params) : convertArrayParams(params))
                 .cursor(options.bulkSize ?? 1000)
 
               try {

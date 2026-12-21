@@ -23,6 +23,7 @@ import core, {
 } from '@hcengineering/core'
 import {
   isOffice,
+  isServiceRoom,
   LoveEvents,
   loveId,
   meetingMasterQuery,
@@ -72,7 +73,7 @@ import { DEFAULT_MEETING_REMINDER } from './meetingReminderLead'
 import { getPersonByPersonRef } from '@hcengineering/contact-resources'
 import MeetingMinutesSearchItem from './components/MeetingMinutesSearchItem.svelte'
 import love from './plugin'
-import { officeDocumentLocation } from './officeView'
+import { callRoomTitle, officeDocumentLocation } from './officeView'
 import { $myPreferences, currentMeetingMinutes } from './stores'
 import { getLiveKitClient } from './liveKitClient'
 import { getLoveClient } from './loveClient'
@@ -182,7 +183,10 @@ export function closeMeetingMinutes (): void {
   }
 }
 
-export async function getRoomName (room: Room): Promise<string> {
+export async function getRoomName (room: Room, meetingName?: string): Promise<string> {
+  if (isServiceRoom(room)) {
+    return callRoomTitle(room, meetingName) ?? (await translate(love.string.Meeting, {}))
+  }
   if (isOffice(room) && room.person !== null && room.name === '') {
     const employee = await getPersonByPersonRef(room.person)
     if (employee != null) {

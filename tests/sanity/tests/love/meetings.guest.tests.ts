@@ -75,8 +75,7 @@ async function guestJoin (guest: Page, url: string, first: string, last: string)
   await expect(firstName).toBeVisible({ timeout: 30000 })
   await firstName.fill(first)
   await guest.locator('input[name="last_name"]').fill(last)
-  await guest.locator('[data-testid="checkbox-personal-data"]').check()
-  await guest.locator('[data-testid="checkbox-rules"]').check()
+  await guest.locator('[data-testid="checkbox-guest-consent"]').check()
   const joinBtn = guest.getByRole('button', { name: /join meeting/i }).first()
   await expect(joinBtn).toBeEnabled({ timeout: 10000 })
   await joinBtn.click()
@@ -105,6 +104,15 @@ export function registerGuestTests (): void {
       })
 
       try {
+        await guest.addInitScript(() => {
+          const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+          const mediaWindow = window as Window & { guestMediaRequests?: number }
+          mediaWindow.guestMediaRequests = 0
+          navigator.mediaDevices.getUserMedia = async (constraints) => {
+            mediaWindow.guestMediaRequests = (mediaWindow.guestMediaRequests ?? 0) + 1
+            return await original(constraints)
+          }
+        })
         // Host starts a meeting in the first available regular room.
         await openLove(host)
         const room = await clickFirstAvailableRoom(host)
@@ -124,16 +132,72 @@ export function registerGuestTests (): void {
         const first = guest.locator('input[name="first_name"]')
         const last = guest.locator('input[name="last_name"]')
         await expect(first).toBeVisible({ timeout: 30000 })
+        await expect(guest.locator('form.container .title')).toHaveText('Join meeting')
+        await expect(guest.getByRole('img', { name: 'Intabia Platform', exact: true })).toBeVisible()
+        await expect(guest.locator('[data-id="guest-password-row"]')).toHaveCount(0)
+        const preview = guest.locator('[data-id="guest-preview"]')
+        const video = guest.locator('[data-id="guest-start-video"]')
+        const audio = guest.locator('[data-id="guest-start-audio"]')
+        const toggle = guest.locator('[data-id="guest-preview-toggle"]')
+        await expect(preview).toBeVisible()
+        expect(
+          await guest.evaluate(() => (window as Window & { guestMediaRequests?: number }).guestMediaRequests)
+        ).toBe(0)
+        const desktop = await Promise.all([
+          first.boundingBox(),
+          preview.boundingBox(),
+          video.boundingBox(),
+          audio.boundingBox()
+        ])
+        const [firstBox, previewBox, videoBox, audioBox] = desktop
+        if (firstBox == null || previewBox == null || videoBox == null || audioBox == null) {
+          throw new Error('Guest layout elements are not visible')
+        }
+        expect(firstBox.x + firstBox.width).toBeLessThan(previewBox.x)
+        expect(videoBox.y).toBeGreaterThanOrEqual(previewBox.y + previewBox.height - 1)
+        expect(audioBox.y).toBeGreaterThanOrEqual(previewBox.y + previewBox.height - 1)
+        const optionsCenter =
+          (Math.min(videoBox.x, audioBox.x) + Math.max(videoBox.x + videoBox.width, audioBox.x + audioBox.width)) / 2
+        expect(Math.abs(optionsCenter - (previewBox.x + previewBox.width / 2))).toBeLessThan(3)
+        await guest.setViewportSize({ width: 390, height: 844 })
+        await expect(async () => {
+          const mobilePreview = await preview.boundingBox()
+          const mobileFirst = await first.boundingBox()
+          if (mobilePreview == null || mobileFirst == null) {
+            throw new Error('Mobile guest layout elements are not visible')
+          }
+          expect(mobilePreview.y + mobilePreview.height).toBeLessThan(mobileFirst.y)
+          expect(mobilePreview.x).toBeGreaterThanOrEqual(0)
+          expect(mobilePreview.x + mobilePreview.width).toBeLessThanOrEqual(390)
+        }).toPass({ timeout: 5000 })
+        await guest.setViewportSize({ width: 1280, height: 720 })
+        await expect(preview).toBeInViewport()
+        await toggle.click()
+        await expect
+          .poll(
+            async () =>
+              await guest.evaluate(() => (window as Window & { guestMediaRequests?: number }).guestMediaRequests)
+          )
+          .toBe(1)
         await first.fill('Guest')
         await last.fill('Tester')
 
-        // The shared AuthLikeForm requires both consent checkboxes to be
-        // ticked before its proceed button enables.
-        await guest.locator('[data-testid="checkbox-personal-data"]').check()
-        await guest.locator('[data-testid="checkbox-rules"]').check()
-
         const joinBtn = guest.getByRole('button', { name: /join meeting/i }).first()
+        const consent = guest.locator('[data-testid="checkbox-guest-consent"]')
+        const links = guest.locator('[data-testid="guest-consent-links"] a')
+        await expect(consent).not.toBeChecked()
+        await expect(joinBtn).toBeDisabled()
+        await expect(links).toHaveCount(4)
+        for (const link of await links.all()) {
+          await expect(link).toBeVisible()
+          await expect(link).toHaveAttribute('href', /.+/)
+          await expect(link).toHaveAttribute('target', '_blank')
+        }
+        await consent.check()
         await expect(joinBtn).toBeEnabled({ timeout: 10000 })
+        await consent.uncheck()
+        await expect(joinBtn).toBeDisabled()
+        await consent.check()
         await joinBtn.click()
 
         // After successful join GuestMeetingApp swaps to its connected branch

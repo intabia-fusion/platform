@@ -537,6 +537,7 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
       const sender = (await control.findAll(control.ctx, contact.class.Person, { _id: invite.from }, { limit: 1 }))[0]
 
       if (invite.room !== undefined) {
+        if (invite.room === love.ids.ScheduledRoom) continue
         // === Scenario B: knock fan-out to all owners ===
         const meeting = await findActivePrivateMeetingByRoom(control, invite.room)
         if (meeting === undefined) continue
@@ -679,6 +680,7 @@ export async function OnUserMeetingInvite (txes: Tx[], control: TriggerControl):
     const newSid = updateTx.operations.acceptedSessionId
 
     if (sourceDoc.room !== undefined) {
+      if (sourceDoc.room === love.ids.ScheduledRoom) continue
       // === Scenario B: owner accepted or declined the knock ===
       const meeting =
         sourceDoc.meeting !== undefined

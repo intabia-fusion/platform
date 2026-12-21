@@ -111,6 +111,7 @@
     "SetPasswordLater": "I'll set a password later",
     "SetPasswordNow": "Set password now",
     "AgreedRules": "I agree to the <a href=\"{linkLicense}\" target=\"_blank\">License Agreement</a>, <a href=\"{linkUserAgreement}\" target=\"_blank\">User Agreement</a>, and <a href=\"{linkConfidential}\" target=\"_blank\">Privacy Policy</a>",
+    "GuestConsent": "I consent to <a href=\"{link}\" target=\"_blank\">personal data processing</a> and accept the <a href=\"{linkLicense}\" target=\"_blank\">License Agreement</a>, <a href=\"{linkUserAgreement}\" target=\"_blank\">User Agreement</a>, and <a href=\"{linkConfidential}\" target=\"_blank\">Privacy Policy</a>",
     "AgreedPersonalData": "I give <a href=\"{link}\" target=\"_blank\">Consent to the processing of personal data</a>",
     "LoginAsGuest": "Continue as a guest",
     "SignUpToCreateWorkspace": "There are no workspaces with guest access. Please sign up to create your own.",

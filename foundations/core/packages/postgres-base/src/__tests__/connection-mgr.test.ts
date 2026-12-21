@@ -13,7 +13,20 @@
 // limitations under the License.
 //
 
-import { ConnectionMgr, type DBClient } from '../index'
+import { ConnectionMgr, createDBClient, type DBClient } from '../index'
+import type postgres from 'postgres'
+
+it('binds boolean arrays as arrays while preserving scalar booleans', async () => {
+  const array = jest.fn().mockReturnValue('typed-array')
+  const unsafe = jest.fn().mockResolvedValue([])
+  const sql = { array, unsafe } as unknown as postgres.Sql
+  await createDBClient(sql).execute('SELECT $1::boolean[], $2::boolean', [[true, false], true])
+  expect(array).toHaveBeenCalledWith([true, false], 16)
+  expect(unsafe.mock.calls[0][1]).toEqual(['typed-array', true])
+  const ordinary = [['a', 'b'], true]
+  await createDBClient(sql).execute('SELECT $1::text[], $2::boolean', ordinary)
+  expect(unsafe.mock.calls[1][1]).toBe(ordinary)
+})
 
 describe('ConnectionMgr shutdown', () => {
   it.each([undefined, 'workspace'])('releases an in-flight reservation after close(%s)', async (mgrId) => {

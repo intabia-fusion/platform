@@ -15,7 +15,7 @@
 <script lang="ts">
   import { getCurrentEmployee } from '@hcengineering/contact'
   import { AccountRole, getCurrentAccount } from '@hcengineering/core'
-  import { MeetingStatus, type Room } from '@hcengineering/love'
+  import { isServiceRoom, MeetingStatus, type Room } from '@hcengineering/love'
   import { Button } from '@hcengineering/ui/kit'
   import { cancelInvites, outgoingInvitesStore, sendKnockRequest } from '../invites'
   import love from '../plugin'
@@ -31,6 +31,7 @@
   $: humanInfos = $infos.filter((p) => p.room === object._id && p.kind !== 'agent' && p.person !== $aiBotPerson)
   // Room is locked if participants are present but meeting is not in our accessible meetings store
   $: locked =
+    !isServiceRoom(object) &&
     humanInfos.length > 0 &&
     !humanInfos.some((p) => p.person === me) &&
     !$meetings.some((m) => m.roomId === object._id && m.status !== MeetingStatus.Finished) &&
@@ -43,7 +44,7 @@
   let busy = false
 
   async function knock (): Promise<void> {
-    if (busy) return
+    if (busy || isServiceRoom(object)) return
     busy = true
     try {
       await sendKnockRequest(object._id)

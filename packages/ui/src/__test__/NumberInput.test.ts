@@ -54,6 +54,21 @@ describe('NumberInput', () => {
     expect(mount().input.type).toBe('number')
   })
 
+  it('uses compact dimensions only when requested', async () => {
+    const compact = mount({ value: 1, compactWidth: '68px' })
+    const normal = mount({ value: 1 })
+    await tick()
+    expect(compact.host.querySelector('.editbox-container')?.classList.contains('compact')).toBe(true)
+    expect(compact.input.style.width).toBe('calc(36px)')
+    expect(Array.from(compact.host.querySelectorAll('button'), (button) => button.style.height)).toEqual([
+      '12px',
+      '12px'
+    ])
+    expect(normal.host.querySelector('.editbox-container')?.classList.contains('compact')).toBe(false)
+    expect(normal.input.style.width).toBe('5rem')
+    expect(Array.from(normal.host.querySelectorAll('button'), (button) => button.style.height)).toEqual(['', ''])
+  })
+
   it('binds the value both ways', async () => {
     const { component, input } = mount({ value: 5 })
     expect(input.value).toBe('5')

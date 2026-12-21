@@ -60,7 +60,7 @@
               <Icon {icon} size="medium" />
             </div>
           {/if}
-          <div class="label nowrap" class:no-underline={noUnderline || disabled} class:fs-bold={accent}>
+          <div class="label nowrap meeting-name" class:no-underline={noUnderline || disabled} class:fs-bold={accent}>
             {value.name}
           </div>
           <!-- Only a meeting that repeats is a standing one: a one-off lives in the same class now, and
@@ -105,6 +105,10 @@
 {/if}
 
 <style lang="scss">
+  .meeting-name {
+    max-width: min(32rem, 50vw);
+  }
+
   // Sits in the row like the kind icon beside it: same muted colour, same hover, no accent of its
   // own - it only says "this one repeats".
   .permanent-mark {

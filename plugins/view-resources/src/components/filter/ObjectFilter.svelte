@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import type { Doc, DocumentQuery, FindResult, Ref, RefTo, Space } from '@hcengineering/core'
-  import { getObjectValue, IndexKind, SortingOrder, type WithLookup } from '@hcengineering/core'
+  import { getObjectValue, IndexKind, mergeQueries, SortingOrder, type WithLookup } from '@hcengineering/core'
   import { getResourceC, translate } from '@hcengineering/platform'
   import presentation, { getClient } from '@hcengineering/presentation'
   import ui, {
@@ -29,7 +29,7 @@
     themeStore,
     type AnySvelteComponent
   } from '@hcengineering/ui'
-  import type { Filter, GrouppingManager } from '@hcengineering/view'
+  import type { Filter, GrouppingManager, KeyFilterPreset } from '@hcengineering/view'
   import { createEventDispatcher } from 'svelte'
 
   import { FILTER_DEBOUNCE_MS, sortFilterValues } from '../../filter'
@@ -112,7 +112,11 @@
       targets.add(object)
     }
 
-    const resultQuery = getResultQuery(targets, search, clazz.filteringKey)
+    const presets = hierarchy.classHierarchyMixin(filter.key._class, view.mixin.ClassFilters)?.filters ?? []
+    const preset = presets.find(
+      (item): item is KeyFilterPreset => typeof item !== 'string' && item.key === filter.key.key
+    )
+    const resultQuery = mergeQueries(getResultQuery(targets, search, clazz.filteringKey), preset?.targetQuery ?? {})
 
     function getResultQuery (targets: Set<any>, search: string, filteringKey?: string): DocumentQuery<Doc> {
       const _ids = Array.from(targets.keys())

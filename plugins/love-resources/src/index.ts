@@ -11,8 +11,8 @@ import {
   type Ref
 } from '@hcengineering/core'
 import { registerEventCardResolver, type EventCardWithEditor } from '@hcengineering/calendar-resources'
-import { type MeetingEventLink, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
-import love from '@hcengineering/love'
+import { MeetingStatus, type MeetingEventLink, type MeetingMinutes, type PermanentMeeting } from '@hcengineering/love'
+import love, { loveId } from '@hcengineering/love'
 import { getClient } from '@hcengineering/presentation'
 import { getCurrentResolvedLocation, showPopup } from '@hcengineering/ui'
 import view from '@hcengineering/view'
@@ -114,8 +114,13 @@ function canShowRoomSettings (): boolean | undefined {
   return url !== ''
 }
 
-function canCopyGuestLink (): boolean {
-  return hasAccountRole(getCurrentAccount(), AccountRole.User)
+function canCopyGuestLink (meeting: MeetingMinutes | MeetingMinutes[] | undefined): boolean {
+  const meetings = Array.isArray(meeting) ? meeting : [meeting]
+  return (
+    meetings.length > 0 &&
+    hasAccountRole(getCurrentAccount(), AccountRole.User) &&
+    meetings.every((it) => it !== undefined && it.status !== MeetingStatus.Finished)
+  )
 }
 
 async function isRoomOwner (mm?: MeetingMinutes): Promise<boolean> {
@@ -159,12 +164,14 @@ async function canDeletePermanentMeeting (object?: Doc): Promise<boolean> {
  * menu of a card somebody else owns offers nothing to change. */
 async function canEditPermanentMeeting (object?: Doc): Promise<boolean> {
   const meeting = object as PermanentMeeting | undefined
+  const loc = getCurrentResolvedLocation()
+  if (loc.path[2] === loveId && loc.path[3] === 'meetings' && loc.path[4] === meeting?._id) return false
   return meeting !== undefined && isPermanentMeetingCreator(meeting, getCurrentAccount())
 }
 
 async function editPermanentMeetingSettings (object: Doc): Promise<void> {
   if (await canEditPermanentMeeting(object)) {
-    showPopup(PermanentMeetingForm, { object, scheduleOnly: true }, 'content')
+    showPopup(PermanentMeetingForm, { object, scheduleOnly: true })
   }
 }
 

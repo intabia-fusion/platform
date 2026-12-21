@@ -15,13 +15,17 @@
 <script lang="ts">
   import { createEventDispatcher, onMount, onDestroy } from 'svelte'
   import presentation from '@hcengineering/presentation'
-  import { Modal, ticker1 } from '@hcengineering/ui'
+  import { Label, Modal, ticker1 } from '@hcengineering/ui'
+  import love from '@hcengineering/love'
+  import { callRoomTitle } from '../officeView'
 
   import { currentRoom, currentMeetingMinutes, roomModalActive } from '../stores'
   import RoomComponent from './Room.svelte'
   import { lk, formatElapsedTime } from '../utils'
 
   const dispatch = createEventDispatcher()
+
+  $: title = $currentRoom === undefined ? undefined : callRoomTitle($currentRoom, $currentMeetingMinutes?.name)
 
   $: if ($currentRoom === undefined) {
     console.log('[RoomModal] currentRoom is undefined, dispatching close')
@@ -60,7 +64,11 @@
     on:close={() => dispatch('close')}
   >
     <svelte:fragment slot="title">
-      {$currentRoom.name}
+      {#if title !== undefined}
+        {title}
+      {:else}
+        <Label label={love.string.Meeting} />
+      {/if}
       {#if $currentMeetingMinutes?.createdOn !== undefined}
         <span class="ml-2 font-normal secondary-textColor"
           >{formatElapsedTime($ticker1 - $currentMeetingMinutes.createdOn)}</span

@@ -97,6 +97,7 @@ export default mergeIds(loginId, login, {
     SetPasswordNow: '' as IntlString,
     AgreedPersonalData: '' as IntlString,
     AgreedRules: '' as IntlString,
+    GuestConsent: '' as IntlString,
     SignUpToCreateWorkspace: '' as IntlString,
     WhatIsYourName: '' as IntlString,
     WorkspacePurposeHint: '' as IntlString,
