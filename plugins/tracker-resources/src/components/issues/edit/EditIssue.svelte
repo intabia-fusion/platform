@@ -460,7 +460,8 @@
     align-items: center;
     gap: var(--spacing-0_5);
     min-width: 0;
-    overflow: hidden;
+    overflow: clip;
+    overflow-clip-margin: 2px;
 
     // Keeps its natural width so an overflow is measurable and folds the chain instead
     &__content {
