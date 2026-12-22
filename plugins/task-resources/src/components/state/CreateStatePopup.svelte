@@ -52,9 +52,15 @@
   import { taskTypeStore, typeStore } from '../..'
   import task from '../../plugin'
   import { confirmStatusMerge } from '../../statusMergeFlow'
-  import { getStatusUsage, loadStatusTaskCount, mergeStatuses } from '../../statusMergeApi'
+  import {
+    cancelStatusRename,
+    getStatusUsage,
+    loadStatusTaskCount,
+    mergeStatuses,
+    prepareStatusRename
+  } from '../../statusMergeApi'
   import { deleteProjectTypeStatus, deleteTaskTypeStatus } from '../../statusDelete'
-  import { renameStatusByMerge } from '../../statusRename'
+  import { renameStatusByMerge, type StatusRename } from '../../statusRename'
   import { keepStatusOrderDuringRename, pendingStatusRenameOrders } from '../../statusRenameState'
   import MergeConflicts from '../projectTypes/MergeConflicts.svelte'
   import ApproveStatusRenamePopup from './ApproveStatusRenamePopup.svelte'
@@ -162,7 +168,17 @@
   $: reuseHint =
     reuse.action === 'reuse' && status?.name.trim() !== value.trim() && value.trim() !== '' && nameError === undefined
   $: usageStatusId = reuse.action === 'reuse' && reuseHint ? (reuse.status._id as Ref<Status>) : status?._id
-  $: nameError = getNameError(nameChanged, value, reuse, affectedTaskTypes, total, existingCategoryName)
+  $: retryRename = _type.statusRenames?.find(
+    (operation) =>
+      (operation.source === status?._id || operation.target === status?._id) &&
+      (taskType === undefined || operation.taskTypes.includes(taskType._id))
+  )
+  $: if (retryRename !== undefined) value = retryRename.name
+  $: fieldsDisabled = readonly || busy || retryRename !== undefined
+  $: nameError =
+    retryRename === undefined
+      ? getNameError(nameChanged, value, reuse, affectedTaskTypes, total, existingCategoryName)
+      : undefined
 
   // The error text and its parameters: it names the status that blocks the new name
   function getNameError (
@@ -185,7 +201,7 @@
   }
 
   function mergeWithExisting (existing: Status): void {
-    if (status === undefined || readonly || busy || renamePending) return
+    if (status === undefined || fieldsDisabled || renamePending) return
     // The target is known, so only the confirmation step is shown
     confirmStatusMerge(
       _type,
@@ -199,14 +215,18 @@
   // The Status itself is renamed when only this project type can see it and no other status has the name:
   // no new Status, no task updates
   $: renameInPlace =
-    status !== undefined && nameChanged && canRenameStatusInPlace(status, reuse, _typeId, $typeStore.values())
+    status !== undefined &&
+    nameChanged &&
+    retryRename === undefined &&
+    canRenameStatusInPlace(status, reuse, _typeId, $typeStore.values())
 
   $: renamePending = nameChanged && $pendingStatusRenameOrders.has(_typeId)
 
   $: needUpdate =
-    (nameChanged || description !== finalDescription || color !== finalColor) &&
-    value.trim() !== '' &&
-    nameError === undefined
+    retryRename !== undefined ||
+    ((nameChanged || description !== finalDescription || color !== finalColor) &&
+      value.trim() !== '' &&
+      nameError === undefined)
 
   async function save (): Promise<void> {
     if (
@@ -228,7 +248,7 @@
       checkingUsage = false
     }
     if (readonly || !needUpdate || saving || deleting || renamePending || get(settingsStore).id !== openedId) return
-    if (total > 0 && value.trim() !== status?.name?.trim() && !renameInPlace) {
+    if (retryRename === undefined && total > 0 && value.trim() !== status?.name?.trim() && !renameInPlace) {
       // We should ask for changes approve.
       showPopup(
         ApproveStatusRenamePopup,
@@ -294,7 +314,7 @@
       )
       if (_taskType !== undefined) _taskType.statuses = placeNew(_taskType.statuses, _id)
       status = await client.findOne(_class, { _id })
-    } else if (needUpdate && (!nameChanged || renameInPlace)) {
+    } else if (needUpdate && retryRename === undefined && (!nameChanged || renameInPlace)) {
       // Name, color, icon or description changed in place: a new Status would duplicate this one
       const id = status._id
       if (renameInPlace) {
@@ -310,26 +330,40 @@
         statuses: calculateStatuses({ statuses: entries, tasks: _type.tasks }, $taskTypeStore, [])
       })
     } else if (needUpdate) {
-      const oldStatus = status._id
-      const targets =
+      const oldStatus = retryRename?.source ?? status._id
+      const selected =
         applyToAllTaskTypes || projectMode ? affectedTaskTypes : _taskType !== undefined ? [_taskType] : []
+      const targets =
+        retryRename?.taskTypes.map((id) => $taskTypeStore.get(id)).filter((tt) => tt !== undefined) ?? selected
       const data = { ofAttribute, name: value.trim(), category, color, description }
       let _id: Ref<Status>
-      if (targets.length > 0) {
-        const rename = {
+      if (retryRename !== undefined || targets.length > 0) {
+        const rename: StatusRename = {
           type: _typeId,
           status: oldStatus,
           statusClass: _class,
           data,
           icon,
-          taskTypes: targets.map((it) => it._id)
+          taskTypes: retryRename?.taskTypes ?? targets.map((it) => it._id),
+          operation: retryRename,
+          reuseExisting: retryRename === undefined && reuse.action === 'reuse'
         }
         const res = await keepStatusOrderDuringRename(
           _type,
           oldStatus,
           targets,
           { projects: typeStore, taskTypes: taskTypeStore, statuses: statusStore },
-          async () => await renameStatusByMerge(client, { merge: mergeStatuses, usage: getStatusUsage }, rename)
+          async () =>
+            await renameStatusByMerge(
+              client,
+              {
+                merge: mergeStatuses,
+                usage: getStatusUsage,
+                prepare: prepareStatusRename,
+                cancel: cancelStatusRename
+              },
+              rename
+            )
         )
         if (!res.ok) {
           saveConflicts = res.conflicts
@@ -398,7 +432,7 @@
   }
 
   async function onDelete (): Promise<void> {
-    if (status === undefined || readonly || busy || renamePending || get(settingsStore).id !== openedId) return
+    if (status === undefined || fieldsDisabled || renamePending || get(settingsStore).id !== openedId) return
     const tt = _taskType
     deleting = true
     try {
@@ -415,7 +449,7 @@
   }
 
   function onDuplicate (): void {
-    if (readonly || busy) return
+    if (fieldsDisabled) return
     let pattern = ''
     let inc = 2
 
@@ -460,9 +494,11 @@
   type="type-aside"
   okLabel={saving
     ? presentation.string.Saving
-    : status === undefined
-      ? presentation.string.Create
-      : presentation.string.Save}
+    : retryRename !== undefined
+      ? ui.string.Retry
+      : status === undefined
+        ? presentation.string.Create
+        : presentation.string.Save}
   okAction={save}
   okLoading={saving}
   canSave={needUpdate && !readonly && !busy && !renamePending}
@@ -477,7 +513,7 @@
         icon={ui.icon.Trash}
         size="small"
         kind="tertiary"
-        disabled={status === undefined || !(canDelete || projectMode) || readonly || busy || renamePending}
+        disabled={status === undefined || !(canDelete || projectMode) || fieldsDisabled || renamePending}
         tooltip={{ label: presentation.string.Delete }}
         loading={deleting}
         on:click={onDelete}
@@ -486,14 +522,14 @@
         icon={ui.icon.Copy}
         size="small"
         kind="tertiary"
-        disabled={status === undefined || readonly || busy}
+        disabled={status === undefined || fieldsDisabled}
         tooltip={{ label: presentation.string.Copy }}
         on:click={onDuplicate}
       />
     {/if}
   </svelte:fragment>
   <div class="hulyModal-content__titleGroup">
-    <ModernEditbox bind:value label={task.string.StatusName} size="large" kind="ghost" disabled={readonly || busy} />
+    <ModernEditbox bind:value label={task.string.StatusName} size="large" kind="ghost" disabled={fieldsDisabled} />
     {#if saveError !== undefined}
       <div class="name-error">
         <div class="name-error-text">
@@ -532,7 +568,7 @@
       height="4.5rem"
       margin="var(--spacing-1) var(--spacing-2)"
       noFocusBorder
-      disabled={readonly || busy}
+      disabled={fieldsDisabled}
       bind:value={description}
     />
   </div>
@@ -542,13 +578,13 @@
       <MenuButton
         items={categories}
         selected={category}
-        disabled={!allowEditCategory || readonly || busy}
+        disabled={!allowEditCategory || fieldsDisabled}
         icon={categories.find((it) => it.id === category)?.icon}
         label={categories.find((it) => it.id === category)?.label}
         kind="secondary"
         size="medium"
         on:selected={(it) => {
-          if (readonly || busy) return
+          if (fieldsDisabled) return
           category = it.detail
         }}
       />
@@ -564,9 +600,9 @@
           label={items.find((it) => it.id === selected)?.label}
           kind="secondary"
           size="small"
-          disabled={readonly || busy}
+          disabled={fieldsDisabled}
           on:selected={(event) => {
-            if (readonly || busy) return
+            if (fieldsDisabled) return
             selected = event.detail
             if (selected === 'emoji') {
               icon = undefined
@@ -582,10 +618,10 @@
           <ColorsPopup
             selected={getPlatformColorDef(color ?? 0, $themeStore.dark).name}
             embedded
-            disabled={readonly || busy}
+            disabled={fieldsDisabled}
             columns="auto"
             on:close={(evt) => {
-              if (readonly || busy) return
+              if (fieldsDisabled) return
               color = evt.detail
               icon = undefined
             }}
@@ -593,13 +629,13 @@
         {:else}
           <Component
             is={emojiPlugin.component.EmojiPopup}
-            disabled={readonly || busy}
+            disabled={fieldsDisabled}
             props={{
               selected: Array.isArray(color) ? fromCodePoint(...color) : color ? fromCodePoint(color) : undefined,
               kind: 'default'
             }}
             on:close={(evt) => {
-              if (readonly || busy) return
+              if (fieldsDisabled) return
               color = evt.detail.codes
               icon = iconWithEmoji
             }}

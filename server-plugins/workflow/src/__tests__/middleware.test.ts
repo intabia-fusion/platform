@@ -899,6 +899,18 @@ describe('WorkflowMiddleware', () => {
       await middleware.tx(systemCtx, [withTransition])
       expect(withTransition.meta).toMatchObject({ fromStatus: 'todo', fromKind: 'kind-1' })
 
+      const renamedStatus = {
+        ...markedTx,
+        meta: { statusRename: true, statusTransferFrom: 'todo', statusTransferKind: 'kind-1' }
+      }
+      await middleware.tx(systemCtx, [renamedStatus])
+      expect(renamedStatus.meta).not.toHaveProperty('fromStatus')
+      nextMock.tx.mockClear()
+      oldTask.status = 'in-progress' as Ref<DocStatus>
+      await middleware.tx(systemCtx, [renamedStatus])
+      expect(nextMock.tx).not.toHaveBeenCalled()
+      oldTask.status = 'todo' as Ref<DocStatus>
+
       const started = Promise.withResolvers<undefined>()
       const persisted = Promise.withResolvers<undefined>()
       nextMock.tx.mockClear()

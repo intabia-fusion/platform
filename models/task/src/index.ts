@@ -200,6 +200,10 @@ export class TProjectType extends TSpaceType implements ProjectType {
   @Prop(ArrOf(TypeRef(core.class.Status)), getEmbeddedLabel('Status order'))
   statusOrder?: Ref<Status>[]
 
+  @Hidden()
+  @Prop(ArrOf(TypeRecord()), getEmbeddedLabel('Status renames'))
+  statusRenames?: ProjectType['statusRenames']
+
   @Prop(TypeRef(core.class.Class), getEmbeddedLabel('Target Class'))
   declare targetClass: Ref<Class<Project>>
 

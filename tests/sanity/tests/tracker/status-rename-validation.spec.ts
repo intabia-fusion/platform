@@ -13,7 +13,13 @@
 // limitations under the License.
 //
 
-import task, { createStatusAtomic, statusMergeDomain, type MergeStatusesResult } from '@hcengineering/task'
+import task, {
+  createStatusAtomic,
+  statusMergeDomain,
+  statusRenameDomain,
+  type MergeStatusesResult,
+  type StatusRenameOperation
+} from '@hcengineering/task'
 import tracker from '@hcengineering/tracker'
 import { expect, test } from '../fixtures'
 import { connectTracker, createIssue, findProjectByName, getProjectContext } from '../API/TrackerApi'
@@ -21,16 +27,110 @@ import { SettingsPage } from '../model/settings-page'
 import { IssuesPage } from '../model/tracker/issues-page'
 import { NewProjectPage } from '../model/tracker/new-project-page'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
+import { ProjectWorkflowsPage, WorkflowPage } from '../model/workflow-page'
 import { enableJsonProtocol } from '../rage-click/tx-frames'
 import { createAccountAndWorkspace, generateId, generateTestData, setTestOptions } from '../utils'
 import { generateProjectId } from './tracker.utils'
+
+test('renaming built-in Backlog preserves the assigned workflow and the other project type', async ({ page }) => {
+  const data = generateTestData()
+  const { ws } = await createAccountAndWorkspace(page, page.request, data)
+  await setTestOptions(page)
+  await page.reload()
+
+  const settings = new SettingsPage(page)
+  const workflowPage = new WorkflowPage(page)
+  const typeName = `Rename workflow ${generateId(4)}`
+  const otherTypeName = `Keep Backlog ${generateId(4)}`
+  const projectName = `Rename project ${generateId(4)}`
+  const workflowName = 'Issue workflow'
+  const transitionName = 'Backlog to Todo'
+  const renamed = 'Backlog renamed'
+
+  await settings.openProfileMenu()
+  await settings.openSettings()
+  await settings.createSpaceType(otherTypeName, 'Tracker')
+  await settings.checkOpened(otherTypeName)
+  await settings.createSpaceType(typeName, 'Tracker')
+  await settings.checkOpened(typeName)
+  await workflowPage.createWorkflow(workflowName)
+  await workflowPage.openWorkflow(workflowName)
+  await workflowPage.addTransition(transitionName, ['Backlog'], 'Todo')
+  await expect(workflowPage.transitionRow(transitionName)).toBeVisible()
+
+  await new IssuesPage(page).clickOnApplicationButton()
+  const navigation = new TrackerNavigationMenuPage(page)
+  await navigation.pressCreateProjectButton()
+  const newProject = new NewProjectPage(page)
+  await newProject.selectType(typeName)
+  await newProject.inputTitle().fill(projectName)
+  await newProject.inputIdentifier().fill(generateProjectId())
+  await newProject.goToStep('workflow')
+  await new ProjectWorkflowsPage(page).setWorkflow('Classic Issue', workflowName)
+  await newProject.buttonCreateProject().click()
+  await navigation.checkProjectExist(projectName)
+
+  const { client } = await connectTracker(ws.workspaceUrl, data.userName)
+  try {
+    const project = await findProjectByName(client, projectName)
+    if (project === undefined) throw new Error('Project not found')
+    const context = await getProjectContext(client, project._id)
+    expect(context.statuses.get('Backlog')).toBe(tracker.status.Backlog)
+    const issue = await createIssue(client, context, { title: 'Issue in Backlog', status: tracker.status.Backlog })
+
+    const prepared = (
+      await client.domainRequest<{ operation?: StatusRenameOperation }>(statusRenameDomain, {
+        projectType: project.type,
+        source: tracker.status.Backlog,
+        name: renamed,
+        taskTypes: [context.taskType]
+      })
+    ).value?.operation
+    expect(prepared).toBeDefined()
+    await page.reload()
+    await settings.openProfileMenu()
+    await settings.openSettings()
+    await settings.selectSpaceType(typeName, 'Tracker')
+    await settings.openTaskType('Classic Issue')
+    const replacement = settings.stateButton(renamed)
+    await replacement.dragTo(settings.stateButton('Todo'))
+    await expect(replacement.locator('xpath=../..').getByText('Backlog', { exact: true }).first()).toBeVisible()
+    await settings.selectSpaceType(typeName, 'Tracker')
+    await settings.projectStatusRow(renamed).click({ button: 'right' })
+    const menuOpen = page.locator('button.ap-menuItem').getByText('Open', { exact: true })
+    await expect(menuOpen).toBeVisible()
+    await expect(page.locator('button.ap-menuItem').getByText('Delete', { exact: true })).toHaveCount(0)
+    await menuOpen.click()
+    await expect(settings.statusNameInput()).toHaveValue(renamed)
+    await expect(settings.statusNameInput()).toBeDisabled()
+    await expect(settings.statusEditorAside().getByPlaceholder('Description', { exact: true })).toBeDisabled()
+    await settings.asideFooterButton('Retry').click()
+    await expect(settings.statusEditorAside()).toBeHidden()
+    await expect(settings.projectStatusRow(renamed)).toBeVisible()
+    await expect(settings.projectStatusRow('Backlog')).toHaveCount(0)
+
+    const renamedStatus = await client.findOne(tracker.class.IssueStatus, { name: renamed })
+    if (renamedStatus === undefined) throw new Error('Renamed status not found')
+    expect(renamedStatus._id).toBe(prepared?.target)
+    expect((await client.findOne(tracker.class.Issue, { _id: issue }))?.status).toBe(renamedStatus._id)
+    await workflowPage.openWorkflow(workflowName)
+    const transition = workflowPage.transitionRow(transitionName)
+    await expect(transition.getByText(renamed, { exact: true })).toBeVisible()
+    await expect(transition.getByText('Todo', { exact: true })).toBeVisible()
+
+    await settings.selectSpaceType(otherTypeName, 'Tracker')
+    await expect(settings.projectStatusRow('Backlog')).toBeVisible()
+    await expect(settings.projectStatusRow(renamed)).toHaveCount(0)
+  } finally {
+    await client.close()
+  }
+})
 
 test('status rename validates the saved order instead of the temporary placement', async ({ page }) => {
   await enableJsonProtocol(page)
   const merge: { release?: (refuse?: boolean) => void } = {}
   const rollback = {
     hold: false,
-    ids: new Set<string>(),
     frames: [] as Array<() => void>,
     removeRequest: undefined as number | undefined,
     acknowledged: false
@@ -57,14 +157,16 @@ test('status rename validates the saved order instead of the temporary placement
           return
         }
       }
+      if (typeof message === 'string' && message.includes(statusRenameDomain)) {
+        const request = JSON.parse(message)
+        if (request.method === 'domainRequest' && request.params?.[1]?.cancel !== undefined) {
+          rollback.removeRequest = request.id
+        }
+      }
       if (typeof message === 'string' && message.includes('core:class:Tx')) {
         const request = JSON.parse(message)
         if (request.method === 'tx') {
           const tx = request.params[0]
-          if (rollback.hold) {
-            rollback.ids.add(tx._id)
-            if (tx._class === 'core:class:TxRemoveDoc') rollback.removeRequest = request.id
-          }
           if (
             align.requestId === undefined &&
             align.taskType !== undefined &&
@@ -90,7 +192,7 @@ test('status rename validates the saved order instead of the temporary placement
         if (response.id !== undefined) {
           if (response.id === rollback.removeRequest) rollback.acknowledged = true
           if (response.id === align.requestId) align.acknowledged = true
-        } else if (rollback.hold && [...rollback.ids].some((id) => body.includes(id))) {
+        } else if (rollback.hold && rollback.removeRequest !== undefined) {
           rollback.frames.push(() => {
             socket.send(message)
           })
@@ -178,6 +280,12 @@ test('status rename validates the saved order instead of the temporary placement
     expect(validationMessages).toEqual([0, 0, 0])
     await expect(settings.asideFooterButton('Saving...')).toBeDisabled()
 
+    const temporary = await client.findOne(tracker.class.IssueStatus, { name: 'Backlogg' })
+    const issue = await client.findOne(tracker.class.Issue, { _id: issueId })
+    if (temporary === undefined || issue === undefined) throw new Error('Pending status or issue not found')
+    await client.update(issue, { status: temporary._id })
+    await client.update(issue, { status: backlog._id })
+
     // Let the server acknowledge rollback before its broadcasts reach the editor.
     rollback.hold = true
     merge.release?.(true)
@@ -194,6 +302,7 @@ test('status rename validates the saved order instead of the temporary placement
     await expect(refused).toBeVisible()
     await expect(settings.stateButton('Backlogg')).toHaveCount(0)
     await expect(orderWarning).toHaveCount(0)
+    expect(await client.findOne(tracker.class.IssueStatus, { _id: temporary._id })).toBeDefined()
 
     await settings.asideFooterButton('Save').click()
     await confirmRename.click()
@@ -202,9 +311,14 @@ test('status rename validates the saved order instead of the temporary placement
     await expect(aside).toHaveCount(0)
     await expect(confirmRename).toHaveCount(0)
     await expect(original).toHaveCount(0)
-    const renamedStatus = await client.findOne(tracker.class.IssueStatus, { name: 'Backlogg' })
+    const currentIssue = await client.findOne(tracker.class.Issue, { _id: issueId })
+    if (currentIssue === undefined) throw new Error('Issue not found after renaming')
+    const renamedStatus = await client.findOne(tracker.class.IssueStatus, {
+      name: 'Backlogg',
+      _id: currentIssue.status
+    })
     if (renamedStatus === undefined) throw new Error('Renamed status not found')
-    expect((await client.findOne(tracker.class.Issue, { _id: issueId }))?.status).toBe(renamedStatus._id)
+    expect(renamedStatus._id).not.toBe(temporary._id)
     await expect(orderWarning).toHaveCount(0)
 
     await settings.changeState('Backlogg', 'Backlog')

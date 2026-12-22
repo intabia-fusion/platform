@@ -15,10 +15,17 @@
 
 import core, { AccountRole, MeasureMetricsContext, type MeasureContext, type TxOperations } from '@hcengineering/core'
 import platform from '@hcengineering/platform'
-import task, { statusMergeDomain, statusUsageDomain } from '@hcengineering/task'
+import task, { statusMergeDomain, statusRenameDomain, statusUsageDomain } from '@hcengineering/task'
 import workflow from '@hcengineering/workflow'
 import { TaskMiddleware } from '../middleware'
-import { checkMergeParams, countStatusUsage, mergeStatuses } from '../statusMergeOps'
+import {
+  cancelPreparedRename,
+  checkMergeParams,
+  checkRenameRequest,
+  countStatusUsage,
+  mergeStatuses,
+  prepareStatusRename
+} from '../statusMergeOps'
 
 const WF = 'workflow:class:Workflow'
 const TR = 'workflow:class:WorkflowTransition'
@@ -74,6 +81,38 @@ class FakeClient {
       hasClass: (c: string) => this.known.has(c),
       hasMixin: (doc: any, m: string) => doc[m] !== undefined,
       as: (doc: any, m: string) => doc[m]
+    }
+  }
+
+  apply (): any {
+    const writes: Array<() => Promise<void>> = []
+    const matchesAtCommit: Array<() => boolean> = []
+    return {
+      match: (_class: string, query: Record<string, unknown>) => {
+        matchesAtCommit.push(() => this.docs.some((doc) => doc._class === _class && matches(doc, query)))
+      },
+      createDoc: async (_class: string, space: string, data: object) => {
+        const _id = 'replacement'
+        writes.push(async () => {
+          this.docs.push({ _id, _class, space, ...data })
+        })
+        return _id
+      },
+      update: async (doc: any, ops: any) => {
+        writes.push(async () => {
+          await this.update(doc, ops)
+        })
+      },
+      remove: async (doc: any) => {
+        writes.push(async () => {
+          await this.remove(doc)
+        })
+      },
+      commit: async () => {
+        if (!matchesAtCommit.every((match) => match())) return { result: false }
+        for (const write of writes) await write()
+        return { result: true }
+      }
     }
   }
 
@@ -379,6 +418,146 @@ describe('mergeStatuses', () => {
     expect(taskWrites.every((write) => write.meta.forcedStatusTransfer === true)).toBe(true)
     expect(taskWrites[1].meta).toMatchObject({ statusTransferFrom: 'b', statusTransferKind: 'T1' })
     expect(fake.docs.find((doc) => doc._id === 'b')).toBeUndefined()
+  })
+
+  it('renames a shared status without a workflow transition to the replacement', async () => {
+    const fake = fixture()
+    const doc = (id: string): any => fake.docs.find((d) => d._id === id)
+    doc('T2').statuses.push('b')
+    doc('P2').statuses.push({ _id: 'b', taskType: 'T2' })
+    doc('w1').taskType = 'T1'
+    doc('prj')[MIXIN] = { workflows: { T1: 'w1' } }
+    fake.docs.push({ _id: 'outside', _class: task.class.Task, kind: 'T2', status: 'b' })
+
+    const scoped = { ...params(), taskTypes: ['T1'] }
+    expect(await run(fake, scoped)).toMatchObject({ ok: false, conflicts: [{ kind: 'forbiddenTask' }] })
+    expect(fake.writes).toEqual([])
+    const operation = await prepareStatusRename(fake as any, { ...scoped, source: 'b' as any, name: 'Renamed' })
+    const request = { ...scoped, target: operation.target, rename: true }
+    expect(await run(fake, request)).toMatchObject({ ok: true, tasksMoved: 1, kept: ['b'] })
+    expect(doc('P').statusRenames).toEqual([])
+    expect(doc('t1').status).toBe(operation.target)
+    expect(doc('outside').status).toBe('b')
+    expect(doc('T2').statuses).toContain('b')
+    expect(doc('tr1').to).toBe(operation.target)
+    expect(doc('tr2').from).toEqual([operation.target])
+    expect(doc('prj').defaultIssueStatus).toBe(operation.target)
+    expect(fake.writes.find((write) => write.id === 't1')?.meta).toMatchObject({
+      silent: true,
+      statusRename: true,
+      statusTransferFrom: 'b',
+      statusTransferKind: 'T1'
+    })
+  })
+
+  it('refuses an unreserved target even if it is adjacent and used by a task in the same type', async () => {
+    const fake = fixture()
+    const doc = (id: string): any => fake.docs.find((d) => d._id === id)
+    const rename = { ...params(), taskTypes: ['T1'], rename: true }
+    doc('T1').statuses = ['b', 'a', 'o']
+    expect(await run(fake, rename)).toMatchObject({
+      ok: false,
+      conflicts: [{ message: 'No matching status rename is reserved' }]
+    })
+    expect(fake.writes).toEqual([])
+  })
+
+  it('finishes a rename if the task type list was saved before the project type list', async () => {
+    const fake = fixture()
+    const doc = (id: string): any => fake.docs.find((d) => d._id === id)
+    doc('T1').statuses = ['a', 'o']
+    doc('t1').status = 'a'
+    doc('P').statusRenames = [{ source: 'b', target: 'a', name: 'a', taskTypes: ['T1'], started: true }]
+    const result = await run(fake, { ...params(), taskTypes: ['T1'], rename: true })
+    expect(result).toMatchObject({ ok: true, tasksMoved: 0 })
+    expect(doc('P').statuses.map((status: any) => status._id)).toEqual(['a', 'o'])
+    expect(doc('T1').statuses).toEqual(['a', 'o'])
+    expect(doc('P').statusRenames).toEqual([])
+  })
+
+  it('keeps the first reservation across requests and prevents competing replacements or cancellation after a write', async () => {
+    const fake = fixture()
+    const doc = (id: string): any => fake.docs.find((d) => d._id === id)
+    const client = fake as unknown as TxOperations
+    doc('w1').taskType = 'T1'
+    const draft = { ...params(), taskTypes: ['T1'] as any, source: 'b' as any, name: 'Renamed' }
+    const op = await prepareStatusRename(client, draft)
+    await expect(prepareStatusRename(client, { ...draft, name: 'Another name' })).rejects.toThrow('unfinished rename')
+    const request = { ...params(), taskTypes: ['T1'], target: op.target, rename: true }
+    expect(await run(fake, { ...request, rename: false })).toMatchObject({ ok: false })
+    fake.docs.push({ ...doc('t1'), _id: 'remaining' })
+    const derived = fake.asDerived()
+    const update = derived.update.bind(derived)
+    jest.spyOn(derived, 'update').mockImplementation(async (doc, ...args) => {
+      if (doc._id === 'remaining') throw new Error('test interruption after moving the first task')
+      await update(doc, ...args)
+    })
+    await expect(
+      mergeStatuses(
+        {
+          client,
+          derived: derived as unknown as TxOperations,
+          flush: async () => {}
+        },
+        request
+      )
+    ).rejects.toThrow('test interruption')
+    expect(doc('t1').status).toBe(op.target)
+    expect(doc('remaining').status).toBe('b')
+    expect(doc('P').statusRenames).toEqual([{ ...op, started: true }])
+    expect(doc('tr2').from).toEqual([op.target])
+    expect(await cancelPreparedRename(client, draft.projectType, op.target)).toBe(false)
+    await expect(prepareStatusRename(client, draft)).resolves.toEqual({ ...op, started: true })
+    doc(op.target).category = 'won'
+    expect(await run(fake, request)).toMatchObject({ ok: false })
+    doc(op.target).category = doc('b').category
+    // A settings edit moves the replacement within the list before the user retries.
+    doc('T1').statuses = ['a', op.target, 'b', 'o']
+    expect(await run(fake, request)).toMatchObject({ ok: true })
+    expect(doc('t1').status).toBe(op.target)
+    expect(doc('remaining').status).toBe(op.target)
+    expect(doc('tr2').from).toEqual([op.target])
+    expect(doc('P').statusRenames).toEqual([])
+  })
+
+  it.each(['prepare', 'cancel'])('preserves a concurrent order change during %s', async (action) => {
+    const fake = fixture()
+    const tt = fake.docs.find((doc) => doc._id === 'T1')
+    tt.modifiedOn = 1
+    const client = fake as unknown as TxOperations
+    const draft = { ...params(), taskTypes: ['T1'] as any, source: 'b' as any, name: 'Renamed' }
+    const prepared = action === 'cancel' ? await prepareStatusRename(client, draft) : undefined
+    const apply = fake.apply.bind(fake)
+    const order = [...tt.statuses].reverse()
+    jest.spyOn(fake, 'apply').mockImplementationOnce(() => {
+      const tx = apply()
+      const commit = tx.commit
+      tx.commit = async () => {
+        Object.assign(tt, { statuses: order, modifiedOn: 2 })
+        return await commit()
+      }
+      return tx
+    })
+    if (prepared === undefined) {
+      await expect(prepareStatusRename(client, draft)).rejects.toThrow('concurrently')
+    } else {
+      await expect(cancelPreparedRename(client, draft.projectType, prepared.target)).resolves.toBe(false)
+    }
+    expect(tt.statuses).toEqual(order)
+  })
+
+  it('unlinks the cancelled replacement and preserves its entry in task history', async () => {
+    const fake = fixture()
+    const project = fake.docs.find((doc) => doc._id === 'P')
+    const client = fake as unknown as TxOperations
+    const draft = { ...params(), taskTypes: ['T1'] as any, source: 'b' as any, name: 'Renamed' }
+    const { target } = await prepareStatusRename(client, draft)
+    project.statusOrder = [target, 'b', 'a', 'o']
+    fake.docs.push({ _id: 'history', _class: core.class.TxUpdateDoc, objectId: 't1', operations: { status: target } })
+    expect(await cancelPreparedRename(client, draft.projectType, target)).toBe(true)
+    expect(project.statusOrder).toEqual(['b', 'a', 'o'])
+    expect(project.statuses).not.toContainEqual(expect.objectContaining({ _id: target }))
+    expect(fake.docs.find((doc) => doc._id === target)?.name).toBe('Renamed')
   })
 
   it('still rejects a self-transition before writing on forced deletion', async () => {
@@ -732,6 +911,13 @@ describe('request params', () => {
   it('accepts a good request, with the optional fields', () => {
     expect(checkMergeParams(good)).toBeUndefined()
     expect(checkMergeParams({ ...good, transfer: true, taskTypes: ['T1'] })).toBeUndefined()
+    expect(checkMergeParams({ ...good, rename: true, taskTypes: ['T1'] })).toBeUndefined()
+  })
+
+  it('accepts empty appearance fields from the status editor', () => {
+    const rename = { projectType: 'P', source: 'b', name: 'Renamed', taskTypes: ['T1'] }
+    expect(checkRenameRequest({ ...rename, color: null, icon: '', description: null })).toBe(true)
+    expect(checkRenameRequest({ ...rename, color: { index: 1 } })).toBe(false)
   })
 
   it.each([
@@ -744,6 +930,9 @@ describe('request params', () => {
     ['a source that is not a string', { ...good, sources: [{ $ne: '' }] }],
     ['sources that are not a list', { ...good, sources: 'b' }],
     ['transfer that is not a boolean', { ...good, transfer: 'yes' }],
+    ['rename that is not a boolean', { ...good, rename: 'yes' }],
+    ['rename without a task type scope', { ...good, rename: true }],
+    ['rename combined with forced deletion', { ...good, taskTypes: ['T1'], rename: true, forceTaskTransfer: true }],
     ['empty task types', { ...good, taskTypes: [] }],
     ['a task type that is not a string', { ...good, taskTypes: [1] }]
   ])('refuses %s', (_name, params) => {
@@ -755,6 +944,100 @@ describe('TaskMiddleware status merge request', () => {
   const ctx = (role: AccountRole, extra: object = {}): MeasureContext =>
     ({ contextData: { account: { role }, ...extra } }) as any
   const code = (c: string): object => ({ status: { code: c } })
+
+  it('does not let a second request plan a competing rename while the first is running', async () => {
+    const mw = await TaskMiddleware.create({} as any, {} as any)
+    const pending = Promise.withResolvers<unknown>()
+    const run = jest.spyOn(mw as any, 'runMerge').mockReturnValueOnce(pending.promise)
+    const request = { projectType: 'P', source: 'b', name: 'First', taskTypes: ['T1'] }
+    const first = mw.domainRequest(ctx(AccountRole.Maintainer), statusRenameDomain, request)
+    await expect(
+      mw.domainRequest(ctx(AccountRole.Maintainer), statusRenameDomain, { ...request, name: 'Second' })
+    ).rejects.toMatchObject(code(platform.status.BadRequest))
+    expect(run).toHaveBeenCalledTimes(1)
+    pending.resolve({})
+    await first
+  })
+
+  it('only lets the server write the reservation field', async () => {
+    const mw = await TaskMiddleware.create({} as any, {} as any)
+    const create = { _class: core.class.TxCreateDoc, attributes: { statusRenames: [] } }
+    const update = { _class: core.class.TxUpdateDoc, operations: { $set: { 'statusRenames.0.started': true } } }
+    for (const tx of [create, update]) {
+      await expect((mw as TaskMiddleware).tx(ctx(AccountRole.Maintainer), [tx as any])).rejects.toMatchObject(
+        code(platform.status.BadRequest)
+      )
+    }
+  })
+
+  it('lets an administrator reorder statuses and blocks placing a pending replacement in another task type', async () => {
+    const operation = { source: 'b', target: 'replacement', name: 'Renamed', taskTypes: ['T1'], started: true }
+    const taskTypes = { T1: { statuses: ['b', 'replacement', 'o'] }, T2: { statuses: ['a'] } }
+    const mw = await TaskMiddleware.create(
+      {} as any,
+      {
+        hierarchy: { isDerived: (actual: string, expected: string) => actual === expected },
+        modelDb: {
+          findAllSync: (_class: string, query: { _id?: keyof typeof taskTypes }) =>
+            _class === task.class.ProjectType
+              ? [{ statusRenames: [operation] }]
+              : [taskTypes[query._id as keyof typeof taskTypes]]
+        }
+      } as any
+    )
+    const update = (objectId: string, operations: object): any => ({
+      _class: core.class.TxUpdateDoc,
+      objectClass: task.class.TaskType,
+      objectId,
+      operations
+    })
+    const admin = ctx(AccountRole.Maintainer)
+    await expect(mw.tx(admin, [update('T1', { statuses: ['replacement', 'o', 'b'] })])).resolves.toBeDefined()
+    await expect(mw.tx(admin, [update('T2', { statuses: ['a', 'o'] })])).resolves.toBeDefined()
+    await expect(mw.tx(admin, [update('T2', { $push: { statuses: 'replacement' } })])).rejects.toMatchObject(
+      code(platform.status.BadRequest)
+    )
+    await expect(mw.tx(admin, [update('T1', { statuses: ['b', 'o'] })])).rejects.toMatchObject(
+      code(platform.status.BadRequest)
+    )
+    const remove = (objectId: string): any => ({
+      _class: core.class.TxRemoveDoc,
+      objectClass: core.class.Status,
+      objectId
+    })
+    await expect(mw.tx(admin, [remove('replacement')])).rejects.toMatchObject(code(platform.status.BadRequest))
+    await expect(mw.tx(admin, [remove('o')])).resolves.toBeDefined()
+    const changeCategory = (objectId: string, operations: object): any => ({
+      _class: core.class.TxUpdateDoc,
+      objectClass: core.class.Status,
+      objectId,
+      operations
+    })
+    await expect(mw.tx(admin, [changeCategory('b', { category: 'won' })])).rejects.toMatchObject(
+      code(platform.status.BadRequest)
+    )
+    await expect(mw.tx(admin, [changeCategory('replacement', { $set: { category: 'won' } })])).rejects.toMatchObject(
+      code(platform.status.BadRequest)
+    )
+    await expect(mw.tx(admin, [changeCategory('o', { category: 'won' })])).resolves.toBeDefined()
+  })
+
+  it('rejects mixed merge and rename requests before dispatch', async () => {
+    const mw = await TaskMiddleware.create({} as any, {} as any)
+    const run = jest.spyOn(mw as any, 'runMerge').mockResolvedValue({})
+    const merge = { projectType: 'P', sources: ['b'], target: 'a', taskTypes: ['T1'] }
+    for (const [domain, request] of [
+      [statusMergeDomain, { ...merge, cancel: 'a' }],
+      [statusMergeDomain, { ...merge, source: 'b', name: 'New name' }],
+      [statusRenameDomain, { ...merge, cancel: 'a' }],
+      [statusRenameDomain, { projectType: 'P', cancel: 'a', source: 'b', name: 'New name', taskTypes: ['T1'] }]
+    ] as const) {
+      await expect(mw.domainRequest(ctx(AccountRole.Maintainer), domain, request)).rejects.toMatchObject(
+        code(platform.status.BadRequest)
+      )
+    }
+    expect(run).not.toHaveBeenCalled()
+  })
 
   it('is refused below the Maintainer role', async () => {
     const mw = await TaskMiddleware.create({} as any, {} as any)

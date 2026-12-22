@@ -172,6 +172,8 @@ export interface ProjectType extends SpaceType {
   // Order of statuses inside a category; absent: the merged task type order
   statusOrder?: Ref<Status>[]
 
+  statusRenames?: import('./statusMerge').StatusRenameOperation[]
+
   // A mixin for project
   targetClass: Ref<Class<Project>>
 
