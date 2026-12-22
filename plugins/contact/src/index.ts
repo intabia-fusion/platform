@@ -15,12 +15,20 @@
 // limitations under the License.
 //
 
+import type {
+  TChannel as Channel,
+  TMember as Member,
+  TOrganization as Organization,
+  TEmployee as Employee,
+  TPersonSpace as PersonSpace
+} from './model'
 import {
   AttachedDoc,
   Class,
   Client,
   Collection,
   Doc,
+  type DocManager,
   PersonId,
   Ref,
   SocialId,
@@ -29,21 +37,39 @@ import {
   UXObject,
   type BasePerson,
   type Blob,
-  type MarkupBlobRef,
   type Data,
   type OperationDomain,
   type WithLookup,
   AccountUuid,
   type SocialIdType
 } from '@hcengineering/core'
-import type { Asset, Metadata, Plugin, Resource } from '@hcengineering/platform'
-import type { AttributeApplierFn } from '@hcengineering/view'
-import { IntlString, plugin } from '@hcengineering/platform'
-import { TemplateField, TemplateFieldCategory } from '@hcengineering/templates'
-import type { AnyComponent, ResolvedLocation, Location, ComponentExtensionId } from '@hcengineering/ui/src/types'
-import type { ColorDefinition } from '@hcengineering/ui/src/colors'
-import { Action, FilterMode, Viewlet } from '@hcengineering/view'
-import type { Readable } from 'svelte/store'
+import { type Asset, type Metadata, type Plugin, type Resource, IntlString, plugin } from '@hcengineering/platform'
+
+import { TemplateField, TemplateFieldCategory, type TemplateFieldFunc } from '@hcengineering/templates'
+import type {
+  AnyComponent,
+  ResolvedLocation,
+  Location,
+  ComponentExtensionId,
+  ColorDefinition,
+  Readable,
+  LabelAndProps
+} from '@hcengineering/platform/ui'
+import type { NotificationGroup, ObjectSearchCategory, ObjectSearchFactory } from '@hcengineering/view/presentation'
+import type { LocationData } from '@hcengineering/workbench'
+import {
+  Action,
+  FilterMode,
+  Viewlet,
+  type AttributeApplierFn,
+  type ActionCategory,
+  type ViewAction,
+  type CreateAggregationManagerFunc,
+  type GrouppingManagerResource,
+  type FilterFunction,
+  type SortFunc,
+  type ViewActionAvailabilityFunction
+} from '@hcengineering/view'
 import { Card, MasterTag, Role } from '@hcengineering/card'
 import { Preference } from '@hcengineering/preference'
 
@@ -82,12 +108,7 @@ export type SocialIdentityRef = SocialIdentity['_id']
 /**
  * @public
  */
-export interface Channel extends AttachedDoc {
-  provider: Ref<ChannelProvider>
-  value: string
-  items?: number
-  lastMessage?: Timestamp
-}
+export type { TChannel as Channel } from './model'
 
 /**
  * @public
@@ -165,16 +186,11 @@ export interface UserRole extends Doc {
 /**
  * @public
  */
-export interface Member extends AttachedDoc {
-  contact: Ref<Contact>
-}
+export type { TMember as Member } from './model'
 /**
  * @public
  */
-export interface Organization extends Contact {
-  members: number
-  description: MarkupBlobRef | null
-}
+export type { TOrganization as Organization } from './model'
 
 /**
  * @public
@@ -189,14 +205,7 @@ export interface Status extends AttachedDoc {
 /**
  * @public
  */
-export interface Employee extends Person {
-  active: boolean
-  role?: 'USER' | 'GUEST' // Informational only
-  statuses?: number
-  position?: string | null
-  personUuid?: AccountUuid
-  timezone?: string
-}
+export type { TEmployee as Employee } from './model'
 
 /**
  * @public
@@ -213,10 +222,7 @@ export interface ContactsTab extends Doc {
 export const contactId = 'contact' as Plugin
 export const ensureEmployeeDomain = `${contactId}:operation:ensureEmployee` as OperationDomain
 
-export interface PersonSpace extends Space {
-  account: AccountUuid
-  person: Ref<Person>
-}
+export type { TPersonSpace as PersonSpace } from './model'
 
 export interface Translation extends Preference {
   attachedTo: Ref<Employee>
@@ -234,6 +240,38 @@ export interface RecentlyUsedPersonsPreference extends Preference {
  * @public
  */
 export const contactPlugin = plugin(contactId, {
+  actionImpl: {
+    KickEmployee: '' as ViewAction,
+    OpenChannel: '' as ViewAction,
+    ResendInvite: '' as ViewAction
+  },
+  action: {
+    KickEmployee: '' as Ref<Action>,
+    ResendInvite: '' as Ref<Action>,
+    DeleteEmployee: '' as Ref<Action>,
+    MergePersons: '' as Ref<Action<Doc, any>>,
+    OpenChannel: '' as Ref<Action>,
+    PublicLink: '' as Ref<Action<Doc, any>>
+  },
+  category: {
+    Contact: '' as Ref<ActionCategory>,
+    Channel: '' as Ref<ActionCategory>
+  },
+  completion: {
+    PersonQuery: '' as Resource<ObjectSearchFactory>,
+    EmployeeQuery: '' as Resource<ObjectSearchFactory>,
+    OrganizationQuery: '' as Resource<ObjectSearchFactory>,
+    EmployeeCategory: '' as Ref<ObjectSearchCategory>,
+    PersonCategory: '' as Ref<ObjectSearchCategory>,
+    OrganizationCategory: '' as Ref<ObjectSearchCategory>
+  },
+  activity: {
+    NameChangedActivityMessage: '' as AnyComponent
+  },
+  aggregation: {
+    CreatePersonAggregationManager: '' as CreateAggregationManagerFunc,
+    GrouppingPersonManager: '' as GrouppingManagerResource
+  },
   class: {
     AvatarProvider: '' as Ref<Class<AvatarProvider>>,
     ChannelProvider: '' as Ref<Class<ChannelProvider>>,
@@ -279,7 +317,38 @@ export const contactPlugin = plugin(contactId, {
     PersonIdFilter: '' as AnyComponent,
     AssigneePopup: '' as AnyComponent,
     EmployeePresenter: '' as AnyComponent,
-    CollaboratorEditor: '' as AnyComponent
+    CollaboratorEditor: '' as AnyComponent,
+    PersonPresenter: '' as AnyComponent,
+    SocialIdentityPresenter: '' as AnyComponent,
+    ContactRefPresenter: '' as AnyComponent,
+    ContactPresenter: '' as AnyComponent,
+    EditPerson: '' as AnyComponent,
+    PersonHeaderActions: '' as AnyComponent,
+    EditOrganization: '' as AnyComponent,
+    OrganizationPresenter: '' as AnyComponent,
+    Contacts: '' as AnyComponent,
+    ContactsTabs: '' as AnyComponent,
+    OrganizationEditor: '' as AnyComponent,
+    EmployeeRefPresenter: '' as AnyComponent,
+    PersonRefPresenter: '' as AnyComponent,
+    PersonEditor: '' as AnyComponent,
+    Members: '' as AnyComponent,
+    MemberPresenter: '' as AnyComponent,
+    EditMember: '' as AnyComponent,
+    EmployeeArrayEditor: '' as AnyComponent,
+    ContactArrayEditor: '' as AnyComponent,
+    EmployeeEditor: '' as AnyComponent,
+    CreateEmployee: '' as AnyComponent,
+    ChannelFilter: '' as AnyComponent,
+    MergePersons: '' as AnyComponent,
+    ChannelPanel: '' as AnyComponent,
+    ActivityChannelPresenter: '' as AnyComponent,
+    EmployeeFilter: '' as AnyComponent,
+    EmployeeFilterValuePresenter: '' as AnyComponent,
+    ChannelIcon: '' as AnyComponent,
+    PersonPreviewPresenter: '' as AnyComponent,
+    TranslationSettings: '' as AnyComponent,
+    CollaboratorPresenter: '' as AnyComponent
   },
   channelProvider: {
     Email: '' as Ref<ChannelProvider>,
@@ -313,7 +382,31 @@ export const contactPlugin = plugin(contactId, {
     GetGravatarUrl: '' as Resource<GetAvatarUrl>,
     GetExternalUrl: '' as Resource<GetAvatarUrl>,
     CollaboratorsApplier: '' as Resource<AttributeApplierFn>,
-    GetParticipantsName: '' as Resource<(client: Client, title: string, accounts: AccountUuid[]) => Promise<string>>
+    GetParticipantsName: '' as Resource<(client: Client, title: string, accounts: AccountUuid[]) => Promise<string>>,
+    GetContactLink: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    EmployeeSort: '' as SortFunc,
+    PersonSort: '' as SortFunc,
+    PersonIdSort: '' as SortFunc,
+    FilterChannelInResult: '' as FilterFunction,
+    FilterChannelNinResult: '' as FilterFunction,
+    FilterChannelHasMessagesResult: '' as FilterFunction,
+    FilterChannelHasNewMessagesResult: '' as FilterFunction,
+    PersonTooltipProvider: '' as Resource<(client: Client, doc?: Doc | null) => Promise<LabelAndProps | undefined>>,
+    CanResendInvitation: '' as Resource<ViewActionAvailabilityFunction>,
+    CanMergePersons: '' as Resource<ViewActionAvailabilityFunction>,
+    PersonsSpecialVisibleIf: '' as Resource<() => Promise<boolean>>,
+    CompaniesSpecialVisibleIf: '' as Resource<() => Promise<boolean>>,
+    GetCurrentEmployeeName: '' as Resource<TemplateFieldFunc>,
+    GetCurrentEmployeeEmail: '' as Resource<TemplateFieldFunc>,
+    GetCurrentEmployeePosition: '' as Resource<TemplateFieldFunc>,
+    GetContactName: '' as Resource<TemplateFieldFunc>,
+    GetContactFirstName: '' as Resource<TemplateFieldFunc>,
+    GetContactLastName: '' as Resource<TemplateFieldFunc>,
+    ContactTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    ChannelTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    ChannelIdentifierProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    SetPersonStore: '' as Resource<(manager: DocManager<any>) => void>,
+    PersonFilterFunction: '' as Resource<(doc: Doc, target: Doc) => boolean>
   },
   icon: {
     ContactApplication: '' as Asset,
@@ -396,7 +489,106 @@ export const contactPlugin = plugin(contactId, {
     HereDescription: '' as IntlString,
     Guest: '' as IntlString,
     Deleted: '' as IntlString,
-    Email: '' as IntlString
+    Email: '' as IntlString,
+    Apply: '' as IntlString,
+    CreatePerson: '' as IntlString,
+    OrganizationNamePlaceholder: '' as IntlString,
+    OrganizationsNamePlaceholder: '' as IntlString,
+    PersonLocationPlaceholder: '' as IntlString,
+    PersonsNamePlaceholder: '' as IntlString,
+    Organizations: '' as IntlString,
+    Organization: '' as IntlString,
+    SelectFolder: '' as IntlString,
+    OrganizationsFolder: '' as IntlString,
+    PersonsFolder: '' as IntlString,
+    Name: '' as IntlString,
+    ContactCreateLabel: '' as IntlString,
+    SocialLinks: '' as IntlString,
+    ViewActivity: '' as IntlString,
+    Status: '' as IntlString,
+    SetStatus: '' as IntlString,
+    ClearStatus: '' as IntlString,
+    SaveStatus: '' as IntlString,
+    Location: '' as IntlString,
+    Cancel: '' as IntlString,
+    StatusDueDate: '' as IntlString,
+    StatusName: '' as IntlString,
+    NoExpire: '' as IntlString,
+    StatusDueDateTooltip: '' as IntlString,
+    CopyToClipboard: '' as IntlString,
+    ViewFullProfile: '' as IntlString,
+    NoMembers: '' as IntlString,
+    AddMember: '' as IntlString,
+    KickEmployee: '' as IntlString,
+    KickEmployeeDescr: '' as IntlString,
+    ResendInvite: '' as IntlString,
+    ResendInviteDescr: '' as IntlString,
+    CreateEmployee: '' as IntlString,
+    Inactive: '' as IntlString,
+    Active: '' as IntlString,
+    Role: '' as IntlString,
+    NotSpecified: '' as IntlString,
+    MergePersons: '' as IntlString,
+    MergePersonsFrom: '' as IntlString,
+    MergePersonsTo: '' as IntlString,
+    SelectAvatar: '' as IntlString,
+    Avatar: '' as IntlString,
+    GravatarsManaged: '' as IntlString,
+    Through: '' as IntlString,
+    AvatarProvider: '' as IntlString,
+
+    AddMembersHeader: '' as IntlString,
+    Assigned: '' as IntlString,
+    Unassigned: '' as IntlString,
+    CategoryCurrentUser: '' as IntlString,
+    CategoryOther: '' as IntlString,
+    DeleteEmployee: '' as IntlString,
+    DeleteEmployeeDescr: '' as IntlString,
+    HasMessagesIn: '' as IntlString,
+    HasNewMessagesIn: '' as IntlString,
+    CannotMerge: '' as IntlString,
+    AutoTranslation: '' as IntlString,
+    TranslateTo: '' as IntlString,
+    DontTranslate: '' as IntlString,
+    SelectLanguage: '' as IntlString,
+    SelectLanguages: '' as IntlString,
+    RecentlyUsed: '' as IntlString,
+    SearchEmployee: '' as IntlString,
+    SearchPerson: '' as IntlString,
+    SearchOrganization: '' as IntlString,
+    ContactInfo: '' as IntlString,
+    Contact: '' as IntlString,
+    Channel: '' as IntlString,
+    ChannelProvider: '' as IntlString,
+    Value: '' as IntlString,
+    Phone: '' as IntlString,
+    PhonePlaceholder: '' as IntlString,
+    LinkedIn: '' as IntlString,
+    LinkedInPlaceholder: '' as IntlString,
+    AtPlaceHolder: '' as IntlString,
+    FacebookPlaceholder: '' as IntlString,
+    HomepagePlaceholder: '' as IntlString,
+    Twitter: '' as IntlString,
+    Google: '' as IntlString,
+    Telegram: '' as IntlString,
+    GitHub: '' as IntlString,
+    Facebook: '' as IntlString,
+    TypeLabel: '' as IntlString,
+    Homepage: '' as IntlString,
+    Birthday: '' as IntlString,
+    CreatedDate: '' as IntlString,
+    Whatsapp: '' as IntlString,
+    WhatsappPlaceholder: '' as IntlString,
+    Profile: '' as IntlString,
+    ProfilePlaceholder: '' as IntlString,
+    Viber: '' as IntlString,
+    ViberPlaceholder: '' as IntlString,
+
+    CurrentEmployee: '' as IntlString,
+
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString,
+    People: '' as IntlString
   },
   viewlet: {
     TableMember: '' as Ref<Viewlet>,
@@ -412,7 +604,8 @@ export const contactPlugin = plugin(contactId, {
     FilterChannelHasNewMessages: '' as Ref<FilterMode>
   },
   resolver: {
-    Location: '' as Resource<(loc: Location) => Promise<ResolvedLocation | undefined>>
+    Location: '' as Resource<(loc: Location) => Promise<ResolvedLocation | undefined>>,
+    LocationData: '' as Resource<(loc: Location) => Promise<LocationData>>
   },
   templateFieldCategory: {
     CurrentEmployee: '' as Ref<TemplateFieldCategory>,
@@ -427,7 +620,10 @@ export const contactPlugin = plugin(contactId, {
     ContactLastName: '' as Ref<TemplateField>
   },
   ids: {
-    MentionCommonNotificationType: '' as Ref<Doc>
+    MentionCommonNotificationType: '' as Ref<Doc>,
+    OrganizationNotificationGroup: '' as Ref<NotificationGroup>,
+    PersonNotificationGroup: '' as Ref<NotificationGroup>,
+    UserProfileNotificationGroup: '' as Ref<NotificationGroup>
   },
   mention: {
     Everyone: '' as Ref<Employee>,

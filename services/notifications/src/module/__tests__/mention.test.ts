@@ -16,7 +16,7 @@
 import core, { AccountUuid, AnyAttribute, Doc, Ref, TxCUD } from '@hcengineering/core'
 import activity, { UserMentionInfo } from '@hcengineering/activity'
 import notification, { DocNotifyContext, EMBEDDED_MARKUP_LIMIT } from '@hcengineering/notification'
-import { Receiver } from '@hcengineering/server-notification'
+import { Receiver } from '@hcengineering/server-notification-resources/types'
 import contact, { Person } from '@hcengineering/contact'
 
 import { Result, TxCache } from '../../types'

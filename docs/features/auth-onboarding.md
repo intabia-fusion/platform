@@ -15,19 +15,16 @@
 | pod-workspace | `pods/workspace/src` | исполняемый под, поднимает workspace-service |
 | auth-providers | `pods/authProviders/src` | OAuth-провайдеры (Google, GitHub, generic OpenID) поверх koa-passport |
 | server-token | `foundations/core/packages/token/src` | подпись/верификация JWT-подобного токена, лицензия self-host |
-| login | `plugins/login/src` | клиентский плагин: metadata, строки, `GET /providers` |
+| login | `plugins/login/src`, `plugins/login/src/assets.ts`, `plugins/login/src/lang.ts`, `plugins/login/lang/*.json` | клиентский плагин: metadata, строки, `GET /providers`; ресурсы и переводы |
 | login-resources | `plugins/login-resources/src` | UI логина/регистрации/восстановления/создания и удаления воркспейса |
-| login-assets | `plugins/login-assets` | статические ресурсы плагина login |
-| onboard | `plugins/onboard/src` | клиентский плагин мастера первого запуска |
+| onboard | `plugins/onboard/src`, `plugins/onboard/src/assets.ts`, `plugins/onboard/src/lang.ts`, `plugins/onboard/lang/*.json` | клиентский плагин мастера первого запуска; ресурсы и переводы |
 | onboard-resources | `plugins/onboard-resources/src` | UI мастера онбординга (шаги Workspace/User/Finish) |
-| onboard-assets | `plugins/onboard-assets` | статические ресурсы онбординга |
 | admin | `plugins/admin/src` | клиентский плагин админ-панели |
 | admin-resources | `plugins/admin-resources/src` | UI админки: вкладки General/Workspaces/Accounts/Payments/Statistics/Storage/Audit/AI |
-| guest | `plugins/guest/src` | клиентский плагин публичных ссылок |
+| guest | `plugins/guest/src`, `plugins/guest/src/model.ts`, `plugins/guest/src/server.ts` | API и модель публичных ссылок, идентификатор серверного триггера |
 | guest-resources | `plugins/guest-resources/src` | UI публичных ссылок, гостевой вход |
-| model-guest | `models/guest/src` | модель класса `PublicLink` |
-| server-guest | `server-plugins/guest/src` | серверный триггер `OnPublicLinkCreate` |
-| model-core | `models/core/src` | модель permission-классов (`definePermissions`) |
+| server-guest-resources | `server-plugins/guest-resources/src` | серверная модель, миграция и реализация триггера `OnPublicLinkCreate` |
+| @hcengineering/model/core | `foundations/core/packages/model/src/core` | модель permission-классов (`definePermissions`) |
 | sign | `plugins/sign` | подпись PDF; связь с auth только через JWT |
 | pod-sign | `services/sign/pod-sign/src` | сервис подписи документов, резолвит аккаунт по токену через account-client |
 
@@ -47,7 +44,7 @@
 | `Token` / `PermissionsGrant` | payload подписанного токена | `foundations/core/packages/token/src/token.ts` |
 | `AccountRole` (enum) + `roleOrder` | 7 ролей и их "сила" | `foundations/core/packages/core/src/classes.ts` |
 | `Permission` | базовый класс permission (role/scope/txMatch) | `foundations/core/packages/core/src/classes.ts` |
-| `PublicLink` | публичная гостевая ссылка с restrictions | `models/guest/src/index.ts` |
+| `PublicLink` | публичная гостевая ссылка с restrictions | `plugins/guest/src/model.ts` |
 | `License` / `LicenseEdition` | self-host лицензия (dev/community/licensed) | `foundations/core/packages/token/src/license.ts` |
 
 ## Как работает
@@ -129,7 +126,7 @@
 
 ### Авторизация
 - **7 ролей и их "сила".** `AccountRole`, `roleOrder`, `getRolePower()` - `foundations/core/packages/core/src/classes.ts`, `server/account/src/utils.ts`.
-- **Permission-модель класс/атрибут.** `definePermissions()` - `models/core/src/permissions.ts`.
+- **Permission-модель класс/атрибут.** `definePermissions()` - `foundations/core/packages/model/src/core/permissions.ts`.
 - **Роли участника и назначаемые роли.** `Member`, `assignableRoles` (`Guest/User/Maintainer/Owner`), `updateWorkspaceRole` - `utils.ts`. Настройки воркспейса «Участники» (`plugins/setting-resources/src/components/Members.svelte`) получают участников через `getWorkspaceMemberDetails`: видны также участники без активного `Employee`, имя и подтверждённый email, поиск работает по имени, email и идентификатору. Существующие роли `DocGuest` и `Admin` отображаются, но заново не назначаются. Можно назначить другого владельца.
 - **Временный грант в токене.** `PermissionsGrant` (обязательные nbf/exp) - `token.ts`.
 - **Точечные workspace-права.** `batchAssignWorkspacePermission`/`batchRevokeWorkspacePermission`/`hasWorkspacePermission`/`getWorkspacePermissions` - `operations.ts`.
@@ -141,7 +138,7 @@
 - **OTP-подтверждение для деструктивных операций.** `deleteWorkspace`/`leaveWorkspace` принимают `otpCode` - `operations.ts`.
 - **Read-only гость на воркспейс.** `loginAsGuest`/`updateAllowReadOnlyGuests` - `operations.ts`, `utils.ts`.
 - **Переключатель гостевой регистрации.** `updateAllowGuestSignUp` - `utils.ts`.
-- **Публичные ссылки.** `PublicLink{restrictions{readonly, disableComments, disableNavigation, disableActions}}`, триггер `OnPublicLinkCreate` - `models/guest/src/index.ts`, `server-plugins/guest/src/index.ts`.
+- **Публичные ссылки.** `PublicLink{restrictions{readonly, disableComments, disableNavigation, disableActions}}`, триггер `OnPublicLinkCreate` - `plugins/guest/src/model.ts`, `plugins/guest/src/server.ts`, `server-plugins/guest-resources/src`.
 
 ### Удаление аккаунта/воркспейса (FUSIO-1339)
 - **Отложенное удаление с readonly-окном и sweep.** `deleteWorkspace`/`deleteAccount`/`sweepScheduledDeletions`/`purgeAccount` - `server/account/src/deletion.ts`, `operations.ts`.
@@ -221,7 +218,7 @@
 - Поменять шаги мастера онбординга -> `plugins/onboard-resources/src/index.ts` (`OnboardSteps`), `components/`.
 - Изменить письма об удалении/приглашениях -> `server/account/lang/*.json` + `accountStrings` в `server/account-service/src/index.ts`; паритет ключей проверяет `server/account/src/__tests__/lang.test.ts`.
 - Изменить пайплайн создания/апгрейда воркспейса -> `server/workspace-service/src/ws-operations.ts`, режим - `WS_OPERATION` в `server/workspace-service/src/index.ts`.
-- Изменить restrictions публичной гостевой ссылки -> `models/guest/src/index.ts`, `plugins/guest/src/utils.ts`.
+- Изменить restrictions публичной гостевой ссылки -> `plugins/guest/src/model.ts`, `plugins/guest/src/utils.ts`.
 - Изменить региональную конфигурацию -> `docs/region_config.md`, `server/account/src/region-config.ts`.
 
 ## Настройки и конфигурация

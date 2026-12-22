@@ -15,28 +15,4 @@
 // limitations under the License.
 //
 
-import attachment, { attachmentId } from '@hcengineering/attachment'
-import type { IntlString } from '@hcengineering/platform'
-import { mergeIds } from '@hcengineering/platform'
-import { type ViewAction } from '@hcengineering/view'
-
-export default mergeIds(attachmentId, attachment, {
-  string: {
-    NoAttachments: '' as IntlString,
-    Photos: '' as IntlString,
-    AddAttachmentToSaved: '' as IntlString,
-    RemoveAttachmentFromSaved: '' as IntlString,
-    Pinned: '' as IntlString,
-    FilesUploading: '' as IntlString,
-    FilesNotUploaded: '' as IntlString,
-    UploadInterrupted: '' as IntlString,
-    UploadInterruptedHint: '' as IntlString,
-    FilesNotAttached: '' as IntlString,
-    FilesNotAttachedHint: '' as IntlString
-  },
-  actionImpl: {
-    AddAttachmentToSaved: '' as ViewAction,
-    DeleteAttachmentFromSaved: '' as ViewAction,
-    DeleteAttachment: '' as ViewAction
-  }
-})
+export { default } from '@hcengineering/attachment'

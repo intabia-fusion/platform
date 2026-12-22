@@ -43,7 +43,7 @@
 
 ## Typing-индикатор
 
-`pulse.class.TypingIndicator` TTL 3с (models/pulse `TransientTTL`); `startTyping` (`workspace/workspaceClient.ts`) освежает документ каждые 2с (< TTL) и возвращает `stop()`.
+`pulse.class.TypingIndicator` TTL 3с (plugins/pulse/src/model.ts `TransientTTL`); `startTyping` (`workspace/workspaceClient.ts`) освежает документ каждые 2с (< TTL) и возвращает `stop()`.
 
 ## Юля online (сессии)
 

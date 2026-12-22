@@ -26,7 +26,7 @@ import {
   type TxOperations,
   type WorkspaceIds
 } from '@hcengineering/core'
-import core from '@hcengineering/model-core'
+import core from '@hcengineering/core'
 import { type StorageAdapter } from '@hcengineering/server-core'
 import { Buffer } from 'buffer'
 

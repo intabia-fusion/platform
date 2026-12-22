@@ -51,7 +51,7 @@ import process, {
   Trigger
 } from '@hcengineering/process'
 import { QueueTopic, TriggerControl } from '@hcengineering/server-core'
-import { ProcessMessage } from '@hcengineering/server-process'
+import { ProcessMessage } from './types'
 import time from '@hcengineering/time'
 import {
   AddRelation,

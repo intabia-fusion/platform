@@ -17,7 +17,7 @@ jest.mock('../activities')
 
 /* eslint-disable import/first */
 import type { WorkspaceUuid } from '@hcengineering/core'
-import type { TimeMachineMessage } from '@hcengineering/server-process'
+import type { TimeMachineMessage } from '@hcengineering/server-process-resources/types'
 import { SendTimeEvent } from '../activities'
 import { TimeMachineDB, type DelayedEventRecord } from '../db'
 import { createFakeClient } from './db.test'

@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,7 +14,7 @@
 // limitations under the License.
 //
 import { Asset, type IntlString, plugin, type Plugin, Resource } from '@hcengineering/platform'
-import { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 import type { Class, Ref, Doc } from '@hcengineering/core'
 import { CustomEmoji, ExtendedEmoji, ParsedTextWithEmojis } from './types'
 
@@ -28,6 +29,7 @@ export const emojiPlugin = plugin(emojiId, {
     CustomEmoji: '' as Ref<Class<CustomEmoji>>
   },
   component: {
+    WorkbenchExtension: '' as AnyComponent,
     EmojiPopup: '' as AnyComponent,
     SettingsEmojiTable: '' as AnyComponent
   },

@@ -15,7 +15,7 @@
 //
 
 import core, { AnyAttribute, Class, Doc, Hierarchy, Ref, Tx, TxRemoveDoc } from '@hcengineering/core'
-import type { TriggerControl } from '@hcengineering/server-core'
+import type { TriggerControl, TriggerFunc } from '@hcengineering/server-core'
 import view, { Viewlet, ViewletPreference } from '@hcengineering/view'
 
 /**
@@ -126,6 +126,6 @@ function checkTx (ptx: TxRemoveDoc<AnyAttribute>, hierarchy: Hierarchy): boolean
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
   trigger: {
-    OnCustomAttributeRemove
+    OnCustomAttributeRemove: OnCustomAttributeRemove satisfies TriggerFunc
   }
 })

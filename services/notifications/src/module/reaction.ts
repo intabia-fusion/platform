@@ -16,7 +16,8 @@
 import core, { Doc, DocumentUpdate, Ref, TxCreateDoc, TxCUD, TxProcessor, TxRemoveDoc } from '@hcengineering/core'
 import activity, { ActivityMessage, Reaction } from '@hcengineering/activity'
 import { type ChatMessage } from '@hcengineering/chunter'
-import { truncateMessage, type Receiver, Sender } from '@hcengineering/server-notification'
+import { truncateMessage } from '@hcengineering/server-notification-resources/utils'
+import { type Receiver, Sender } from '@hcengineering/server-notification-resources/types'
 import { isEmptyMarkup, markupToText } from '@hcengineering/text-core'
 import notification, {
   DocNotifyContext,

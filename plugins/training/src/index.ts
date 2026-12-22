@@ -1,8 +1,9 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 
-import { type Asset, type IntlString, type Plugin, plugin } from '@hcengineering/platform'
+import { type Asset, type IntlString, type Plugin, type Resource, plugin } from '@hcengineering/platform'
 import {
   Doc,
   Mixin,
@@ -22,7 +23,20 @@ import {
   type TrainingAttemptState,
   TrainingState
 } from './types'
-import type { AnyComponent } from '@hcengineering/ui/src/types'
+import type { AnyComponent, Location, ResolvedLocation } from '@hcengineering/platform/ui'
+import type { MessageNotificationType } from '@hcengineering/notification'
+import type { NotificationGroup } from '@hcengineering/view/presentation'
+import type { Application } from '@hcengineering/workbench'
+import type {
+  Action,
+  ActionCategory,
+  GetAllValuesFunc,
+  ObjectTitle,
+  SortFunc,
+  ViewActionAvailabilityFunction,
+  ViewActionFunction,
+  ViewletDescriptor
+} from '@hcengineering/view'
 
 /** @public */
 export const trainingId = 'training' as Plugin
@@ -31,6 +45,81 @@ export * from './types'
 
 /** @public */
 export default plugin(trainingId, {
+  resolver: {
+    Location: '' as Resource<(location: Location) => Promise<ResolvedLocation | undefined>>
+  },
+  notification: {
+    TrainingGroup: '' as Ref<NotificationGroup>,
+    TrainingRequest: '' as Ref<MessageNotificationType>
+  },
+  actionCategory: {
+    Training: '' as Ref<ActionCategory>
+  },
+  app: {
+    Training: '' as Ref<Application>
+  },
+  viewlet: {
+    IncomingRequests: '' as Ref<ViewletDescriptor>,
+    SentRequests: '' as Ref<ViewletDescriptor>,
+    TrainingAttempts: '' as Ref<ViewletDescriptor>,
+    TrainingIncomingRequests: '' as Ref<ViewletDescriptor>,
+    TrainingSentRequests: '' as Ref<ViewletDescriptor>,
+    TrainingAttemptsNested: '' as Ref<ViewletDescriptor>
+  },
+  // TODO: Move function resources declarations to plugins/*-resources
+  //  Currently, dependencies look like this:
+  //    models/*/src/index.ts
+  //      → models/*/src/plugin.ts
+  //        → plugins/*-resources/src/plugin.ts
+  //          → plugins/*/src/plugin.ts
+  //  For unknown reasons in plugins/*-resources we can declare component resources that depend on Svelte,
+  //  but not function (incl. location resolver) resources that depend on UI (particularly on Location and ResolvedLocation).
+  //  The build fails saying:
+  //    > The inferred type of 'default' cannot be named without a reference to '[..]/node_modules/@hcengineering/ui/src'.
+  //    > This is likely not portable. A type annotation is necessary.
+  function: {
+    TrainingAttemptStateSort: '' as SortFunc,
+    TrainingAttemptStateAllValues: '' as GetAllValuesFunc,
+    TrainingRequestObjectTitleProvider: '' as ObjectTitle['titleProvider'],
+    TrainingStateSort: '' as SortFunc,
+    TrainingStateAllValues: '' as GetAllValuesFunc,
+    TrainingAttemptLinkProviderEncode: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    TrainingLinkProviderEncode: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    TrainingRequestLinkProviderEncode: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>
+  },
+  action: {
+    TrainingChangeOwner: '' as Ref<Action<Training>>,
+    TrainingChangeOwnerAction: '' as Resource<ViewActionFunction<Training>>,
+    TrainingChangeOwnerIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
+
+    TrainingDelete: '' as Ref<Action<Training>>,
+    TrainingDeleteAction: '' as Resource<ViewActionFunction<Training>>,
+    TrainingDeleteIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
+
+    TrainingDraft: '' as Ref<Action<Training>>,
+    TrainingDraftAction: '' as Resource<ViewActionFunction<Training>>,
+    TrainingDraftIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
+
+    TrainingDuplicate: '' as Ref<Action<Training>>,
+    TrainingDuplicateAction: '' as Resource<ViewActionFunction<Training>>,
+    TrainingDuplicateIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
+
+    TrainingRelease: '' as Ref<Action<Training>>,
+    TrainingReleaseAction: '' as Resource<ViewActionFunction<Training>>,
+    TrainingReleaseIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
+
+    TrainingRequestCancel: '' as Ref<Action<TrainingRequest>>,
+    TrainingRequestCancelAction: '' as Resource<ViewActionFunction<TrainingRequest>>,
+    TrainingRequestCancelIsAvailable: '' as Resource<ViewActionAvailabilityFunction<TrainingRequest>>,
+
+    TrainingRequestChangeOwner: '' as Ref<Action<TrainingRequest>>,
+    TrainingRequestChangeOwnerAction: '' as Resource<ViewActionFunction<TrainingRequest>>,
+    TrainingRequestChangeOwnerIsAvailable: '' as Resource<ViewActionAvailabilityFunction<TrainingRequest>>,
+
+    TrainingRequestCreate: '' as Ref<Action<Training>>,
+    TrainingRequestCreateAction: '' as Resource<ViewActionFunction<Training>>,
+    TrainingRequestCreateIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>
+  },
   string: {
     Active: '' as IntlString,
     All: '' as IntlString,
@@ -190,7 +279,40 @@ export default plugin(trainingId, {
     QARA: '' as Ref<Role>
   },
   component: {
-    Settings: '' as AnyComponent
+    Settings: '' as AnyComponent,
+    EmployeeEditor: '' as AnyComponent,
+    IncomingRequestAttemptsPresenter: '' as AnyComponent,
+    IncomingRequestPresenter: '' as AnyComponent,
+    IncomingRequestStatePresenter: '' as AnyComponent,
+    SentRequestCompletionPresenter: '' as AnyComponent,
+    SentRequestPresenter: '' as AnyComponent,
+    SentRequestStatePresenter: '' as AnyComponent,
+    TrainingPresenter: '' as AnyComponent,
+    TrainingAttemptNumberPresenter: '' as AnyComponent,
+    TrainingAttemptPanel: '' as AnyComponent,
+    TrainingAttemptPresenter: '' as AnyComponent,
+    TrainingAttemptScorePresenter: '' as AnyComponent,
+    TrainingAttemptStateFilterPresenter: '' as AnyComponent,
+    TrainingAttemptStatePresenter: '' as AnyComponent,
+    TrainingCodePresenter: '' as AnyComponent,
+    TrainingCreator: '' as AnyComponent,
+    TrainingPanel: '' as AnyComponent,
+    TrainingPassingScorePresenter: '' as AnyComponent,
+    TrainingRequestDueDateEditor: '' as AnyComponent,
+    TrainingRequestMaxAttemptsEditor: '' as AnyComponent,
+    TrainingRequestMaxAttemptsPresenter: '' as AnyComponent,
+    TrainingRequestNotificationPresenter: '' as AnyComponent,
+    TrainingRequestPanel: '' as AnyComponent,
+    TrainingRequestTraineesEditor: '' as AnyComponent,
+    TrainingStateFilterPresenter: '' as AnyComponent,
+    TrainingStatePresenter: '' as AnyComponent,
+    TrainingTitlePresenter: '' as AnyComponent,
+    ViewAllTrainings: '' as AnyComponent,
+    ViewIncomingRequests: '' as AnyComponent,
+    ViewMyTrainings: '' as AnyComponent,
+    ViewMyResults: '' as AnyComponent,
+    ViewSentRequests: '' as AnyComponent,
+    ViewTraineesResults: '' as AnyComponent
   },
   setting: {
     Trainings: '' as Ref<Doc>

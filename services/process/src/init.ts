@@ -14,7 +14,7 @@
 //
 
 import { addLocation } from '@hcengineering/platform'
-import { serverProcessId } from '@hcengineering/server-process'
+import { serverProcessId } from '@hcengineering/process/server'
 
 export function prepare (): void {
   addLocation(serverProcessId, () => import('@hcengineering/server-process-resources'))

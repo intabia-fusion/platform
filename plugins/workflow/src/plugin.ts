@@ -14,7 +14,8 @@
 
 import { Class, Mixin, Ref } from '@hcengineering/core'
 import { Asset, IntlString, plugin, Plugin, Resource, StatusCode } from '@hcengineering/platform'
-import { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { PresentationMiddlewareCreator, PresentationMiddlewareFactory } from '@hcengineering/view/presentation'
 import {
   ProjectWorkflow,
   Workflow,
@@ -46,7 +47,11 @@ export default plugin(workflowId, {
     ScreenTab: '' as Ref<Class<ScreenTab>>,
     ScreenField: '' as Ref<Class<ScreenField>>
   },
+  pipeline: {
+    WorkflowMiddleware: '' as Ref<PresentationMiddlewareFactory>
+  },
   function: {
+    CreateMiddleware: '' as Resource<PresentationMiddlewareCreator>,
     ToString: '' as Ref<WorkflowValueFunction>,
     TextFromNumber: '' as Ref<WorkflowValueFunction>,
     TextFromDate: '' as Ref<WorkflowValueFunction>,
@@ -150,6 +155,7 @@ export default plugin(workflowId, {
     ValidatorImpl: '' as Ref<Mixin<ValidatorImpl>>
   },
   component: {
+    TransitionEditor: '' as AnyComponent,
     ProjectTypeWorkflowsSectionEditor: '' as AnyComponent,
     WorkflowEditor: '' as AnyComponent,
     WorkflowDiagramPopup: '' as AnyComponent,
@@ -171,6 +177,44 @@ export default plugin(workflowId, {
     Chart: '' as Asset
   },
   string: {
+    DayFromDate: '' as IntlString,
+    MonthFromDate: '' as IntlString,
+    YearFromDate: '' as IntlString,
+    TextFromNumber: '' as IntlString,
+    TextFromDate: '' as IntlString,
+    TextFromCheckbox: '' as IntlString,
+    NumberFromText: '' as IntlString,
+    DateFromText: '' as IntlString,
+    NumberFromDate: '' as IntlString,
+    DateFromNumber: '' as IntlString,
+    UpperCase: '' as IntlString,
+    LowerCase: '' as IntlString,
+    Trim: '' as IntlString,
+    Round: '' as IntlString,
+    Absolute: '' as IntlString,
+    Ceil: '' as IntlString,
+    Floor: '' as IntlString,
+    Sqrt: '' as IntlString,
+    FirstValue: '' as IntlString,
+    LastValue: '' as IntlString,
+    Random: '' as IntlString,
+    ToString: '' as IntlString,
+    Prepend: '' as IntlString,
+    Append: '' as IntlString,
+    Replace: '' as IntlString,
+    ReplaceAll: '' as IntlString,
+    Split: '' as IntlString,
+    Cut: '' as IntlString,
+    Add: '' as IntlString,
+    Subtract: '' as IntlString,
+    Multiply: '' as IntlString,
+    Divide: '' as IntlString,
+    Modulo: '' as IntlString,
+    Power: '' as IntlString,
+    Min: '' as IntlString,
+    Max: '' as IntlString,
+    Offset: '' as IntlString,
+    DateDifference: '' as IntlString,
     Search: '' as IntlString,
     Replacement: '' as IntlString,
     Separator: '' as IntlString,

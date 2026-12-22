@@ -29,7 +29,7 @@ import { getMetadata } from '@hcengineering/platform'
 import recruit, { Applicant, recruitId, Review, Vacancy } from '@hcengineering/recruit'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import { workbenchId } from '@hcengineering/workbench'
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 function getSequenceId (doc: Vacancy | Applicant | Review, hierarchy: Hierarchy): string {
   let clazz = hierarchy.getClass(doc._class)

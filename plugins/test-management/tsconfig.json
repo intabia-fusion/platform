@@ -2,6 +2,8 @@
   "extends": "./node_modules/@hcengineering/platform-rig/profiles/default/tsconfig.json",
 
   "compilerOptions": {
+    "types": ["node", "jest"],
+    "emitDecoratorMetadata": false,
     "rootDir": "./src",
     "outDir": "./lib",
     "declarationDir": "./types",

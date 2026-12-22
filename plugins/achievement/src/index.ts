@@ -1,4 +1,5 @@
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -11,7 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { Ref } from '@hcengineering/core'
 import { Asset, IntlString, plugin, Plugin } from '@hcengineering/platform'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { ComponentPointExtension } from '@hcengineering/view/presentation'
 
 /**
  * @public
@@ -29,5 +33,11 @@ export default plugin(achievementId, {
     EarliestAdopter: '' as IntlString,
     Epic: '' as IntlString,
     Legendary: '' as IntlString
+  },
+  component: {
+    PersonAchievementsPresenter: '' as AnyComponent
+  },
+  extensions: {
+    PersonAchievementsPresenter: '' as Ref<ComponentPointExtension>
   }
 })

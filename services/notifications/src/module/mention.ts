@@ -39,7 +39,8 @@ import notification, {
   UnreadMessage,
   UnreadMention
 } from '@hcengineering/notification'
-import { MentionRef, truncateMessage, Receiver, Sender } from '@hcengineering/server-notification'
+import { MentionRef, Receiver, Sender } from '@hcengineering/server-notification-resources/types'
+import { truncateMessage } from '@hcengineering/server-notification-resources/utils'
 import { areEqualJson, extractReferences, jsonToMarkup, markupToJSON, markupToText } from '@hcengineering/text-core'
 import contact, { Employee, Person } from '@hcengineering/contact'
 

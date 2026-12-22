@@ -11,14 +11,14 @@ import { getPlatformQueue } from '@hcengineering/kafka'
 import { setMetadata } from '@hcengineering/platform'
 
 import { serverConfigFromEnv } from '@hcengineering/server'
-import serverCalendar from '@hcengineering/server-calendar'
+import serverCalendar from '@hcengineering/calendar/server'
 import serverCore, {
   initStatisticsContext,
   loadBrandingMap,
   type StorageConfiguration,
   type WorkspaceStatistics
 } from '@hcengineering/server-core'
-import serverNotification from '@hcengineering/server-notification'
+import serverNotification from '@hcengineering/notification/server'
 import { storageConfigFromEnv } from '@hcengineering/server-storage'
 import serverToken from '@hcengineering/server-token'
 import serverClient from '@hcengineering/server-client'

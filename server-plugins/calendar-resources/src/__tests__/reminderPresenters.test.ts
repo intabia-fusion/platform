@@ -3,7 +3,7 @@
 //
 
 import type { Doc } from '@hcengineering/core'
-import type { PresenterControl } from '@hcengineering/server-activity'
+import type { PresenterControl } from '@hcengineering/server-activity-resources/types'
 import resources from '..'
 
 const event = { _id: 'event:1', attachedTo: 'target:1', attachedToClass: 'some:class:Target' } as unknown as Doc

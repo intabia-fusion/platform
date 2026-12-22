@@ -125,7 +125,7 @@ The main trigger `OnIssueUpdate` fires on any CUD (Create/Update/Delete) operati
 
 ### Trigger Registration
 
-Defined in `models/server-tracker/src/index.ts`:
+Defined in `plugins/tracker/src/server-model.ts`:
 
 ```typescript
 builder.createDoc(serverCore.class.Trigger, core.space.Model, {
@@ -326,7 +326,7 @@ Grid-based calendar view showing time reports per person per day:
 
 ### `childInfo-parentId-v2` (upgrade migration)
 
-`migrateChildInfoParentId` in `models/tracker/src/migration.ts`. Populates the `parentId` field on existing `childInfo` entries:
+`migrateChildInfoParentId` in `server-plugins/tracker-resources/src/migration.ts`. Populates the `parentId` field on existing `childInfo` entries:
 
 1. Loads all Issues once with projection `{ _id, childInfo, attachedTo }`
 2. Filters issues that have non-empty `childInfo`

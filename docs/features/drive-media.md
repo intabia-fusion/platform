@@ -8,25 +8,24 @@
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| `models/drive` | `models/drive/src` | Классы `TDrive`/`TResource`/`TFolder`/`TFile`/`TFileVersion`, права (`permissions.ts`), миграции |
+| `plugins/drive/src/model.ts` | `plugins/drive/src/model.ts` | Классы `TDrive`/`TResource`/`TFolder`/`TFile`/`TFileVersion`, права (`permissions.ts`), миграции |
 | `plugins/drive` | `plugins/drive/src` | Типы, `createFolder`/`createFile`/`createFileVersion`/`restoreFileVersion` (`utils.ts`), `DriveEvents` (`analytics.ts`) |
 | `plugins/drive-resources` | `plugins/drive-resources/src` | UI, `moveResources`/`uploadFilesToDrive`/`getFileTypeIcon` (`utils.ts`), навигация, actionImpl/function для actions |
-| `plugins/drive-assets` | `plugins/drive-assets/lang` | Локализация |
-| `server-plugins/drive` | `server-plugins/drive/src` | Контракт: triggers `OnFileVersionDelete`, `OnResourceChange`, функция `FindFolderResources` |
+| `plugins/drive` | `plugins/drive/lang` | Локализация |
+| `@hcengineering/drive/server` | `plugins/drive/src/server.ts` | Контракт: triggers `OnFileVersionDelete`, `OnResourceChange`, функция `FindFolderResources` |
 | `server-plugins/drive-resources` | `server-plugins/drive-resources/src` | Реализация: чистка blob при удалении версии, поиск файлов/папок для каскадного удаления, счётчики папок (`OnResourceChange` + `DriveMiddleware` в `server/server-pipeline/src/pipeline.ts`) |
-| `models/attachment` | `models/attachment/src` | `TAttachment`/`TEmbedding`/`TPhoto`/`TDrawing`/`TSavedAttachments`, actions Pin/Unpin |
+| `@hcengineering/attachment/model` | `plugins/attachment/src/model.ts` | `Attachment`/`Embedding`/`Photo`/`Drawing`/`SavedAttachments`, actions Pin/Unpin |
 | `plugins/attachment` | `plugins/attachment/src` | Типы `Attachment`/`AttachmentMetadata`, вид и формат вложения (`category.ts`) |
 | `plugins/attachment-resources` | `plugins/attachment-resources/src` | `createAttachments`/`attachmentsApplier`/`calculateAttachmentDimensions` (`utils.ts`), Svelte-компоненты: обёртки над китом в `components/file/`, просмотрщик, сайдбар, поле ввода |
-| `plugins/attachment-assets` | `plugins/attachment-assets/lang` | Локализация |
-| `server-plugins/attachment` | `server-plugins/attachment/src` | Контракт: trigger `OnAttachmentDelete` |
+| `plugins/attachment` | `plugins/attachment/lang` | Локализация |
+| `@hcengineering/attachment/server` | `plugins/attachment/src/server.ts` | Контракт: trigger `OnAttachmentDelete` |
 | `server-plugins/attachment-resources` | `server-plugins/attachment-resources/src` | Реализация: удаление blob + каскад `Drawing` при удалении Attachment, фасеты поиска (`facets.ts`) |
-| `models/uploader` | `models/uploader/src` | `TUploadHandler`, системные обработчики `UploadFilesHandler`/`UploadFoldersHandler` |
-| `plugins/uploader` | `plugins/uploader/src` | `FileUploadOptions`/`FileUploadCallback` (`types.ts`), `getDataTransferFiles`/`toFileWithPath` (`utils.ts`) |
+| `plugins/uploader` | `plugins/uploader/src`, `plugins/uploader/src/model.ts` | `FileUploadOptions`/`FileUploadCallback` (`types.ts`), `getDataTransferFiles`/`toFileWithPath` (`utils.ts`), модель `UploadHandlerDefinition` и системные обработчики |
 | `plugins/uploader-resources` | `plugins/uploader-resources/src` | `uploadFiles`/`uploadFile` (RateLimiter, retry/cancel, `utils.ts`), стор `uploads` (`store.ts`), UI прогресс-бара |
-| `plugins/uploader-assets` | `plugins/uploader-assets/lang` | Локализация |
+| `plugins/uploader` | `plugins/uploader/lang` | Локализация |
 | `plugins/image-cropper` | `plugins/image-cropper/src` | Только контракт плагина: `component.Cropper` |
 | `plugins/image-cropper-resources` | `plugins/image-cropper-resources/src` | Реализация `Cropper.svelte` |
-| `models/media`, `plugins/media`, `plugins/media-resources` | - | Устройства (камера/микрофон/динамики): `WorkbenchExtension`, `MediaPopup`, `CamStateButton`/`MicStateButton` |
+| `plugins/media` (`src/model.ts`), `plugins/media-resources` | - | Устройства (камера/микрофон/динамики): `WorkbenchExtension`, `MediaPopup`, `CamStateButton`/`MicStateButton` |
 | `pods/preview` | `pods/preview/src` | HTTP-сервис превью: image/doc(libreoffice)/pdf/video(ffmpeg)-провайдеры, диск-кэш |
 | `pods/media` | `pods/media/src` | Kafka-мост: слушает `TxCUD`, публикует `stream.transcode.request`/принимает `stream.transcode.result` |
 | `pods/link-preview` | `pods/link-preview/src` | HTTP-сервис OpenGraph-превью ссылок (`/details?q=`) |
@@ -40,16 +39,16 @@
 
 | Класс | Смысл | Файл |
 | --- | --- | --- |
-| `TDrive extends TTypedSpace` | Диск = типизированное пространство с ролевой моделью (`TDefaultDriveTypeData implements RolesAssignment`) | `models/drive/src/index.ts` |
-| `TResource` | Общий предок ресурса: `title` (FullText), `parent`, `path[]` (предки), `comments` | `models/drive/src/index.ts` |
-| `TFolder extends TResource` | Папка | `models/drive/src/index.ts` |
-| `TFile extends TResource` | Файл: `file: Ref<FileVersion>` (текущая версия), `version: number`, `versions: CollectionSize` | `models/drive/src/index.ts` |
-| `TFileVersion extends AttachedDoc` | Версия в коллекции `'versions'`: `file: Ref<Blob>`, `size`, `type`, `lastModified`, `metadata`, `version` | `models/drive/src/index.ts` |
-| `TAttachment extends TAttachedDoc` | Вложение к любому документу (коллекция `'attachments'`): `name`, `file: Ref<Blob>`, `size`, `type`, `lastModified`, `description`, `pinned`, `metadata` | `models/attachment/src/index.ts` |
-| `TEmbedding` / `TPhoto` | Подтипы Attachment: встраивание в тело / фото с отдельным CollectionEditor `Photos` | `models/attachment/src/index.ts` |
-| `TDrawing extends TDoc` | Произвольная аннотация: `parent`, `parentClass`, `content` | `models/attachment/src/index.ts` |
-| `TSavedAttachments extends TPreference` | "Закладка" на Attachment | `models/attachment/src/index.ts` |
-| `TUploadHandler extends TDoc` | Регистрация обработчика загрузки: `icon`/`label`/`order`/`category`/`handler` | `models/uploader/src/models.ts` |
+| `TDrive extends TTypedSpace` | Диск = типизированное пространство с ролевой моделью (`TDefaultDriveTypeData implements RolesAssignment`) | `plugins/drive/src/model.ts` |
+| `TResource` | Общий предок ресурса: `title` (FullText), `parent`, `path[]` (предки), `comments` | `plugins/drive/src/model.ts` |
+| `TFolder extends TResource` | Папка | `plugins/drive/src/model.ts` |
+| `TFile extends TResource` | Файл: `file: Ref<FileVersion>` (текущая версия), `version: number`, `versions: CollectionSize` | `plugins/drive/src/model.ts` |
+| `TFileVersion extends AttachedDoc` | Версия в коллекции `'versions'`: `file: Ref<Blob>`, `size`, `type`, `lastModified`, `metadata`, `version` | `plugins/drive/src/model.ts` |
+| `Attachment` | Вложение к любому документу (коллекция `'attachments'`): `name`, `file: Ref<Blob>`, `size`, `type`, `lastModified`, `description`, `pinned`, `metadata` | `plugins/attachment/src/model.ts` |
+| `Embedding` / `Photo` | Подтипы Attachment: встраивание в тело / фото с отдельным CollectionEditor `Photos` | `plugins/attachment/src/model.ts` |
+| `Drawing` | Произвольная аннотация: `parent`, `parentClass`, `content` | `plugins/attachment/src/model.ts` |
+| `SavedAttachments` | "Закладка" на Attachment | `plugins/attachment/src/model.ts` |
+| `UploadHandlerDefinition` | Регистрация обработчика загрузки: `icon`/`label`/`order`/`category`/`handler` | `plugins/uploader/src/model.ts` |
 | `blob.blob` (Postgres, datalake) | `workspace, name` (PK), `hash, location` (FK на `blob.data`), `parent`, `created_at`, `deleted_at` - таблица блобов с каскадом по `parent` | `services/datalake/pod-datalake/src/datalake/db.ts` |
 | `blob.data` / `blob.meta` | Физические данные (`hash, location` PK, `size`/`filename`/`type`) и JSON-метаданные (`workspace, name` PK) | `services/datalake/pod-datalake/src/datalake/db.ts` |
 
@@ -85,7 +84,7 @@
   - Карточка файла: обложка, имя в две строки, размер, дата, «Скачать» и автор внизу. Обложка - картинка, кадр видео (`hls.thumbnail`, его пишет медиа-сервис рядом с `metadata`, а не в нём) или первая страница документа (`filePreview`, `src/preview.ts`, хелперы `pictureImage`/`pageImage` из attachment-resources, значок - `formatBadge` из `@hcengineering/attachment`). Пока картинка или кадр грузятся, под ними `metadata.thumbnail.blurhash` (`filePreview` -> `FileCover`); картинка проявляется целиком, а не полосами.
   - Видео - `VideoCover`: кадр и плашка «▶ 0:42» слева внизу (кадр без метки читается как фото). Длительность - `metadata.durationSec` версии: её пишет браузер при загрузке (`blobVideoMetadata`, plugins/view-resources/src/blob.ts; у записи экрана её в заголовке нет) и уточняет транскодер. У старых версий без неё длительность суммируют из `#EXTINF` плейлиста одного качества, найденного по главному (`hls.source`, `src/video.ts`): только для видимых карточек (и заново, если плейлист появился, пока карточка на экране) и только при `#EXT-X-ENDLIST`. Без плейлиста плашка - один «▶».
   - Аудио - кит `AudioCover` в слоте `cover`: знак звука и длительность; запись запускается в открытом файле, как у остальных карточек.
-  - Папки - `FolderTile` без обложки: `FolderGlyph` (контурная папка в цвете бренда `--button-brand-BackgroundColor` на фоне бренда 10%, в тонированном квадрате размера значка формата у файлов), имя и содержимое («4 папки · 12 файлов», «Пусто») из счётчиков самой папки (`FolderContents.svelte`). Порядок внутри блока - как у вида; страница без папок выглядит так же. Клик открывает, меню - правым кликом. Порядок пунктов меню задают группы действий в `models/drive`: «Переименовать», «Переместить» (`edit`) | «Скачать», «Копировать ссылку» (`other`) | «Удалить» (`remove`, последним).
+  - Папки - `FolderTile` без обложки: `FolderGlyph` (контурная папка в цвете бренда `--button-brand-BackgroundColor` на фоне бренда 10%, в тонированном квадрате размера значка формата у файлов), имя и содержимое («4 папки · 12 файлов», «Пусто») из счётчиков самой папки (`FolderContents.svelte`). Порядок внутри блока - как у вида; страница без папок выглядит так же. Клик открывает, меню - правым кликом. Порядок пунктов меню задают группы действий в `plugins/drive/src/model.ts`: «Переименовать», «Переместить» (`edit`) | «Скачать», «Копировать ссылку» (`other`) | «Удалить» (`remove`, последним).
   - Список: у имени файла (`FilePresenter`) - `FileIcon`: миниатюра 24 px у картинки и видео с кадром, у остальных квадратный значок формата кита того же размера (`FileBadge variant="row"`), поэтому имена начинаются в одну колонку. У папки (`FolderPresenter`) - `FolderGlyph` `small` того же размера. Первые страницы документов в списке не запрашиваются, чтобы длинный список не заставлял сервис превью рендерить каждый документ.
   - В таблице доступны колонки «Путь», «Родительская папка» и «Версия». `FolderRefPresenter` выводит путь от корня, `$lookup.file.version` используется для показа и сортировки восстановленной версии.
 - **Счётчики папки.** `folders`/`files` на `Folder` (скрытые, только чтение; считаются только непосредственно вложенные) ведёт серверный триггер `OnResourceChange` (`server-plugins/drive-resources`, `txMatch`: создание, удаление и обновление `File`/`Folder`). Триггер асинхронный (`isAsync`), счётчики догоняют ответ.
@@ -100,14 +99,14 @@
 - **Поиск.** `queryFile`/`queryFolder` по `title $like %...%`, лимит 200, категории для search/mention/spotlight.
   - `plugins/drive-resources/src/index.ts`.
 - **Права и шаринг.** Space-права `CreateFile`/`UpdateFile`/`RemoveFile`/`CreateFolder`/ `UpdateFolder`/`RemoveFolder`, workspace-запрет `ForbidCreateDrive` (forbid).
-  - `definePermissions`, `models/drive/src/permissions.ts`.
+  - `definePermissions`, `plugins/drive/src/model-permissions.ts`.
 - **Комментарии на файлах.** `File` получает mixin `activity.mixin.ActivityDoc` + `ActivityExtension`.
-  - `models/drive/src/index.ts`.
+  - `plugins/drive/src/model.ts`.
 - **Метрики.** `DriveEvents.FileUploaded`/`FolderCreated`/`DriveCreated` - `plugins/drive/src/analytics.ts`.
 
 ### Attachments
 
-- **Гостевой доступ.** `createAccessLevel: AccountRole.Guest` на класс Attachment - вложения читаемы без входа. - `models/attachment/src/index.ts`.
+- **Гостевой доступ.** `createAccessLevel: AccountRole.Guest` на класс Attachment - вложения читаемы без входа. - `plugins/attachment/src/model.ts`.
 - **Расчёт размеров картинки в чате (FUSIO-486).** `calculateAttachmentDimensions`/`getImageDimensions`: лимит в rem по размеру (`medium` - 18rem, `x-large` - 25rem), поправка на DPR, вписывание `contain`; для `auto` и без размеров в метаданных - 300x300. Отдельного потолка для квадратных нет; `LinkCard` размеры считает сам.
   - `plugins/attachment-resources/src/utils.ts`, тесты `src/__tests__/dimensions.test.ts`.
 - **Голосовые вложения (FUSIO-866).** Ресурс `attachment.component.VoiceAttachmentPresenter` (миксин `ObjectPresenter` на `AudioTranscribe`) - `file/VoiceAttachment.svelte`: полоса `AudioBar` и расшифровка под ней, правка расшифровки - пункт «Редактировать» контекстного меню (только автору, когда расшифровка готова): текст меняется на поле в рамке поля ввода с крестиком и галочкой внутри, прямо в ленте и той же ширины; Enter сохраняет, Esc отменяет, Shift+Enter - новая строка. Пока расшифровка идёт - крутилка. Не удалась (или сервис вернул пустой текст) - под полосой ничего: повторить её нельзя, а голосовое и так слушается.
@@ -127,7 +126,7 @@
   - Во вводе чата отправка заблокирована, пока есть незагруженные файлы (подсказка на кнопке). В формах создания так же: `AttachmentStyledBox` отдаёт `bind:uploadBlock` (причина или `undefined`), форма добавляет его в `canSave` и в подсказку кнопки (`Card` `okTooltip`). `createAttachments` по-прежнему ждёт загрузку и сохраняет без упавших; упавшие называет тост `notifyInterrupted`.
   - Превью ссылок не задерживают отправку: `loadLinks` запоминает сообщение, в котором набрана ссылка, и прикрепляет к нему превью, пришедшее после отправки; если ввод ушёл на другой объект без отправки, превью удаляется.
   - Превью получают только ссылки, которых не было в тексте, когда ввод открыл сообщение или черновик (`knownLinks` в `AttachmentRefInput`): при редактировании у старых ссылок превью не дублируется и удалённое не возвращается. Удалённое в черновике превью тоже не появляется снова. Больше трёх превью у сообщения не бывает, считаются уже прикреплённые и загружаемые.
-- **Вложения черновика.** Черновик сообщения хранит только загруженные файлы (`<id сообщения>_files` в `DraftController`); документы `Attachment` создаются при отправке, перед сообщением, голосовое (`AudioTranscribe`) тоже, и расшифровка начинается после отправки. При редактировании добавленные и убранные вложения применяются по «Сохранить», отмена их не трогает. Убранный из черновика файл удаляется из хранилища. Вложения, чьего документа уже нет (черновики прежней схемы и классы без коллекции вложений), удаляет миграция `remove-orphan-attachments-v1` (models/attachment/src/migration.ts): родителя ищет по `_id` в доменах класса и его наследников; вложение, чей класс исчез из модели, тоже удаляется. Удаление сырое, поэтому работу `OnAttachmentDelete` она делает сама: закладки, рисунки и файл в хранилище; файл остаётся, если на него ссылается другое вложение (копии делят файл). Если что-то удалено, миграция просит переиндексацию вложений с нуля (`reindex(domain, classes, clean)`): сырое удаление индекс не трогает. - `plugins/attachment-resources/src/components/AttachmentRefInput.svelte`.
+- **Вложения черновика.** Черновик сообщения хранит только загруженные файлы (`<id сообщения>_files` в `DraftController`); документы `Attachment` создаются при отправке, перед сообщением, голосовое (`AudioTranscribe`) тоже, и расшифровка начинается после отправки. При редактировании добавленные и убранные вложения применяются по «Сохранить», отмена их не трогает. Убранный из черновика файл удаляется из хранилища. Вложения, чьего документа уже нет (черновики прежней схемы и классы без коллекции вложений), удаляет миграция `remove-orphan-attachments-v1` (server-plugins/attachment-resources/src/migration.ts): родителя ищет по `_id` в доменах класса и его наследников; вложение, чей класс исчез из модели, тоже удаляется. Удаление сырое, поэтому работу `OnAttachmentDelete` она делает сама: закладки, рисунки и файл в хранилище; файл остаётся, если на него ссылается другое вложение (копии делят файл). Если что-то удалено, миграция просит переиндексацию вложений с нуля (`reindex(domain, classes, clean)`): сырое удаление индекс не трогает. - `plugins/attachment-resources/src/components/AttachmentRefInput.svelte`.
 - **Превью ссылки.** Композер сохраняет OpenGraph-данные (`fetchLinkPreviewDetails`, под `link-preview`) вложением `application/link-preview`: JSON в файле, заголовок, описание, картинка и адрес - в `metadata`. В сообщении - `file/LinkCard.svelte` (кит `LinkCard`): широкая картинка под текстом в пропорции 1.91, маленькая или высокая - слева от текста, без картинки - только текст. Раскладку выбирает `linkLayout` по `metadata`, поэтому размер известен до загрузки JSON; JSON (`loadLinkDetails`, раз за сессию) заполняет строку сайта. Без текста в `metadata` карточка держит место под заголовок и две строки описания; если детали не загрузились, там адрес, а у вложения без адреса - «Превью ссылки недоступно». Клик открывает ссылку (только `http(s)`), «Открыть / Скопировать ссылку / Убрать» - в меню (`showLinkMenu`); автор сообщения убирает превью крестиком без подтверждения, ссылка в тексте остаётся.
   - `packages/presentation/src/link-preview.ts`, `plugins/attachment-resources/src/components/file/link.ts`.
 - **Превью в сайдбаре.** Виджет `attachment.ids.PreviewWidget` (`PreviewWidget.svelte`) + `openFilePreviewInSidebar` создаёт вкладку с иконкой по типу контента; размер файла едет в данных вкладки. Клик по файлу (`openAttachment`) открывает просмотрщик, в сайдбар - пунктом меню файла и кнопкой в шапке просмотрщика. Шапка - та же `FileHeader`, что у просмотрщика: значок, имя, «формат · размер» | скачать, открыть в окне | закрыть вкладку. Тело - `FilePreview` по размеру панели: PDF и текст во всю ширину, аудио - `AudioPreview` (его же получает окно), без просмотрщика - кит `FileNoPreview`.
@@ -155,7 +154,7 @@
 
 ### Uploader
 
-- **Реестр обработчиков.** `UploadFilesHandler` (order 1001) / `UploadFoldersHandler` (order 1002), категория `'files'`. - `models/uploader/src/index.ts`.
+- **Реестр обработчиков.** `UploadFilesHandler` (order 1001) / `UploadFoldersHandler` (order 1002), категория `'files'`. - `plugins/uploader/src/model.ts`.
 - **Параллельная загрузка с лимитом.** `uploadFiles` создаёт все записи прогресса сразу, затем грузит через `RateLimiter(maxParallelUploads ?? 10)`; callback `onFileUploaded` идёт через отдельный `RateLimiter(1)` (последовательно). - `plugins/uploader-resources/src/utils.ts`.
 - **Retry/cancel по файлу.** `fileUpload.retry`/`fileUpload.cancel` (AbortController, вычитание прогресса из общей суммы). - `plugins/uploader-resources/src/utils.ts`.
 - **Лимит хранилища.** Сервер отвечает 413 -> `StorageLimitError.isStorageLimit` -> `uploader.string.StorageLimitReached` тостом. - `foundations/core/packages/storage-client/src/upload.ts`.
@@ -270,7 +269,7 @@ S3 filename исключаются. Ранее созданные таблицы
 - Изменить порог/размер чанка multipart-загрузки -> `foundations/core/packages/storage-client/src/upload.ts`.
 - Добавить новый content-type для транскодирования видео -> `shouldTranscode`/ `transcodeIgnoredContentTypes`, `pods/media/src/handler.ts`.
 - Поменять качество/CRF/пресет транскодера -> `foundations/stream/internal/pkg/profile/profile.go` (см. `../stream_service_hardening.md`).
-- Добавить действие над File/Folder в Drive -> `plugins/drive-resources/src/index.ts` (actionImpl) + `models/drive/src/index.ts` (createAction).
+- Добавить действие над File/Folder в Drive -> `plugins/drive-resources/src/index.ts` (actionImpl) + `plugins/drive/src/model.ts` (createAction).
 - Изменить, что происходит при удалении вложения/версии на сервере -> триггеры `server-plugins/attachment-resources/src/index.ts` / `server-plugins/drive-resources/src/index.ts`.
 - Переключить бэкенд блобов клиента -> `createFileStorage`, `foundations/core/packages/storage-client/src/client/index.ts`.
 - Изменить схему таблиц datalake -> миграции в `services/datalake/pod-datalake/src/datalake/db.ts` (`getMigrations()`), не трогать `init_tables_01` напрямую.
@@ -306,4 +305,4 @@ S3 filename исключаются. Ранее созданные таблицы
 - `../stream_service_hardening.md` - надёжность стрим-сервиса на k8s, таблица CRF-профилей транскодера, hardcoded настройки кодирования.
 - `../memory/video-transcoding-storage.md` - полная цепочка "видео -> HLS", биллинг-учёт рендиций, три дыры каскадного удаления, гэп sanity-стенда.
 - `../memory/preview_bench.md` - что показал бенчмарк sharp/libvips в pods/preview (avif vs webp, concurrency, память).
-- `office-meetings.md` - там же описаны `models/media`/`plugins/media-resources` в контексте митингов и `plugins/recorder-resources` (экранная запись, аплоад в Drive через TUS).
+- `office-meetings.md` - там же описаны `plugins/media`/`plugins/media-resources` в контексте митингов и `plugins/recorder-resources` (экранная запись, аплоад в Drive через TUS).

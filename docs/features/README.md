@@ -26,7 +26,11 @@
 | Мелкие модули: emoji, tags, шаблоны, достижения, опросы, рейтинг, вопросы, inventory, products, print | [utilities.md](utilities.md) | `emoji`, `tags`, `templates`, `achievement`, `survey`, `rating`, `questions`, `inventory`, `products`, `services/print` |
 | Карточки: generic-модель Card/MasterTag/Tag, процессы над карточками, текстовые шаблоны | [cards.md](cards.md) | `card`, `process`, `templates` |
 
-Имя пакета из таблицы раскладывается по слоям: `models/<x>`, `plugins/<x>`, `plugins/<x>-resources`, `plugins/<x>-assets`, `server-plugins/<x>`, `server-plugins/<x>-resources`, `models/server-<x>` - существуют не все, точный список в разделе "Где код" документа.
+Имя пакета раскладывается по слоям: `plugins/<x>`, `plugins/<x>-resources`, `server-plugins/<x>-resources`. Точный список приведён в разделе "Где код" документа; связывающие регистрации моделей находятся в `models/all/src`.
+
+Серверные ID и декларации модели находятся в `plugins/<x>/src/server.ts` и `plugins/<x>/src/server-model.ts` (экспорты `/server` и `/server-model`). Реализации и миграции находятся в `server-plugins/<x>-resources`, миграции доступны через `/migration`.
+
+Модели находятся в `plugins/<x>/src/model.ts` и доступны через `@hcengineering/<x>/model`. Часть регистраций, связывающих взаимозависимые модули, находится в `models/all/src`; базовая модель - в `foundations/core/packages/model/src/core`, а миграции - в `server-plugins/<x>-resources/src/migration.ts`.
 
 ## Где что искать по ключевому слову
 

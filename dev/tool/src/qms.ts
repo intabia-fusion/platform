@@ -15,7 +15,7 @@
 
 import { type WorkspaceUuid, type MeasureContext, type Ref } from '@hcengineering/core'
 import documents, { type DocumentMeta, type ProjectMeta } from '@hcengineering/controlled-documents'
-import { DOMAIN_DOCUMENTS } from '@hcengineering/model-controlled-documents'
+import { DOMAIN_DOCUMENTS } from '@hcengineering/controlled-documents/model'
 import { type Db } from 'mongodb'
 import { makeRank } from '@hcengineering/task'
 

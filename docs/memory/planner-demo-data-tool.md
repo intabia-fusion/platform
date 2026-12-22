@@ -12,7 +12,7 @@ Needs `pnpm bundle --to @hcengineering/tool` first (or run through `tests/tool-p
 
 ## No custom ProjectType needed
 
-Every workspace's model migration (`createDefaultProject` in `models/tracker/src/migration.ts`) already seeds a well-known classic project type and default task type: `tracker.ids.ClassingProjectType`, `tracker.taskTypes.Issue`. `createIssueHandler` (`server-plugins/time-resources/src/index.ts`) fires the `ProjectToDo` auto-creation trigger on any status whose category is `task.statusCategory.ToDo`/`Active`, which the default statuses satisfy. A new `tracker.class.Project` can be created directly with `type: tracker.ids.ClassingProjectType` - no `createProjectType`/`createProjectTypeWith`, no per-project `createMixin` (only needed for custom project types).
+Every workspace's model migration (`createDefaultProject` in `server-plugins/tracker-resources/src/migration.ts`) already seeds a well-known classic project type and default task type: `tracker.ids.ClassingProjectType`, `tracker.taskTypes.Issue`. `createIssueHandler` (`server-plugins/time-resources/src/index.ts`) fires the `ProjectToDo` auto-creation trigger on any status whose category is `task.statusCategory.ToDo`/`Active`, which the default statuses satisfy. A new `tracker.class.Project` can be created directly with `type: tracker.ids.ClassingProjectType` - no `createProjectType`/`createProjectTypeWith`, no per-project `createMixin` (only needed for custom project types).
 
 ## `create-workspace <name> <owner_social_id>` does NOT add the owner as a member
 

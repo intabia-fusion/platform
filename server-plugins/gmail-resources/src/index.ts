@@ -28,7 +28,7 @@ import {
 import gmail, { Message } from '@hcengineering/gmail'
 import { TriggerControl } from '@hcengineering/server-core'
 import { NotificationType } from '@hcengineering/notification'
-import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification'
+import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification-resources/types'
 import { DocUpdateMessage } from '@hcengineering/activity'
 
 async function FindMessages (

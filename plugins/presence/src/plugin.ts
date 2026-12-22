@@ -1,5 +1,6 @@
 //
 // Copyright © 2024-2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,7 +17,7 @@
 import type { Person } from '@hcengineering/contact'
 import type { Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { AnyComponent } from '@hcengineering/ui/src/types'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 /** @public */
 export const presenceId = 'presence' as Plugin
@@ -27,7 +28,8 @@ export const presencePlugin = plugin(presenceId, {
   },
   component: {
     Presence: '' as AnyComponent,
-    PresenceAvatars: '' as AnyComponent
+    PresenceAvatars: '' as AnyComponent,
+    WorkbenchExtension: '' as AnyComponent
   },
   function: {
     PublishData: '' as Resource<(topic: string, data: any) => void>,

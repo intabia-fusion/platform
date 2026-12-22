@@ -14,7 +14,6 @@
 //
 
 import type { Class, Doc, DocumentQuery, Hierarchy, Ref } from '@hcengineering/core'
-import type { Resource } from '@hcengineering/platform'
 import type { AttributeModel, BuildModelKey, Viewlet } from '@hcengineering/view'
 
 /**
@@ -34,12 +33,7 @@ export type ValueFormatter = (
   language: string | undefined
 ) => Promise<string | undefined>
 
-/**
- * Mixin for classes that provide a custom value formatter for markdown/export
- */
-export interface MarkdownValueFormatter extends Class<Doc> {
-  formatter: Resource<ValueFormatter>
-}
+export type { MarkdownValueFormatter } from './model'
 
 /**
  * Props for CopyAsMarkdownTable function

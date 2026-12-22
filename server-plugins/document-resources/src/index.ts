@@ -9,7 +9,7 @@ import { getMetadata } from '@hcengineering/platform'
 import { workbenchId } from '@hcengineering/workbench'
 import serverCore from '@hcengineering/server-core'
 import slugify from 'slugify'
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 function getDocumentId (doc: Document): string {
   const slug = slugify(doc.title, { lower: true })

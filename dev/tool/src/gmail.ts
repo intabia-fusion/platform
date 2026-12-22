@@ -19,7 +19,7 @@ import core, {
   systemAccountUuid
 } from '@hcengineering/core'
 import { getClient as getKvsClient } from '@hcengineering/kvs-client'
-import { getAccountsFromTxes, getSocialKeyByOldEmail } from '@hcengineering/model-core'
+import { getAccountsFromTxes, getSocialKeyByOldEmail } from '@hcengineering/server-core-resources/migration'
 import { getAccountClient } from '@hcengineering/server-client'
 import { generateToken } from '@hcengineering/server-token'
 

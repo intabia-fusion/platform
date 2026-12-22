@@ -15,7 +15,7 @@
 
 import type { AttachedDoc, Class, Client, Doc, Ref, Space, TxOperations } from '@hcengineering/core'
 import type { Asset, IntlString, Resource } from '@hcengineering/platform'
-import type { AnyComponent } from '@hcengineering/ui/src/types'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 import type { ActivityMessage } from './index'
 

@@ -18,7 +18,7 @@ import drive, {
   type Drive,
   type FileVersion,
   type Folder,
-  type File,
+  type File as DriveFile,
   type Resource,
   createFile,
   createFolder,
@@ -205,7 +205,7 @@ export async function getUploadOptionsByFragment (space: Ref<Drive>, fragment: s
     return await getUploadOptions(space, _id as Ref<Folder>)
   }
   if (_class === drive.class.File) {
-    const res = await getClient().findOne(drive.class.File, { _id: _id as Ref<File> })
+    const res = await getClient().findOne(drive.class.File, { _id: _id as Ref<DriveFile> })
     return await getUploadOptions(res?.space as Ref<Drive>, res?.parent as Ref<Folder>)
   }
   return await getUploadOptions(space, drive.ids.Root)

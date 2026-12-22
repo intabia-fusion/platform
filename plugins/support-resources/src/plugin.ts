@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,7 +14,4 @@
 // limitations under the License.
 //
 
-import { mergeIds } from '@hcengineering/platform'
-import support, { supportId } from '@hcengineering/support'
-
-export default mergeIds(supportId, support, {})
+export { default } from '@hcengineering/support'

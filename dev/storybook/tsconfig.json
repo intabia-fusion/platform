@@ -2,8 +2,9 @@
   "extends": "./node_modules/@hcengineering/platform-rig/profiles/ui/tsconfig.json",
 
   "compilerOptions": {
-    // Plugin stories import the *-assets sources of the workspace directly.
+    // Plugin stories import the plugin assets modules of the workspace directly.
     "rootDir": "../..",
+    "experimentalDecorators": true,
     "noEmit": true,
     "incremental": false,
     "types": ["vite/client"]

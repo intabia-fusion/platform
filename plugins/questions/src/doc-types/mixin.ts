@@ -1,11 +1,10 @@
 //
 // Copyright @ 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 
-import { type AttachedData, type Class, type Doc, type Hierarchy, type Ref } from '@hcengineering/core'
-import type { Resource } from '@hcengineering/platform'
-import type { ThemeOptions } from '@hcengineering/theme'
-import type { ComponentType, SvelteComponent } from 'svelte'
+import { type AttachedData, type Hierarchy } from '@hcengineering/core'
+import type { ComponentInstance, TypedComponent } from '@hcengineering/platform/ui'
 import type { Answer, AnswerDataOf, Assessment, AssessmentDataOf, Percentage, Question, QuestionDataOf } from './base'
 
 /** @public */
@@ -16,7 +15,7 @@ export type QuestionInitFunctionResult<Q extends Question<any>> =
 
 /** @public */
 export type QuestionInitFunction<Q extends Question<any>> = (
-  language: ThemeOptions['language'],
+  language: string,
   hierarchy: Hierarchy
 ) => Promise<QuestionInitFunctionResult<Q>>
 
@@ -26,9 +25,7 @@ export interface QuestionDataPresenterProps<Q extends Question<any>> {
   assessmentData: Q extends Assessment<any, any> ? AssessmentDataOf<Q> : null
 }
 
-export type QuestionDataPresenter<Q extends Question<any>> = ComponentType<
-  SvelteComponent<QuestionDataPresenterProps<Q>>
->
+export type QuestionDataPresenter<Q extends Question<any>> = TypedComponent<QuestionDataPresenterProps<Q>>
 
 /** @public */
 export type QuestionDataEditorPropsSubmit<Q extends Question<any>> = (
@@ -42,11 +39,17 @@ export interface QuestionDataEditorProps<Q extends Question<any>> {
   submit: QuestionDataEditorPropsSubmit<Q>
 }
 
-export type QuestionDataEditorComponent<Q extends Question<any>> = SvelteComponent<QuestionDataEditorProps<Q>> & {
-  focus: () => void
-}
+export type QuestionDataEditorComponent<Q extends Question<any>> = ComponentInstance<
+  QuestionDataEditorProps<Q>,
+  {
+    focus: () => void
+  }
+>
 
-export type QuestionDataEditor<Q extends Question<any>> = ComponentType<QuestionDataEditorComponent<Q>>
+export type QuestionDataEditor<Q extends Question<any>> = TypedComponent<
+  QuestionDataEditorProps<Q>,
+  { focus: () => void }
+>
 
 /** @public */
 export type AnswerDataEditorPropsSubmit<A extends Answer<any, any>> = (data: AnswerDataOf<A>) => Promise<void>
@@ -59,8 +62,8 @@ export interface AnswerDataEditorProps<Q extends Question<any>, A extends Answer
 }
 
 /** @public */
-export type AnswerDataEditor<Q extends Question<any>, A extends Answer<Q, any>> = ComponentType<
-  SvelteComponent<AnswerDataEditorProps<Q, A>>
+export type AnswerDataEditor<Q extends Question<any>, A extends Answer<Q, any>> = TypedComponent<
+  AnswerDataEditorProps<Q, A>
 >
 
 /** @public */
@@ -72,8 +75,8 @@ export interface AnswerDataPresenterProps<Q extends Question<any>, A extends Ans
 }
 
 /** @public */
-export type AnswerDataPresenter<Q extends Question<any>, A extends Answer<Q, any>> = ComponentType<
-  SvelteComponent<AnswerDataPresenterProps<Q, A>>
+export type AnswerDataPresenter<Q extends Question<any>, A extends Answer<Q, any>> = TypedComponent<
+  AnswerDataPresenterProps<Q, A>
 >
 
 /** @public */
@@ -87,13 +90,4 @@ export type AnswerDataAssessFunction<Q extends Assessment<any, any>, A extends A
   assessmentData: AssessmentDataOf<Q>
 ) => Promise<AnswerDataAssessFunctionResult>
 
-/** @public */
-export interface QuestionMixin<Q extends Question<any>, A extends Answer<Q, any>> extends Class<Doc> {
-  questionInit: Resource<QuestionInitFunction<Q>>
-  questionDataPresenter: Resource<QuestionDataPresenter<Q>>
-  questionDataEditor: Resource<QuestionDataEditor<Q>>
-  answerClassRef: Ref<Class<A>>
-  answerDataPresenter: Resource<AnswerDataPresenter<Q, A>>
-  answerDataEditor: Resource<AnswerDataEditor<Q, A>>
-  answerDataAssess: Q extends Assessment<any, any> ? Resource<AnswerDataAssessFunction<Q, Answer<Q, any>>> : null
-}
+export type { QuestionMixin } from '../model'

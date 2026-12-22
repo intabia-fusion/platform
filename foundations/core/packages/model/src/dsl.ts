@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -211,7 +212,7 @@ export function Model<T extends Obj> (
   domain?: Domain,
   _implements?: Ref<Interface<Doc>>[]
 ) {
-  return function classDecorator<C extends new () => T> (constructor: C): void {
+  return function classDecorator<C extends abstract new () => T> (constructor: C): void {
     const txes = getTxes(constructor.prototype)
     txes._id = _class
     txes.extends = _class !== core.class.Obj ? _extends : undefined
@@ -225,7 +226,7 @@ export function Model<T extends Obj> (
  * @public
  */
 export function Implements<T extends Doc> (_interface: Ref<Interface<T>>, _extends?: Ref<Interface<Doc>>[]) {
-  return function classDecorator<C extends new () => T> (constructor: C): void {
+  return function classDecorator<C extends abstract new () => T> (constructor: C): void {
     const txes = getTxes(constructor.prototype)
     txes._id = _interface
     txes.implements = _extends
@@ -237,7 +238,7 @@ export function Implements<T extends Doc> (_interface: Ref<Interface<T>>, _exten
  * @public
  */
 export function Mixin<T extends Obj> (_class: Ref<Class<T>>, _extends: Ref<Class<Obj>>) {
-  return function classDecorator<C extends new () => T> (constructor: C): void {
+  return function classDecorator<C extends abstract new () => T> (constructor: C): void {
     const txes = getTxes(constructor.prototype)
     txes._id = _class
     txes.extends = _extends
@@ -257,7 +258,7 @@ export function UX<T extends Obj> (
   pluralLabel?: IntlString,
   titleKey?: string
 ) {
-  return function classDecorator<C extends new () => T> (constructor: C): void {
+  return function classDecorator<C extends abstract new () => T> (constructor: C): void {
     const txes = getTxes(constructor.prototype)
     txes.label = label
     txes.icon = icon
@@ -325,7 +326,7 @@ export class Builder {
 
   onTx?: (tx: Tx) => void
 
-  createModel (...classes: Array<new () => Obj>): void {
+  createModel (...classes: Array<abstract new () => Obj>): void {
     const txes = classes.map((ctor) => getTxes(ctor.prototype))
     const byId = new Map<string, ClassTxes>()
 

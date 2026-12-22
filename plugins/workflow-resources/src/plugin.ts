@@ -12,12 +12,4 @@
 // limitations under the License.
 //
 
-import { mergeIds } from '@hcengineering/platform'
-import workflow, { workflowId } from '@hcengineering/workflow'
-import { type AnyComponent } from '@hcengineering/ui'
-
-export default mergeIds(workflowId, workflow, {
-  component: {
-    TransitionEditor: '' as AnyComponent
-  }
-})
+export { default } from '@hcengineering/workflow'

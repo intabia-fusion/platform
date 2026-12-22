@@ -18,8 +18,8 @@ import core, { Doc, Ref, SortingOrder, toIdMap, Tx, TxFactory, TxMixin, TxRemove
 import hr, { Department, fromTzDate, PublicHoliday, Request, Staff, tzDateEqual } from '@hcengineering/hr'
 import { translate } from '@hcengineering/platform'
 import { TriggerControl } from '@hcengineering/server-core'
-import { getEmployee } from '@hcengineering/server-contact'
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { getEmployee } from '@hcengineering/server-contact-resources/utils'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 async function getOldDepartment (
   currentTx: TxMixin<Employee, Staff>,

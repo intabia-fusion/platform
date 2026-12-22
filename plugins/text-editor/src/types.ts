@@ -1,6 +1,8 @@
-import { type Asset, type IntlString, type Resource } from '@hcengineering/platform'
+// Copyright © 2026 Intabia Fusion.
+
+import { type Asset, type IntlString } from '@hcengineering/platform'
 import { type Class, type Space, type PersonId, type Doc, type Markup, type Ref, type Blob } from '@hcengineering/core'
-import type { AnySvelteComponent } from '@hcengineering/ui/src/types'
+import type { ComponentImplementation } from '@hcengineering/platform/ui'
 import { type AnyExtension, type Content, type Editor, type SingleCommands } from '@tiptap/core'
 import { type ParseOptions } from '@tiptap/pm/model'
 
@@ -36,20 +38,6 @@ export interface TextEditorHandler {
  */
 export type RefInputAction = (element: HTMLElement, editor: TextEditorHandler, event?: MouseEvent) => void
 /**
- * A contribution to reference input control, to allow to add more actions to it.
- * @public
- */
-export interface RefInputActionItem extends Doc {
-  label: IntlString
-  icon: Asset
-
-  // Query for documents with pattern
-  action: Resource<RefInputAction>
-
-  order?: number
-}
-
-/**
  * @public
  */
 export enum TextFormatCategory {
@@ -72,7 +60,7 @@ export const CollaborationIds = {
 
 export interface RefAction {
   label: IntlString
-  icon: Asset | AnySvelteComponent
+  icon: Asset | ComponentImplementation
   action: RefInputAction
   order: number
   fill?: string
@@ -149,15 +137,6 @@ export type TextEditorMode = 'full' | 'compact'
 export type ExtensionCreator = (mode: TextEditorMode, ctx: any) => AnyExtension
 
 /**
- * Extension to tiptap document editor
- * @public
- */
-export interface TextEditorExtensionFactory extends Doc {
-  index: number
-  create: Resource<ExtensionCreator>
-}
-
-/**
  * Action handler for text editor action
  */
 export type TextActionFunction = (editor: Editor, event: MouseEvent, ctx: ActionContext) => Promise<void>
@@ -186,18 +165,4 @@ export interface TogglerDescriptor {
 export interface ActiveDescriptor {
   name: string
   params?: any
-}
-
-/**
- * Defines a text action for text action editor
- */
-export interface TextEditorAction extends Doc {
-  tags?: string[]
-  action: TogglerDescriptor | Resource<TextActionFunction>
-  visibilityTester?: Resource<TextActionVisibleFunction>
-  icon: Asset
-  isActive?: ActiveDescriptor | Resource<TextActionActiveFunction>
-  label: IntlString
-  category: number
-  index: number
 }

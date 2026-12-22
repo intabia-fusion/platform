@@ -14,7 +14,7 @@ import core, {
   type WorkspaceUuid,
   type IntegrationKind
 } from '@hcengineering/core'
-import { getAccountsFromTxes, getSocialKeyByOldEmail } from '@hcengineering/model-core'
+import { getAccountsFromTxes, getSocialKeyByOldEmail } from '@hcengineering/server-core-resources/migration'
 import { getAccountClient } from '@hcengineering/server-client'
 import { createDummyStorageAdapter, wrapPipeline, type PipelineFactory } from '@hcengineering/server-core'
 import { createBackupPipeline, createEmptyBroadcastOps } from '@hcengineering/server-pipeline'

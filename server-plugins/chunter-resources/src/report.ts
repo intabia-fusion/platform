@@ -17,7 +17,7 @@ import core, {
   systemAccountUuid
 } from '@hcengineering/core'
 import { getAccountClient } from '@hcengineering/server-client'
-import { getAddCollaboratorsTxes } from '@hcengineering/server-contact'
+import { getAddCollaboratorsTxes } from '@hcengineering/server-core'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 

@@ -14,34 +14,15 @@
 // limitations under the License.
 //
 
-import { AttachedDoc, Class, Doc, Ref } from '@hcengineering/core'
-import type { Asset, Plugin } from '@hcengineering/platform'
+import { Class, Doc, Ref, type Client } from '@hcengineering/core'
+import type { Asset, IntlString, Plugin, Resource, StatusCode } from '@hcengineering/platform'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { Action, ActionCategory, ViewAction, Viewlet } from '@hcengineering/view'
 import { plugin } from '@hcengineering/platform'
 
-/**
- * @public
- */
-export interface Category extends AttachedDoc {
-  name: string
-}
+import type { Category, Product, Variant } from './model'
 
-/**
- * @public
- */
-export interface Product extends AttachedDoc {
-  attachments?: number
-  photos?: number
-  variants?: number
-  name: string
-}
-
-/**
- * @public
- */
-export interface Variant extends AttachedDoc {
-  name: string
-  sku: string
-}
+export type { Category, Product, Variant } from './model'
 
 /**
  * @public
@@ -52,6 +33,55 @@ export const inventoryId = 'inventory' as Plugin
  * @public
  */
 const inventory = plugin(inventoryId, {
+  function: {
+    ProductIdProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    CategoryIdProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>
+  },
+  viewlet: {
+    TableProduct: '' as Ref<Viewlet>
+  },
+  component: {
+    Categories: '' as AnyComponent,
+    CreateProduct: '' as AnyComponent,
+    EditProduct: '' as AnyComponent,
+    CategoryPresenter: '' as AnyComponent,
+    CategoryRefPresenter: '' as AnyComponent,
+    Variants: '' as AnyComponent,
+    ProductPresenter: '' as AnyComponent,
+    VariantPresenter: '' as AnyComponent
+  },
+  category: {
+    Inventory: '' as Ref<ActionCategory>
+  },
+  actionImpl: {
+    CreateSubcategory: '' as ViewAction
+  },
+  action: {
+    CreateSubcategory: '' as Ref<Action>
+  },
+  string: {
+    Categories: '' as IntlString,
+    Category: '' as IntlString,
+    CategoryCreateLabel: '' as IntlString,
+    CreateCategory: '' as IntlString,
+    CreateSubcategory: '' as IntlString,
+    Inventory: '' as IntlString,
+    ProductCreateLabel: '' as IntlString,
+    CreateProduct: '' as IntlString,
+    Products: '' as IntlString,
+    Product: '' as IntlString,
+    SKU: '' as IntlString,
+    Variant: '' as IntlString,
+    Variants: '' as IntlString,
+    NoVariantsForProduct: '' as IntlString,
+    CreateVariant: '' as IntlString,
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString
+  },
+  status: {
+    CategoryRequired: '' as StatusCode,
+    NameRequired: '' as StatusCode
+  },
   class: {
     Product: '' as Ref<Class<Product>>,
     Category: '' as Ref<Class<Category>>,

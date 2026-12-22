@@ -10,17 +10,17 @@
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| `models/ai-bot` | `models/ai-bot/src` | Классы `AIRequest`/`AISpaceSettings`/`AIContextMessage`/`AIEditProposalMessage`/`AITaskProposalMessage`/`AudioTranscribe`/`AIPersonalData`, точки расширения UI |
-| `models/server-ai-bot` | `models/server-ai-bot/src` | Регистрация серверных триггеров `OnMessageSend`/`OnAudioTranscribe` |
+| `@hcengineering/ai-bot/model` | `plugins/ai-bot/src/model.ts` | Классы `AIRequest`/`AISpaceSettings`/`AIContextMessage`/`AIEditProposalMessage`/`AITaskProposalMessage`/`AudioTranscribe`/`AIPersonalData`, точки расширения UI |
+| `@hcengineering/ai-bot/server-model` | `plugins/ai-bot/src/server-model.ts` | Регистрация серверных триггеров `OnMessageSend`/`OnAudioTranscribe` |
 | `plugins/ai-bot` | `plugins/ai-bot/src` | Протокол клиент<->сервер (`rest.ts`: `AIEventRequest`, `AILevelInfo`, `AIFeatureFlags`), id плагина, декларации UI-компонентов |
 | `plugins/ai-bot-resources` | `plugins/ai-bot-resources/src` | UI: диалог с ассистентом, настройки, карточки предложений; `conversation.ts`/`requests.ts`/`exportChat.ts` |
 | `plugins/openai` | `plugins/openai/src` | Счётчик токенов tiktoken (`countTokens`), используется `OpenAIProvider` в pod-ai-bot |
-| `server-plugins/ai-bot` | `server-plugins/ai-bot/src` | Ресурс-идентификаторы триггеров (`Resource<TriggerFunc>`) |
+| `@hcengineering/ai-bot/server` | `plugins/ai-bot/src/server.ts` | Ресурс-идентификаторы триггеров (`Resource<TriggerFunc>`) |
 | `server-plugins/ai-bot-resources` | `server-plugins/ai-bot-resources/src` | Реализация триггеров: роутинг сообщений в Kafka, резолв уровня/языка |
 | `services/ai-bot/pod-ai-bot` | `services/ai-bot/pod-ai-bot/src` | Сервис: Kafka-роли, LLM/ASR-провайдеры, harness (tool loop), биллинг, лимиты, REST |
 | `services/ai-bot/love-agent` | `services/ai-bot/love-agent/src` | LiveKit job-агент: захват аудио встречи, realtime STT, отправка транскрипта/аудио в pod-ai-bot |
 
-`plugins/ai-assistant`, `plugins/ai-assistant-resources`, `models/ai-assistant` - отдельная подсистема (Settings -> Integrations, коннект "Huly Assistant" через account-интеграции, `SocialIdType.HULY_ASSISTANT`), не часть Юли ИИ; в этот документ не входит.
+`plugins/ai-assistant` (`src/model.ts`), `plugins/ai-assistant-resources` - отдельная подсистема (Settings -> Integrations, коннект "Huly Assistant" через account-интеграции, `SocialIdType.HULY_ASSISTANT`), не часть Юли ИИ; в этот документ не входит.
 
 ## Модель данных
 
@@ -31,13 +31,13 @@
 
 | Класс | Смысл | Файл |
 | --- | --- | --- |
-| `AIRequest` (`TAIRequest`) | Статус одного запроса к LLM (`queued/processing/done/failed/cancelled`), токены, прогресс итераций, флаг компакции | `models/ai-bot/src/index.ts` |
-| `AISpaceSettings` (`TAISpaceSettings`) | Настройки AI на space или на весь workspace (`attachedTo` не задан): `level`/`asrLevel`/`language`/`sharedPrompt`/`meetingSummary` | `models/ai-bot/src/index.ts` |
-| `AIContextMessage` (`TAIContextMessage`, extends `ChatMessage`) | Корень диалога с ассистентом, привязанного к объекту; переиспользуется при повторном открытии | `models/ai-bot/src/index.ts` |
-| `AIEditProposalMessage` (`TAIEditProposalMessage`, extends `ThreadMessage`) | Предложенная ботом правка markup/title; применяет пользователь кнопкой | `models/ai-bot/src/index.ts` |
-| `AITaskProposalMessage` (`TAITaskProposalMessage`, extends `ThreadMessage`) | Предложенная задача с подзадачами; issue создаётся только по подтверждению | `models/ai-bot/src/index.ts` |
-| `AudioTranscribe` (`TAudioTranscribe`, extends `Attachment`) | Голосовая заметка: состояние/текст/длительность/язык | `models/ai-bot/src/index.ts` |
-| `AIPersonalData` (`TAIPersonalData`, extends `Preference`) | Личная память пользователя (`personalContext`, `language`), пишет бот, редактирует пользователь | `models/ai-bot/src/index.ts` |
+| `AIRequest` | Статус одного запроса к LLM (`queued/processing/done/failed/cancelled`), токены, прогресс итераций, флаг компакции | `plugins/ai-bot/src/model.ts` |
+| `AISpaceSettings` | Настройки AI на space или на весь workspace (`attachedTo` не задан): `level`/`asrLevel`/`language`/`sharedPrompt`/`meetingSummary` | `plugins/ai-bot/src/model.ts` |
+| `AIContextMessage` (extends `ChatMessage`) | Корень диалога с ассистентом, привязанного к объекту; переиспользуется при повторном открытии | `plugins/ai-bot/src/model.ts` |
+| `AIEditProposalMessage` (extends `ThreadMessage`) | Предложенная ботом правка markup/title; применяет пользователь кнопкой | `plugins/ai-bot/src/model.ts` |
+| `AITaskProposalMessage` (extends `ThreadMessage`) | Предложенная задача с подзадачами; issue создаётся только по подтверждению | `plugins/ai-bot/src/model.ts` |
+| `AudioTranscribe` (extends `Attachment`) | Голосовая заметка: состояние/текст/длительность/язык | `plugins/ai-bot/src/model.ts` |
+| `AIPersonalData` (extends `Preference`) | Личная память пользователя (`personalContext`, `language`), пишет бот, редактирует пользователь | `plugins/ai-bot/src/model.ts` |
 
 ## Как работает
 
@@ -50,7 +50,7 @@
 **2. "Обсудить с ассистентом" (диалог, привязанный к объекту).**
 1. Кнопка в шапке объекта (`DiscussWithAI.svelte`) -> `openOrStartObjectConversation` (`plugins/ai-bot-resources/src/conversation.ts`) находит/создаёт `AIContextMessage` (`findObjectConversation`) в Direct-чате с ботом.
 2. Дальше работает та же серверная цепочка (сценарий 1), но `objectIdIsSpace=false` -> в контекст попадает вся ветка плюс промпт объекта (`buildDocPrompt`, `workspaceClient.ts`, `buildDocPromptText`, `workspace/docPrompt.ts`).
-3. Бот не пишет объект сам: правка/задача идут тулами `propose_task`/`propose_subtasks` (`utils/tools.ts`) как `AIEditProposalMessage`/`AITaskProposalMessage`, рендерятся `EditProposalPresenter`/`TaskProposalPresenter` (`models/ai-bot/src/index.ts`) и применяются пользователем.
+3. Бот не пишет объект сам: правка/задача идут тулами `propose_task`/`propose_subtasks` (`utils/tools.ts`) как `AIEditProposalMessage`/`AITaskProposalMessage`, рендерятся `EditProposalPresenter`/`TaskProposalPresenter` (`plugins/ai-bot/src/model.ts`) и применяются пользователем.
 
 **3. Голосовая заметка в чате.**
 1. Отправка сообщения с голосовым создаёт `AudioTranscribe` -> `OnAudioTranscribe` (`server-plugins/ai-bot-resources/src/index.ts`) кладёт `ChatVoiceTranscriptionTask` (kind `chat-voice`) в `QueueTopic.TranscriptionQueue`.
@@ -75,12 +75,12 @@
 ## Фичи
 
 ### AI-ассистент (диалог, встраивание в объекты)
-- **"Обсудить с ассистентом" в шапке объекта.** Открывает привязанную к объекту ветку диалога. Для узкой панели то же есть действием в режиме `header` (`aiBot.action.DiscussWithAI`). - `DiscussWithAI`, `plugins/ai-bot-resources/src/components/DiscussWithAI.svelte`, `plugins/ai-bot-resources/src/discuss.ts`; точка расширения и действие `models/ai-bot/src/index.ts`.
-- **Ассистент в диалоге создания задачи.** Тумблер в шапке + панель рядом с формой issue. - `IssueAssistToggle`/`IssueAssistPanel`, `models/ai-bot/src/index.ts`.
+- **"Обсудить с ассистентом" в шапке объекта.** Открывает привязанную к объекту ветку диалога. Для узкой панели то же есть действием в режиме `header` (`aiBot.action.DiscussWithAI`). - `DiscussWithAI`, `plugins/ai-bot-resources/src/components/DiscussWithAI.svelte`, `plugins/ai-bot-resources/src/discuss.ts`; точка расширения и действие `plugins/ai-bot/src/model.ts`.
+- **Ассистент в диалоге создания задачи.** Тумблер в шапке + панель рядом с формой issue. - `IssueAssistToggle`/`IssueAssistPanel`, `plugins/ai-bot/src/model.ts`.
 - **Issue-draft разговор.** Каждый раз новый корень, пустые прежние удаляются; созданной задаче передаётся только беседа с сообщениями. - `startIssueDraftConversation`, `discardEmptyConversation`, `linkConversationResult`, `plugins/ai-bot-resources/src/conversation.ts`.
 - **"Новый контекст".** Архивация текущего диалога и старт нового. - `ThreadContextActions`, `archiveConversation`/`resetObjectConversation`, `conversation.ts`.
-- **Предложение правки как diff.** Бот не пишет объект сам, только предлагает. - `TAIEditProposalMessage`+`EditProposalPresenter`, `models/ai-bot/src/index.ts`.
-- **Предложение задачи с подзадачами.** Редактируемая карточка, создание только по подтверждению. - `TAITaskProposalMessage`+`TaskProposalPresenter`, тулы `propose_task`/`propose_subtasks`, `utils/tools.ts`.
+- **Предложение правки как diff.** Бот не пишет объект сам, только предлагает. - `AIEditProposalMessage`+`EditProposalPresenter`, `plugins/ai-bot/src/model.ts`.
+- **Предложение задачи с подзадачами.** Редактируемая карточка, создание только по подтверждению. - `AITaskProposalMessage`+`TaskProposalPresenter`, тулы `propose_task`/`propose_subtasks`, `utils/tools.ts`.
 - **Экспорт разговора в markdown.** Включая tool-calls. - GET `/conversation/:id/export`, `services/ai-bot/pod-ai-bot/src/server/server.ts`; `fetchConversationExport`, `plugins/ai-bot-resources/src/requests.ts`; `exportConversationMdx`, `exportChat.ts`.
 - **Личная память пользователя.** `personalContext` + предпочитаемый язык, как Preference. - `AIPersonalData`, `resolveMemory`, `services/ai-bot/pod-ai-bot/src/workspace/memory.ts`.
 - **Настройки AI уровня workspace/space.** level/asrLevel/language/sharedPrompt/meetingSummary. `AILanguageSelector.svelte` предлагает полный список языков ответов и «Автоматически», независимо от языков интерфейса (`ui.metadata.Languages`); сохранённый язык, например французский, остаётся видимым и доступным для выбора. - `AISpaceSettings`, `AISpaceSettingsEditor.svelte`/`AISettings.svelte`/`AIPersonalDataSettings.svelte`.
@@ -183,7 +183,7 @@
 - `MODE` - роль пода (`all`/`event-router`/`llm-router`/`stt-worker`/`client`/`queue`), дефолт `queue` (`config.ts`).
 - `LLM_PROVIDER`, `OPENAI_*`, `GIGACHAT_*` - провайдер по умолчанию и его ключи/модели (`config.ts`).
 - `AI_DEFAULT_LEVEL`, `AI_DEFAULT_LANGUAGE`, `MAX_CONTENT_TOKENS` - дефолты уровня/языка/окна контекста (`config.ts`).
-- Рабочее пространство: `AISpaceSettings` (level/asrLevel/language/sharedPrompt/meetingSummary), доступна только `AccountRole.Owner` (`models/ai-bot/src/index.ts`).
+- Рабочее пространство: `AISpaceSettings` (level/asrLevel/language/sharedPrompt/meetingSummary), доступна только `AccountRole.Owner` (`plugins/ai-bot/src/model.ts`).
 - Пользователь: `AIPersonalData` (personalContext/language) в настройках аккаунта.
 
 ## Тесты

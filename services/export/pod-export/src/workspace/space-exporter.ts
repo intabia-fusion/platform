@@ -23,7 +23,7 @@ import {
   type Space,
   type TxOperations
 } from '@hcengineering/core'
-import core from '@hcengineering/model-core'
+import core from '@hcengineering/core'
 import { type ExportState } from './types'
 
 /**

@@ -42,8 +42,8 @@ jest.mock('@hcengineering/core', () => {
   ) as unknown as typeof import('@hcengineering/core')
 })
 
-jest.mock('@hcengineering/server-activity', () => ({
-  ...jest.requireActual('@hcengineering/server-activity'),
+jest.mock('@hcengineering/server-activity-resources/preview', () => ({
+  ...jest.requireActual('@hcengineering/server-activity-resources/preview'),
   hasPreview: (...args: any[]) => mockHasPreview(...args)
 }))
 

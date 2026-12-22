@@ -14,7 +14,7 @@
 //
 
 // Copy only, no markup: the layout stays in ../mail.ts. The language list matches the platform's
-// i18n set (plugins/*-assets/lang) and server/account-service's letters.
+// i18n set (plugins/*/lang) and server/account-service's letters.
 
 export type MailLang = 'en' | 'ru' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pt-br' | 'cs' | 'tr' | 'ja' | 'zh'
 

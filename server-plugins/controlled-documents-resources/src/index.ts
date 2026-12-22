@@ -16,7 +16,7 @@ import core, {
   concatLink
 } from '@hcengineering/core'
 import { MessageNotificationType, NotificationType } from '@hcengineering/notification'
-import { getEmployees, getSocialIds } from '@hcengineering/server-contact'
+import { getEmployees, getSocialIds } from '@hcengineering/server-contact-resources/utils'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 
 import documents, {
@@ -35,9 +35,9 @@ import training, { TrainingState, type TrainingRequest } from '@hcengineering/tr
 import { getMetadata } from '@hcengineering/platform'
 import { workbenchId } from '@hcengineering/workbench'
 import slugify from 'slugify'
-import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification'
+import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification-resources/types'
 import { DocUpdateMessage } from '@hcengineering/activity'
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 async function getDocs (
   control: TriggerControl,

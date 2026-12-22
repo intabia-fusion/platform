@@ -20,11 +20,13 @@ import {
   type IntlString,
   type Metadata,
   type Plugin,
+  type Resource,
   plugin,
   type StatusCode
 } from '@hcengineering/platform'
 
-import { type TextEditorExtensionFactory, type RefInputActionItem, TextEditorAction, CollaboratorType } from './types'
+import type { TextEditorExtensionFactory, RefInputActionItem, TextEditorAction } from './model'
+import type { TextActionFunction, TextActionVisibleFunction, TextActionActiveFunction, CollaboratorType } from './types'
 
 /**
  * @public
@@ -32,6 +34,45 @@ import { type TextEditorExtensionFactory, type RefInputActionItem, TextEditorAct
 export const textEditorId = 'text-editor' as Plugin
 
 export default plugin(textEditorId, {
+  function: {
+    FormatLink: '' as Resource<TextActionFunction>,
+    OpenTableOptions: '' as Resource<TextActionFunction>,
+    SelectTable: '' as Resource<TextActionFunction>,
+    RefreshTable: '' as Resource<TextActionFunction>,
+    ShowTableDiff: '' as Resource<TextActionFunction>,
+    SeeOriginalTableData: '' as Resource<TextActionFunction>,
+    OpenImage: '' as Resource<TextActionFunction>,
+    ExpandImage: '' as Resource<TextActionFunction>,
+    MoreImageActions: '' as Resource<TextActionFunction>,
+    ConfigureNote: '' as Resource<TextActionFunction>,
+    DownloadImage: '' as Resource<TextActionFunction>,
+
+    IsEditableTableActive: '' as Resource<TextActionVisibleFunction>,
+    IsTableToolbarContext: '' as Resource<TextActionVisibleFunction>,
+    IsRefreshableTableActive: '' as Resource<TextActionVisibleFunction>,
+    IsEditableNote: '' as Resource<TextActionVisibleFunction>,
+    IsEditable: '' as Resource<TextActionVisibleFunction>,
+    IsTextStylingEnabled: '' as Resource<TextActionVisibleFunction>,
+    IsHeadingVisible: '' as Resource<TextActionVisibleFunction>,
+
+    CreateInlineComment: '' as Resource<TextActionFunction>,
+
+    ShouldShowCreateInlineCommentAction: '' as Resource<TextActionVisibleFunction>,
+
+    ShouldShowConvertToLinkPreviewAction: '' as Resource<TextActionVisibleFunction>,
+    ConvertToLinkPreviewActionIsActive: '' as Resource<TextActionActiveFunction>,
+    ConvertToLinkPreviewAction: '' as Resource<TextActionFunction>,
+
+    ShouldShowConvertToEmbedPreviewAction: '' as Resource<TextActionVisibleFunction>,
+    ConvertToEmbedPreviewActionIsActive: '' as Resource<TextActionActiveFunction>,
+    ConvertToEmbedPreviewAction: '' as Resource<TextActionFunction>,
+
+    ShouldShowCopyPreviewLinkAction: '' as Resource<TextActionVisibleFunction>,
+    CopyPreviewLinkAction: '' as Resource<TextActionFunction>,
+
+    SetBackgroundColor: '' as Resource<TextActionFunction>,
+    SetTextColor: '' as Resource<TextActionFunction>
+  },
   status: {
     ImagePasteNotSupported: '' as StatusCode
   },

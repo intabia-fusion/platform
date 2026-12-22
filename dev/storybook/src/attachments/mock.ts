@@ -37,8 +37,8 @@ function useViewer (): void {
 }
 
 // The assets packages export their compiled loaders only, so the strings come from the files.
-const attachmentStrings = import.meta.glob('../../../../plugins/attachment-assets/lang/*.json')
-const viewStrings = import.meta.glob('../../../../plugins/view-assets/lang/*.json')
+const attachmentStrings = import.meta.glob('../../../../plugins/attachment/lang/*.json')
+const viewStrings = import.meta.glob('../../../../plugins/view/lang/*.json')
 
 function addStrings (plugin: string, files: Record<string, () => Promise<unknown>>): void {
   const load = (lang: string): (() => Promise<unknown>) | undefined =>

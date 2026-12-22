@@ -1,5 +1,6 @@
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,112 +17,196 @@
 import core, { coreId, type Data, type PluginConfiguration, type Ref, type Tx, type Version } from '@hcengineering/core'
 
 import { Builder } from '@hcengineering/model'
-import activity, { activityId, createModel as activityModel } from '@hcengineering/model-activity'
-import { aiBotId, createModel as aiBotModel } from '@hcengineering/model-ai-bot'
-import { attachmentId, createModel as attachmentModel } from '@hcengineering/model-attachment'
-import calendar, { calendarId, createModel as calendarModel } from '@hcengineering/model-calendar'
-import card, { cardId, createModel as cardModel } from '@hcengineering/model-card'
-import chunter, { chunterId, createModel as chunterModel } from '@hcengineering/model-chunter'
-import contact, { contactId, createModel as contactModel } from '@hcengineering/model-contact'
-import { createModel as coreModel } from '@hcengineering/model-core'
-import { desktopDownloadsId, createModel as desktopDownloadsModel } from '@hcengineering/model-desktop-downloads'
-import { desktopPreferencesId, createModel as desktopPreferencesModel } from '@hcengineering/model-desktop-preferences'
-import { driveId, createModel as driveModel } from '@hcengineering/model-drive'
-import gmail, { gmailId, createModel as gmailModel } from '@hcengineering/model-gmail'
-import { guestId, createModel as guestModel } from '@hcengineering/model-guest'
-import hr, { hrId, createModel as hrModel } from '@hcengineering/model-hr'
-import inventory, { inventoryId, createModel as inventoryModel } from '@hcengineering/model-inventory'
-import lead, { leadId, createModel as leadModel } from '@hcengineering/model-lead'
-import { mediaId, createModel as mediaModel } from '@hcengineering/model-media'
-import notification, { notificationId, createModel as notificationModel } from '@hcengineering/model-notification'
-import { preferenceId, createModel as preferenceModel } from '@hcengineering/model-preference'
-import presentation, { presentationId, createModel as presentationModel } from '@hcengineering/model-presentation'
-import rating, { ratingId, createModel as ratingModel } from '@hcengineering/model-rating'
-import { recorderId, createModel as recorderModel } from '@hcengineering/model-recorder'
-import recruit, { recruitId, createModel as recruitModel } from '@hcengineering/model-recruit'
-import { requestId, createModel as requestModel } from '@hcengineering/model-request'
-import { serverActivityId, createModel as serverActivityModel } from '@hcengineering/model-server-activity'
-import { serverAiBotId, createModel as serverAiBotModel } from '@hcengineering/model-server-ai-bot'
-import { serverAttachmentId, createModel as serverAttachmentModel } from '@hcengineering/model-server-attachment'
-import { serverCalendarId, createModel as serverCalendarModel } from '@hcengineering/model-server-calendar'
-import { serverCardId, createModel as serverCardModel } from '@hcengineering/model-server-card'
-import { serverChunterId, createModel as serverChunterModel } from '@hcengineering/model-server-chunter'
+import activity, { activityId } from '@hcengineering/activity'
+import { createModel as activityModel } from '@hcengineering/activity/model'
+import { buildNotifications } from './activity-notifications'
+import { aiBotId } from '@hcengineering/ai-bot'
+import { createModel as aiBotModel } from '@hcengineering/ai-bot/model'
+import { attachmentId } from '@hcengineering/attachment'
+import { createModel as attachmentModel } from '@hcengineering/attachment/model'
+import calendar, { calendarId } from '@hcengineering/calendar'
+import { createModel as calendarModel } from '@hcengineering/calendar/model'
+import card, { cardId } from '@hcengineering/card'
+import { createModel as cardModel } from './card'
+import chunter, { chunterId } from '@hcengineering/chunter'
+import { createModel as chunterModel } from '@hcengineering/chunter/model'
+import contact, { contactId } from '@hcengineering/contact'
+import { createModel as contactModel } from './contact'
+import { createModel as coreModel } from '@hcengineering/model/core'
+import { desktopDownloadsId } from '@hcengineering/desktop-downloads'
+import { createModel as desktopDownloadsModel } from '@hcengineering/desktop-downloads/model'
+import { desktopPreferencesId } from '@hcengineering/desktop-preferences'
+import { createModel as desktopPreferencesModel } from '@hcengineering/desktop-preferences/model'
+import { driveId } from '@hcengineering/drive'
+import { createModel as driveModel } from '@hcengineering/drive/model'
+import gmail, { gmailId } from '@hcengineering/gmail'
+import { createModel as gmailModel } from '@hcengineering/gmail/model'
+import { guestId } from '@hcengineering/guest'
+import { createModel as guestModel } from '@hcengineering/guest/model'
+import hr, { hrId } from '@hcengineering/hr'
+import { createModel as hrModel } from '@hcengineering/hr/model'
+import inventory, { inventoryId } from '@hcengineering/inventory'
+import { createModel as inventoryModel } from '@hcengineering/inventory/model'
+import lead, { leadId } from '@hcengineering/lead'
+import { createModel as leadModel } from '@hcengineering/lead/model'
+import { mediaId } from '@hcengineering/media'
+import { createModel as mediaModel } from '@hcengineering/media/model'
+import notification, { notificationId } from '@hcengineering/notification'
+import { createModel as notificationModel } from '@hcengineering/notification/model'
+import { preferenceId } from '@hcengineering/preference'
+import { createModel as preferenceModel } from '@hcengineering/preference/model'
+import presentation, { presentationId } from '@hcengineering/view/presentation'
+import { createModel as presentationModel } from '@hcengineering/view/presentation-model'
+import rating, { ratingId } from '@hcengineering/rating'
+import { createModel as ratingModel } from '@hcengineering/rating/model'
+import { recorderId } from '@hcengineering/recorder'
+import { createModel as recorderModel } from '@hcengineering/recorder/model'
+import recruit, { recruitId } from '@hcengineering/recruit'
+import { createModel as recruitModel } from '@hcengineering/recruit/model'
+import { requestId } from '@hcengineering/request'
+import { createModel as requestModel } from '@hcengineering/request/model'
+import serverActivity, { serverActivityId } from '@hcengineering/activity/server'
+import { createModel as serverActivityModel } from '@hcengineering/activity/server-model'
+import { serverAiBotId } from '@hcengineering/ai-bot/server'
+import { createModel as serverAiBotModel } from '@hcengineering/ai-bot/server-model'
+import { serverAttachmentId } from '@hcengineering/attachment/server'
+import { createModel as serverAttachmentModel } from '@hcengineering/attachment/server-model'
+import { serverCalendarId } from '@hcengineering/calendar/server'
+import { createModel as serverCalendarModel } from '@hcengineering/calendar/server-model'
+import { serverCardId } from '@hcengineering/card/server'
+import { createModel as serverCardModel } from '@hcengineering/card/server-model'
+import { serverChunterId } from '@hcengineering/chunter/server'
+import { createModel as serverChunterModel } from '@hcengineering/chunter/server-model'
+import { serverCollaborationId } from '@hcengineering/core/collaboration-server'
+import { serverContactId } from '@hcengineering/contact/server'
+import { createModel as serverContactModel } from '@hcengineering/contact/server-model'
 import {
-  serverCollaborationId,
-  createModel as serverCollaborationModel
-} from '@hcengineering/model-server-collaboration'
-import { serverContactId, createModel as serverContactModel } from '@hcengineering/model-server-contact'
-import { serverCoreId, createModel as serverCoreModel } from '@hcengineering/model-server-core'
-import { serverDriveId, createModel as serverDriveModel } from '@hcengineering/model-server-drive'
-import { serverGmailId, createModel as serverGmailModel } from '@hcengineering/model-server-gmail'
-import { serverGuestId, createModel as serverGuestModel } from '@hcengineering/model-server-guest'
-import { serverHrId, createModel as serverHrModel } from '@hcengineering/model-server-hr'
-import { serverInventoryId, createModel as serverInventoryModel } from '@hcengineering/model-server-inventory'
-import { serverLeadId, createModel as serverLeadModel } from '@hcengineering/model-server-lead'
-import { serverNotificationId, createModel as serverNotificationModel } from '@hcengineering/model-server-notification'
-import { serverRecruitId, createModel as serverRecruitModel } from '@hcengineering/model-server-recruit'
-import { serverRequestId, createModel as serverRequestModel } from '@hcengineering/model-server-request'
-import { serverSettingId, createModel as serveSettingModel } from '@hcengineering/model-server-setting'
-import { serverTagsId, createModel as serverTagsModel } from '@hcengineering/model-server-tags'
-import { serverTaskId, createModel as serverTaskModel } from '@hcengineering/model-server-task'
-import { serverWorkflowId, createModel as serverWorkflowModel } from '@hcengineering/model-server-workflow'
-import { serverTelegramId, createModel as serverTelegramModel } from '@hcengineering/model-server-telegram'
-import { serverTemplatesId, createModel as serverTemplatesModel } from '@hcengineering/model-server-templates'
-import { serverTrackerId, createModel as serverTrackerModel } from '@hcengineering/model-server-tracker'
-import { serverViewId, createModel as serverViewModel } from '@hcengineering/model-server-view'
-import setting, { settingId, createModel as settingModel } from '@hcengineering/model-setting'
-import { supportId, createModel as supportModel } from '@hcengineering/model-support'
-import { tagsId, createModel as tagsModel } from '@hcengineering/model-tags'
-import { taskId, createModel as taskModel } from '@hcengineering/model-task'
-import { workflowId, createModel as workflowModel } from '@hcengineering/model-workflow'
-import telegram, { telegramId, createModel as telegramModel } from '@hcengineering/model-telegram'
-import { templatesId, createModel as templatesModel } from '@hcengineering/model-templates'
-import { textEditorId, createModel as textEditorModel } from '@hcengineering/model-text-editor'
-import { timeId, createModel as timeModel } from '@hcengineering/model-time'
-import tracker, { trackerId, createModel as trackerModel } from '@hcengineering/model-tracker'
-import { uploaderId, createModel as uploaderModel } from '@hcengineering/model-uploader'
-import view, { viewId, createModel as viewModel } from '@hcengineering/model-view'
-import workbench, { workbenchId, createModel as workbenchModel } from '@hcengineering/model-workbench'
-import { converterId, createModel as converterModel } from '@hcengineering/model-converter'
+  createCollaborationModel as serverCollaborationModel,
+  createModel as serverCoreModel,
+  serverCoreId
+} from '@hcengineering/model/server-core'
+import { serverDriveId } from '@hcengineering/drive/server'
+import { createModel as serverDriveModel } from '@hcengineering/drive/server-model'
+import { serverGmailId } from '@hcengineering/gmail/server'
+import { createModel as serverGmailModel } from '@hcengineering/gmail/server-model'
+import { serverGuestId } from '@hcengineering/guest/server'
+import { createModel as serverGuestModel } from '@hcengineering/guest/server-model'
+import { serverHrId } from '@hcengineering/hr/server'
+import { createModel as serverHrModel } from '@hcengineering/hr/server-model'
+import { serverInventoryId } from '@hcengineering/inventory/server'
+import { createModel as serverInventoryModel } from '@hcengineering/inventory/server-model'
+import { serverLeadId } from '@hcengineering/lead/server'
+import { createModel as serverLeadModel } from '@hcengineering/lead/server-model'
+import { serverNotificationId } from '@hcengineering/notification/server'
+import { createModel as serverNotificationModel } from '@hcengineering/notification/server-model'
+import { serverRecruitId } from '@hcengineering/recruit/server'
+import { createModel as serverRecruitModel } from '@hcengineering/recruit/server-model'
+import { serverRequestId } from '@hcengineering/request/server'
+import { createModel as serverRequestModel } from '@hcengineering/request/server-model'
+import { serverSettingId } from '@hcengineering/setting/server'
+import { createModel as serveSettingModel } from '@hcengineering/setting/server-model'
+import { serverTagsId } from '@hcengineering/tags/server'
+import { createModel as serverTagsModel } from '@hcengineering/tags/server-model'
+import { serverTaskId } from '@hcengineering/task/server'
+import { createModel as serverTaskModel } from '@hcengineering/task/server-model'
+import { serverWorkflowId } from '@hcengineering/workflow/server'
+import { createModel as serverWorkflowModel } from '@hcengineering/workflow/server-model'
+import { serverTelegramId } from '@hcengineering/telegram/server'
+import { createModel as serverTelegramModel } from '@hcengineering/telegram/server-model'
+import { serverTemplatesId } from '@hcengineering/templates/server'
+import { createModel as serverTemplatesModel } from '@hcengineering/templates/server-model'
+import { serverTrackerId } from '@hcengineering/tracker/server'
+import { createModel as serverTrackerModel } from '@hcengineering/tracker/server-model'
+import { serverViewId } from '@hcengineering/view/server'
+import { createModel as serverViewModel } from '@hcengineering/view/server-model'
+import setting, { settingId } from '@hcengineering/setting'
+import { createModel as settingModel } from '@hcengineering/setting/model'
+import { supportId } from '@hcengineering/support'
+import { createModel as supportModel } from '@hcengineering/support/model'
+import { tagsId } from '@hcengineering/tags'
+import { createModel as tagsModel } from '@hcengineering/tags/model'
+import { taskId } from '@hcengineering/task'
+import { createModel as taskModel } from '@hcengineering/task/model'
+import workflow, { workflowId } from '@hcengineering/workflow'
+import { createModel as workflowModel } from '@hcengineering/workflow/model'
+import telegram, { telegramId } from '@hcengineering/telegram'
+import { createModel as telegramModel } from '@hcengineering/telegram/model'
+import { templatesId } from '@hcengineering/templates'
+import { createModel as templatesModel } from '@hcengineering/templates/model'
+import { textEditorId } from '@hcengineering/text-editor'
+import { createModel as textEditorModel } from '@hcengineering/text-editor/model'
+import { timeId } from '@hcengineering/time'
+import { createModel as timeModel } from '@hcengineering/time/model'
+import tracker, { trackerId } from '@hcengineering/tracker'
+import { createModel as trackerModel } from '@hcengineering/tracker/model'
+import { uploaderId } from '@hcengineering/uploader'
+import { createModel as uploaderModel } from '@hcengineering/uploader/model'
+import view, { viewId } from '@hcengineering/view'
+import { createModel as viewModel } from '@hcengineering/view/model'
+import workbench, { workbenchId } from '@hcengineering/workbench'
+import { createModel as workbenchModel } from '@hcengineering/workbench/model'
+import { converterId } from '@hcengineering/converter'
+import { createModel as converterModel } from '@hcengineering/converter/model'
 
-import document, { documentId, createModel as documentModel } from '@hcengineering/model-document'
-import { serverDocumentId, createModel as serverDocumentModel } from '@hcengineering/model-server-document'
+import document, { documentId } from '@hcengineering/document'
+import { createModel as documentModel } from '@hcengineering/document/model'
+import { serverDocumentId } from '@hcengineering/document/server'
+import { createModel as serverDocumentModel } from '@hcengineering/document/server-model'
 
-import github, { githubId, createModel as githubModel } from '@hcengineering/model-github'
-import { serverGithubId, createModel as serverGithubModel } from '@hcengineering/server-github-model'
+import github, { githubId } from '@hcengineering/github'
+import { createModel as githubModel } from '@hcengineering/github/model'
+import { serverGithubId, createModel as serverGithubModel } from '@hcengineering/github/server-model'
 
-import { exportId, createModel as exportModel } from '@hcengineering/model-export'
-import love, { loveId, createModel as loveModel } from '@hcengineering/model-love'
-import { printId, createModel as printModel } from '@hcengineering/model-print'
-import { serverLoveId, createModel as serverLoveModel } from '@hcengineering/model-server-love'
-import { serverProcessId, createModel as serverProcessModel } from '@hcengineering/model-server-process'
-import { serverTimeId, createModel as serverTimeModel } from '@hcengineering/model-server-time'
+import { exportId } from '@hcengineering/export'
+import { createModel as exportModel } from '@hcengineering/export/model'
+import love, { loveId } from '@hcengineering/love'
+import { createModel as loveModel } from '@hcengineering/love/model'
+import { printId } from '@hcengineering/print'
+import { createModel as printModel } from '@hcengineering/print/model'
+import { serverLoveId } from '@hcengineering/love/server'
+import { createModel as serverLoveModel } from '@hcengineering/love/server-model'
+import { serverProcessId } from '@hcengineering/process/server'
+import { createModel as serverProcessModel } from '@hcengineering/process/server-model'
+import { serverTimeId } from '@hcengineering/time/server'
+import { createModel as serverTimeModel } from '@hcengineering/time/server-model'
 
-import aiAssistant, { aiAssistantId, createModel as aiAssistantModel } from '@hcengineering/model-ai-assistant'
-import documents, { documentsId, createModel as documentsModel } from '@hcengineering/model-controlled-documents'
-import { hulyMailId, createModel as hulyMailModel } from '@hcengineering/model-huly-mail'
-import { mailId, createModel as mailModel } from '@hcengineering/model-mail'
-import products, { productsId, createModel as productsModel } from '@hcengineering/model-products'
-import { questionsId, createModel as questionsModel } from '@hcengineering/model-questions'
-import { serverProductsId, createModel as serverProductsModel } from '@hcengineering/model-server-products'
-import { serverTrainingId, createModel as serverTrainingModel } from '@hcengineering/model-server-training'
-import testManagement, {
-  testManagementId,
-  createModel as testManagementModel
-} from '@hcengineering/model-test-management'
-import trainings, { trainingId, createModel as trainingModel } from '@hcengineering/model-training'
+import aiAssistant, { aiAssistantId } from '@hcengineering/ai-assistant'
+import { createModel as aiAssistantModel } from '@hcengineering/ai-assistant/model'
+import documents, { documentsId } from '@hcengineering/controlled-documents'
+import { createModel as documentsModel } from '@hcengineering/controlled-documents/model'
+import { hulyMailId } from '@hcengineering/huly-mail'
+import { createModel as hulyMailModel } from '@hcengineering/huly-mail/model'
+import { mailId } from '@hcengineering/mail'
+import { createModel as mailModel } from '@hcengineering/mail/model'
+import products, { productsId } from '@hcengineering/products'
+import { createModel as productsModel } from '@hcengineering/products/model'
+import { questionsId } from '@hcengineering/questions'
+import { createModel as questionsModel } from '@hcengineering/questions/model'
+import { serverProductsId } from '@hcengineering/products/server'
+import { createModel as serverProductsModel } from '@hcengineering/products/server-model'
+import { serverTrainingId } from '@hcengineering/training/server'
+import { createModel as serverTrainingModel } from '@hcengineering/training/server-model'
+import testManagement, { testManagementId } from '@hcengineering/test-management'
+import { createModel as testManagementModel } from '@hcengineering/test-management/model'
+import trainings, { trainingId } from '@hcengineering/training'
+import { createModel as trainingModel } from '@hcengineering/training/model'
 
-import { achievementId, createModel as achievementModel } from '@hcengineering/model-achievement'
-import { billingId, createModel as billingModel } from '@hcengineering/model-billing'
-import { emojiId, createModel as emojiModel } from '@hcengineering/model-emoji'
-import { presenceId, createModel as presenceModel } from '@hcengineering/model-presence'
-import { pulseId, createModel as pulseModel } from '@hcengineering/model-pulse'
-import processes, { processId, createModel as processModel } from '@hcengineering/model-process'
-import {
-  serverDocumentsId,
-  createModel as serverDocumentsModel
-} from '@hcengineering/model-server-controlled-documents'
-import survey, { surveyId, createModel as surveyModel } from '@hcengineering/model-survey'
+import { achievementId } from '@hcengineering/achievement'
+import { createModel as achievementModel } from '@hcengineering/achievement/model'
+import { billingId } from '@hcengineering/billing'
+import { createModel as billingModel } from '@hcengineering/billing/model'
+import { emojiId } from '@hcengineering/emoji'
+import { createModel as emojiModel } from '@hcengineering/emoji/model'
+import { presenceId } from '@hcengineering/presence'
+import { createModel as presenceModel } from '@hcengineering/presence/model'
+import { pulseId } from '@hcengineering/pulse'
+import { createModel as pulseModel } from '@hcengineering/pulse/model'
+import processes, { processId } from '@hcengineering/process'
+import { createModel as processModel } from '@hcengineering/process/model'
+import { serverDocumentsId } from '@hcengineering/controlled-documents/server'
+import { createModel as serverDocumentsModel } from '@hcengineering/controlled-documents/server-model'
+import survey, { surveyId } from '@hcengineering/survey'
+import { createModel as surveyModel } from '@hcengineering/survey/model'
 import { type Plugin } from '@hcengineering/platform'
 
 type ConfigurablePlugin = Omit<Data<PluginConfiguration>, 'pluginId' | 'transactions'>
@@ -172,7 +257,12 @@ export default function buildModel (): Builder {
 
   const builders: BuilderConfig[] = [
     [coreModel, coreId],
-    [activityModel, activityId],
+    [
+      (builder) => {
+        activityModel(builder, buildNotifications)
+      },
+      activityId
+    ],
     [attachmentModel, attachmentId],
     [guestModel, guestId],
     [tagsModel, tagsId],
@@ -218,7 +308,12 @@ export default function buildModel (): Builder {
         mixinFilter: defaultMixinFilter
       }
     ],
-    [taskModel, taskId],
+    [
+      (builder) => {
+        taskModel(builder, workflow)
+      },
+      taskId
+    ],
     [workflowModel, workflowId],
     [
       calendarModel,
@@ -298,12 +393,22 @@ export default function buildModel (): Builder {
       }
     ],
     [presentationModel, presentationId],
-    [templatesModel, templatesId],
+    [
+      (builder) => {
+        templatesModel(builder, setting.class.WorkspaceSettingCategory, tracker.action.NewRelatedIssue)
+      },
+      templatesId
+    ],
     [textEditorModel, textEditorId],
     [uploaderModel, uploaderId],
     [recorderModel, recorderId],
     [mediaModel, mediaId],
-    [notificationModel, notificationId],
+    [
+      (builder) => {
+        notificationModel(builder, setting.class.SettingsCategory)
+      },
+      notificationId
+    ],
     [preferenceModel, preferenceId],
     [
       hrModel,
@@ -332,7 +437,9 @@ export default function buildModel (): Builder {
       }
     ],
     [
-      documentModel,
+      (builder) => {
+        documentModel(builder, tracker.action.NewRelatedIssue, tracker.action.EditRelatedTargets)
+      },
       documentId,
       {
         label: document.string.ConfigLabel,
@@ -357,7 +464,18 @@ export default function buildModel (): Builder {
         mixinFilter: defaultMixinFilter
       }
     ],
-    [timeModel, timeId],
+    [
+      (builder) => {
+        timeModel(builder, {
+          issue: tracker.class.Issue,
+          document: document.class.Document,
+          lead: lead.class.Lead,
+          applicant: recruit.class.Applicant,
+          newRelatedIssue: tracker.action.NewRelatedIssue
+        })
+      },
+      timeId
+    ],
     [supportModel, supportId],
     [desktopPreferencesModel, desktopPreferencesId],
     [desktopDownloadsModel, desktopDownloadsId],
@@ -388,7 +506,12 @@ export default function buildModel (): Builder {
     ],
     [printModel, printId],
     [exportModel, exportId],
-    [aiBotModel, aiBotId],
+    [
+      (builder) => {
+        aiBotModel(builder, tracker.extensions)
+      },
+      aiBotId
+    ],
     [
       processModel,
       processId,
@@ -402,9 +525,16 @@ export default function buildModel (): Builder {
         mixinFilter: defaultMixinFilter
       }
     ],
-    [driveModel, driveId],
     [
-      documentsModel,
+      (builder) => {
+        driveModel(builder, tracker.action.NewRelatedIssue, tracker.action.EditRelatedTargets)
+      },
+      driveId
+    ],
+    [
+      (builder) => {
+        documentsModel(builder, tracker.action.NewRelatedIssue, tracker.action.EditRelatedTargets)
+      },
       documentsId,
       {
         label: documents.string.ConfigLabel,
@@ -416,7 +546,9 @@ export default function buildModel (): Builder {
       }
     ],
     [
-      questionsModel,
+      (builder) => {
+        questionsModel(builder, tracker.action.NewRelatedIssue)
+      },
       questionsId,
       {
         label: setting.string.Configure,
@@ -428,7 +560,9 @@ export default function buildModel (): Builder {
       }
     ],
     [
-      trainingModel,
+      (builder) => {
+        trainingModel(builder, tracker.action.NewRelatedIssue)
+      },
       trainingId,
       {
         label: trainings.string.ConfigLabel,
@@ -440,7 +574,9 @@ export default function buildModel (): Builder {
       }
     ],
     [
-      productsModel,
+      (builder) => {
+        productsModel(builder, tracker.action.NewRelatedIssue)
+      },
       productsId,
       {
         label: products.string.ConfigLabel,
@@ -452,7 +588,9 @@ export default function buildModel (): Builder {
       }
     ],
     [
-      testManagementModel,
+      (builder) => {
+        testManagementModel(builder, tracker.action.NewRelatedIssue, tracker.action.EditRelatedTargets)
+      },
       testManagementId,
       {
         label: testManagement.string.ConfigLabel,
@@ -478,7 +616,12 @@ export default function buildModel (): Builder {
     [presenceModel, presenceId],
     [pulseModel, pulseId],
     [achievementModel, achievementId],
-    [emojiModel, emojiId],
+    [
+      (builder) => {
+        emojiModel(builder, tracker.action.NewRelatedIssue)
+      },
+      emojiId
+    ],
     [mailModel, mailId],
     [
       billingModel,
@@ -523,7 +666,12 @@ export default function buildModel (): Builder {
     [serverCoreModel, serverCoreId],
     [serverAttachmentModel, serverAttachmentId],
     [serverCollaborationModel, serverCollaborationId],
-    [serverContactModel, serverContactId],
+    [
+      (builder) => {
+        serverContactModel(builder, serverActivity)
+      },
+      serverContactId
+    ],
     [serveSettingModel, serverSettingId],
     [serverChunterModel, serverChunterId],
     [serverInventoryModel, serverInventoryId],
@@ -532,7 +680,12 @@ export default function buildModel (): Builder {
     [serverTaskModel, serverTaskId],
     [serverWorkflowModel, serverWorkflowId],
     [serverTrackerModel, serverTrackerId],
-    [serverCardModel, serverCardId],
+    [
+      (builder) => {
+        serverCardModel(builder, serverActivity)
+      },
+      serverCardId
+    ],
     [serverCalendarModel, serverCalendarId],
     [serverRecruitModel, serverRecruitId],
     [serverGmailModel, serverGmailId],
@@ -542,11 +695,21 @@ export default function buildModel (): Builder {
     [serverNotificationModel, serverNotificationId],
     [serverRequestModel, serverRequestId],
     [serverViewModel, serverViewId],
-    [serverActivityModel, serverActivityId],
+    [
+      (builder) => {
+        serverActivityModel(builder, notification.class)
+      },
+      serverActivityId
+    ],
     [serverDocumentModel, serverDocumentId],
     [serverGithubModel, serverGithubId],
     [serverLoveModel, serverLoveId],
-    [serverTimeModel, serverTimeId],
+    [
+      (builder) => {
+        serverTimeModel(builder, tracker.class.Issue)
+      },
+      serverTimeId
+    ],
     [serverGuestModel, serverGuestId],
     [serverDriveModel, serverDriveId],
     [serverProductsModel, serverProductsId],
@@ -582,6 +745,3 @@ export default function buildModel (): Builder {
   builder.createDoc(core.class.Version, core.space.Model, getModelVersion(), core.version.Model)
   return builder
 }
-
-// Export upgrade procedures
-export { migrateOperations } from './migration'

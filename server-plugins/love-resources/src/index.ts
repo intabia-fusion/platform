@@ -54,14 +54,14 @@ import { getMetadata } from '@hcengineering/platform'
 import serverCore, { QueueTopic, TriggerControl } from '@hcengineering/server-core'
 import view from '@hcengineering/view'
 import { workbenchId } from '@hcengineering/workbench'
-import { getAccountBySocialId } from '@hcengineering/server-contact'
+import { getAccountBySocialId } from '@hcengineering/server-contact-resources/utils'
 import notification, {
   CALL_RING_MS,
   isNativePushEndpoint,
   type QueueCallCancelMessage
 } from '@hcengineering/notification'
 
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 export { LoveMiddleware } from './middleware'
 

@@ -38,7 +38,7 @@ import core, {
 } from '@hcengineering/core'
 import { type Person as GlobalPerson, type SocialId, type AccountDB } from '@hcengineering/account'
 import contact, { type Person, type SocialIdentity, type SocialIdentityRef } from '@hcengineering/contact'
-import { DOMAIN_CHANNEL, DOMAIN_CONTACT } from '@hcengineering/model-contact'
+import { DOMAIN_CHANNEL, DOMAIN_CONTACT } from '@hcengineering/contact/model'
 import { BlobClient } from '@hcengineering/server-client'
 import { BackupClientOps, createDummyStorageAdapter, estimateDocSize, type Pipeline } from '@hcengineering/server-core'
 import { deepEqual } from 'fast-equals'

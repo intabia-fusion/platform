@@ -1,4 +1,4 @@
-// Shared texts and demo data of the login screens (plugins/login-assets/lang/ru.json).
+// Shared texts and demo data of the login screens (plugins/login/lang/ru.json).
 // The user is the first person of the demo workspace, the login is the stand account demo1.
 const USER = DEMO.ru.people[0].name
 const EMAIL = 'demo1'

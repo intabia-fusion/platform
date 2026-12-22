@@ -13,16 +13,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-import diffview, { diffviewId } from '@hcengineering/diffview'
-
-export default mergeIds(diffviewId, diffview, {
-  string: {
-    ShowDiff: '' as IntlString,
-    LargeDiffsAreHidden: '' as IntlString,
-    NoChanges: '' as IntlString,
-    FileIsTooLarge: '' as IntlString,
-    FileWasRenamed: '' as IntlString,
-    FileWasDeleted: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/diffview'

@@ -14,7 +14,7 @@
 //
 
 import serverCore from '@hcengineering/server-core'
-import type { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import type { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 import training, { trainingId, TrainingRequest } from '@hcengineering/training'
 import { getMetadata } from '@hcengineering/platform'
 import { workbenchId } from '@hcengineering/workbench'

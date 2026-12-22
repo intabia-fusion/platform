@@ -24,7 +24,7 @@ import core, {
 } from '@hcengineering/core'
 import { type TriggerControl } from '@hcengineering/server-core'
 import task, { Project, type Task, type TaskType } from '@hcengineering/task'
-import workflow from '@hcengineering/model-workflow'
+import workflow from '@hcengineering/workflow'
 import { type ProjectWorkflow, type Workflow } from '@hcengineering/workflow'
 
 import { executeTransitionPostFunctions } from './post-functions'

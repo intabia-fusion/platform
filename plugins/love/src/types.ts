@@ -1,17 +1,6 @@
-import { Event, Schedule } from '@hcengineering/calendar'
-import { Person } from '@hcengineering/contact'
-import {
-  AccountUuid,
-  AttachedDoc,
-  Doc,
-  MarkupBlobRef,
-  Rank,
-  Ref,
-  Space,
-  Timestamp,
-  WorkspaceUuid
-} from '@hcengineering/core'
-import { Preference } from '@hcengineering/preference'
+import type { TRoom as Room, TPermanentMeeting as PermanentMeeting } from './model'
+
+import { AttachedDoc, MarkupBlobRef, Ref, Space, Timestamp, WorkspaceUuid } from '@hcengineering/core'
 
 export enum RoomType {
   Video,
@@ -22,14 +11,7 @@ export enum RoomType {
   Scheduled
 }
 
-export interface Floor extends Doc {
-  name: string
-  /**
-   * Manual position in the office navigator, a LexoRank. A drop writes the moved floor only, its
-   * neighbours keep their values. Floors without one sort after the ranked ones, by name.
-   */
-  rank?: Rank
-}
+export type { TFloor as Floor } from './model'
 
 /**
  * Transcription state for MeetingMinutes - stored in DB as activity status
@@ -120,46 +102,14 @@ export interface ParticipantMetadata {
   y?: number
 }
 
-export interface Room extends Doc {
-  name: string
-  type: RoomType
-  floor: Ref<Floor>
-  width: number
-  height: number
-  x: number
-  y: number
-  language: RoomLanguage
-  startWithTranscription: boolean
-  startWithRecording: boolean
-  startPrivate: boolean
-  description: MarkupBlobRef | null
-  attachments?: number
-  messages?: number
-}
+export type { TRoom as Room } from './model'
 
-export interface Office extends Room {
-  person: Ref<Person> | null
-}
+export type { TOffice as Office } from './model'
 
 // transient data for status
-export interface ParticipantInfo extends Doc {
-  kind: 'user' | 'agent'
-  // isActive: boolean (disabled until server connection to check it for all active meetings)
-  person: Ref<Person>
-  name: string
-  meeting: Ref<MeetingMinutes>
-  room?: Ref<Room>
-  x: number
-  y: number
-  sessionId: string | null
-  account: AccountUuid | null
-}
+export type { TParticipantInfo as ParticipantInfo } from './model'
 
-export interface RoomInfo extends Doc {
-  persons: Ref<Person>[]
-  room: Ref<Room>
-  isOffice: boolean
-}
+export type { TRoomInfo as RoomInfo } from './model'
 
 export interface MeetingAccess {
   /** Who may open a new session outside an occurrence window. */
@@ -185,55 +135,11 @@ export const defaultMeetingAccess: MeetingAccess = {
  * Meeting identity, mixed into calendar.class.Event. Lives on the series master only: a persisted
  * ReccuringInstance would carry its own `linkId`. Time and participants stay on the Event.
  */
-export interface MeetingEventLink extends Event {
-  /** Media mode of the session. Used to be taken from Room.type. */
-  type?: RoomType.Video | RoomType.Audio
+export type { TMeeting as MeetingEventLink } from './model'
 
-  /** The room the meeting takes place in. Absent: the session runs in the workspace service room. */
-  room?: Ref<Room>
+export type { TMeetingSchedule as MeetingSchedule } from './model'
 
-  /** shortId of the permanent link. Absent until the link is first issued. */
-  linkId?: string
-  /** Bumping it revokes the previous link: new payload, new shortId. */
-  linkVersion?: number
-
-  /** Named `meetingAccess`, not `access`: `Event.access` is already the calendar's AccessLevel. */
-  meetingAccess?: MeetingAccess
-
-  /** Privacy of future sessions. Drives the Busy badge on the service floor. */
-  private?: boolean
-  language?: RoomLanguage
-  startWithRecording?: boolean
-  startWithTranscription?: boolean
-
-  /** Lead time of the meeting reminder in msec; absent or 0 turns the reminder off. */
-  reminderBefore?: number
-
-  /** The permanent meeting the series belongs to, so renaming one renames the other. */
-  permanentMeeting?: Ref<PermanentMeeting>
-
-  /**
-   * Made in the Planner: such a series lives in the personal calendar, so the Planner reads it.
-   * A meeting made in the meetings section has no flag and is kept out of the Planner.
-   */
-  planner?: boolean
-}
-
-export interface MeetingSchedule extends Schedule {
-  room: Ref<Room>
-  /** Set when the recording of a public schedule is also a permanent meeting: a schedule carries no
-   *  `eventId`, so it points at the meeting itself instead of a series. */
-  meetingId?: Ref<PermanentMeeting>
-}
-
-export interface DevicesPreference extends Preference {
-  micEnabled: boolean
-  noiseCancellation: boolean
-  blurRadius: number
-  camEnabled: boolean
-  // Alert when the user talks while muted. Undefined = enabled (opt-out).
-  speakingWhileMutedAlert?: boolean
-}
+export type { TDevicesPreference as DevicesPreference } from './model'
 
 export enum MeetingStatus {
   Active = 0,
@@ -296,60 +202,7 @@ export interface MeetingMinutes extends Space {
  * A meeting with a name and no time: every start opens its own `MeetingMinutes` session, while
  * documents and chat live here, on the parent, so they outlive the sessions (F4).
  */
-export interface PermanentMeeting extends Space {
-  /** The meeting's own document. Sessions keep their own minutes. */
-  descriptionRef: MarkupBlobRef | null
-
-  /** Media mode of every session opened from here. */
-  type: RoomType.Video | RoomType.Audio
-  language: RoomLanguage
-  startWithRecording?: boolean
-  startWithTranscription?: boolean
-
-  /** How often the meeting is held, in ms. Set when the meeting is created from the planner. */
-  repeatEvery?: number
-
-  /**
-   * Whether the meeting is also a series in the calendar and the planner. Undefined means yes: a
-   * meeting created before the flag existed always had its series.
-   */
-  calendar?: boolean
-  /**
-   * Whether the series lives in the personal calendar of the Planner. Undefined means it lives in
-   * the meetings calendar of the section.
-   */
-  planner?: boolean
-  /**
-   * Start of the schedule kept on the meeting itself. A meeting with a series keeps it there; this
-   * copy is what the "next meeting" column reads when the meeting was not put into the calendar.
-   */
-  startDate?: Timestamp
-  /** Length of a one-off meeting in ms: with no series nothing else says when it ends. */
-  duration?: number
-  /** Room the session of a one-off meeting runs in; a permanent meeting owns no room. */
-  room?: Ref<Room>
-  /** Time zone of `startDate`, so a meeting without a series still shows its local time. */
-  timeZone?: string
-
-  /**
-   * The calendar event of the meeting, kept on the meeting itself. Absent means the meeting lives
-   * in the list only: nothing to show in the calendar and nothing for the row to mark as scheduled.
-   */
-  event?: Ref<Event>
-
-  /** shortId of the permanent link. Absent until the link is first issued. */
-  linkId?: string
-  /** Bumping it revokes the previous link: new payload, new shortId. */
-  linkVersion?: number
-  /** Only `start` applies here: with no series there is nothing for `afterTtl`/`past` to follow. */
-  meetingAccess?: MeetingAccess
-
-  /** Lead time of the reminder in ms for a meeting with no series; absent or 0 turns it off. */
-  reminderBefore?: number
-
-  messages?: number
-  attachments?: number
-}
+export type { TPermanentMeeting as PermanentMeeting } from './model'
 
 /**
  * Recording format type for PendingRecording
@@ -392,29 +245,4 @@ export interface PendingRecording extends AttachedDoc {
  * kind: 'invite-response' - created in recipient's space (or each owner's
  *   space for a knock) by the server trigger.
  */
-export interface UserMeetingInvite extends Doc {
-  kind: 'invite-request' | 'invite-response'
-  from: Ref<Person>
-  to: Ref<Person>
-  /** Existing meeting ref (A1, or set on Б by trigger after accept). */
-  meeting?: Ref<MeetingMinutes>
-  /**
-   * Room ref — set ONLY for Б (knock) flow. Sender knows the room but not
-   * the meeting; trigger uses it to fan-out to all owners of the active
-   * private meeting in that room.
-   */
-  room?: Ref<Room>
-  status: 'pending' | 'accepted' | 'declined'
-  /**
-   * Recipient's browser session ID set on accept. Multi-tab guard: only
-   * the tab whose `presentation.metadata.SessionId` matches this value
-   * auto-joins the meeting.
-   */
-  acceptedSessionId?: string
-  /**
-   * Sender's browser session ID set when the request is created. Multi-tab
-   * guard for the sender: only the tab that started the call reacts to the
-   * accept (joins, or creates the A2 meeting).
-   */
-  senderSessionId?: string
-}
+export type { TUserMeetingInvite as UserMeetingInvite } from './model'

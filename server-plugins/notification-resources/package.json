@@ -44,8 +44,41 @@
     "@hcengineering/core": "workspace:^0.7.24",
     "@hcengineering/notification": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.19",
-    "@hcengineering/server-activity": "workspace:^0.7.0",
     "@hcengineering/server-core": "workspace:^0.7.18",
-    "@hcengineering/server-notification": "workspace:^0.7.0"
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/attachment": "workspace:^0.7.0",
+    "@hcengineering/chunter": "workspace:^0.7.0",
+    "@hcengineering/preference": "workspace:^0.7.0",
+    "@hcengineering/retry": "workspace:^0.7.17",
+    "@hcengineering/pulse": "workspace:^0.7.0",
+    "@hcengineering/server-activity-resources": "workspace:^0.7.0",
+    "@hcengineering/server-core-resources": "workspace:^0.7.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./migration": {
+      "types": "./types/migration.d.ts",
+      "require": "./lib/migration.js",
+      "import": "./lib/migration.js"
+    },
+    "./types": {
+      "types": "./types/types.d.ts",
+      "require": "./lib/types.js",
+      "import": "./lib/types.js"
+    },
+    "./utils": {
+      "types": "./types/utils.d.ts",
+      "require": "./lib/utils.js",
+      "import": "./lib/utils.js"
+    },
+    "./middleware": {
+      "types": "./types/middleware.d.ts",
+      "require": "./lib/middleware.js",
+      "import": "./lib/middleware.js"
+    }
   }
 }

@@ -38,7 +38,7 @@ import core, {
 import notification from '@hcengineering/notification'
 import { type StorageAdapter, type TriggerControl } from '@hcengineering/server-core'
 import { areEqualJson, extractReferences, jsonToMarkup, markupToJSON } from '@hcengineering/text-core'
-import { getAddCollaboratorsTxes } from '@hcengineering/server-contact'
+import { getAddCollaboratorsTxes } from '@hcengineering/server-core'
 
 import { isCollaborativeType, isMarkupType } from './utils'
 

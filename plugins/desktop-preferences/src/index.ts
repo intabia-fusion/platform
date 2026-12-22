@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,21 +15,13 @@
 //
 
 import { Ref, Class, Data } from '@hcengineering/core'
-import { Preference } from '@hcengineering/preference'
 import { NotificationPreferencesGroup } from '@hcengineering/notification'
 import type { Asset, IntlString, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { DesktopNotificationPreference } from './model'
 
-/**
- * @public
- */
-export interface DesktopNotificationPreference extends Preference {
-  showNotifications: boolean
-  playSound: boolean
-  bounceAppIcon: boolean
-  showUnreadCounter: boolean
-}
+export type { DesktopNotificationPreference } from './model'
 
 /**
  * @public

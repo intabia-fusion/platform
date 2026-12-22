@@ -39,7 +39,7 @@ import {
   DocumentUpdate
 } from '@hcengineering/core'
 import platform, { getMetadata, PlatformError } from '@hcengineering/platform'
-import { ColorDefinition } from '@hcengineering/ui'
+import type { ColorDefinition } from '@hcengineering/platform/ui'
 import contact, {
   AvatarProvider,
   AvatarType,
