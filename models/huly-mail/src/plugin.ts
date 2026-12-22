@@ -17,9 +17,13 @@ import { type IntlString, mergeIds } from '@hcengineering/platform'
 import { hulyMailId } from '@hcengineering/huly-mail'
 import hulyMail from '@hcengineering/huly-mail-resources/src/plugin'
 
-export default mergeIds(hulyMailId, hulyMail, {
+const additions = {
   string: {
     IntegrationLabel: '' as IntlString,
     IntegrationDescription: '' as IntlString
   }
-})
+}
+
+const merged: typeof hulyMail & typeof additions = mergeIds(hulyMailId, hulyMail, additions)
+
+export default merged

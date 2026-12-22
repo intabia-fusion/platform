@@ -18,7 +18,7 @@ import { type IntlString, mergeIds } from '@hcengineering/platform'
 
 import gmail, { gmailId } from '@hcengineering/gmail'
 
-export default mergeIds(gmailId, gmail, {
+const additions = {
   string: {
     Copy: '' as IntlString,
     MessagesSelected: '' as IntlString,
@@ -52,4 +52,8 @@ export default mergeIds(gmailId, gmail, {
     SharedSpaceInfo: '' as IntlString,
     ConfigurationRequired: '' as IntlString
   }
-})
+}
+
+const merged: typeof gmail & typeof additions = mergeIds(gmailId, gmail, additions)
+
+export default merged

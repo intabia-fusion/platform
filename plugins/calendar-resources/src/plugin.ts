@@ -17,7 +17,7 @@
 import calendar, { calendarId } from '@hcengineering/calendar'
 import { type IntlString, mergeIds } from '@hcengineering/platform'
 
-export default mergeIds(calendarId, calendar, {
+const additions = {
   string: {
     Event: '' as IntlString,
     Events: '' as IntlString,
@@ -85,4 +85,8 @@ export default mergeIds(calendarId, calendar, {
     Weekday: '' as IntlString,
     WeekendDay: '' as IntlString
   }
-})
+}
+
+const merged: typeof calendar & typeof additions = mergeIds(calendarId, calendar, additions)
+
+export default merged

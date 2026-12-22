@@ -17,11 +17,15 @@ import { type IntlString, mergeIds } from '@hcengineering/platform'
 import { aiAssistantId } from '@hcengineering/ai-assistant'
 import aiAssistant from '@hcengineering/ai-assistant-resources/src/plugin'
 
-export default mergeIds(aiAssistantId, aiAssistant, {
+const additions = {
   string: {
     ConfigLabel: '' as IntlString,
     ConfigDescription: '' as IntlString,
     IntegrationLabel: '' as IntlString,
     IntegrationDescription: '' as IntlString
   }
-})
+}
+
+const merged: typeof aiAssistant & typeof additions = mergeIds(aiAssistantId, aiAssistant, additions)
+
+export default merged

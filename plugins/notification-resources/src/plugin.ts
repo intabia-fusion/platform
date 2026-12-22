@@ -19,7 +19,7 @@ import { mergeIds } from '@hcengineering/platform'
 
 import notification, { notificationId } from '@hcengineering/notification'
 
-export default mergeIds(notificationId, notification, {
+const additions = {
   string: {
     NoNotifications: '' as IntlString,
     Track: '' as IntlString,
@@ -40,4 +40,8 @@ export default mergeIds(notificationId, notification, {
     NotificationBlockedInBrowser: '' as IntlString,
     ReactedToYourMessage: '' as IntlString
   }
-})
+}
+
+const merged: typeof notification & typeof additions = mergeIds(notificationId, notification, additions)
+
+export default merged

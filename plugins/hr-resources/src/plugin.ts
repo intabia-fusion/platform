@@ -16,7 +16,7 @@
 import hr, { hrId } from '@hcengineering/hr'
 import { type IntlString, mergeIds } from '@hcengineering/platform'
 
-export default mergeIds(hrId, hr, {
+const additions = {
   string: {
     HRApplication: '' as IntlString,
     Department: '' as IntlString,
@@ -68,4 +68,8 @@ export default mergeIds(hrId, hr, {
     TPD: '' as IntlString,
     EXTRa: '' as IntlString
   }
-})
+}
+
+const merged: typeof hr & typeof additions = mergeIds(hrId, hr, additions)
+
+export default merged

@@ -16,4 +16,6 @@
 import { mergeIds } from '@hcengineering/platform'
 import desktopPreferences, { desktopPreferencesId } from '@hcengineering/desktop-preferences'
 
-export default mergeIds(desktopPreferencesId, desktopPreferences, {})
+const merged: typeof desktopPreferences = mergeIds(desktopPreferencesId, desktopPreferences, {})
+
+export default merged

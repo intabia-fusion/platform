@@ -18,8 +18,12 @@ import { type AnyComponent } from '@hcengineering/ui/src/types'
 import { presenceId } from '@hcengineering/presence'
 import presence from '@hcengineering/presence-resources/src/plugin'
 
-export default mergeIds(presenceId, presence, {
+const additions = {
   component: {
     WorkbenchExtension: '' as AnyComponent
   }
-})
+}
+
+const merged: typeof presence & typeof additions = mergeIds(presenceId, presence, additions)
+
+export default merged

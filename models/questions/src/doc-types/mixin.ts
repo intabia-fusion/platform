@@ -4,8 +4,6 @@
 
 import type {
   Answer,
-  AnswerDataAssessFunction,
-  Assessment,
   Question,
   QuestionInitFunction,
   QuestionMixin,
@@ -31,5 +29,5 @@ export class TQuestionMixin<Q extends Question<any>, A extends Answer<Q, any>>
   answerClassRef!: Ref<Class<A>>
   answerDataPresenter!: Resource<AnswerDataPresenter<Q, A>>
   answerDataEditor!: Resource<AnswerDataEditor<Q, A>>
-  answerDataAssess!: Q extends Assessment<any, any> ? Resource<AnswerDataAssessFunction<Q, A>> : null
+  answerDataAssess!: QuestionMixin<Q, A>['answerDataAssess']
 }

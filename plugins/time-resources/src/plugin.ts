@@ -18,7 +18,7 @@ import { type IntlString, mergeIds } from '@hcengineering/platform'
 import { type TagCategory } from '@hcengineering/tags'
 import time, { timeId } from '@hcengineering/time'
 
-export default mergeIds(timeId, time, {
+const additions = {
   category: {
     Other: '' as Ref<TagCategory>
   },
@@ -68,4 +68,8 @@ export default mergeIds(timeId, time, {
     MonthCalendar: '' as IntlString,
     YearCalendar: '' as IntlString
   }
-})
+}
+
+const merged: typeof time & typeof additions = mergeIds(timeId, time, additions)
+
+export default merged
