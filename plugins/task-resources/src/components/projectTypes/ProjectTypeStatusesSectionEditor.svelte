@@ -162,7 +162,7 @@
         }
       })
     }
-    if (!disabled) {
+    if (!disabled && currentType?.statusRenames?.some((operation) => operation.target === status._id) !== true) {
       actions.push({
         label: plugin.string.Delete,
         icon: ui.icon.Trash,
@@ -189,7 +189,12 @@
   }
 
   async function remove (status: Status): Promise<void> {
-    if (currentType === undefined) return
+    if (
+      currentType === undefined ||
+      currentType.statusRenames?.some((operation) => operation.target === status._id) === true
+    ) {
+      return
+    }
     await deleteProjectTypeStatus(currentType, status, () => {
       // Another status may be open for editing: only the deleted one closes
       if ($settingsStore.id === status._id) clearSettingsStore()

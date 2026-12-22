@@ -25,15 +25,20 @@ import core, {
 import task, {
   addStatusTarget,
   addTargetStatusEntries,
+  calculateStatuses,
   checkStatusMerge,
   mapStatusId,
   mapStatusIds,
   mapStatusOrder,
   mergeProjectStatusEntries,
+  placeStatusAfter,
   replaceStatusIdsInJson,
   rewriteRuleStatuses,
   rewriteStatusAttributeUpdates,
   statusIdsInAttributeUpdates,
+  statusKey,
+  type StatusRenameOperation,
+  type StatusRenameRequest,
   type MergeStatusesParams,
   type MergeStatusesResult,
   type ProjectType,
@@ -88,14 +93,32 @@ function refused (conflicts: Conflict[]): MergeStatusesResult {
  */
 export function checkMergeParams (params: unknown): string | undefined {
   if (!isObject(params)) return 'params must be an object'
+  if (
+    Object.keys(params).some(
+      (key) =>
+        !['projectType', 'target', 'sources', 'transfer', 'forceTaskTransfer', 'rename', 'taskTypes'].includes(key)
+    )
+  ) {
+    return 'Unexpected status merge parameters'
+  }
   if (!isId(params.projectType) || !isId(params.target)) return 'projectType and target must be non-empty strings'
   if (!isIds(params.sources) || params.sources.length === 0) return 'sources must be a non-empty array of strings'
   if (params.transfer !== undefined && typeof params.transfer !== 'boolean') return 'transfer must be a boolean'
   if (params.forceTaskTransfer !== undefined && typeof params.forceTaskTransfer !== 'boolean') {
     return 'forceTaskTransfer must be a boolean'
   }
+  if (params.rename !== undefined && typeof params.rename !== 'boolean') return 'rename must be a boolean'
   if (params.taskTypes !== undefined && (!isIds(params.taskTypes) || params.taskTypes.length === 0)) {
     return 'taskTypes must be a non-empty array of strings'
+  }
+  if (
+    params.rename === true &&
+    (params.sources.length !== 1 ||
+      params.taskTypes === undefined ||
+      params.transfer === true ||
+      params.forceTaskTransfer === true)
+  ) {
+    return 'rename requires one source and an explicit task type scope'
   }
   if (
     params.forceTaskTransfer === true &&
@@ -109,6 +132,177 @@ export function checkMergeParams (params: unknown): string | undefined {
 export function checkUsageParams (params: unknown): string | undefined {
   if (!isObject(params)) return 'params must be an object'
   if (!isId(params.projectType) || !isId(params.status)) return 'projectType and status must be non-empty strings'
+}
+
+export function checkRenameRequest (params: unknown): params is StatusRenameRequest {
+  if (!isObject(params) || !isId(params.projectType)) return false
+  if ('cancel' in params) {
+    return isId(params.cancel) && Object.keys(params).every((key) => ['projectType', 'cancel'].includes(key))
+  }
+  return (
+    Object.keys(params).every((key) =>
+      ['projectType', 'source', 'name', 'taskTypes', 'color', 'icon', 'description'].includes(key)
+    ) &&
+    isId(params.source) &&
+    typeof params.name === 'string' &&
+    params.name.trim() !== '' &&
+    isIds(params.taskTypes) &&
+    params.taskTypes.length > 0 &&
+    (params.color == null ||
+      typeof params.color === 'number' ||
+      (Array.isArray(params.color) && params.color.every((item) => typeof item === 'number'))) &&
+    (params.icon == null || typeof params.icon === 'string') &&
+    (params.description == null || typeof params.description === 'string')
+  )
+}
+
+/** Prepare and record the replacement together, before the client can request execution. */
+export async function prepareStatusRename (
+  client: TxOperations,
+  params: Exclude<StatusRenameRequest, { cancel: Ref<Status> }>
+): Promise<StatusRenameOperation> {
+  const loaded = await loadProjectType(client, params.projectType)
+  if (loaded === undefined) throw new Error('Project type not found')
+  const { projectType, taskTypes } = loaded
+  const kinds = [...new Set(params.taskTypes)]
+  const name = params.name.trim()
+  const existing = (projectType.statusRenames ?? []).find(
+    (op) => op.source === params.source && op.taskTypes.some((kind) => kinds.includes(kind))
+  )
+  if (existing !== undefined) {
+    if (existing.name === name && sameTaskTypes(existing.taskTypes, kinds)) return existing
+    throw new Error(`An unfinished rename to "${existing.name}" already exists. Continue it first.`)
+  }
+  if ((projectType.statusRenames ?? []).some((op) => op.target === params.source)) {
+    throw new Error('Finish the existing status rename first')
+  }
+  const selected = taskTypes.filter((tt) => kinds.includes(tt._id))
+  if (selected.length !== kinds.length || selected.some((tt) => !tt.statuses.includes(params.source))) {
+    throw new Error('The selected task types no longer use this status')
+  }
+  const statuses = await client.findAll(core.class.Status, {
+    _id: {
+      $in: [...new Set([...projectType.statuses.map((entry) => entry._id), ...taskTypes.flatMap((tt) => tt.statuses)])]
+    }
+  })
+  const source = statuses.find((status) => status._id === params.source)
+  if (source === undefined) throw new Error('Source status not found')
+  if (
+    source.name === name ||
+    statuses.some(
+      (status) =>
+        status._id !== source._id && statusKey(status.ofAttribute, status.name) === statusKey(source.ofAttribute, name)
+    )
+  ) {
+    throw new Error('The new status name is already in use')
+  }
+  const tx = client.apply(`task-status:${projectType._id}`, 'prepare-status-rename')
+  tx.match(task.class.ProjectType, { _id: projectType._id, modifiedOn: projectType.modifiedOn })
+  const target = await tx.createDoc(source._class as Ref<Class<Status>>, core.space.Model, {
+    name,
+    ofAttribute: source.ofAttribute,
+    category: source.category,
+    color: params.color ?? undefined,
+    description: params.description ?? undefined
+  })
+  const operation: StatusRenameOperation = { source: source._id, target, name, taskTypes: kinds }
+  const overrides = selected.map((tt) => ({
+    taskTypeId: tt._id,
+    statuses: placeStatusAfter(tt.statuses, source._id, target)
+  }))
+  for (const [index, tt] of selected.entries()) {
+    tx.match(task.class.TaskType, { _id: tt._id, modifiedOn: tt.modifiedOn })
+    await tx.update(tt, { statuses: overrides[index].statuses })
+  }
+  const entries = [
+    ...projectType.statuses,
+    ...selected.map((tt) => ({
+      _id: target,
+      taskType: tt._id,
+      color: params.color ?? undefined,
+      icon: params.icon == null || params.icon === '' ? undefined : params.icon,
+      description: params.description ?? undefined
+    }))
+  ]
+  await tx.update(projectType, {
+    statusRenames: [...(projectType.statusRenames ?? []), operation],
+    statuses: calculateStatuses(
+      { statuses: entries, tasks: projectType.tasks },
+      new Map(taskTypes.map((tt) => [tt._id, tt])),
+      overrides
+    )
+  })
+  if (!(await tx.commit()).result) throw new Error('Statuses changed concurrently. Try saving again.')
+  return operation
+}
+
+function sameTaskTypes (left: Array<Ref<TaskType>>, right: Array<Ref<TaskType>>): boolean {
+  return left.length === right.length && left.every((kind) => right.includes(kind))
+}
+
+export async function cancelPreparedRename (
+  client: TxOperations,
+  id: Ref<ProjectType>,
+  target: Ref<Status>
+): Promise<boolean> {
+  const loaded = await loadProjectType(client, id)
+  if (loaded === undefined) return false
+  const { projectType, taskTypes } = loaded
+  const operations = projectType.statusRenames ?? []
+  const operation = operations.find((op) => op.target === target)
+  if (operation === undefined || operation.started === true) return false
+  if ((await client.findOne(task.class.Task, { status: target })) !== undefined) return false
+  const projects = await client.findAll(task.class.Project, {})
+  if (projects.some((project) => (project as any).defaultIssueStatus === target)) return false
+  const allTaskTypes = await client.findAll(task.class.TaskType, {})
+  if (allTaskTypes.some((tt) => tt.statuses.includes(target) && !operation.taskTypes.includes(tt._id))) return false
+  const allProjectTypes = await client.findAll(task.class.ProjectType, {})
+  if (allProjectTypes.some((type) => type._id !== id && type.statuses.some((status) => status._id === target))) {
+    return false
+  }
+  const h = client.getHierarchy()
+  if (
+    h.hasClass(workflowClass) &&
+    (await client.findAll(workflowClass, {})).some((wf) => idsOf((wf as any).initialStatuses).includes(target))
+  ) {
+    return false
+  }
+  if (
+    h.hasClass(transitionClass) &&
+    (await client.findAll(transitionClass, {})).some((doc) => {
+      const transition = doc as unknown as WorkflowTransition
+      return (
+        transition.to === target ||
+        transition.from?.includes(target) === true ||
+        ruleStatusIds(transition).includes(target)
+      )
+    })
+  ) {
+    return false
+  }
+  const tx = client.apply(`task-status:${id}`, 'cancel-status-rename')
+  tx.match(task.class.ProjectType, { _id: id, modifiedOn: projectType.modifiedOn })
+  for (const tt of taskTypes.filter((tt) => operation.taskTypes.includes(tt._id))) {
+    if (!tt.statuses.includes(target)) continue
+    tx.match(task.class.TaskType, { _id: tt._id, modifiedOn: tt.modifiedOn })
+    await tx.update(tt, { statuses: tt.statuses.filter((status) => status !== target) })
+  }
+  await tx.update(projectType, {
+    statuses: projectType.statuses.filter((entry) => entry._id !== target),
+    ...(projectType.statusOrder?.includes(target) === true
+      ? { statusOrder: projectType.statusOrder.filter((status) => status !== target) }
+      : {}),
+    statusRenames: operations.filter((op) => op !== operation)
+  })
+  // The issue duration history reads the transaction log, including statuses no task uses now.
+  const inHistory =
+    (await client.findOne(core.class.TxCreateDoc, { 'attributes.status': target })) !== undefined ||
+    (await client.findOne(core.class.TxUpdateDoc, { 'operations.status': target })) !== undefined
+  if (!inHistory) {
+    const status = (await client.findAll(core.class.Status, { _id: { $in: [target] } }))[0]
+    if (status !== undefined) await tx.remove(status)
+  }
+  return (await tx.commit()).result
 }
 
 async function loadProjectType (
@@ -140,6 +334,31 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
   if (loaded === undefined) return refused([{ kind: 'conflict', message: 'project type not found' }])
   const { projectType, taskTypes } = loaded
   const scope = params.taskTypes === undefined ? undefined : new Set<string>(params.taskTypes)
+  const operations = projectType.statusRenames ?? []
+  const operation =
+    params.rename === true
+      ? operations.find(
+          (op) =>
+            op.target === params.target &&
+            op.source === params.sources[0] &&
+            sameTaskTypes(op.taskTypes, params.taskTypes ?? [])
+        )
+      : undefined
+  if (params.rename === true && operation === undefined) {
+    return refused([{ kind: 'conflict', message: 'No matching status rename is reserved' }])
+  }
+  if (
+    operations.some(
+      (op) =>
+        op !== operation &&
+        (params.target === op.target ||
+          params.sources.includes(op.target) ||
+          ((scope === undefined || op.taskTypes.some((kind) => scope.has(kind))) &&
+            (params.target === op.source || params.sources.includes(op.source))))
+    )
+  ) {
+    return refused([{ kind: 'conflict', message: 'Finish the existing status rename first' }])
+  }
   const foreign = [...(scope ?? [])].filter((id) => !projectType.tasks.includes(id as Ref<TaskType>))
   if (foreign.length > 0) {
     return refused([{ kind: 'conflict', message: `not task types of the project type: ${foreign.join(', ')}` }])
@@ -159,7 +378,38 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
   )
   if (check.errors.length > 0) return refused(check.errors.map((message) => ({ kind: 'conflict', message })))
   const sources = check.sources
-  if (sources.length === 0) return { ok: true, merged: [], tasksMoved: 0, removed: [], kept: [], conflicts: [] }
+  if (sources.length === 0 && operation === undefined) {
+    return { ok: true, merged: [], tasksMoved: 0, removed: [], kept: [], conflicts: [] }
+  }
+
+  const rename = params.rename === true
+  if (rename) {
+    const source = statuses.get(params.sources[0])
+    const target = statuses.get(params.target) as Status
+    const targetKey = statusKey(target.ofAttribute, target.name)
+    const duplicateName = [...inProjectType].some((id) => {
+      const other = statuses.get(id)
+      return (
+        id !== params.sources[0] &&
+        id !== target._id &&
+        other !== undefined &&
+        statusKey(other.ofAttribute, other.name) === targetKey
+      )
+    })
+    const affectedTypes = taskTypes.filter((tt) => inScope(tt._id))
+    if (
+      (source !== undefined && target._class !== source._class) ||
+      target._id.includes(':') ||
+      target.name !== operation?.name ||
+      duplicateName ||
+      affectedTypes.length !== scope?.size ||
+      affectedTypes.some((tt) => !tt.statuses.includes(target._id) && !tt.statuses.includes(params.sources[0]))
+    ) {
+      return refused([
+        { kind: 'conflict', message: 'rename target must be reserved for the source in the selected task types' }
+      ])
+    }
+  }
 
   const map = new Map(sources.map((s) => [s, params.target as string]))
   const ids = new Set(sources)
@@ -182,10 +432,17 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
 
   const planned = planTransitions(transitions, map, (workflowId) => scoped.has(workflowId))
   const missingTransitions = new Set<Ref<Doc>>()
-  const moveConflicts = checkTaskMoves(h, tasks, projects, planned.byWorkflow, map, missingTransitions)
+  const moveConflicts = rename ? [] : checkTaskMoves(h, tasks, projects, planned.byWorkflow, map, missingTransitions)
   const conflicts = params.forceTaskTransfer === true ? planned.conflicts : [...planned.conflicts, ...moveConflicts]
   if (conflicts.length > 0) return refused(conflicts)
   const rules = planRules(transitions, map, scope)
+
+  if (operation !== undefined && operation.started !== true) {
+    await client.update(projectType, {
+      statusRenames: operations.map((op) => (op === operation ? { ...op, started: true } : op))
+    })
+    await env.flush()
+  }
 
   // 1. The target joins every list that has a source. Nothing leaves yet: until step 6 a failed
   // run still finds its sources in the project type, so running the merge again finishes it.
@@ -244,15 +501,18 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
     // Let ordinary transition validators fail before sending any forced updates.
     const force = params.forceTaskTransfer === true && missingTransitions.has(t._id)
     if (force && done === ordinary.length) await env.flush()
+    const meta = rename
+      ? { ...silent, statusRename: true, statusTransferFrom: t.status, statusTransferKind: t.kind }
+      : params.forceTaskTransfer === true
+        ? { ...silent, forcedStatusTransfer: true, statusTransferFrom: t.status, statusTransferKind: t.kind }
+        : silent
     await derived.update(
       t,
       { status: mapStatusId((t as any).status, map) } as any,
       false,
       t.modifiedOn,
       t.modifiedBy,
-      params.forceTaskTransfer === true
-        ? { ...silent, forcedStatusTransfer: true, statusTransferFrom: t.status, statusTransferKind: t.kind }
-        : silent
+      meta
     )
     if (++done % 200 === 0) await env.flush()
   }
@@ -379,6 +639,15 @@ export async function mergeStatuses (env: MergeEnv, params: MergeStatusesParams)
       if (s !== undefined) await client.remove(s, undefined, undefined, silent)
     }
     await env.flush()
+    if (operation !== undefined) {
+      const latest = (await loadProjectType(client, params.projectType))?.projectType
+      if (latest !== undefined) {
+        await client.update(latest, {
+          statusRenames: latest.statusRenames?.filter((op) => op.target !== operation.target)
+        })
+        await env.flush()
+      }
+    }
 
     return {
       ok: true,

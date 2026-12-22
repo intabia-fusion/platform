@@ -14,7 +14,13 @@
 //
 
 import core, { type TxOperations } from '@hcengineering/core'
-import task, { type MergeStatusesResult, type StatusUsageResult } from '@hcengineering/task'
+import task, {
+  createStatusAtomic,
+  placeStatusAfter,
+  type MergeStatusesResult,
+  type StatusRenameOperation,
+  type StatusUsageResult
+} from '@hcengineering/task'
 import workflow from '@hcengineering/workflow'
 import { renameStatusByMerge, type StatusRename, type StatusRequests } from '../statusRename'
 
@@ -124,6 +130,35 @@ function requests (
 ): StatusRequests & { calls: any[] } {
   const calls: any[] = []
   return {
+    prepare: async (params) => {
+      if ('cancel' in params) throw new Error('Unexpected cancel')
+      const draft = rename(params.name, params.taskTypes)
+      const { id } = await createStatusAtomic(
+        fakeClient(state),
+        draft.type,
+        draft.statusClass,
+        draft.data,
+        draft.taskTypes.map((taskType) => ({
+          taskType,
+          place: (list, target) => placeStatusAfter(list, params.source, target)
+        })),
+        undefined,
+        { exclude: params.source }
+      )
+      const operation = { source: params.source, target: id, name: params.name, taskTypes: params.taskTypes }
+      state.type.statusRenames = [operation]
+      return operation
+    },
+    cancel: async (params) => {
+      if (!('cancel' in params)) throw new Error('Unexpected prepare')
+      const [operation] = state.type.statusRenames as StatusRenameOperation[]
+      if (operation.started === true) return false
+      for (const tt of state.taskTypes) tt.statuses = tt.statuses.filter((id: string) => id !== params.cancel)
+      state.type.statuses = state.type.statuses.filter((entry: any) => entry._id !== params.cancel)
+      state.statuses = state.statuses.filter((status) => status._id !== params.cancel)
+      state.type.statusRenames = []
+      return true
+    },
     calls,
     merge: async (params) => {
       calls.push(params)
@@ -150,7 +185,7 @@ describe('renameStatusByMerge', () => {
     expect(listOf(state, 'tt2')).toEqual(['old'])
     expect(entryKeys(state)).toContain(`${id}:tt1`)
     expect(entryKeys(state)).not.toContain(`${id}:tt2`)
-    expect(req.calls).toEqual([{ projectType: 'pt', target: id, sources: ['old'], taskTypes: ['tt1'] }])
+    expect(req.calls).toEqual([{ projectType: 'pt', target: id, sources: ['old'], taskTypes: ['tt1'], rename: true }])
   })
 
   it('scopes the merge to every given task type', async () => {
@@ -181,10 +216,11 @@ describe('renameStatusByMerge', () => {
     state.statuses.push(status('review', 'Review'))
     state.type.statuses.push({ _id: 'review', color: 5 })
     const req = requests(() => refused(), state)
-    const res = await renameStatusByMerge(fakeClient(state), req, rename('review'))
+    const res = await renameStatusByMerge(fakeClient(state), req, { ...rename('review'), reuseExisting: true })
 
     expect(res.ok).toBe(false)
     expect(req.calls).toHaveLength(1)
+    expect(req.calls[0].rename).toBeUndefined()
     expect(listOf(state, 'tt1')).toEqual(['a', 'old', 'b'])
     expect(state.statuses.some((it) => it._id === 'review')).toBe(true)
     expect(state.type.statuses.filter((it: any) => it._id === 'review')).toEqual([{ _id: 'review', color: 5 }])
@@ -199,7 +235,7 @@ describe('renameStatusByMerge', () => {
     const res = await renameStatusByMerge(
       fakeClient(state),
       requests(() => refused(), state, usage),
-      rename('review')
+      { ...rename('review'), reuseExisting: true }
     )
 
     expect(res.ok).toBe(false)
@@ -209,59 +245,23 @@ describe('renameStatusByMerge', () => {
     expect(state.statuses.some((it) => it._id === 'review')).toBe(true)
   })
 
-  it('leaves the placement when the failed merge already used the new status', async () => {
-    const used = async (check: (state: State) => void): Promise<State> => {
-      const state = base()
-      const req = requests((s) => {
-        check(s)
-        return refused()
-      }, state)
-      await renameStatusByMerge(fakeClient(state), req, rename('In progress'))
-      return state
-    }
-    const newId = (state: State): string => listOf(state, 'tt1')[2]
-
-    // a transition of the workflow now leads to the new status
-    const byTransition = await used((s) => {
-      s.transitions.push({ _id: 'tr', attachedTo: 'w1', from: ['a'], to: listOf(s, 'tt1')[2] })
+  it('resumes using the replacement and scope loaded from the project type', async () => {
+    const state = base()
+    const original = rename('Doing')
+    const first = requests((state) => {
+      state.type.statusRenames[0].started = true
+      return refused()
+    }, state)
+    expect(await renameStatusByMerge(fakeClient(state), first, original)).toMatchObject({ ok: false })
+    const [operation] = state.type.statusRenames as StatusRenameOperation[]
+    const count = state.statuses.length
+    const retry = requests(() => accepted, state)
+    expect(await renameStatusByMerge(fakeClient(state), retry, { ...original, operation })).toEqual({
+      ok: true,
+      id: operation.target
     })
-    expect(listOf(byTransition, 'tt1')).toContain(newId(byTransition))
-
-    // a subtask rule lists it
-    const byRule = await used((s) => {
-      const rule = {
-        id: 'v',
-        rule: workflow.validator.SubtaskStatus,
-        props: { statuses: { tt1: [listOf(s, 'tt1')[2]] } }
-      }
-      s.transitions.push({ _id: 'tr', attachedTo: 'w1', from: ['a'], to: 'b', validators: [rule] })
-    })
-    expect(listOf(byRule, 'tt1')).toHaveLength(4)
-
-    // the old status already left the task type
-    const byLists = await used((s) => {
-      s.taskTypes[0].statuses = s.taskTypes[0].statuses.filter((it: string) => it !== 'old')
-    })
-    expect(listOf(byLists, 'tt1')).toHaveLength(3)
-    expect(byLists.statuses).toHaveLength(4)
-  })
-
-  it('leaves the placement when tasks or project defaults use the new status, or the count fails', async () => {
-    for (const usage of [
-      async () => ({ ...unused, tasks: 2, byKind: { tt1: 2 } }),
-      async () => ({ ...unused, projects: 1 }),
-      async () => await Promise.reject(new Error('no answer'))
-    ]) {
-      const state = base()
-      const res = await renameStatusByMerge(
-        fakeClient(state),
-        requests(() => refused(), state, usage),
-        rename('Doing')
-      )
-      expect(res.ok).toBe(false)
-      expect(listOf(state, 'tt1')).toHaveLength(4)
-      expect(state.statuses).toHaveLength(4)
-    }
+    expect(retry.calls).toEqual(first.calls)
+    expect(state.statuses).toHaveLength(count)
   })
 
   it('creates a new status for a case-only rename instead of resolving to the renamed one', async () => {

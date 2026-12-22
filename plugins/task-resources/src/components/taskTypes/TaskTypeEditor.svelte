@@ -489,7 +489,9 @@
                   return
                 }
                 const index = taskType.statuses.findIndex((p) => p === evt.detail.stateID)
-                const state = taskType.statuses.splice(index, 1)[0]
+                if (index === -1) return
+                const reordered = [...taskType.statuses]
+                const state = reordered.splice(index, 1)[0]
 
                 if (evt.detail.newCategory !== undefined) {
                   const stateDoc = $statusStore.byId.get(evt.detail.stateID)
@@ -501,9 +503,9 @@
                 }
 
                 const statuses = [
-                  ...taskType.statuses.slice(0, evt.detail.position),
+                  ...reordered.slice(0, evt.detail.position),
                   state,
-                  ...taskType.statuses.slice(evt.detail.position)
+                  ...reordered.slice(evt.detail.position)
                 ]
                 await client.update(taskType, {
                   statuses

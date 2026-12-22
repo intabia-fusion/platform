@@ -24,6 +24,7 @@
   import { ObjectPresenter, statusStore } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
+  import { typeStore } from '../..'
   import task from '../../plugin'
 
   // Absent: the statuses of the whole project type, reordered inside a category only
@@ -43,13 +44,21 @@
   let dragState: Ref<Status>
   let opened: Ref<Status> | undefined
 
+  function canDropInCategory (status: Status, target: Ref<StatusCategory>): boolean {
+    if (status.category === target) return true
+    if (projectMode) return false
+    return ![...$typeStore.values()].some(
+      (type) => type.statusRenames?.some((op) => op.source === status._id || op.target === status._id) === true
+    )
+  }
+
   function dragswap (ev: MouseEvent, i: number, targetCategory: Ref<StatusCategory>): boolean {
     if (readonly) return false
     const s = selected as number
     const sourceState = states[s]
     const sourceCategory = sourceState.category
 
-    if (projectMode && sourceCategory !== targetCategory) return false
+    if (!canDropInCategory(sourceState, targetCategory)) return false
     if (sourceCategory === targetCategory) {
       if (i < s) {
         return ev.offsetY < elements[i].offsetHeight / 2
@@ -63,7 +72,7 @@
   }
 
   function dragover (ev: MouseEvent, i: number, targetCategory: Ref<StatusCategory>): void {
-    if (readonly) return
+    if (readonly || selected === undefined) return
     const s = selected as number
 
     if (dragswap(ev, i, targetCategory)) {
@@ -72,11 +81,12 @@
     }
   }
 
-  function moveState (i: number): void {
+  function moveState (i: number, targetCategory: Ref<StatusCategory>): void {
     if (readonly || selected === undefined || i === selected) return
 
     // Get state to move
     const stateToMove = states[selected]
+    if (!canDropInCategory(stateToMove, targetCategory)) return
 
     // Remove state from old position
     states.splice(selected, 1)
@@ -95,13 +105,14 @@
     if (readonly) return
 
     const state = $statusStore.byId.get(dragState)
+    if (state === undefined || !canDropInCategory(state, targetCategory)) return
 
     if (projectMode) {
       // The drag has already put the status in place, so the displayed order is the new one
-      if (state?.category === targetCategory) {
+      if (state.category === targetCategory) {
         dispatch('move', { stateID: dragState, order: [...groups.values()].flat().map((it) => it._id) })
       }
-    } else if (state !== undefined && state.category !== targetCategory) {
+    } else if (state.category !== targetCategory) {
       const newStates = states.filter((s) => s._id !== dragState)
       newStates.splice(to, 0, state)
 
@@ -221,7 +232,7 @@
             onMove(prevIndex, cat._id)
           }}
           on:dragover|preventDefault={() => {
-            moveState(prevIndex)
+            moveState(prevIndex, cat._id)
           }}
         >
         </button>

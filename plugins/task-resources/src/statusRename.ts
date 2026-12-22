@@ -22,6 +22,8 @@ import task, {
   type MergeStatusesResult,
   type ProjectStatus,
   type ProjectType,
+  type StatusRenameOperation,
+  type StatusRenameRequest,
   type StatusUsageParams,
   type StatusUsageResult,
   type TaskType
@@ -41,6 +43,8 @@ export interface StatusRename {
   icon?: ProjectStatus['icon']
   // The task types that take the new status in place of the old one
   taskTypes: Array<Ref<TaskType>>
+  operation?: StatusRenameOperation
+  reuseExisting?: boolean
 }
 
 /**
@@ -49,6 +53,8 @@ export interface StatusRename {
 export interface StatusRequests {
   merge: (params: MergeStatusesParams) => Promise<MergeStatusesResult>
   usage: (params: StatusUsageParams) => Promise<StatusUsageResult>
+  prepare: (params: StatusRenameRequest) => Promise<StatusRenameOperation>
+  cancel: (params: StatusRenameRequest) => Promise<boolean>
 }
 
 /**
@@ -68,6 +74,30 @@ export async function renameStatusByMerge (
   requests: StatusRequests,
   rename: StatusRename
 ): Promise<StatusRenameResult> {
+  if (rename.reuseExisting !== true || rename.operation !== undefined) {
+    const operation =
+      rename.operation ??
+      (await requests.prepare({
+        projectType: rename.type,
+        source: rename.status,
+        name: rename.data.name,
+        taskTypes: rename.taskTypes,
+        color: rename.data.color,
+        icon: rename.icon,
+        description: rename.data.description
+      }))
+    const result = await requests.merge({
+      projectType: rename.type,
+      target: operation.target,
+      sources: [operation.source],
+      taskTypes: operation.taskTypes,
+      rename: true
+    })
+    if (result.ok) return { ok: true, id: operation.target }
+    const cancelled =
+      operation.started !== true && (await requests.cancel({ projectType: rename.type, cancel: operation.target }))
+    return { ok: false, conflicts: result.conflicts, ...(cancelled ? { rolledBack: operation.target } : {}) }
+  }
   const placements = rename.taskTypes.map((taskType) => ({
     taskType,
     place: (list: Array<Ref<Status>>, id: Ref<Status>) => placeStatusAfter(list, rename.status, id)
@@ -79,7 +109,9 @@ export async function renameStatusByMerge (
     rename.data,
     placements,
     rename.icon,
-    { exclude: rename.status }
+    {
+      exclude: rename.status
+    }
   )
   const res = await requests.merge({
     projectType: rename.type,
@@ -89,7 +121,11 @@ export async function renameStatusByMerge (
   })
   if (res.ok) return { ok: true, id }
   const rolledBack = await undoPlacement(client, requests, rename, id, !reused)
-  return { ok: false, conflicts: res.conflicts, ...(rolledBack ? { rolledBack: id } : {}) }
+  return {
+    ok: false,
+    conflicts: res.conflicts,
+    ...(rolledBack ? { rolledBack: id } : {})
+  }
 }
 
 // Undo only if the merge wrote nothing. After a partial failure the new status is in use or

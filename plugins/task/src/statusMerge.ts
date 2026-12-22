@@ -22,6 +22,31 @@ import type { ProjectType, TaskType } from './index'
  */
 export const statusMergeDomain = 'task:domain:StatusMerge' as OperationDomain
 
+/** @public */
+export const statusRenameDomain = 'task:domain:StatusRename' as OperationDomain
+
+/** @public */
+export interface StatusRenameOperation {
+  source: Ref<Status>
+  target: Ref<Status>
+  name: string
+  taskTypes: Array<Ref<TaskType>>
+  started?: boolean
+}
+
+/** @public */
+export type StatusRenameRequest =
+  | {
+    projectType: Ref<ProjectType>
+    source: Ref<Status>
+    name: string
+    taskTypes: Array<Ref<TaskType>>
+    color?: number | number[] | null
+    icon?: ProjectType['statuses'][number]['icon'] | null
+    description?: string | null
+  }
+  | { projectType: Ref<ProjectType>, cancel: Ref<Status> }
+
 /**
  * @public
  */
@@ -33,6 +58,8 @@ export interface MergeStatusesParams {
   transfer?: boolean
   // Retry a status deletion by moving tasks that have no matching workflow transition
   forceTaskTransfer?: boolean
+  // Substitute a newly placed status for the old one when renaming within the selected task types.
+  rename?: boolean
   // Only these task types of the project type take the target in place of the sources, absent: all
   taskTypes?: Array<Ref<TaskType>>
 }

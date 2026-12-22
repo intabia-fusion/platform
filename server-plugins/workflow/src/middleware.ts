@@ -63,6 +63,7 @@ const StatusBarError: StatusOptions = { propagate: true, timeout: 3 * 1000 }
 
 interface StatusTransfer {
   task: Task
+  rename: boolean
   transitions: WorkflowTransition[]
 }
 
@@ -126,7 +127,7 @@ export class WorkflowMiddleware extends BaseMiddleware {
       const meta = t.meta
       if (
         t._class !== core.class.TxUpdateDoc ||
-        meta?.forcedStatusTransfer !== true ||
+        (meta?.forcedStatusTransfer !== true && meta?.statusRename !== true) ||
         typeof meta.statusTransferFrom !== 'string' ||
         typeof meta.statusTransferKind !== 'string'
       ) {
@@ -156,10 +157,11 @@ export class WorkflowMiddleware extends BaseMiddleware {
       } else {
         update.modifiedOn = current.modifiedOn
         update.modifiedBy = current.modifiedBy
-        transfers.set(update._id, { task: current, transitions: [] })
+        transfers.set(update._id, { task: current, rename: update.meta?.statusRename === true, transitions: [] })
       }
     }
-    if (transfers.size > 0) await this.loadTransferWorkflows(ctx, transfers.values())
+    const forced = [...transfers.values()].filter((transfer) => !transfer.rename)
+    if (forced.length > 0) await this.loadTransferWorkflows(ctx, forced)
     if (skipped.size > 0) txes = txes.filter((tx) => !skipped.has(tx._id))
     if (txes.length === 0) return {}
 
@@ -185,11 +187,7 @@ export class WorkflowMiddleware extends BaseMiddleware {
     return await this.provideTx(ctx, txes)
   }
 
-  private async loadTransferWorkflows (
-    ctx: MeasureContext<SessionData>,
-    transfers: IterableIterator<StatusTransfer>
-  ): Promise<void> {
-    const entries = [...transfers]
+  private async loadTransferWorkflows (ctx: MeasureContext<SessionData>, entries: StatusTransfer[]): Promise<void> {
     const projectIds = [...new Set(entries.map(({ task }) => task.space as Ref<Project>))]
     const projects = await this.provideFindAll(ctx, task.class.Project, { _id: { $in: projectIds } })
     const assignments = new Map(projects.map((project) => [project._id, this.projectWorkflows(project)]))
@@ -299,7 +297,7 @@ export class WorkflowMiddleware extends BaseMiddleware {
     transfer?: StatusTransfer
   ): Promise<void> {
     const toStatus = getUpdatedFieldValue(updateTx.operations, 'status')
-    if (toStatus == null) return
+    if (toStatus == null || transfer?.rename === true) return
 
     const projectId = updateTx.objectSpace as Ref<Project>
     if (transfer === undefined && this.projectWorkflowsCache.get(projectId) === null) {

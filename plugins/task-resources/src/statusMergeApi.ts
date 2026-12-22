@@ -18,14 +18,35 @@ import { PlatformError, Severity, Status, translate } from '@hcengineering/platf
 import { getClient } from '@hcengineering/presentation'
 import {
   statusMergeDomain,
+  statusRenameDomain,
   statusUsageDomain,
   type MergeStatusesParams,
   type MergeStatusesResult,
+  type StatusRenameOperation,
+  type StatusRenameRequest,
   type StatusUsageParams,
   type StatusUsageResult,
   type TaskType
 } from '@hcengineering/task'
 import task from './plugin'
+
+/** @public */
+export async function prepareStatusRename (params: StatusRenameRequest): Promise<StatusRenameOperation> {
+  const { value } = await getClient().domainRequest<{ operation?: StatusRenameOperation, error?: string }>(
+    statusRenameDomain,
+    params
+  )
+  if (value?.operation === undefined) {
+    if (value?.error !== undefined) throw new Error(value.error)
+    throw new PlatformError(new Status(Severity.ERROR, task.status.StatusRequestFailed, {}))
+  }
+  return value.operation
+}
+
+/** @public */
+export async function cancelStatusRename (params: StatusRenameRequest): Promise<boolean> {
+  return (await getClient().domainRequest<boolean | null>(statusRenameDomain, params)).value ?? false
+}
 
 /**
  * Server merge of project type statuses, Maintainer only. `ok: false` wrote nothing.
