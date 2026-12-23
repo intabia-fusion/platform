@@ -364,43 +364,50 @@
               }}
             />
           </div>
-          {#if mode === 'settings'}
-            <div class="dialog-actions">
-              <KitButton
-                kind="brand"
-                size="extra-large"
-                label={login.string.ConfirmCode}
-                loading={busy}
-                disabled={busy || !canSubmit}
-                on:click={verify}
-              />
-              <KitButton
-                kind="ghost"
-                label={login.string.ResendCode}
-                disabled={busy || now < retryOn}
-                on:click={send}
-              />
-              {#if now < retryOn}
-                <div class="retry-time">
-                  <Label label={login.string.ResendAvailableIn} />
-                  <TimeLeft time={retryOn} />
-                </div>
-              {/if}
-            </div>
-          {:else}
-            <div class="actions">
-              <Button
-                kind="primary"
-                stopPropagation={false}
-                label={login.string.ConfirmCode}
-                loading={busy}
-                disabled={busy || !canSubmit}
-              />
-              <div class="resend">
-                <Button label={login.string.ResendCode} disabled={busy || now < retryOn} on:click={send} />
+          <div class="code-actions" class:dialog-code-actions={mode === 'settings'}>
+            {#if mode === 'settings'}
+              <div class="dialog-actions">
+                <KitButton
+                  kind="brand"
+                  size="extra-large"
+                  label={login.string.ConfirmCode}
+                  loading={busy}
+                  disabled={busy || !canSubmit}
+                  on:click={verify}
+                />
+                <KitButton
+                  kind="ghost"
+                  label={login.string.ResendCode}
+                  disabled={busy || now < retryOn}
+                  on:click={send}
+                />
               </div>
-            </div>
-          {/if}
+            {:else}
+              <div class="actions">
+                <Button
+                  kind="primary"
+                  stopPropagation={false}
+                  label={login.string.ConfirmCode}
+                  loading={busy}
+                  disabled={busy || !canSubmit}
+                />
+                <div class="resend">
+                  <Button label={login.string.ResendCode} disabled={busy || now < retryOn} on:click={send} />
+                </div>
+              </div>
+            {/if}
+            {#if now < retryOn}
+              <div class="retry-time" class:standalone-retry-time={mode !== 'settings'}>
+                <Label label={login.string.ResendAvailableIn} />
+                <TimeLeft
+                  time={retryOn}
+                  on:timeout={() => {
+                    now = Date.now()
+                  }}
+                />
+              </div>
+            {/if}
+          </div>
         {:else}
           <label>
             <Label label={login.string.NewPassword} />
@@ -577,9 +584,15 @@
     line-height: 2.25rem;
   }
 
+  .code-actions,
   .dialog-actions {
     display: flex;
     flex-direction: column;
+    gap: var(--spacing-4);
+  }
+
+  .dialog-code-actions,
+  .dialog-actions {
     gap: 1rem;
   }
 
@@ -589,6 +602,11 @@
     gap: 0.25rem;
     font-size: 0.8125rem;
     color: var(--global-secondary-TextColor);
+  }
+
+  .standalone-retry-time {
+    justify-content: flex-start;
+    color: var(--login-label-color, var(--theme-content-color));
   }
 
   .actions {
