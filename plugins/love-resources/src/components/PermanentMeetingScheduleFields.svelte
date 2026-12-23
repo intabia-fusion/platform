@@ -94,173 +94,154 @@
   class:compact
   data-id={compact ? 'meeting-schedule-popup-fields' : undefined}
 >
-  {#if compact}
-    <div class="schedule-toggle">
-      <div class="toggle-wrapper">
-        <Toggle
-          checked={inCalendar}
-          label={love.string.MeetingScheduleSection}
-          on:change={(event) => {
-            if (event.detail) enableSchedule()
-            else {
-              inCalendar = false
-              recurrenceInvalid = false
-            }
-          }}
-        />
-      </div>
-    </div>
-  {/if}
-  {#if !compact || inCalendar}
+  <fieldset class="schedule-modes">
+    <legend class="visually-hidden"><Label label={love.string.MeetingScheduleSection} /></legend>
+    <Radio
+      name="meeting-schedule-mode"
+      value="none"
+      bind:group={scheduleTab}
+      label={love.string.NoSchedule}
+      on:change={() => {
+        inCalendar = false
+        recurrenceInvalid = false
+      }}
+    />
     {#if !compact}
-      <fieldset class="schedule-modes">
-        <legend class="visually-hidden"><Label label={love.string.MeetingScheduleSection} /></legend>
-        <Radio
-          name="meeting-schedule-mode"
-          value="none"
-          bind:group={scheduleTab}
-          label={love.string.NoSchedule}
-          on:change={() => {
-            inCalendar = false
-            recurrenceInvalid = false
-          }}
-        />
-        <Radio
-          name="meeting-schedule-mode"
-          value="quick"
-          bind:group={scheduleTab}
-          label={love.string.QuickMeeting}
-          on:change={() => {
-            recurrenceInvalid = false
-            if (!inCalendar || selectedSlot === undefined) {
-              selectSlot('now')
-            } else if (rules.length > 0) {
-              rules = []
-              dispatch('ruleschange', rules)
-            }
-          }}
-        />
-        <Radio
-          name="meeting-schedule-mode"
-          value="manual"
-          bind:group={scheduleTab}
-          label={love.string.ManualSchedule}
-          on:change={() => {
-            enableSchedule()
-          }}
-        />
-      </fieldset>
+      <Radio
+        name="meeting-schedule-mode"
+        value="quick"
+        bind:group={scheduleTab}
+        label={love.string.QuickMeeting}
+        on:change={() => {
+          recurrenceInvalid = false
+          if (!inCalendar || selectedSlot === undefined) {
+            selectSlot('now')
+          } else if (rules.length > 0) {
+            rules = []
+            dispatch('ruleschange', rules)
+          }
+        }}
+      />
     {/if}
-    {#if !compact && scheduleTab !== 'none'}
-      <div class="schedule-divider" aria-hidden="true" />
-    {/if}
-    {#if !compact && scheduleTab === 'quick'}
-      <div>
-        <div class="quick-slots">
+    <Radio
+      name="meeting-schedule-mode"
+      value="manual"
+      bind:group={scheduleTab}
+      label={love.string.ManualSchedule}
+      on:change={() => {
+        enableSchedule()
+      }}
+    />
+  </fieldset>
+  {#if !compact && scheduleTab !== 'none'}
+    <div class="schedule-divider" aria-hidden="true" />
+  {/if}
+  {#if !compact && scheduleTab === 'quick'}
+    <div>
+      <div class="quick-slots">
+        <Button
+          size="small"
+          kind="secondary"
+          selected={selectedSlot === 'now'}
+          label={love.string.MeetingNow}
+          on:click={() => {
+            selectSlot('now')
+          }}
+        />
+        {#each slots as slot}
           <Button
             size="small"
             kind="secondary"
-            selected={selectedSlot === 'now'}
-            label={love.string.MeetingNow}
+            selected={selectedSlot === slot}
             on:click={() => {
-              selectSlot('now')
+              selectSlot(slot)
+            }}
+          >
+            {formatDateValue(fromCurrentToTz(slot, timeZone).getTime(), DateRangeMode.TIME)}
+          </Button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+  {#if scheduleTab === 'manual'}
+    <div class:schedule-time={compact}>
+      <div class="time-editor">
+        {#if inCalendar && startDate !== undefined && dueDate !== undefined && isScheduleComplete(true, startDate, dueDate)}
+          {#key slotVersion}
+            <EventScheduleFields
+              bind:startDate
+              bind:dueDate
+              bind:allDay
+              bind:timeZone
+              bind:rules
+              removable
+              responsiveWrap
+              inlineRecurrence
+              bind:recurrenceInvalid
+              focusIndex={2}
+              on:ruleschange
+            />
+          {/key}
+        {:else}
+          <div class="flex-row-center flex-gap-2">
+            <DateSelect
+              value={inCalendar ? startDate : undefined}
+              mode={DateRangeMode.DATETIME}
+              {initialDateForDay}
+              {timeZone}
+              placeholder={ui.string.StartDate}
+              on:change={(event) => {
+                startDate = event.detail ?? undefined
+                if (startDate === undefined) recurrenceInvalid = false
+                if (startDate !== undefined && allDay) startDate = new Date(startDate).setHours(0, 0, 0, 0)
+                if (startDate !== undefined) inCalendar = true
+                dueDate = scheduleEnd(startDate, undefined, allDay)
+              }}
+            />
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
+  {#if inCalendar && (compact || scheduleTab !== 'none')}
+    <div class="schedule-reminder">
+      <div
+        class="flex flex-row flex-row-center flex-wrap"
+        class:gap-2={!compact && scheduleTab !== 'manual'}
+        class:reminder-manual={compact || scheduleTab === 'manual'}
+      >
+        {#if compact || scheduleTab === 'manual'}
+          <span id="meeting-reminder-label" class="reminder-label"><Label label={love.string.RemindBefore} /></span>
+          <Toggle
+            checked={reminderEnabled}
+            aria-labelledby="meeting-reminder-label"
+            on:change={(event) => {
+              reminderDraft = event.detail ? 15 : 0
             }}
           />
-          {#each slots as slot}
-            <Button
-              size="small"
-              kind="secondary"
-              selected={selectedSlot === slot}
-              on:click={() => {
-                selectSlot(slot)
-              }}
-            >
-              {formatDateValue(fromCurrentToTz(slot, timeZone).getTime(), DateRangeMode.TIME)}
-            </Button>
-          {/each}
-        </div>
-      </div>
-    {/if}
-    {#if compact || scheduleTab === 'manual'}
-      <div class:schedule-time={compact}>
-        <div class="time-editor">
-          {#if inCalendar && startDate !== undefined && dueDate !== undefined && isScheduleComplete(true, startDate, dueDate)}
-            {#key slotVersion}
-              <EventScheduleFields
-                bind:startDate
-                bind:dueDate
-                bind:allDay
-                bind:timeZone
-                bind:rules
-                removable
-                responsiveWrap
-                inlineRecurrence
-                bind:recurrenceInvalid
-                focusIndex={2}
-                on:ruleschange
-              />
-            {/key}
-          {:else}
-            <div class="flex-row-center flex-gap-2">
-              <DateSelect
-                value={inCalendar ? startDate : undefined}
-                mode={DateRangeMode.DATETIME}
-                {initialDateForDay}
-                {timeZone}
-                placeholder={ui.string.StartDate}
-                on:change={(event) => {
-                  startDate = event.detail ?? undefined
-                  if (startDate === undefined) recurrenceInvalid = false
-                  if (startDate !== undefined && allDay) startDate = new Date(startDate).setHours(0, 0, 0, 0)
-                  if (startDate !== undefined) inCalendar = true
-                  dueDate = scheduleEnd(startDate, undefined, allDay)
-                }}
-              />
-            </div>
-          {/if}
-        </div>
-      </div>
-    {/if}
-    {#if inCalendar && (compact || scheduleTab !== 'none')}
-      <div class="schedule-reminder">
-        <div
-          class="flex flex-row flex-row-center flex-wrap"
-          class:gap-2={!compact && scheduleTab !== 'manual'}
-          class:reminder-manual={compact || scheduleTab === 'manual'}
-        >
-          {#if compact || scheduleTab === 'manual'}
-            <span id="meeting-reminder-label" class="reminder-label"><Label label={love.string.RemindBefore} /></span>
+        {:else}
+          <div>
             <Toggle
               checked={reminderEnabled}
-              aria-labelledby="meeting-reminder-label"
+              label={love.string.RemindBefore}
               on:change={(event) => {
                 reminderDraft = event.detail ? 15 : 0
               }}
             />
-          {:else}
-            <div>
-              <Toggle
-                checked={reminderEnabled}
-                label={love.string.RemindBefore}
-                on:change={(event) => {
-                  reminderDraft = event.detail ? 15 : 0
-                }}
-              />
-            </div>
-          {/if}
-          <NumberInput
-            bind:value={reminderDraft}
-            compactWidth="72px"
-            minValue={0}
-            maxValue={1440}
-            maxDigitsAfterPoint={0}
-            maxWidth="4rem"
-            disabled={!reminderEnabled}
-          />
-          <span class="text-sm content-color"><Label label={ui.string.MinutesShort} params={{ value: '' }} /></span>
-        </div>
+          </div>
+        {/if}
+        <NumberInput
+          bind:value={reminderDraft}
+          compactWidth="72px"
+          minValue={0}
+          maxValue={1440}
+          maxDigitsAfterPoint={0}
+          maxWidth="4rem"
+          disabled={!reminderEnabled}
+        />
+        <span class="text-sm content-color"><Label label={ui.string.MinutesShort} params={{ value: '' }} /></span>
       </div>
-    {/if}
+    </div>
   {/if}
 </section>
 
@@ -302,7 +283,6 @@
   .compact {
     gap: var(--spacing-2);
   }
-  .toggle-wrapper,
   .schedule-time {
     min-width: 0;
   }

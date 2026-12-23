@@ -31,7 +31,14 @@
 
 <ol class="steps" {...$$restProps}>
   {#each items as item, index (item.id)}
-    {@const state = index < selectedIndex ? 'done' : index === selectedIndex ? 'current' : 'ahead'}
+    {@const state =
+      index < selectedIndex
+        ? item.completed === false
+          ? 'pending'
+          : 'done'
+        : index === selectedIndex
+          ? 'current'
+          : 'ahead'}
     <li
       class="steps__item steps__item--{state}"
       class:steps__item--reached={index <= selectedIndex}

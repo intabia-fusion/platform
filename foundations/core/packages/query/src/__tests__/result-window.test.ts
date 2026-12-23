@@ -219,14 +219,13 @@ describe('limited and sorted results', () => {
     expect(q.total()).toBe(3)
   })
 
-  it('leaves total stale when a document outside the window is removed', async () => {
-    // TxRemoveDoc has no attributes, so a doc the result never held can't be query-tested -
-    // handleDocRemove just adjusts total. Refresh self-corrects it; not ideal, but pinned.
-    const { liveQuery, factory } = await getClient()
+  it('updates total when a document outside the window is removed', async () => {
+    const { liveQuery, factory, storage } = await getClient()
     const ids: Array<Ref<TestProject>> = []
     for (const n of ['o-a', 'o-b', 'o-c']) {
       ids.push(await createProject(factory, n))
     }
+    const outsider = await createProject(factory, 'outsider')
     const q = await subscribe<TestProject>(
       liveQuery,
       test.class.TestProject,
@@ -234,11 +233,84 @@ describe('limited and sorted results', () => {
       { sort: { prjName: SortingOrder.Ascending }, limit: 2, total: true }
     )
     expect(q.total()).toBe(3)
+    const findAll = jest.spyOn(storage, 'findAll')
+
+    await factory.removeDoc(test.class.TestProject, core.space.Model, outsider)
+    await settle()
+    expect(q.total()).toBe(3)
+    expect(findAll).toHaveBeenCalledTimes(1)
 
     await factory.removeDoc(test.class.TestProject, core.space.Model, ids[2])
     await settle()
 
     expect(sortedNames(q.last())).toEqual(['o-a', 'o-b'])
+    expect(q.total()).toBe(2)
+    expect(findAll).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['unrelated removal first', false, false, 4],
+    ['unrelated removal last', true, false, 4],
+    ['matching removal first', false, true, 3],
+    ['matching removal last', true, true, 3]
+  ])('counts a batch with %s', async (_label, createFirst, removeMatching, expectedTotal) => {
+    const { liveQuery, factory, storage } = await getClient()
+    const ids: Array<Ref<TestProject>> = []
+    for (const name of ['q-a', 'q-b', 'q-c']) ids.push(await createProject(factory, name))
+    const outsider = await createProject(factory, 'outsider')
+    const q = await subscribe<TestProject>(
+      liveQuery,
+      test.class.TestProject,
+      { prjName: { $like: 'q-%' } },
+      { sort: { prjName: SortingOrder.Ascending }, limit: 2, total: true }
+    )
     expect(q.total()).toBe(3)
+    const txes: Tx[] = []
+    storage.notify = (...tx) => {
+      txes.push(...tx)
+    }
+    const remove = async (): Promise<void> => {
+      await factory.removeDoc(test.class.TestProject, core.space.Model, removeMatching ? ids[2] : outsider)
+    }
+    if (createFirst) await createProject(factory, 'q-z')
+    await remove()
+    if (!createFirst) await createProject(factory, 'q-z')
+    await liveQuery.tx(...txes)
+
+    expect(sortedNames(q.last())).toEqual(['q-a', 'q-b'])
+    expect(q.total()).toBe(expectedTotal)
+  })
+
+  it('refreshes once after multiple removals in a batch', async () => {
+    const { liveQuery, factory, storage } = await getClient()
+    const ids: Array<Ref<TestProject>> = []
+    for (const name of ['batch-a', 'batch-b', 'batch-c', 'batch-d']) {
+      ids.push(await createProject(factory, name))
+    }
+    const callback = jest.fn()
+    await new Promise((resolve) => {
+      liveQuery.query(
+        test.class.TestProject,
+        { prjName: { $like: 'batch-%' } },
+        (result) => {
+          callback(result)
+          resolve(null)
+        },
+        { sort: { prjName: SortingOrder.Ascending }, limit: 2, total: true }
+      )
+    })
+    callback.mockClear()
+    const findAll = jest.spyOn(storage, 'findAll')
+    const txes: Tx[] = []
+    storage.notify = (...tx) => {
+      txes.push(...tx)
+    }
+    await factory.removeDoc(test.class.TestProject, core.space.Model, ids[2])
+    await factory.removeDoc(test.class.TestProject, core.space.Model, ids[3])
+    await liveQuery.tx(...txes)
+
+    expect(findAll).toHaveBeenCalledTimes(1)
+    expect(callback).toHaveBeenCalledTimes(1)
+    expect(callback.mock.calls[0][0].total).toBe(2)
   })
 })

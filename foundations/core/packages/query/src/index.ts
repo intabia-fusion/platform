@@ -97,6 +97,9 @@ export interface RefreshConnectStats {
 class TxCache {
   readonly docs = new Map<string, Doc>()
   readonly found = new Map<string, Doc[]>()
+  readonly refreshQueries = new Set<Query>()
+
+  constructor (readonly deferRefresh = false) {}
 }
 
 /**
@@ -1567,13 +1570,13 @@ export class LiveQuery implements WithTx, Client {
           await this.handleDocAddLookup(q, tx)
           continue
         }
-        await this.handleDocRemove(q, tx)
+        await this.handleDocRemove(q, tx, docCache)
       }
     }
     return {}
   }
 
-  private async handleDocRemove (q: Query, tx: TxRemoveDoc<Doc>): Promise<void> {
+  private async handleDocRemove (q: Query, tx: TxRemoveDoc<Doc>, docCache: TxCache): Promise<void> {
     const h = this.client.getHierarchy()
     // A mixin query holds docs of any base class; the removal names only that base class.
     if (
@@ -1588,7 +1591,8 @@ export class LiveQuery implements WithTx, Client {
       const index = q.result.getDocs().find((p) => p._id === tx.objectId)
       if (index !== undefined) {
         if (q.options?.limit !== undefined && q.options.limit === q.result.length && q.query._id !== tx.objectId) {
-          await this.refresh(q)
+          if (docCache.deferRefresh) docCache.refreshQueries.add(q)
+          else await this.refresh(q)
           return
         }
         q.result.delete(index._id)
@@ -1598,6 +1602,10 @@ export class LiveQuery implements WithTx, Client {
           q.total--
         }
         await this.callback(q, true)
+      } else if (q.options?.limit !== undefined && q.options.total === true && q.total > q.result.length) {
+        if (docCache.deferRefresh) docCache.refreshQueries.add(q)
+        else await this.refresh(q)
+        return
       }
     }
     await this.handleDocRemoveLookup(q, tx)
@@ -1709,7 +1717,7 @@ export class LiveQuery implements WithTx, Client {
 
   async tx (...txes: Tx[]): Promise<TxResult[]> {
     const result: TxResult[] = []
-    const docCache = new TxCache()
+    const docCache = new TxCache(txes.length > 1)
     for (const tx of txes) {
       if (tx._class === core.class.TxWorkspaceEvent) {
         const evt = tx as TxWorkspaceEvent
@@ -1718,6 +1726,8 @@ export class LiveQuery implements WithTx, Client {
       }
       result.push(await this._tx(tx, docCache))
     }
+
+    for (const q of docCache.refreshQueries) await this.refresh(q)
 
     if (this.queriesToUpdate.size > 0) {
       const copy = new Map(this.queriesToUpdate)

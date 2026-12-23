@@ -176,3 +176,19 @@ describe('occurrencePin', () => {
     expect(occurrencePin(undefined)).toBeUndefined()
   })
 })
+
+it('expands all-day meetings on UTC calendar dates across DST', () => {
+  const start = Date.parse('2026-03-05T00:00:00Z')
+  const master = series({
+    date: start,
+    dueDate: start + day - 1,
+    allDay: true,
+    timeZone: 'America/New_York',
+    rules: [{ freq: 'WEEKLY', byDay: ['TH'] }]
+  })
+  expect(meetingOccurrences(master, start, Date.parse('2026-03-20T00:00:00Z'))).toEqual([
+    start,
+    Date.parse('2026-03-12T00:00:00Z'),
+    Date.parse('2026-03-19T00:00:00Z')
+  ])
+})

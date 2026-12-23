@@ -377,7 +377,7 @@ export function meetingOccurrences (
   for (const rule of rec.rules ?? []) {
     // generateRecurringValues treats `to` as inclusive; the half-open range keeps `resolveOccurrence`
     // from reporting an occurrence that starts exactly at the far edge of the lookahead.
-    for (const value of generateRecurringValues(rule, master.date, from, to, master.timeZone)) {
+    for (const value of generateRecurringValues(rule, master.date, from, to, master.allDay ? 'UTC' : master.timeZone)) {
       if (value < to) values.add(value)
     }
   }

@@ -240,7 +240,6 @@
       return
     }
     if (firstName.trim() === '' || lastName.trim() === '') {
-      error = 'Please enter your first and last name'
       return
     }
     if (joining) return
@@ -453,6 +452,7 @@
     caption={$loginTheme.name === 'intabia' ? love.string.GuestJoinTitle : undefined}
     splitLayout
     combinedConsent
+    requireLastName
     handleProceed={async (f, l) => {
       firstName = f ?? ''
       lastName = l ?? ''

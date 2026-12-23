@@ -19,6 +19,8 @@ export interface StepsItem<Id extends string = string> {
   id: Id
   label: IntlString
   labelParams?: Record<string, any>
+  /** A previous step is marked complete by default; false keeps its marker unchecked. */
+  completed?: boolean
 }
 
 /** Progress of a multi-step flow: the steps before the current one are done, the ones after it are ahead. */

@@ -22,6 +22,13 @@ import { meetingOccurrences, type OccurrenceOverride } from '@hcengineering/love
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 
+export function repeatEveryUnit (msec: number): { unit: 'day' | 'week' | 'month', count: number } {
+  if (msec >= 30 * DAY_MS && msec % (30 * DAY_MS) === 0) return { unit: 'month', count: msec / (30 * DAY_MS) }
+  if (msec >= 7 * DAY_MS && msec % (7 * DAY_MS) === 0) return { unit: 'week', count: msec / (7 * DAY_MS) }
+  // Anything shorter than a day keeps the day as the unit: it is the smallest period the form has.
+  return { unit: 'day', count: msec >= DAY_MS && msec % DAY_MS === 0 ? msec / DAY_MS : 1 }
+}
+
 /** The period of a rule in milliseconds, something the editor can show as a number and a unit. */
 export function ruleToPeriod (rule: RecurringRule | undefined): number {
   if (rule === undefined) return 7 * DAY_MS

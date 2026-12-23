@@ -105,6 +105,7 @@ export function registerGuestTests (): void {
 
       try {
         await guest.addInitScript(() => {
+          localStorage.setItem('lang', 'en')
           const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
           const mediaWindow = window as Window & { guestMediaRequests?: number }
           mediaWindow.guestMediaRequests = 0
@@ -194,6 +195,12 @@ export function registerGuestTests (): void {
           await expect(link).toHaveAttribute('target', '_blank')
         }
         await consent.check()
+        await first.fill(' ')
+        await expect(joinBtn).toBeDisabled()
+        await first.fill('Guest')
+        await last.fill(' ')
+        await expect(joinBtn).toBeDisabled()
+        await last.fill('Tester')
         await expect(joinBtn).toBeEnabled({ timeout: 10000 })
         await consent.uncheck()
         await expect(joinBtn).toBeDisabled()

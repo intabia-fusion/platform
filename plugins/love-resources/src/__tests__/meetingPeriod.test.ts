@@ -22,12 +22,17 @@ import {
   periodRules,
   retimedRules,
   ruleToPeriod,
+  repeatEveryUnit,
   seriesNextOccurrence
 } from '../period'
 
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
 const MONTH = 30 * DAY
+
+it('formats a three-week interval as three weeks', () => {
+  expect(repeatEveryUnit(1814400000)).toEqual({ unit: 'week', count: 3 })
+})
 
 it('formats durations without losing minutes and accepts inclusive all-day ends', () => {
   expect(durationUnit(90 * 60 * 1000)).toEqual({ unit: 'minutes', count: 90 })

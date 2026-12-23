@@ -23,6 +23,7 @@ import calendar, {
   AccessLevel,
   generateEventId,
   getPrimaryCalendar,
+  saveUTC,
   type Calendar,
   type Event,
   type ReccuringEvent,
@@ -130,6 +131,20 @@ export function scheduleEnd (startDate: number | undefined, duration?: number, a
   if (startDate === undefined) return undefined
   if (duration !== undefined) return startDate + duration
   return allDay ? new Date(startDate).setHours(23, 59, 59, 999) : startDate + 60 * 60 * 1000
+}
+
+export function localScheduleDate (date: number, allDay: boolean): number {
+  if (!allDay) return date
+  const value = new Date(date)
+  return new Date(
+    value.getUTCFullYear(),
+    value.getUTCMonth(),
+    value.getUTCDate(),
+    value.getUTCHours(),
+    value.getUTCMinutes(),
+    value.getUTCSeconds(),
+    value.getUTCMilliseconds()
+  ).getTime()
 }
 
 export function defaultMeetingStart (day: number, now: number): number {
@@ -334,12 +349,14 @@ async function createMeetingEvent (
   const members = input.members.includes(ctx.me) ? input.members : [ctx.me, ...input.members]
   const participants = await participantsOf(client, members)
   const eventId = generateEventId()
-  const dueDate = input.startDate + input.duration
+  const date = allDay ? saveUTC(input.startDate) : input.startDate
+  const end = input.startDate + input.duration
+  const dueDate = allDay ? saveUTC(end) : end
 
   const common = {
     calendar: eventCalendar,
     eventId,
-    date: input.startDate,
+    date,
     dueDate,
     title: input.name,
     description:
@@ -369,7 +386,7 @@ async function createMeetingEvent (
         rules,
         rdate: [],
         exdate: [],
-        originalStartTime: input.startDate
+        originalStartTime: date
       },
       eventRef as Ref<ReccuringEvent>
     )
@@ -780,10 +797,11 @@ export async function updatePermanentMeetingWithSchedule (
       }
       // The schedule is rewritten only when the caller moved it: a rename leaves the date alone.
       if (input.startDate !== undefined || input.duration !== undefined) {
-        const date = input.startDate ?? event.date
-        const length = input.duration ?? event.dueDate - event.date
-        update.date = date
-        update.dueDate = date + length
+        const start = input.startDate ?? localScheduleDate(event.date, event.allDay)
+        const length =
+          input.duration ?? localScheduleDate(event.dueDate, event.allDay) - localScheduleDate(event.date, event.allDay)
+        update.date = allDay ? saveUTC(start) : start
+        update.dueDate = allDay ? saveUTC(start + length) : start + length
       }
       if (input.rules !== undefined) {
         update.rules = input.rules
@@ -795,11 +813,21 @@ export async function updatePermanentMeetingWithSchedule (
           input.period === object.repeatEvery || (rule !== undefined && input.period === ruleToPeriod(rule))
         // `retimedRules` keeps the end condition of the old rule, so a series that ended stays ended.
         if (!unchanged) {
-          update.rules = retimedRules(input.startDate ?? event.date, input.period, rule)
-        } else if (rule !== undefined && input.startDate !== undefined && input.startDate !== event.date) {
+          update.rules = retimedRules(
+            input.startDate ?? localScheduleDate(event.date, event.allDay),
+            input.period,
+            rule
+          )
+        } else if (
+          rule !== undefined &&
+          input.startDate !== undefined &&
+          input.startDate !== localScheduleDate(event.date, event.allDay)
+        ) {
           // Same period, another day: the weekday or day-of-month anchor follows the move.
           const rules = (event as ReccuringEvent).rules
-          const moved = rules.map((item) => movedRule(item, event.date, input.startDate ?? event.date))
+          const moved = rules.map((item) =>
+            movedRule(item, localScheduleDate(event.date, event.allDay), input.startDate ?? event.date)
+          )
           if (moved.some((item) => item !== undefined)) {
             update.rules = rules.map((item, index) => moved[index] ?? item)
           }

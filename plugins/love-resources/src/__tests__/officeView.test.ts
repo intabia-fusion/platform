@@ -13,7 +13,22 @@
 // limitations under the License.
 //
 
-import { officeDocumentLocation, officeViewOf } from '../officeView'
+import love from '../plugin'
+import { officeDocumentLocation, officeViewOf, normalizeMeetingColumns } from '../officeView'
+
+it('uses the meeting schedule presenter for saved and newly selected lookup columns', () => {
+  const viewlet = { _id: love.viewlet.TablePermanentMeetings }
+  const expected = {
+    key: '$lookup.event',
+    label: love.string.MeetingScheduleSection,
+    presenter: love.component.PermanentMeetingSchedulePresenter
+  }
+  expect(normalizeMeetingColumns(['name', '$lookup.event'], viewlet)).toEqual(['name', expected])
+  expect(normalizeMeetingColumns([{ key: '$lookup.event' }], viewlet)).toEqual([expected])
+  expect(normalizeMeetingColumns(['$lookup.event'], { _id: love.viewlet.TableMeetingMinutes })).toEqual([
+    '$lookup.event'
+  ])
+})
 
 describe('officeViewOf', () => {
   it('opens meetings for the root and old meeting links', () => {

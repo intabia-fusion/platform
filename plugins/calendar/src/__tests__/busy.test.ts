@@ -66,3 +66,17 @@ it('expands a recurring busy slot in the event time zone', () => {
     }
   ])
 })
+
+it('expands all-day busy slots on UTC calendar dates across DST', () => {
+  const start = Date.parse('2026-03-05T00:00:00Z')
+  const busy = slot(start, start + 24 * hour - 1, {
+    allDay: true,
+    rules: [{ freq: 'WEEKLY', byDay: ['TH'] }],
+    timeZone: 'America/New_York'
+  })
+  expect(
+    getBusyIntervals([busy], start, Date.parse('2026-03-20T00:00:00Z'))
+      .get(person)
+      ?.map((it) => it.date)
+  ).toEqual([start, Date.parse('2026-03-12T00:00:00Z'), Date.parse('2026-03-19T00:00:00Z')])
+})

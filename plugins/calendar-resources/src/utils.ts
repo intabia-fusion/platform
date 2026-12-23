@@ -12,7 +12,6 @@ import {
   type DocumentUpdate,
   type IdMap,
   type Ref,
-  type Timestamp,
   getCurrentAccount,
   toIdMap
 } from '@hcengineering/core'
@@ -26,18 +25,7 @@ import login from '@hcengineering/login'
 import { getClient as getAccountClientRaw, type AccountClient } from '@hcengineering/account-client'
 import CalDavAccess from './components/CalDavAccess.svelte'
 
-export function saveUTC (date: Timestamp): Timestamp {
-  const utcdate = new Date(date)
-  return Date.UTC(
-    utcdate.getFullYear(),
-    utcdate.getMonth(),
-    utcdate.getDate(),
-    utcdate.getHours(),
-    utcdate.getMinutes(),
-    utcdate.getSeconds(),
-    utcdate.getMilliseconds()
-  )
-}
+export { saveUTC } from '@hcengineering/calendar'
 
 export function hidePrivateEvents (events: Event[], calendars: IdMap<Calendar>, allowMe: boolean = true): Event[] {
   const res: Event[] = []

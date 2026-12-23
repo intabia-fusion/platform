@@ -15,6 +15,19 @@ import calendar, {
   RsvpSummary
 } from '.'
 
+export function saveUTC (date: Timestamp): Timestamp {
+  const utcdate = new Date(date)
+  return Date.UTC(
+    utcdate.getFullYear(),
+    utcdate.getMonth(),
+    utcdate.getDate(),
+    utcdate.getHours(),
+    utcdate.getMinutes(),
+    utcdate.getSeconds(),
+    utcdate.getMilliseconds()
+  )
+}
+
 function getInstance (event: ReccuringEvent, date: Timestamp): ReccuringInstance {
   const diff = event.dueDate - event.date
   return {
@@ -420,7 +433,7 @@ function getReccuringEventInstances (
 ): ReccuringInstance[] {
   let res: ReccuringInstance[] = []
   for (const rule of event.rules ?? []) {
-    const values = generateRecurringValues(rule, event.date, from, to, event.timeZone)
+    const values = generateRecurringValues(rule, event.date, from, to, event.allDay ? 'UTC' : event.timeZone)
     for (const val of values) {
       const instance = getInstance(event, val)
       res.push(instance)
@@ -620,7 +633,7 @@ function getSlotOccurrences (slot: BusySlot, from: Timestamp, to: Timestamp): Ti
   // A slot starting before `from` may still be running inside the window.
   const start = from - duration
   for (const rule of slot.rules ?? []) {
-    for (const value of generateRecurringValues(rule, slot.date, start, to, slot.timeZone)) {
+    for (const value of generateRecurringValues(rule, slot.date, start, to, slot.allDay ? 'UTC' : slot.timeZone)) {
       values.add(value)
     }
   }

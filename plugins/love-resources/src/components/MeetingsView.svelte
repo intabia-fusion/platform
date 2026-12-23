@@ -23,6 +23,7 @@
   import lovePlugin from '../plugin'
   import CreatePermanentMeetingPopup from './CreatePermanentMeetingPopup.svelte'
   import MeetingViewSelector from './MeetingViewSelector.svelte'
+  import { normalizeMeetingColumns } from '../officeView'
 
   const calendarViewlet = 'calendar:viewlet:Calendar' as Ref<ViewletDescriptor>
   const me = getCurrentAccount().uuid
@@ -107,5 +108,6 @@
     bind:viewOptions
     beforeTitle={MeetingViewSelector}
     beforeTitleProps={{ onSelect: selectView }}
+    normalizeConfig={normalizeMeetingColumns}
   />
 {/if}

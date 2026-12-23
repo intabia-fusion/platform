@@ -16,6 +16,15 @@
 import type { RecurringRule } from '@hcengineering/calendar'
 import type { SetPosRules } from './types'
 
+export function sortRecurrenceWeekdays (days: string[], firstDay: number): string[] {
+  const weekdays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+  return [...days].sort((a, b) => {
+    const aIndex = weekdays.indexOf(a.slice(-2))
+    const bIndex = weekdays.indexOf(b.slice(-2))
+    return ((aIndex - firstDay + 7) % 7) - ((bIndex - firstDay + 7) % 7)
+  })
+}
+
 export function updateRecurrenceSelectors (
   rule: RecurringRule,
   selectors: {

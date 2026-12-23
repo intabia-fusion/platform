@@ -62,6 +62,25 @@ describe('ui-kit WizardDialog', () => {
     target.remove()
   })
 
+  it('does not mark an invalid previous step complete', async () => {
+    const steps = [{ ...STEPS[0], completed: false }, ...STEPS.slice(1)]
+    const { root, component } = mount({ steps, selectableSteps: true })
+    const schedule = root.querySelectorAll('.steps__button')[1] as HTMLButtonElement
+    schedule.click()
+    await tick()
+    expect(root.querySelector('.steps__item')?.classList.contains('steps__item--done')).toBe(false)
+    component.$set({
+      props: {
+        label: getEmbeddedLabel('Import'),
+        steps: [{ ...STEPS[0], completed: true }, ...STEPS.slice(1)],
+        selectableSteps: true,
+        selected: 'review'
+      }
+    })
+    await tick()
+    expect(root.querySelector('.steps__item')?.classList.contains('steps__item--done')).toBe(true)
+  })
+
   it('starts on the first step: steps aside, Back disabled, Next, no cancel', () => {
     const { root } = mount()
     expect(root.classList.contains('dialog--x-large')).toBe(true)
