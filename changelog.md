@@ -2,6 +2,15 @@
 
 Changelog.
 
+## [Unreleased]
+
+* 🐛 BUG FIXES: · FUSIO-1307: Fix meeting schedules, lists, guest entry and filters ([#719](https://github.com/intabia-fusion/platform/pull/719))
+* QA scope ([#719](https://github.com/intabia-fusion/platform/pull/719)):
+  * Scheduling and calendar: weekday order and weekly recurrence interval (FUSIO-1994, FUSIO-1995), No schedule and Manual settings, opening settings from the list and the Schedule button on the meeting card, and closing settings by clicking outside (FUSIO-2007), all-day recurrence on the correct day across daylight saving changes (FUSIO-2021), schedule column without duplicate meetings (FUSIO-2025).
+  * Meeting lists and operation: result totals after creation and deletion, including LiveQuery totals and Show more (FUSIO-2003), duplicate employees across office floors (FUSIO-2015), incomplete General step (FUSIO-2016), readable +more count in dark theme (FUSIO-2018), presence cleanup after deletion (FUSIO-2022), one Join meeting button for an active meeting and joining after rescheduling (FUSIO-2030).
+  * Guest entry: block joining with an incomplete name (FUSIO-2027) and require a surname and localize its validation message (FUSIO-2028).
+  * Filters: correct Archived values (FUSIO-2023), unavailable Private values shown as N/A (FUSIO-2024), and remove Room from meeting filters (FUSIO-2032).
+
 ## [0.8.88] - 2026-12-21
 
 * 🚀 FEATURES: · FUSIO-1307: Improve meeting scheduling, calendar views and guest entry, including camera preview and consolidated consent ([#715](https://github.com/hcengineering/platform/issues/715)) · FUSIO-1867: Add sign-in and registration with VK ID and Yandex ID ([#713](https://github.com/hcengineering/platform/issues/713)) · FUSIO-649: Allow users to create or reset a password using an email code ([#708](https://github.com/hcengineering/platform/issues/708)) · FUSIO-2013: Show workspace owners recent webhook requests that did not match a rule ([#717](https://github.com/hcengineering/platform/issues/717)) · FUSIO-1978: Record account access operations and show their history in the admin panel ([#712](https://github.com/hcengineering/platform/issues/712))
