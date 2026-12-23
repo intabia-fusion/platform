@@ -144,6 +144,7 @@ test.describe('registration test', () => {
     })
 
     test('recovery locks the pending email and allows correcting it after sending', async ({ page }) => {
+      await page.clock.install()
       const pending = Promise.withResolvers<undefined>()
       const addresses: string[] = []
       await page.route(/\/_account\/?$/, async (route) => {
@@ -173,7 +174,11 @@ test.describe('registration test', () => {
       await expect(address).toHaveValue('typo@example.com')
       await expect(send).toBeDisabled()
       await page.getByRole('button', { name: 'Enter code', exact: true }).click()
-      await expect(page.getByRole('button', { name: 'Resend code', exact: true })).toBeDisabled()
+      const resend = page.getByRole('button', { name: 'Resend code', exact: true })
+      const countdown = page.getByText(/^Resend available in/)
+      await expect(resend).toBeDisabled()
+      await expect(countdown).toBeVisible()
+      await expect(countdown).toHaveText(/^Resend available in\s+\d{2}:[0-5]\d$/)
       await change.click()
       await address.fill('correct@example.com')
       await send.click()
@@ -181,6 +186,12 @@ test.describe('registration test', () => {
       await address.fill('TYPO@example.com')
       await expect(send).toBeDisabled()
       expect(addresses).toEqual(['typo@example.com', 'correct@example.com'])
+      await page.getByRole('button', { name: 'Enter code', exact: true }).click()
+      await expect(countdown).toBeVisible()
+      await expect(countdown).toHaveText(/^Resend available in\s+\d{2}:[0-5]\d$/)
+      await page.clock.fastForward(61_000)
+      await expect(countdown).toHaveCount(0)
+      await expect(resend).toBeEnabled()
     })
 
     for (const [path, requestMethod] of [
