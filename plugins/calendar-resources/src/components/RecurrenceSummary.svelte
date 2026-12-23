@@ -20,8 +20,9 @@
 <script lang="ts">
   import type { RecurringRule } from '@hcengineering/calendar'
   import type { IntlString } from '@hcengineering/platform'
-  import { getFormattedDate, Label } from '@hcengineering/ui'
+  import { deviceOptionsStore as deviceInfo, getFormattedDate, Label } from '@hcengineering/ui'
   import calendar from '../plugin'
+  import { sortRecurrenceWeekdays } from '../recurrenceSelectors'
 
   export let rules: RecurringRule[] = []
   export let startDate: number | undefined = undefined
@@ -48,7 +49,7 @@
   $: freq = FREQ_LABEL[rule?.freq ?? ''] ?? calendar.string.Day
   // `byDay` also carries the "second Tuesday" form (`2TU`) in monthly rules - only the two-letter
   // tail is a weekday, the position is printed separately by `bySetPos`.
-  $: days = (rule?.byDay ?? [])
+  $: days = sortRecurrenceWeekdays(rule?.byDay ?? [], $deviceInfo.firstDayOfWeek)
     .map((it) => WEEKDAY_LABEL[it.slice(-2)])
     .filter((it): it is IntlString => it !== undefined)
   $: endDate = rule?.endDate !== undefined ? getFormattedDate(rule.endDate) : undefined

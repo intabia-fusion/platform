@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import calendar, { type Calendar, type Event } from '@hcengineering/calendar'
+import calendar, { saveUTC, type Calendar, type Event } from '@hcengineering/calendar'
 import core, {
   type AccountUuid,
   type MarkupBlobRef,
@@ -24,6 +24,7 @@ import core, {
 } from '@hcengineering/core'
 import love, {
   defaultMeetingAccess,
+  meetingOccurrences,
   descriptionMarkup,
   RoomType,
   type PermanentMeeting,
@@ -34,6 +35,7 @@ import {
   createPermanentMeeting,
   defaultMeetingStart,
   isScheduleComplete,
+  localScheduleDate,
   scheduleEnd,
   upcomingMeetingSlots,
   retryMeetingSave,
@@ -66,6 +68,12 @@ it('defaults the end to one hour after the selected start', () => {
   expect(scheduleEnd(startDate, 2 * HOUR)).toBe(startDate + 2 * HOUR)
   expect(scheduleEnd(startDate, undefined, true)).toBe(new Date(startDate).setHours(23, 59, 59, 999))
   expect(scheduleEnd(startDate, 2 * HOUR, true)).toBe(startDate + 2 * HOUR)
+})
+
+it('round trips all-day dates and leaves timed dates unchanged', () => {
+  const date = new Date(2026, 0, 15, 23, 59, 59, 999).getTime()
+  expect(localScheduleDate(saveUTC(date), true)).toBe(date)
+  expect(localScheduleDate(date, false)).toBe(date)
 })
 
 it('rounds the suggested start up after fifteen minutes', () => {
@@ -222,6 +230,21 @@ function find (calls: Recorded[], method: string): Recorded[] {
 }
 
 describe('createPermanentMeetingWithSchedule', () => {
+  it.each([undefined, WEEK])('stores all-day dates in UTC for period %s', async (period) => {
+    const { client, calls } = createFakeClient()
+    const start = new Date(2026, 0, 15).getTime()
+    const end = new Date(2026, 0, 15, 23, 59, 59, 999).getTime()
+    await createPermanentMeetingWithSchedule(
+      client,
+      input({ startDate: start, duration: end - start, allDay: true, period }),
+      createContext()
+    )
+    const event = find(calls, 'addCollection')[0].args[5]
+    expect(event.date).toBe(Date.UTC(2026, 0, 15))
+    expect(event.dueDate).toBe(Date.UTC(2026, 0, 15, 23, 59, 59, 999))
+    if (period !== undefined) expect(event.originalStartTime).toBe(event.date)
+  })
+
   it('creates no calendar reminder when reminders are disabled', async () => {
     const { client, calls } = createFakeClient()
     await createPermanentMeetingWithSchedule(client, input({ reminderBefore: 0 }), createContext())
@@ -236,7 +259,7 @@ describe('createPermanentMeetingWithSchedule', () => {
       input({ allDay: true, duration: end - startDate }),
       createContext()
     )
-    expect(find(calls, 'addCollection')[0].args[5].dueDate).toBe(end)
+    expect(find(calls, 'addCollection')[0].args[5].dueDate).toBe(saveUTC(end))
   })
 
   it('rejects an incomplete calendar schedule before writing', async () => {
@@ -541,6 +564,63 @@ describe('withOwners', () => {
 })
 
 describe('updatePermanentMeetingWithSchedule', () => {
+  it.each([undefined, WEEK])('updates all-day dates in UTC for period %s', async (period) => {
+    const master = {
+      _id: 'event:1',
+      _class: period === undefined ? calendar.class.Event : calendar.class.ReccuringEvent,
+      space,
+      date: Date.UTC(2026, 0, 15),
+      dueDate: Date.UTC(2026, 0, 15, 23, 59, 59, 999),
+      allDay: true
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Meeting',
+      event: master._id,
+      repeatEvery: period
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+    const start = new Date(2026, 0, 16).getTime()
+    const end = new Date(2026, 0, 16, 23, 59, 59, 999).getTime()
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: start, duration: end - start, allDay: true, period }),
+      createContext()
+    )
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)?.args[1]
+    expect(update.date).toBe(Date.UTC(2026, 0, 16))
+    expect(update.dueDate).toBe(Date.UTC(2026, 0, 16, 23, 59, 59, 999))
+  })
+
+  it('moves the weekday of an all-day series using the displayed day', async () => {
+    const master = {
+      _id: 'event:1',
+      _class: calendar.class.ReccuringEvent,
+      space,
+      date: Date.UTC(2026, 0, 15),
+      dueDate: Date.UTC(2026, 0, 15, 23, 59, 59, 999),
+      allDay: true,
+      rules: [{ freq: 'WEEKLY', interval: 1, byDay: ['TH'] }]
+    }
+    const meeting = {
+      _id: meetingId,
+      name: 'Meeting',
+      event: master._id,
+      repeatEvery: WEEK
+    } as unknown as PermanentMeeting
+    const { client, calls } = createFakeClient({ events: [master] })
+    const start = new Date(2026, 0, 16).getTime()
+    await updatePermanentMeetingWithSchedule(
+      client,
+      meeting,
+      input({ startDate: start, duration: 24 * HOUR - 1, allDay: true }),
+      createContext()
+    )
+    const update = calls.find((it) => it.method === 'update' && it.args[0] === master)?.args[1]
+    expect(update.rules[0].byDay).toEqual(['FR'])
+  })
+
   it('keeps the final day when an all-day meeting is rescheduled', async () => {
     const master = {
       _id: 'event:1',
@@ -564,7 +644,7 @@ describe('updatePermanentMeetingWithSchedule', () => {
       createContext()
     )
     const update = calls.find((it) => it.method === 'update' && it.args[0] === master)
-    expect(update?.args[1].dueDate).toBe(end)
+    expect(update?.args[1].dueDate).toBe(saveUTC(end))
   })
 
   it('keeps the original and removes a replacement when its link fails', async () => {
@@ -1652,4 +1732,22 @@ describe('retry after incomplete creation', () => {
 
     expect(await retryMeetingSave(client, meetingId, input({ calendar: false }), createContext())).toBe('created')
   })
+})
+
+it('stores a Thursday all-day meeting as Thursday in its New York calendar', async () => {
+  const { client, calls } = createFakeClient()
+  const start = new Date(2026, 0, 15).getTime()
+  const end = new Date(2026, 0, 15, 23, 59, 59, 999).getTime()
+  await createPermanentMeetingWithSchedule(
+    client,
+    input({ startDate: start, duration: end - start, allDay: true, period: WEEK, timeZone: 'America/New_York' }),
+    { ...createContext(), timeZone: 'America/New_York' }
+  )
+  const event = find(calls, 'addCollection')[0].args[5] as Event
+  expect(event.date).toBe(Date.UTC(2026, 0, 15))
+  expect(event.timeZone).toBe('America/New_York')
+  expect(meetingOccurrences(event, Date.UTC(2026, 0, 15), Date.UTC(2026, 0, 23))).toEqual([
+    Date.UTC(2026, 0, 15),
+    Date.UTC(2026, 0, 22)
+  ])
 })

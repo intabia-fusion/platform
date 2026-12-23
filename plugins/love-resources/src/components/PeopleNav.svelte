@@ -28,7 +28,9 @@
   let persons = new Map<Ref<Person>, Person>()
   $: offices = $rooms.filter((room): room is Office => isOffice(room) && room.person !== null && !isServiceRoom(room))
   $: void loadPersons(offices)
-  $: filteredOffices = offices.filter((office) => {
+  $: uniqueOffices = [...new Map(offices.map((office) => [office.person, office])).values()]
+  $: selectedPerson = offices.find((office) => office._id === $location.path[4])?.person
+  $: filteredOffices = uniqueOffices.filter((office) => {
     const person = office.person !== null ? persons.get(office.person) : undefined
     return person !== undefined && formatName(person.name).toLowerCase().includes(search)
   })
@@ -70,7 +72,7 @@
             iconSize="x-small"
             iconProps={{ person, name: person.name, showStatus: true }}
             type="type-object"
-            selected={$officeView === 'person' && $location.path[4] === office._id}
+            selected={$officeView === 'person' && selectedPerson === office.person}
             on:click={() => {
               open(office)
             }}

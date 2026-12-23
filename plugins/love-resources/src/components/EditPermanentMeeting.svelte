@@ -29,7 +29,7 @@
   import love from '../plugin'
   import { isPermanentMeetingCreator } from '../permissions'
   import { meetingSchedulePosition } from '../officeView'
-  import { joinMeeting, joinMeetingBySession, leaveMeeting } from '../meetings'
+  import { joinMeetingBySession, leaveMeeting } from '../meetings'
   import { currentMeetingMinutes } from '../stores'
   import { lkSessionConnected } from '../liveKitClient'
   import { getEventMeetingLink, notifyCopied, videoVisible } from '../utils'
@@ -145,10 +145,16 @@
     }
   }
 
-  // Joining a running session directly: the room is already open, there is nothing to start.
-  function joinLive (): void {
-    if (liveSession === undefined) return
-    void joinMeeting(liveSession)
+  let joining = false
+  async function joinLive (): Promise<void> {
+    if (joining) return
+    joining = true
+    try {
+      // A live session may belong to the old date after a reschedule; the service replaces it.
+      await joinMeetingBySession(live._id, 'meeting')
+    } finally {
+      joining = false
+    }
   }
 
   // The header follows the call: while this meeting is the one being attended, the button
@@ -211,9 +217,6 @@
         data-id="permanent-meeting-leave"
       />
     {:else}
-      {#if liveSession !== undefined}
-        <Button label={love.string.JoinAsParticipant} size="large" kind="secondary" on:click={joinLive} />
-      {/if}
       {#if canEdit && !readonly}
         <div class="meeting-action flex">
           <SplitButton
@@ -255,9 +258,8 @@
         label={liveSession === undefined ? love.string.StartMeeting : love.string.JoinMeeting}
         size="large"
         kind="primary"
-        on:click={() => {
-          void joinMeetingBySession(live._id, 'meeting')
-        }}
+        on:click={joinLive}
+        loading={joining}
         data-id="permanent-meeting-join"
       />
     {/if}

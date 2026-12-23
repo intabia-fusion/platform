@@ -14,22 +14,26 @@
 //
 import core, { generateId, type Class, type Doc, type Ref } from '@hcengineering/core'
 import calendar, { type Event, type ReccuringEvent } from '@hcengineering/calendar'
+import contact, { formatName } from '@hcengineering/contact'
 import { loadServerConfig } from '@hcengineering/api-client'
 import love, {
   MeetingStatus,
   RecordingState,
   TranscriptionState,
   type MeetingMinutes,
+  type Floor,
+  type Office,
   type PermanentMeeting,
   type Room,
   RoomType
 } from '@hcengineering/love'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { PlatformSetting, PlatformURI } from '../utils'
 import {
   dropStaleMeetings,
   closeMeetingContexts,
   loveWindow,
+  openLove,
   getMeetingsUser,
   getPlatformToken,
   getSystemRestClient,
@@ -73,6 +77,31 @@ async function resolveSession (id: string): Promise<{ status: number, body: any 
   return { status: res.status, body: await res.json().catch(() => ({})) }
 }
 
+async function schedulePermanentMeeting (page: Page, id: Ref<PermanentMeeting>, date: number): Promise<Event> {
+  const { client } = await getMeetingsUser()
+  await page.goto(new URL(`/workbench/${MEETINGS_WS}/love/meetings/${id}`, page.url()).toString())
+  await page.locator('.meeting-actions .meeting-action').first().locator('button').first().click()
+  const fields = page.locator('[data-id="meeting-schedule-popup-fields"]')
+  await fields.getByRole('radio', { name: 'Manual', exact: true }).click()
+  await expect
+    .poll(async () => (await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { _id: id }))?.event)
+    .toBeDefined()
+  const meeting = await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { _id: id })
+  if (meeting?.event === undefined) throw new Error('Meeting event was not created')
+  const event = await client.findOne<Event>(calendar.class.Event, { _id: meeting.event })
+  if (event === undefined) throw new Error('Meeting event was not found')
+  await client.updateCollection(
+    event._class,
+    event.space,
+    event._id,
+    event.attachedTo,
+    event.attachedToClass,
+    event.collection,
+    { date, dueDate: date + 60 * 60 * 1000 }
+  )
+  return event
+}
+
 async function setPassword (id: string, password: string | null): Promise<number> {
   const res = await fetch(`${loveEndpoint()}/meetingPassword`, {
     method: 'POST',
@@ -107,6 +136,72 @@ async function pointerFor (id: Ref<PermanentMeeting>): Promise<{ token: string, 
 }
 
 export function registerPermanentMeetingTests (): void {
+  test('FUSIO-2015 shows a person with multiple offices once', async ({ browser }) => {
+    const sys = await getSystemRestClient()
+    const floors = await sys.findAll<Floor>(love.class.Floor, {})
+    const offices = await sys.findAll<Office>(love.class.Office, {})
+    const original = offices.find((office) => office.person !== null && office.floor === love.ids.MainFloor)
+    if (original?.person == null) throw new Error('Assigned office missing')
+    const person = await sys.findOne(contact.class.Person, { _id: original.person })
+    if (person === undefined) throw new Error('Office person missing')
+    const floorId = floors.find((floor) => floor._id !== love.ids.MainFloor)?._id ?? generateId<Floor>()
+    const createdFloor = !floors.some((floor) => floor._id === floorId)
+    const officeId = generateId<Office>()
+    const {
+      name,
+      type,
+      width,
+      height,
+      x,
+      y,
+      language,
+      startWithTranscription,
+      startWithRecording,
+      startPrivate,
+      description
+    } = original
+    if (createdFloor) {
+      await sys.createDoc(love.class.Floor, core.space.Workspace, { name: 'Temporary test floor' }, floorId)
+    }
+    try {
+      await sys.createDoc(
+        love.class.Office,
+        core.space.Workspace,
+        {
+          name,
+          type,
+          width,
+          height,
+          x,
+          y,
+          language,
+          startWithTranscription,
+          startWithRecording,
+          startPrivate,
+          description,
+          person: original.person,
+          floor: floorId
+        },
+        officeId
+      )
+      const ctx = await browser.newContext({ storageState: '.auth/storageSecond.json' })
+      try {
+        const page = await ctx.newPage()
+        await openLove(page)
+        const group = page.locator('.hulyNavGroup-container').filter({ hasText: 'DIRECT MEETINGS' })
+        const personEntry = group
+          .getByText(formatName(person.name, 'true'), { exact: true })
+          .or(group.getByText(formatName(person.name, 'false'), { exact: true }))
+        await expect(personEntry).toHaveCount(1)
+      } finally {
+        await ctx.close()
+      }
+    } finally {
+      await sys.removeDoc(love.class.Office, core.space.Workspace, officeId)
+      if (createdFloor) await sys.removeDoc(love.class.Floor, core.space.Workspace, floorId)
+    }
+  })
+
   test.describe('meeting minutes - permanent meetings', () => {
     test.use({ storageState: PlatformSetting })
 
@@ -306,6 +401,15 @@ export function registerPermanentMeetingTests (): void {
         await expect(page.locator('tr').filter({ hasText: names[3] })).toBeVisible()
         await expect(total).toHaveText(`Total: ${before + 1}`)
         await expect(page.getByText(/of filtered \d+ items/)).toHaveCount(0)
+        const firstRow = await page.locator('tbody tr').first().innerText()
+        const removedName = names.find((name) => !firstRow.includes(name))
+        if (removedName === undefined) throw new Error('No meeting outside the total query window')
+        const { client } = await getMeetingsUser()
+        const removed = await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { name: removedName })
+        if (removed === undefined) throw new Error('Meeting to remove is missing')
+        await client.remove(removed)
+        await expect(page.locator('tr').filter({ hasText: removedName })).toHaveCount(0)
+        await expect(total).toHaveText(`Total: ${before}`)
       } finally {
         await closeMeetingContexts([{ ctx, pages: [page] }])
         await dropStaleMeetings({ permanentMeetingNames: names })
@@ -459,26 +563,21 @@ export function registerPermanentMeetingUiTests (): void {
       }
     })
 
-    test('organizer starts a scheduled meeting early and its button changes', async ({ browser }) => {
-      const name = `Sanity early start ${Date.now()}`
+    test('joining a moved one-off meeting resolves its new session', async ({ browser }) => {
+      const name = `Sanity moved session ${Date.now()}`
       const { ctx, page } = await loveWindow(browser, 'second')
       const { client } = await getMeetingsUser()
-      let observer: typeof page | undefined
+      const sys = await getSystemRestClient()
       try {
         const { _id } = await createPermanentMeeting(name)
-        const url = new URL(`/workbench/${MEETINGS_WS}/love/meetings/${_id}`, page.url()).toString()
-        await page.goto(url)
-        await page.locator('.meeting-actions .meeting-action').first().locator('button').first().click()
-        const fields = page.locator('[data-id="meeting-schedule-popup-fields"]')
-        await fields.getByRole('switch', { name: 'Schedule', exact: true }).click()
-        await expect
-          .poll(async () => (await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { _id }))?.event)
-          .toBeDefined()
-        const meeting = await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { _id })
-        if (meeting?.event === undefined) throw new Error('Meeting event was not created')
-        const event = await client.findOne<Event>(calendar.class.Event, { _id: meeting.event })
-        if (event === undefined) throw new Error('Meeting event was not found')
-        const date = Date.now() + 24 * 60 * 60 * 1000
+        const oldDate = Date.now() + 24 * 60 * 60 * 1000
+        const event = await schedulePermanentMeeting(page, _id, oldDate)
+        const first = await resolveSession(_id)
+        expect(first.status).toBe(200)
+        const oldSession = await sys.findOne<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id })
+        if (oldSession === undefined) throw new Error('First session was not created')
+        await sys.update(oldSession, { status: MeetingStatus.Active })
+        const newDate = oldDate + 2 * 60 * 60 * 1000
         await client.updateCollection(
           event._class,
           event.space,
@@ -486,20 +585,65 @@ export function registerPermanentMeetingUiTests (): void {
           event.attachedTo,
           event.attachedToClass,
           event.collection,
-          {
-            date,
-            dueDate: date + 60 * 60 * 1000
-          }
+          { date: newDate, dueDate: newDate + 60 * 60 * 1000 }
         )
+        await page.keyboard.press('Escape')
+        const join = page.locator('[data-id="permanent-meeting-join"]')
+        await expect(join).toHaveText('Join meeting')
+        const [resolved] = await Promise.all([page.waitForResponse('**/resolveSession'), join.click()])
+        expect(resolved.ok()).toBe(true)
+        const { meetingId } = await resolved.json()
+        expect(meetingId).not.toBe(oldSession._id)
+        await expect
+          .poll(
+            async () => (await sys.findOne<MeetingMinutes>(love.class.MeetingMinutes, { _id: meetingId }))?.occurrence
+          )
+          .toBe(newDate)
+        await expect.poll(() => decodeURIComponent(page.url()), { timeout: 30000 }).toContain(meetingId)
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+        await dropStaleMeetings({ eventTitlePrefixes: [name], permanentMeetingNames: [name] })
+      }
+    })
+
+    test('organizer starts a scheduled meeting early and its button changes', async ({ browser }) => {
+      const name = `Sanity early start ${Date.now()}`
+      const { ctx, page } = await loveWindow(browser, 'second')
+      let observer: typeof page | undefined
+      try {
+        const { _id } = await createPermanentMeeting(name)
+        const url = new URL(`/workbench/${MEETINGS_WS}/love/meetings/${_id}`, page.url()).toString()
+        const date = Date.now() + 24 * 60 * 60 * 1000
+        await schedulePermanentMeeting(page, _id, date)
         await page.keyboard.press('Escape')
         const start = page.locator('[data-id="permanent-meeting-join"]')
         await expect(start).toHaveText('Start meeting')
         observer = await ctx.newPage()
         await observer.goto(url)
-        await start.click()
+        let releaseResolveSession = (): void => {}
+        const resolveSessionHeld = new Promise<void>((resolve) => {
+          releaseResolveSession = resolve
+        })
+        await page.route(
+          '**/resolveSession',
+          async (route) => {
+            await resolveSessionHeld
+            await route.continue()
+          },
+          { times: 1 }
+        )
+        try {
+          const request = page.waitForRequest('**/resolveSession')
+          await start.click()
+          await request
+          await expect(start).toBeDisabled()
+        } finally {
+          releaseResolveSession()
+        }
         await expect(observer.locator('[data-id="permanent-meeting-join"]')).toHaveText('Join meeting', {
           timeout: 30000
         })
+        await expect(observer.getByRole('button', { name: 'Join as participant' })).toHaveCount(0)
         const roomButton = page.locator('.hulyStatusBarButton').filter({ hasText: name }).first()
         await expect(roomButton).toBeVisible({ timeout: 30000 })
         await roomButton.click()
@@ -517,6 +661,8 @@ export function registerPermanentMeetingUiTests (): void {
             async () => (await sys.findAll<MeetingMinutes>(love.class.MeetingMinutes, { meeting: _id }))[0]?.occurrence
           )
           .toBe(date)
+        await observer.locator('[data-id="permanent-meeting-join"]').click()
+        await expect(observer.locator('[data-id="permanent-meeting-leave"]')).toBeVisible({ timeout: 30000 })
       } finally {
         await closeMeetingContexts([{ ctx, pages: observer === undefined ? [page] : [page, observer] }])
         await dropStaleMeetings({ eventTitlePrefixes: [name], permanentMeetingNames: [name] })
@@ -540,29 +686,36 @@ export function registerPermanentMeetingUiTests (): void {
         await dialog.getByRole('radio', { name: 'Quick' }).click()
         await dialog.locator('.quick-slots button').nth(1).click()
         await dialog.getByRole('radio', { name: 'Manual' }).click()
-        const startRow = dialog.locator('[data-id="schedule-start"]')
-        const endRow = dialog.locator('[data-id="schedule-end"]')
         const startTime = dialog.locator('[data-id="schedule-start"] .dateEditor-container > .hulyButton')
         const endTime = dialog.locator('[data-id="schedule-end"] .dateEditor-container > .hulyButton')
-        const startBox = await startRow.boundingBox()
-        const endBox = await endRow.boundingBox()
-        const startDate = await startRow.locator('[data-id="btnDateEditorDate"]').boundingBox()
-        const endDate = await endRow.locator('[data-id="btnDateEditorDate"]').boundingBox()
-        const startTimeBox = await startTime.boundingBox()
-        const endTimeBox = await endTime.boundingBox()
-        if (
-          startBox === null ||
-          endBox === null ||
-          startDate === null ||
-          endDate === null ||
-          startTimeBox === null ||
-          endTimeBox === null
-        ) {
-          throw new Error('Schedule fields are not visible')
-        }
-        expect(endBox.y).toBeGreaterThan(startBox.y)
-        expect(Math.abs(startDate.y - startTimeBox.y)).toBeLessThan(10)
-        expect(Math.abs(endDate.y - endTimeBox.y)).toBeLessThan(10)
+        await expect
+          .poll(
+            async () =>
+              await dialog.evaluate((element) => {
+                const start = element.querySelector('[data-id="schedule-start"]')
+                const end = element.querySelector('[data-id="schedule-end"]')
+                const startDate = start?.querySelector('[data-id="btnDateEditorDate"]')
+                const endDate = end?.querySelector('[data-id="btnDateEditorDate"]')
+                const startTime = start?.querySelector('.dateEditor-container > .hulyButton')
+                const endTime = end?.querySelector('.dateEditor-container > .hulyButton')
+                if (
+                  start == null ||
+                  end == null ||
+                  startDate == null ||
+                  endDate == null ||
+                  startTime == null ||
+                  endTime == null
+                ) {
+                  return false
+                }
+                return (
+                  end.getBoundingClientRect().y > start.getBoundingClientRect().y &&
+                  Math.abs(startDate.getBoundingClientRect().y - startTime.getBoundingClientRect().y) < 10 &&
+                  Math.abs(endDate.getBoundingClientRect().y - endTime.getBoundingClientRect().y) < 10
+                )
+              })
+          )
+          .toBe(true)
         const originalTimes = [await startTime.innerText(), await endTime.innerText()]
         const allDaySwitch = dialog.getByRole('switch', { name: 'All day' })
         await allDaySwitch.click()
@@ -594,6 +747,23 @@ export function registerPermanentMeetingUiTests (): void {
         await expect(editor.locator('.weekday-grid button[aria-pressed="true"]')).toHaveCount(2)
         await secondDay.click()
         await expect(editor.locator('.weekday-grid button[aria-pressed="true"]')).toHaveCount(1)
+        await test.step('weekday summary follows calendar order regardless of selection order', async () => {
+          const initiallySelected = editor.locator('.weekday-grid button[aria-pressed="true"]')
+          const initialName = (await initiallySelected.innerText()).trim()
+          await initiallySelected.click()
+          const first = weekdays.first()
+          const last = weekdays.last()
+          const firstName = (await first.innerText()).trim()
+          const lastName = (await last.innerText()).trim()
+          await last.click()
+          await first.click()
+          await expect(dialog.locator('.repeat-control [data-id="recurrence-summary"]')).toContainText(
+            `${firstName}, ${lastName}`
+          )
+          await first.click()
+          await last.click()
+          await editor.locator('.weekday-grid').getByRole('button', { name: initialName, exact: true }).click()
+        })
         await editor.getByRole('button', { name: 'Week', exact: true }).click()
         await page.locator('.selectPopup').getByRole('button', { name: 'Month', exact: true }).click()
         const monthDays = editor.locator('.month-days .days-of-month .cell')
@@ -619,6 +789,7 @@ export function registerPermanentMeetingUiTests (): void {
         const interval = editor.locator('input').first()
         await interval.fill('2')
         await interval.blur()
+        await expect(editor.getByRole('button', { name: 'Weeks', exact: true })).toBeVisible()
         await dialog.getByRole('button', { name: '1. General' }).click()
         await dialog.getByRole('button', { name: '2. Schedule' }).click()
         await expect(repeat).toBeChecked()
@@ -979,6 +1150,7 @@ export function registerPermanentMeetingUiTests (): void {
       const name = `Sanity unscheduled settings ${Date.now()}`
       const { _id } = await createPermanentMeeting(name)
       const { ctx, page } = await loveWindow(browser, 'second')
+      const { client } = await getMeetingsUser()
       try {
         const workspace = new URL(page.url()).pathname.split('/')[2]
         await page.goto(`${PlatformURI}/workbench/${workspace}/love/meetings/${_id}`)
@@ -986,6 +1158,18 @@ export function registerPermanentMeetingUiTests (): void {
         await schedule.click()
         const popup = page.locator('.schedule-popup')
         await expect(popup).toBeVisible()
+        await expect(popup.getByRole('radio', { name: 'No schedule' })).toBeChecked()
+        await expect(popup.getByRole('radio', { name: 'Quick' })).toHaveCount(0)
+        await popup.getByRole('radio', { name: 'Manual' }).click()
+        await expect(popup.locator('.time-editor')).toBeVisible()
+        await expect
+          .poll(async () => (await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { _id }))?.event)
+          .toBeDefined()
+        await popup.getByRole('radio', { name: 'No schedule' }).click()
+        await expect(popup.locator('.time-editor')).toHaveCount(0)
+        await expect
+          .poll(async () => (await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { _id }))?.event)
+          .toBeUndefined()
         const activity = await page.getByText('Activity', { exact: true }).last().boundingBox()
         if (activity === null) throw new Error('Activity is not visible')
         await page.mouse.click(activity.x + activity.width / 2, activity.y + activity.height / 2)
@@ -1245,7 +1429,7 @@ export function registerPermanentMeetingUiTests (): void {
         const fields = page.locator('[data-id="meeting-schedule-popup-fields"]')
         await expect(fields).toBeVisible()
         await expect(fields.locator('.quick-slots')).toHaveCount(0)
-        await fields.getByRole('switch', { name: 'Schedule', exact: true }).click()
+        await fields.getByRole('radio', { name: 'Manual', exact: true }).click()
         await expect
           .poll(async () => (await client.findOne<PermanentMeeting>(love.class.PermanentMeeting, { name }))?.event)
           .toBeDefined()
@@ -1261,6 +1445,31 @@ export function registerPermanentMeetingUiTests (): void {
       }
     })
 
+    test('general step stays unchecked until the meeting name is filled', async ({ browser }) => {
+      const { ctx, page } = await loveWindow(browser, 'second')
+      try {
+        if (!(await page.locator('.antiNav-subheader').isVisible())) {
+          await page.locator('.topmenu-container button').click()
+        }
+        await page.getByRole('button', { name: 'Create meeting', exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: 'New meeting' })
+        const general = dialog.locator('.steps__item').first()
+        await dialog.getByRole('button', { name: '2. Schedule' }).click()
+        await expect(general).not.toHaveClass(/steps__item--done/)
+        await expect(general.locator('.steps__passed')).toHaveCount(0)
+        await dialog.getByRole('button', { name: '1. General' }).click()
+        await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Test name')
+        await dialog.getByRole('button', { name: '2. Schedule' }).click()
+        await expect(general).toHaveClass(/steps__item--done/)
+        await dialog.getByRole('button', { name: '1. General' }).click()
+        await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('   ')
+        await dialog.getByRole('button', { name: '2. Schedule' }).click()
+        await expect(general).not.toHaveClass(/steps__item--done/)
+      } finally {
+        await closeMeetingContexts([{ ctx, pages: [page] }])
+      }
+    })
+
     test('meeting calendar marks events and creates a meeting from an empty day', async ({ browser }) => {
       test.setTimeout(90000)
       const name = `Sanity calendar ${Date.now()} ${'long meeting name '.repeat(8).trimEnd()}`
@@ -1273,7 +1482,7 @@ export function registerPermanentMeetingUiTests (): void {
         }
         const now = new Date()
         const date = new Date(now.getFullYear(), now.getMonth(), 15, 12).getTime()
-        for (let index = 0; index <= 3; index++) {
+        for (let index = 0; index <= 4; index++) {
           const meetingName = index === 0 ? name : `${name} extra ${index}`
           await page.getByRole('button', { name: 'Create meeting', exact: true }).click()
           const dialog = page.getByRole('dialog', { name: 'New meeting' })
@@ -1317,6 +1526,33 @@ export function registerPermanentMeetingUiTests (): void {
         const more = overflowDay.locator('.desktop-more')
         const popup = page.locator('[data-id="meeting-events-popup"]')
         await expect(more).toBeVisible()
+        await test.step('overflow count uses the theme text color in light and dark themes', async () => {
+          const originalTheme = await page.evaluate(() => localStorage.getItem('theme') ?? 'theme-system')
+          const expectedColors: string[] = []
+          try {
+            for (const theme of ['Light', 'Dark']) {
+              await page.locator('.antiStatusBar .flex-row-reverse > button').first().click()
+              await page.locator('.statusPopup-option').filter({ hasText: theme }).click()
+              await page.keyboard.press('Escape')
+              const expected = await more.evaluate((button) => {
+                const probe = document.createElement('span')
+                probe.style.color = 'var(--global-secondary-TextColor)'
+                button.appendChild(probe)
+                const color = getComputedStyle(probe).color
+                probe.remove()
+                return color
+              })
+              await expect(more).toHaveCSS('color', expected)
+              expectedColors.push(expected)
+            }
+            expect(expectedColors[0]).not.toBe(expectedColors[1])
+          } finally {
+            await page.locator('.antiStatusBar .flex-row-reverse > button').first().click()
+            const label = originalTheme === 'theme-light' ? 'Light' : originalTheme === 'theme-dark' ? 'Dark' : 'System'
+            await page.locator('.statusPopup-option').filter({ hasText: label }).first().click()
+            await page.keyboard.press('Escape')
+          }
+        })
         await more.click()
         await expect(popup).toBeVisible()
         await expect(page.getByRole('dialog', { name: 'New meeting' })).toHaveCount(0)
@@ -1329,7 +1565,7 @@ export function registerPermanentMeetingUiTests (): void {
         await mobileMore.click()
         await expect(popup).toBeVisible()
         const titles = popup.locator('.event-title').filter({ hasText: name })
-        await expect(titles).toHaveCount(4)
+        await expect(titles).toHaveCount(5)
         const geometry = await popup.evaluate((element) => {
           const bounds = Array.from(element.querySelectorAll('.event-title'), (title) => title.getBoundingClientRect())
           return {
@@ -1367,7 +1603,7 @@ export function registerPermanentMeetingUiTests (): void {
         await closeMeetingContexts([{ ctx, pages: [page] }])
         await dropStaleMeetings({
           eventTitlePrefixes: [name],
-          permanentMeetingNames: [name, createdName, ...[1, 2, 3].map((index) => `${name} extra ${index}`)]
+          permanentMeetingNames: [name, createdName, ...[1, 2, 3, 4].map((index) => `${name} extra ${index}`)]
         })
       }
     })

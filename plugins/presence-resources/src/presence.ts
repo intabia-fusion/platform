@@ -114,6 +114,11 @@ export async function deletePresence (info: PresenceInfo): Promise<void> {
     const id = presenceDocId(info.objectId, info.personId)
     const existing = await client.findOne(pulse.class.DocumentPresence, { _id: id })
     if (existing !== undefined) {
+      if (info.objectId === existing.space) {
+        // The live query cache can still contain the space after its deletion.
+        const space = await client.client.findOne(info.objectClass, { _id: info.objectId as Ref<Doc> })
+        if (space === undefined) return
+      }
       await client.removeDoc(pulse.class.DocumentPresence, existing.space, existing._id)
     }
   } catch (err) {

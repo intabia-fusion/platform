@@ -14,7 +14,12 @@
 //
 
 import type { RecurringRule } from '@hcengineering/calendar'
-import { updateRecurrenceSelectors } from '../recurrenceSelectors'
+import { sortRecurrenceWeekdays, updateRecurrenceSelectors } from '../recurrenceSelectors'
+
+it('orders recurrence weekdays from the configured first day', () => {
+  expect(sortRecurrenceWeekdays(['FR', 'MO', 'SU', 'WE'], 1)).toEqual(['MO', 'WE', 'FR', 'SU'])
+  expect(sortRecurrenceWeekdays(['FR', 'MO', 'SU', 'WE'], 0)).toEqual(['SU', 'MO', 'WE', 'FR'])
+})
 
 it('replaces incompatible selectors while preserving other recurrence fields', () => {
   const rule: RecurringRule = { freq: 'MONTHLY', byMonthDay: [12], byHour: [9], wkst: 'MO' }

@@ -375,6 +375,10 @@ export class TMeetingMinutes extends TSpace implements MeetingMinutes, Todoable 
 
   @Prop(TypeBoolean(), core.string.Private, { editor: love.component.MeetingPrivateEditor })
   declare private: boolean
+
+  @Prop(TypeBoolean(), core.string.Archived, { editor: view.component.BinaryBooleanEditor })
+  @Index(IndexKind.Indexed)
+  declare archived: boolean
 }
 
 /**
@@ -385,6 +389,13 @@ export class TMeetingMinutes extends TSpace implements MeetingMinutes, Todoable 
 @UX(love.string.Meeting, love.icon.MeetingMinutes, undefined, 'name', undefined, love.string.Meetings, 'name')
 export class TPermanentMeeting extends TSpace implements PermanentMeeting {
   // From TSpace: name, description, private, archived, members, owners.
+
+  @Prop(TypeBoolean(), core.string.Private, { editor: view.component.BinaryBooleanEditor })
+  declare private: boolean
+
+  @Prop(TypeBoolean(), core.string.Archived, { editor: view.component.BinaryBooleanEditor })
+  @Index(IndexKind.Indexed)
+  declare archived: boolean
 
   @Prop(TypeCollaborativeDoc(), core.string.Description)
   @Index(IndexKind.FullText)
@@ -1011,6 +1022,7 @@ export function createModel (builder: Builder): void {
       'linkVersion',
       'type',
       'language',
+      'room',
       'messages',
       'attachments'
     ]
@@ -1490,9 +1502,16 @@ export function createModel (builder: Builder): void {
   )
   createAttributePresenter(
     builder,
-    calendar.component.EventPresenter,
+    love.component.PermanentMeetingSchedulePresenter,
     love.class.PermanentMeeting,
     'event',
+    'attribute'
+  )
+  createAttributePresenter(
+    builder,
+    love.component.RepeatEveryPresenter,
+    love.class.PermanentMeeting,
+    'repeatEvery',
     'attribute'
   )
 

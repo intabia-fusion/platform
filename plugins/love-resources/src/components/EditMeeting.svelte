@@ -19,7 +19,7 @@
   calendar event (place as free text, visibility).
 -->
 <script lang="ts">
-  import calendar, { type Event, type ReccuringInstance, type RsvpMembers } from '@hcengineering/calendar'
+  import calendar, { saveUTC, type Event, type ReccuringInstance, type RsvpMembers } from '@hcengineering/calendar'
   import { AddParticipant } from '@hcengineering/calendar-resources'
   import type { Person } from '@hcengineering/contact'
   import contact, { getCurrentEmployee, getCurrentEmployeeSpace, getName } from '@hcengineering/contact'
@@ -74,6 +74,7 @@
   import { getLoveClient } from '../loveClient'
   import {
     findPrimaryCalendarId,
+    localScheduleDate,
     updatePermanentMeetingWithSchedule,
     type PermanentMeetingInput,
     type ScheduleContext
@@ -149,8 +150,8 @@
   function applyEvent (event: Event): void {
     title = event.title
     description = descriptionText(event.description)
-    startDate = event.date
-    dueDate = event.dueDate
+    startDate = localScheduleDate(event.date, event.allDay)
+    dueDate = localScheduleDate(event.dueDate, event.allDay)
     allDay = event.allDay
     timeZone = event.timeZone ?? timeZone
     reminders = [...(event.reminders ?? [])]
@@ -161,8 +162,8 @@
   // A series in the calendar names its fields `title`/`description`, a permanent meeting `name`.
   let title: string = object.title
   let description: string = descriptionText(object.description)
-  let startDate: number = object.date
-  let dueDate: number = object.dueDate
+  let startDate: number = localScheduleDate(object.date, object.allDay)
+  let dueDate: number = localScheduleDate(object.dueDate, object.allDay)
   let allDay: boolean = object.allDay
   let timeZone: string = object.timeZone ?? getUserTimezone()
   let reminders: number[] = [...(object.reminders ?? [])]
@@ -537,7 +538,9 @@
       name: title.trim(),
       // The schedule and the description travel only when the user changed them: a rename must not
       // rewrite the date of the series or its markup.
-      ...(startDate !== live.date || dueDate !== live.dueDate
+      ...(startDate !== localScheduleDate(live.date, live.allDay) ||
+      dueDate !== localScheduleDate(live.dueDate, live.allDay) ||
+      allDay !== live.allDay
         ? { startDate, duration: Math.max(15 * MINUTE, dueDate - startDate) }
         : {}),
       ...(description.trim() !== descriptionText(live.description) ? { description: description.trim() } : {}),
@@ -587,8 +590,10 @@
       if (descriptionText(live.description) !== description.trim()) {
         update.description = descriptionMarkup(description)
       }
-      if (live.date !== startDate) update.date = startDate
-      if (live.dueDate !== dueDate) update.dueDate = dueDate
+      const savedStart = allDay ? saveUTC(startDate) : startDate
+      const savedEnd = allDay ? saveUTC(dueDate) : dueDate
+      if (live.date !== savedStart) update.date = savedStart
+      if (live.dueDate !== savedEnd) update.dueDate = savedEnd
       if (live.allDay !== allDay) update.allDay = allDay
       if ((live.timeZone ?? '') !== timeZone) update.timeZone = timeZone
       if (live.participants.join() !== participants.join()) update.participants = participants

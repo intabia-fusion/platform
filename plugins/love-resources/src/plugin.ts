@@ -50,9 +50,11 @@ export default mergeIds(loveId, love, {
     PendingRecordingPresenter: '' as AnyComponent,
     MeetingEventBadge: '' as AnyComponent,
     RepeatEveryEditor: '' as AnyComponent,
+    RepeatEveryPresenter: '' as AnyComponent,
     ReminderBeforePresenter: '' as AnyComponent,
     ReminderBeforeEditor: '' as AnyComponent,
     PermanentMeetingNextPresenter: '' as AnyComponent,
+    PermanentMeetingSchedulePresenter: '' as AnyComponent,
     PermanentMeetingLastSessionPresenter: '' as AnyComponent
   },
   function: {

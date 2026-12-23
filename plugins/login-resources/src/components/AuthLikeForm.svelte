@@ -15,6 +15,7 @@
   export let proceedDisabled: boolean = false
   export let splitLayout: boolean = false
   export let combinedConsent: boolean = false
+  export let requireLastName: boolean = false
 
   let status: Status = OK
   let agreedPersonalData: boolean
@@ -24,7 +25,7 @@
   let fields: Field[]
   $: fields = [
     { id: 'first_name', name: 'firstName', i18n: login.string.FirstName },
-    { id: 'last_name', name: 'lastName', i18n: login.string.LastName, optional: true }
+    { id: 'last_name', name: 'lastName', i18n: login.string.LastName, optional: !requireLastName }
   ]
   $: formData = {
     firstName,
@@ -51,9 +52,11 @@
 <Form
   {caption}
   {status}
-  proceedDisabled={proceedDisabled || (combinedConsent ? !agreedGuest : !agreedPersonalData || !agreedRules)}
+  proceedDisabled={proceedDisabled ||
+    (requireLastName && (!formData.firstName?.trim() || !formData.lastName?.trim())) ||
+    (combinedConsent ? !agreedGuest : !agreedPersonalData || !agreedRules)}
   {fields}
-  object={formData}
+  bind:object={formData}
   {action}
   {splitLayout}
   deferInitialValidation={splitLayout}

@@ -24,6 +24,29 @@ import love, {
 } from '@hcengineering/love'
 import { toIdMap, type Ref } from '@hcengineering/core'
 import type { Location, PopupAlignment } from '@hcengineering/ui'
+import type { Viewlet } from '@hcengineering/view'
+import lovePlugin from './plugin'
+
+export function normalizeMeetingColumns (config: Viewlet['config'], viewlet: Pick<Viewlet, '_id'>): Viewlet['config'] {
+  if (viewlet._id !== love.viewlet.TablePermanentMeetings) return config
+  return config.map((column) => {
+    if (column === '$lookup.event') {
+      return {
+        key: column,
+        label: lovePlugin.string.MeetingScheduleSection,
+        presenter: lovePlugin.component.PermanentMeetingSchedulePresenter
+      }
+    }
+    if (typeof column !== 'string' && column.key === '$lookup.event') {
+      return {
+        ...column,
+        label: column.label ?? lovePlugin.string.MeetingScheduleSection,
+        presenter: lovePlugin.component.PermanentMeetingSchedulePresenter
+      }
+    }
+    return column
+  })
+}
 
 export type OfficeView = 'meetings' | 'person' | 'floor' | 'room' | 'meeting'
 

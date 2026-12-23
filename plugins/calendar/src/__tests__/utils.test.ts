@@ -265,3 +265,21 @@ describe('generateRecurringValues', () => {
     expect(new Date(result[3]).toISOString().slice(0, 10)).toBe('2027-03-10')
   })
 })
+
+it('expands all-day weekly dates as UTC calendar dates', () => {
+  const start = Date.parse('2026-01-15T00:00:00Z')
+  const event = {
+    _class: calendar.class.ReccuringEvent,
+    calendar: 'calendar',
+    eventId: 'all-day',
+    date: start,
+    dueDate: start + 86400000 - 1,
+    allDay: true,
+    timeZone: 'America/New_York',
+    rules: [{ freq: 'WEEKLY', byDay: ['TH'] }]
+  } as unknown as ReccuringEvent
+  expect(getAllEvents([event], start, Date.parse('2026-01-23T00:00:00Z')).map((it) => it.date)).toEqual([
+    start,
+    Date.parse('2026-01-22T00:00:00Z')
+  ])
+})

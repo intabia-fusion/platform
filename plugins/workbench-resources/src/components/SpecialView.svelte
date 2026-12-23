@@ -67,6 +67,8 @@
   export let defaultViewOptions: ViewOptions | undefined = undefined
   export let viewOptions: ViewOptions | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
+  export let normalizeConfig: ((config: Viewlet['config'], viewlet: Viewlet) => Viewlet['config']) | undefined =
+    undefined
   // A switch of the section's own, drawn where the viewlet icons would be: the section then renders
   // its views itself, so it needs no viewlet selector of ours.
   export let beforeTitle: AnyComponent | AnySvelteComponent | undefined = undefined
@@ -175,6 +177,7 @@
       bind:viewlet
       {defaultViewOptions}
       {defaultConfig}
+      {normalizeConfig}
       hideCustomize={hideCustomizeView}
     />
   </svelte:fragment>
@@ -245,7 +248,11 @@
         _class,
         space,
         options,
-        config: preference?.config ?? defaultConfig ?? viewlet.config,
+        config:
+          normalizeConfig?.(preference?.config ?? defaultConfig ?? viewlet.config, viewlet) ??
+          preference?.config ??
+          defaultConfig ??
+          viewlet.config,
         viewlet,
         viewOptions,
         viewOptionsConfig: viewlet.viewOptions?.other,
@@ -265,7 +272,11 @@
         _class,
         space,
         options,
-        config: preference?.config ?? defaultConfig ?? viewlet.config,
+        config:
+          normalizeConfig?.(preference?.config ?? defaultConfig ?? viewlet.config, viewlet) ??
+          preference?.config ??
+          defaultConfig ??
+          viewlet.config,
         viewlet,
         viewOptions,
         viewOptionsConfig: viewlet.viewOptions?.other,

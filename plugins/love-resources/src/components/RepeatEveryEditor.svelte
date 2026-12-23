@@ -22,6 +22,7 @@
   import type { PermanentMeeting } from '@hcengineering/love'
   import { getClient } from '@hcengineering/presentation'
   import { DropdownLabelsIntl, NumberInput, type DropdownIntlItem } from '@hcengineering/ui'
+  import { repeatEveryUnit } from '../period'
 
   export let value: number | undefined = undefined
   // The model registers this as the attribute editor of `repeatEvery`, and an attribute editor
@@ -51,15 +52,6 @@
   // The value currently shown, so a new document value still reaches the inputs.
   let shown: number | undefined = undefined
 
-  function split (msec: number): { unit: string, msec: number, count: number } {
-    const bySize = Object.entries(UNITS).sort((a, b) => b[1] - a[1])
-    for (const [id, size] of bySize) {
-      if (msec >= size && msec % size === 0) return { unit: id, msec: size, count: msec / size }
-    }
-    // Anything shorter than a day keeps the day as the unit: it is the smallest period the form has.
-    return { unit: 'day', msec: DAY, count: 1 }
-  }
-
   $: if (value !== undefined) {
     if (pending !== undefined) {
       // Our own value came back: the parent caught up, the editor is free again.
@@ -68,7 +60,7 @@
         shown = value
       }
     } else if (value !== shown) {
-      const { unit, count } = split(value)
+      const { unit, count } = repeatEveryUnit(value)
       shown = value
       unitId = unit
       interval = count

@@ -45,6 +45,7 @@ import MeetingAccessEditor from './components/MeetingAccessEditor.svelte'
 import PermanentMeetingForm from './components/PermanentMeetingForm.svelte'
 import PermanentMeetingPresenter from './components/PermanentMeetingPresenter.svelte'
 import PermanentMeetingNextPresenter from './components/PermanentMeetingNextPresenter.svelte'
+import PermanentMeetingSchedulePresenter from './components/PermanentMeetingSchedulePresenter.svelte'
 import PermanentMeetingLastSessionPresenter from './components/PermanentMeetingLastSessionPresenter.svelte'
 import EditRoom from './components/EditRoom.svelte'
 import FloorAttributePresenter from './components/FloorAttributePresenter.svelte'
@@ -81,6 +82,7 @@ import MeetingAccessAttributeEditor from './components/MeetingAccessAttributeEdi
 import PermanentMeetingMembersEditor from './components/PermanentMeetingMembersEditor.svelte'
 import MeetingPrivateEditor from './components/MeetingPrivateEditor.svelte'
 import RepeatEveryEditor from './components/RepeatEveryEditor.svelte'
+import RepeatEveryPresenter from './components/RepeatEveryPresenter.svelte'
 import ReminderBeforePresenter from './components/ReminderBeforePresenter.svelte'
 import ReminderBeforeEditor from './components/ReminderBeforeEditor.svelte'
 
@@ -301,6 +303,7 @@ export default async (): Promise<Resources> => ({
     MeetingAccessEditor,
     PermanentMeetingPresenter,
     PermanentMeetingNextPresenter,
+    PermanentMeetingSchedulePresenter,
     PermanentMeetingLastSessionPresenter,
     EditRoom,
     FloorAttributePresenter,
@@ -337,6 +340,7 @@ export default async (): Promise<Resources> => ({
     PermanentMeetingMembersEditor,
     MeetingPrivateEditor,
     RepeatEveryEditor,
+    RepeatEveryPresenter,
     ReminderBeforePresenter,
     ReminderBeforeEditor
   },

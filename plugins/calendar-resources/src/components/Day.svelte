@@ -156,6 +156,7 @@
   .more {
     align-self: flex-start;
     margin-top: 0.25rem;
+    color: var(--global-secondary-TextColor);
     cursor: pointer;
   }
   .mobile-more {

@@ -43,6 +43,7 @@
   import love from '../plugin'
   import { descriptionText } from '@hcengineering/love'
   import { findMeetingLink } from '../meetingLink'
+  import { localScheduleDate } from '../permanentMeetingSchedule'
   import MeetingRsvpSummary from './MeetingRsvpSummary.svelte'
   import { openDoc } from '@hcengineering/view-resources'
 
@@ -66,8 +67,8 @@
 
   let title: string = object.title
   let description: string = ''
-  let startDate: number = object.date
-  let dueDate: number = object.dueDate
+  let startDate: number = localScheduleDate(object.date, object.allDay)
+  let dueDate: number = localScheduleDate(object.dueDate, object.allDay)
   let allDay: boolean = object.allDay
   let timeZone: string = object.timeZone ?? getUserTimezone()
   let room: Ref<Room> | undefined
@@ -79,8 +80,8 @@
     liveEvent = series
     title = series.title
     description = descriptionText(series.description)
-    startDate = series.date
-    dueDate = series.dueDate
+    startDate = localScheduleDate(series.date, series.allDay)
+    dueDate = localScheduleDate(series.dueDate, series.allDay)
     allDay = series.allDay
     timeZone = series.timeZone ?? getUserTimezone()
     link = await findMeetingLink(client, series)

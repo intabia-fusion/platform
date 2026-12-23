@@ -44,6 +44,7 @@
     meetingsCalendarId,
     findPrimaryCalendarId,
     isScheduleComplete,
+    localScheduleDate,
     scheduleEnd,
     retryMeetingSave,
     savedGuestPassword,
@@ -60,8 +61,8 @@
   export let withTime: boolean | undefined = undefined
   export let space: Ref<Space> | undefined = undefined
 
-  const sections = [
-    { id: 'general', label: love.string.MeetingGeneralSection, icon: ui.icon.Gear },
+  $: sections = [
+    { id: 'general', label: love.string.MeetingGeneralSection, icon: ui.icon.Gear, completed: name.trim() !== '' },
     { id: 'schedule', label: love.string.MeetingScheduleSection, icon: ui.icon.Calendar },
     { id: 'participants', label: love.string.MeetingParticipantsSection, icon: contact.icon.Contacts },
     { id: 'access', label: love.string.MeetingAccessSection, icon: ui.icon.Lock }
@@ -116,8 +117,8 @@
     if (event !== undefined) {
       hadEvent = true
       inCalendar = true
-      startDate = event.date
-      dueDate = event.dueDate
+      startDate = localScheduleDate(event.date, event.allDay)
+      dueDate = localScheduleDate(event.dueDate, event.allDay)
       initialStartDate = startDate
       initialDueDate = dueDate
       allDay = event.allDay

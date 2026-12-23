@@ -17,7 +17,7 @@ import core, { type Doc, type Ref, type TxCreateDoc } from '@hcengineering/core'
 import view, { type AttrPresenter, type Viewlet } from '@hcengineering/view'
 import activity, { type ActivityMessageControl } from '@hcengineering/activity'
 import modelView from '@hcengineering/model-view'
-import calendar, { createModel as createCalendarModel } from '@hcengineering/model-calendar'
+import { createModel as createCalendarModel } from '@hcengineering/model-calendar'
 import { RoomType } from '@hcengineering/love'
 import { createModel as createCoreModel } from '@hcengineering/model-core'
 
@@ -48,6 +48,17 @@ describe('permanent meetings view settings', () => {
 
   const orderingKeys = (id: Ref<Viewlet>): string[] =>
     (viewlet(id).attributes.viewOptions?.orderBy ?? []).map((it) => it[0])
+
+  it('uses binary editors for required meeting booleans', () => {
+    for (const [objectClass, name, editor] of [
+      [love.class.PermanentMeeting, 'private', modelView.component.BinaryBooleanEditor],
+      [love.class.PermanentMeeting, 'archived', modelView.component.BinaryBooleanEditor],
+      [love.class.MeetingMinutes, 'private', love.component.MeetingPrivateEditor],
+      [love.class.MeetingMinutes, 'archived', modelView.component.BinaryBooleanEditor]
+    ] as const) {
+      expect(builder.hierarchy.findAttribute(objectClass, name)?.editor).toBe(editor)
+    }
+  })
 
   it('does not offer unsupported table grouping', () => {
     expect(groupingKeys(love.viewlet.TablePermanentMeetings)).toEqual([])
@@ -107,6 +118,20 @@ describe('permanent meetings view settings', () => {
       })
     )
   })
+
+  it('hides room from meeting filters', () => {
+    const tx = builder
+      .getTxes()
+      .find(
+        (item) =>
+          item._class === core.class.TxMixin &&
+          'objectId' in item &&
+          item.objectId === love.class.PermanentMeeting &&
+          'mixin' in item &&
+          item.mixin === view.mixin.ClassFilters
+      )
+    expect((tx as unknown as { attributes: { ignoreKeys: string[] } }).attributes.ignoreKeys).toContain('room')
+  })
 })
 
 describe('permanent meeting activity presenters', () => {
@@ -129,7 +154,8 @@ describe('permanent meeting activity presenters', () => {
           tx._class === core.class.TxCreateDoc && (tx as TxCreateDoc<Doc>).objectClass === view.class.AttrPresenter
       ) as Array<TxCreateDoc<AttrPresenter>>
     for (const [key, component] of [
-      ['event', calendar.component.EventPresenter],
+      ['event', love.component.PermanentMeetingSchedulePresenter],
+      ['repeatEvery', love.component.RepeatEveryPresenter],
       ['duration', love.component.ReminderBeforePresenter]
     ] as const) {
       const attribute = builder.hierarchy.getAttribute(love.class.PermanentMeeting, key)

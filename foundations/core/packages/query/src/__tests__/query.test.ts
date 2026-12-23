@@ -789,7 +789,6 @@ describe('query', () => {
 
   it('lookup nested query update doc', async () => {
     const { liveQuery, factory } = await getClient()
-    let attempt = -1
     const futureSpace = await factory.createDoc(core.class.Space, core.space.Model, {
       name: '0',
       description: '',
@@ -817,30 +816,35 @@ describe('query', () => {
         message: 'child'
       }
     )
-    const pp = new Promise((resolve) => {
-      liveQuery.query<AttachedComment>(
-        test.class.TestComment,
-        { _id: childComment },
-        (result) => {
-          attempt++
-          const comment = result[0]
-          if (comment !== undefined) {
-            expect(
-              ((comment.$lookup?.attachedTo as WithLookup<AttachedComment>)?.$lookup?.space as Space).name
-            ).toEqual(attempt.toString())
-          }
-          if (attempt > 0) {
-            resolve(null)
-          }
-        },
-        { lookup: { attachedTo: [test.class.TestComment, { space: core.class.Space }] } }
-      )
+    let resolveInitial: (value: string | undefined) => void = () => {}
+    let resolveUpdated: (value: string | undefined) => void = () => {}
+    const initial = new Promise<string | undefined>((resolve) => {
+      resolveInitial = resolve
     })
+    const updated = new Promise<string | undefined>((resolve) => {
+      resolveUpdated = resolve
+    })
+    let first = true
+    liveQuery.query<AttachedComment>(
+      test.class.TestComment,
+      { _id: childComment },
+      (result) => {
+        const name = ((result[0]?.$lookup?.attachedTo as WithLookup<AttachedComment>)?.$lookup?.space as Space)?.name
+        if (first) {
+          first = false
+          resolveInitial(name)
+        } else {
+          resolveUpdated(name)
+        }
+      },
+      { lookup: { attachedTo: [test.class.TestComment, { space: core.class.Space }] } }
+    )
+    expect(await initial).toBe('0')
 
     await factory.updateDoc(core.class.Space, core.space.Model, futureSpace, {
       name: '1'
     })
-    await pp
+    expect(await updated).toBe('1')
   })
 
   it('lookup reverse query update doc', async () => {

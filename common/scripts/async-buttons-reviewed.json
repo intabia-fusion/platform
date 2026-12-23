@@ -1032,18 +1032,6 @@
     "reason": "Same openMeeting path as on the meeting card: joining goes through withConnectingToMeeting and the service-side session resolve, so a second click does not start a second session."
   },
   {
-    "file": "plugins/love-resources/src/components/EditPermanentMeeting.svelte",
-    "id": "518baa98eee6",
-    "handler": "on:click={joinLive}",
-    "reason": "joinLive only calls joinMeeting(liveSession), guarded by withConnectingToMeeting; a repeated click reuses the connect in flight."
-  },
-  {
-    "file": "plugins/love-resources/src/components/EditPermanentMeeting.svelte",
-    "id": "c9704ea980e9",
-    "handler": "on:click={() => {",
-    "reason": "Joins the permanent meeting by its own id through joinMeetingBySession: the service returns the live session for a meeting that is already open, so the second click lands in the same session."
-  },
-  {
     "file": "plugins/love-resources/src/components/EditScheduledMeeting.svelte",
     "id": "dba5dfc4fdf0",
     "handler": "on:click={leaveOrClose}",
