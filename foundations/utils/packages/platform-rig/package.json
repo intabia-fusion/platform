@@ -14,7 +14,7 @@
     "./profiles/*": "./profiles/*"
   },
   "dependencies": {
-    "@intabia-fusion/yama": "^0.2.3",
+    "@intabia-fusion/yama": "^0.2.4",
     "@stylistic/eslint-plugin": "catalog:",
     "@typescript-eslint/eslint-plugin": "catalog:",
     "@typescript-eslint/parser": "catalog:",
