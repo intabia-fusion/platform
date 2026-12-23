@@ -1,5 +1,6 @@
 //
 // Copyright © 2022-2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -19,12 +20,14 @@ import {
   makeDocCollabId,
   type Ref,
   SortingOrder,
+  groupByArray,
   type Class,
   type CollaborativeDoc,
   type Doc,
   type AccountUuid,
   type Domain
 } from '@hcengineering/core'
+import contact, { type Person, type SocialIdentity, type SocialIdentityRef } from '@hcengineering/contact'
 import { type Document, type DocumentSnapshot, type Teamspace } from '@hcengineering/document'
 import {
   migrateSpaceRanks,
@@ -42,6 +45,7 @@ import { makeRank } from '@hcengineering/rank'
 
 import { loadCollabYdoc, saveCollabYdoc, yDocCopyXmlField } from '@hcengineering/collaboration'
 import attachment, { DOMAIN_ATTACHMENT } from '@hcengineering/model-attachment'
+import notification, { type NotificationType, type NotificationTypeSetting } from '@hcengineering/notification'
 import document, { documentId, DOMAIN_DOCUMENT } from './index'
 
 const DOMAIN_NOTIFICATION = 'notification' as Domain
@@ -396,6 +400,82 @@ async function removeOldClasses (client: MigrationClient): Promise<void> {
     await client.deleteMany(DOMAIN_TX, { 'tx.objectClass': _class })
   }
 }
+
+export async function mergeContentNotificationSettings (client: MigrationClient): Promise<void> {
+  const _class = notification.class.NotificationTypeSetting
+  const domain = client.hierarchy.getDomain(_class)
+  const legacyType = `${notification.class.MessageNotificationType}_${document.class.Document}_content` as Ref<NotificationType>
+  const canonicalType = document.ids.ContentNotification
+  const legacy = { _class, type: legacyType }
+  const settings = await client.find<NotificationTypeSetting>(domain, {
+    _class,
+    type: { $in: [canonicalType, legacyType] }
+  })
+  if (!settings.some((setting) => setting.type === legacyType)) return
+
+  const identityIds = Array.from(new Set(settings.flatMap((setting) =>
+    setting.createdBy == null ? [] : [setting.createdBy as SocialIdentityRef]
+  )))
+  const identities = await client.find<SocialIdentity>(client.hierarchy.getDomain(contact.class.SocialIdentity), {
+    _class: contact.class.SocialIdentity,
+    _id: { $in: identityIds }
+  })
+  const persons = await client.find<Person>(client.hierarchy.getDomain(contact.class.Person), {
+    _id: { $in: Array.from(new Set(identities.map((identity) => identity.attachedTo))) }
+  })
+  const accountByPerson = new Map(persons.map((person) => [person._id, person.personUuid]))
+  const ownerByIdentity = new Map(identities.map((identity) => [
+    identity._id,
+    accountByPerson.get(identity.attachedTo) ?? identity.attachedTo
+  ]))
+
+  const employees = await client.find<Person>(client.hierarchy.getDomain(contact.class.Person), {
+    personUuid: { $in: Array.from(new Set(persons.flatMap((person) => person.personUuid == null ? [] : [person.personUuid]))) },
+    [`${contact.mixin.Employee}.active`]: true
+  })
+  const employeesByAccount = groupByArray(employees, (employee): string | undefined => employee.personUuid)
+  const employeeIdentities = employees.length === 0
+    ? []
+    : await client.find<SocialIdentity>(client.hierarchy.getDomain(contact.class.SocialIdentity), {
+      _class: contact.class.SocialIdentity,
+      attachedTo: { $in: employees.map((employee) => employee._id) }
+    })
+  const identitiesByEmployee = groupByArray(employeeIdentities, (identity) => identity.attachedTo)
+
+  const groups = groupByArray(settings.filter((setting) => setting.createdBy != null), (setting) =>
+    JSON.stringify([ownerByIdentity.get(setting.createdBy as SocialIdentityRef) ?? setting.createdBy, setting.attachedTo])
+  )
+  const updates: Array<{ filter: MigrationDocumentQuery<NotificationTypeSetting>, update: MigrateUpdate<NotificationTypeSetting> }> = []
+  const duplicates: Array<Ref<NotificationTypeSetting>> = []
+  for (const group of groups.values()) {
+    if (!group.some((setting) => setting.type === legacyType && setting.enabled)) continue
+
+    const account = ownerByIdentity.get(group[0].createdBy as SocialIdentityRef)
+    const employees = employeesByAccount.get(account) ?? []
+    // Match the identities delivery uses for each employee. With no active employee, keep each identity independent.
+    const scopes = employees.length > 0
+      ? employees.map((employee) => new Set(identitiesByEmployee.get(employee._id)?.map((identity) => identity._id)))
+      : Array.from(new Set(group.map((setting) => setting.createdBy as SocialIdentityRef)), (identity) => new Set([identity]))
+
+    for (const socialIds of scopes) {
+      const visible = group.filter((setting) => socialIds.has(setting.createdBy as SocialIdentityRef))
+      const legacy = visible.find((setting) => setting.type === legacyType)
+      if (legacy?.enabled !== true) continue
+
+      const canonical = visible.filter((setting) => setting.type === canonicalType)
+      const target = canonical[0] ?? legacy
+      if (target.type !== canonicalType || !target.enabled) {
+        updates.push({ filter: { _id: target._id }, update: { type: canonicalType, enabled: true } })
+      }
+      duplicates.push(...canonical.slice(1).map((setting) => setting._id))
+    }
+  }
+
+  if (duplicates.length > 0) await client.deleteMany<NotificationTypeSetting>(domain, { _id: { $in: duplicates } })
+  if (updates.length > 0) await client.bulk(domain, updates)
+  await client.deleteMany(domain, legacy)
+}
+
 export const documentOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
     await tryMigrate(mode, client, documentId, [
@@ -462,6 +542,11 @@ export const documentOperation: MigrateOperation = {
         state: 'social-ids-to-global-accounts',
         mode: 'upgrade',
         func: migrateSocialIdsToGlobalAccounts
+      },
+      {
+        state: 'merge-content-notification-settings',
+        mode: 'upgrade',
+        func: mergeContentNotificationSettings
       }
     ])
   },

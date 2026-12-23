@@ -26,6 +26,7 @@
   export let draft = false
   export let width: string | undefined = undefined
   export let readonly = false
+  export let allowedAccounts: AccountUuid[] | undefined = undefined
 
   let collaborators: Collaborator[] = []
 
@@ -48,13 +49,17 @@
   $: accounts = draft ? (Array.isArray(value) ? value : dbAccounts) : dbAccounts
 
   async function change (res: AccountUuid[]): Promise<void> {
+    if (readonly) return
+
     if (draft) {
       value = res
       onChange(value)
       return
     }
 
-    const toAdd: AccountUuid[] = Array.from(new Set(res.filter((a) => !accounts.includes(a))))
+    const toAdd = Array.from(new Set(res)).filter(
+      (account) => !accounts.includes(account) && (allowedAccounts === undefined || allowedAccounts.includes(account))
+    )
     const toRemove: Collaborator[] = Array.from(new Set(collaborators.filter((a) => !res.includes(a.collaborator))))
     for (const account of toAdd) {
       await client.addCollection(core.class.Collaborator, object.space, object._id, object._class, 'collaborators', {
@@ -74,4 +79,4 @@
   }
 </script>
 
-<AccountArrayEditor label={core.string.Collaborators} value={accounts} onChange={change} {width} {readonly} />
+<AccountArrayEditor label={core.string.Collaborators} value={accounts} onChange={change} {width} {readonly} {allowedAccounts} />

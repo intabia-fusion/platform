@@ -19,6 +19,7 @@
   import { Analytics } from '@hcengineering/analytics'
   import type { Attachment } from '@hcengineering/attachment'
   import attachment from '@hcengineering/attachment'
+  import contact from '@hcengineering/contact'
   import type { Doc, Ref, WithLookup } from '@hcengineering/core'
   import core, { generateId, type Blob } from '@hcengineering/core'
   import type { Document, Teamspace } from '@hcengineering/document'
@@ -291,14 +292,14 @@
   })
 
   let spaceElement: Teamspace | undefined
+  const spaceQuery = createQuery()
 
   $: if (doc?.space !== undefined) {
-    void client.findOne(document.class.Teamspace, { _id: doc.space }).then((res) => {
-      spaceElement = res
+    spaceQuery.query(document.class.Teamspace, { _id: doc.space }, ([space]) => {
+      spaceElement = space
     })
-  } else {
-    spaceElement = undefined
   }
+  $: currentSpace = spaceElement?._id === doc?.space ? spaceElement : undefined
 </script>
 
 {#if !embedded && !isSidebar}
@@ -329,8 +330,8 @@
     on:close={() => dispatch('close')}
   >
     <svelte:fragment slot="title">
-      {#if spaceElement !== undefined}
-        <TeamspacePresenter value={spaceElement} noCursor /> /
+      {#if currentSpace !== undefined}
+        <TeamspacePresenter value={currentSpace} noCursor /> /
       {/if}
       <ParentsNavigator element={doc} />
       <DocumentPresenter value={doc} breadcrumb noUnderline />
@@ -353,6 +354,18 @@
     </svelte:fragment>
 
     <svelte:fragment slot="utils">
+      {#if !$restrictionStore.disableActions}
+        {#key doc._id}
+          <Component
+            is={contact.component.CollaboratorEditor}
+            props={{
+              object: doc,
+              readonly: readonly || currentSpace === undefined,
+              allowedAccounts: currentSpace?.private === true ? currentSpace.members : undefined
+            }}
+          />
+        {/key}
+      {/if}
       {#if doc}
         <ComponentExtensions
           extension={view.extensions.EditDocTitleExtension}

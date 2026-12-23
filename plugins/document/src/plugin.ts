@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -65,6 +66,10 @@ export const documentPlugin = plugin(documentId, {
     Location: '' as Resource<(loc: Location) => Promise<ResolvedLocation | undefined>>
   },
   string: {
+    DocumentContent: '' as IntlString,
+    DocumentNotificationsDescription: '' as IntlString,
+    EmbeddedFiles: '' as IntlString,
+    AttachedFiles: '' as IntlString,
     NameChangedTo: '' as IntlString,
     ParentChangedTo: '' as IntlString,
     LabelsAdded: '' as IntlString,
