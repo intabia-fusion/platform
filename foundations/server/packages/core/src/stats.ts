@@ -245,11 +245,19 @@ export function initStatisticsContext (
             // Nothing to report yet - only prove we are alive, and only if a push has not.
             if (lastContact !== 0 && now - lastContact >= HEARTBEAT_INTERVAL) {
               lastContact = now
-              void sendHeartbeat(statsUrl, statsToken(), serviceId, applyRate).then((known) => {
-                if (!known) {
-                  lastOperations = -1
-                }
-              })
+              void metricsContext
+                .with(
+                  'sendHeartbeat',
+                  {},
+                  async () => await sendHeartbeat(statsUrl, statsToken(), serviceId, applyRate),
+                  undefined,
+                  { span: 'disable' }
+                )
+                .then((known) => {
+                  if (!known) {
+                    lastOperations = -1
+                  }
+                })
             }
             return
           }

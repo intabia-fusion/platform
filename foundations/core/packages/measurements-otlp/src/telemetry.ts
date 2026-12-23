@@ -42,6 +42,14 @@ import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { NodeSDK } from '@opentelemetry/sdk-node'
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-node'
 
+function histogramAttrs (attrs: Record<string, any>): Record<string, any> {
+  const result = { ...attrs }
+  delete result._class
+  delete result.class
+  delete result.domain
+  return result
+}
+
 class MetricsContext {
   // One Gauge per counter name. We do NOT skip equal values: OTLP periodic reader
   // needs fresh observations per export window, otherwise gauges disappear from the stream.
@@ -171,8 +179,7 @@ export class OpenTelemetryMetricsContext implements MeasureContext {
   recordDuration (name: string, ms: number, labels?: ParamsType): void {
     const h = this.meter?.getHistogram(name)
     if (h !== undefined) {
-      const attrs: Record<string, any> = { ...this.params, ...(labels ?? {}) }
-      h.record(ms, attrs)
+      h.record(ms, histogramAttrs({ ...this.params, ...(labels ?? {}) }))
     }
   }
 
@@ -478,11 +485,16 @@ export function initOpenTelemetrySDK (serviceName: string, version: string): boo
   const metricsHeaders = parseMetricsExporterHeaders()
   const metricsExporter = new OTLPMetricExporter({
     url: metricsUrl,
-    headers: metricsHeaders
+    headers: metricsHeaders,
+    compression:
+      (process.env.OTEL_EXPORTER_OTLP_COMPRESSION as CompressionAlgorithm) ??
+      (process.env.OTEL_EXPORTER_OTLP_METRICS_COMPRESSION as CompressionAlgorithm) ??
+      CompressionAlgorithm.GZIP,
+    keepAlive: true
   })
   const metricReader = new PeriodicExportingMetricReader({
     exporter: metricsExporter,
-    exportIntervalMillis: 15000
+    exportIntervalMillis: getMetricsExportInterval()
   })
 
   // SDK
@@ -559,7 +571,7 @@ export function recordOTELMetric (scope: string, name: string, value: number, la
   externalMetricsCtx ??= new MetricsContext(otelMetrics.getMeter(scope, sdkServiceVersion))
   const isDuration = /(\.duration|_duration|\.ms|_ms)$/.test(name)
   if (isDuration) {
-    externalMetricsCtx.getHistogram(name)?.record(value, labels)
+    externalMetricsCtx.getHistogram(name)?.record(value, histogramAttrs(labels))
   } else {
     externalMetricsCtx.getCounter(name)?.counter.record(value, labels)
   }
@@ -673,6 +685,11 @@ function parseLogsExporterHeaders (): Record<string, string> {
     }
   }
   return headers
+}
+
+function getMetricsExportInterval (): number {
+  const value = Number(process.env.OTEL_METRIC_EXPORT_INTERVAL)
+  return Number.isFinite(value) && value > 0 ? value : 120000
 }
 
 function getMetricsUrl (): string | undefined {

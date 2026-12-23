@@ -264,7 +264,7 @@ describe('telemetry', () => {
       const [ms, attrs] = histRecord.mock.calls[0]
       expect(typeof ms).toBe('number')
       expect(ms).toBeGreaterThanOrEqual(0)
-      expect(attrs).toEqual({ op: 'findAll', domain: 'tx' })
+      expect(attrs).toEqual({ op: 'findAll' })
     })
 
     it('records histogram on error via with({ metric })', async () => {
@@ -302,7 +302,33 @@ describe('telemetry', () => {
       ).rejects.toThrow('e')
 
       expect(histRecord).toHaveBeenCalledTimes(1)
-      expect(histRecord.mock.calls[0][1]).toEqual({ op: 'boom', domain: 'x' })
+      expect(histRecord.mock.calls[0][1]).toEqual({ op: 'boom' })
+    })
+
+    it('drops high-cardinality labels from recordDuration histogram attrs', () => {
+      const metrics = newMetrics()
+      const histRecord = jest.fn()
+      const mockMeter = {
+        getHistogram: jest.fn(() => ({ record: histRecord }))
+      }
+      const ctx = new OpenTelemetryMetricsContext(
+        'root',
+        tracer,
+        undefined,
+        undefined,
+        { _class: 'Doc', class: 'B', domain: 'tx', source: 'db' },
+        {},
+        metrics,
+        mockLogger,
+        undefined,
+        undefined,
+        undefined,
+        mockMeter as any
+      )
+
+      ctx.recordDuration('db.query.duration', 12, { op: 'find', method: 'GET', domain: 'account' })
+
+      expect(histRecord).toHaveBeenCalledWith(12, { source: 'db', op: 'find', method: 'GET' })
     })
 
     it('no histogram recorded without metric option', async () => {
