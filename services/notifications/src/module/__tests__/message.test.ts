@@ -1468,7 +1468,10 @@ describe('message module', () => {
       expect(mockCache.getDoc).toHaveBeenCalled()
     })
 
-    it('pulls DUM from context and handles pushNotification for receiver', async () => {
+    it('pulls DUM from context without making a read channel activity unread again', async () => {
+      mockTx.modifiedOn = 300
+      mockDoc._class = 'chunter:class:Channel' as typeof mockDoc._class
+      mockCache.getDocReadState.mockResolvedValue({ [receiver.account]: { timestamp: 200 } })
       const messageDoc = {
         _id: 'msg-1',
         attachedTo: 'doc-1',
@@ -1511,7 +1514,13 @@ describe('message module', () => {
       })
 
       // Should push new notification
-      expect(mockPushNotification).toHaveBeenCalled()
+      expect(mockPushNotification.mock.calls[0][4]).toEqual(
+        expect.objectContaining({
+          alreadyRead: true,
+          unreadMessage: undefined,
+          notification: expect.objectContaining({ createdOn: 100 })
+        })
+      )
     })
 
     it('pushes against a context without the pulled entry and leaves the cached context alone', async () => {

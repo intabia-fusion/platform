@@ -511,7 +511,8 @@ async function handleUpdateDUM (
 
   const doc = await cache.getDoc(message.attachedTo, message.attachedToClass)
   if (doc === undefined) return
-  if (!historyChanged && doc._class !== document.class.Document) return
+  const isDocument = doc._class === document.class.Document
+  if (!historyChanged && !isDocument) return
 
   const space = await cache.getDocSpace(doc)
   if (space === undefined) return
@@ -528,14 +529,17 @@ async function handleUpdateDUM (
   const contexts = await cache.getContexts(doc._id)
   const readState = await cache.getDocReadState(doc._id)
 
-  const messageTimestamp = tx.modifiedOn
+  const messageTimestamp = isDocument ? tx.modifiedOn : (message.createdOn ?? message.modifiedOn)
   const unreadMessage: UnreadMessage = { id: message._id, createdOn: messageTimestamp }
 
   for (const receiver of receivers) {
     if (isSender(receiver, sender)) continue
 
     const cached = contexts.find((it) => it.user === receiver.account)
-    if (cached?.latestNotifications?.some((it) => it.id === message._id && it.createdOn >= messageTimestamp) === true) {
+    if (
+      isDocument &&
+      cached?.latestNotifications?.some((it) => it.id === message._id && it.createdOn >= messageTimestamp) === true
+    ) {
       continue
     }
 
