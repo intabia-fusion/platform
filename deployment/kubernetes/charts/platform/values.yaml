@@ -132,6 +132,9 @@ otel:
   # when the endpoint is present, and an empty/invalid URL crashes them at startup.
   OTEL_EXPORTER_OTLP_ENDPOINT: ""
   OTEL_EXPORTER_OTLP_COMPRESSION: "gzip"
+  # OTLP metric export interval in ms, e.g. 120000 to fit the OpenObserve quota.
+  # Empty is omitted from the ConfigMap (SDK default).
+  OTEL_METRIC_EXPORT_INTERVAL: ""
   # Stamped on every span, log and metric of the stand, e.g.
   # "deployment.environment=demo". Empty keeps the SDK default (no environment),
   # which makes stands indistinguishable in a shared ClickStack.

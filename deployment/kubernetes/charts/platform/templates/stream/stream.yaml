@@ -75,6 +75,12 @@ spec:
               name: platform-otel-config
               key: OTEL_EXPORTER_OTLP_COMPRESSION
               optional: true
+        - name: OTEL_METRIC_EXPORT_INTERVAL
+          valueFrom:
+            configMapKeyRef:
+              name: platform-otel-config
+              key: OTEL_METRIC_EXPORT_INTERVAL
+              optional: true
         - name: OTEL_EXPORTER_OTLP_HEADERS
           valueFrom:
             secretKeyRef:

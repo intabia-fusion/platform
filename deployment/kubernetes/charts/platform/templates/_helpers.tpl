@@ -215,6 +215,12 @@ OTEL default is not emitted, so the container gets exactly one entry per name.
       name: platform-otel-config
       key: OTEL_EXPORTER_OTLP_COMPRESSION
       optional: true` -}}
+{{- $metricInterval := `- name: OTEL_METRIC_EXPORT_INTERVAL
+  valueFrom:
+    configMapKeyRef:
+      name: platform-otel-config
+      key: OTEL_METRIC_EXPORT_INTERVAL
+      optional: true` -}}
 {{- $headers := `- name: OTEL_EXPORTER_OTLP_HEADERS
   valueFrom:
     secretKeyRef:
@@ -253,6 +259,7 @@ OTEL default is not emitted, so the container gets exactly one entry per name.
 {{- $entries := list -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_ENDPOINT") -}}{{- $entries = append $entries $endpoint -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_COMPRESSION") -}}{{- $entries = append $entries $compression -}}{{- end -}}
+{{- if not (hasKey $overridden "OTEL_METRIC_EXPORT_INTERVAL") -}}{{- $entries = append $entries $metricInterval -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_EXPORTER_OTLP_HEADERS") -}}{{- $entries = append $entries $headers -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_TRACES_SAMPLER") -}}{{- $entries = append $entries $sampler -}}{{- end -}}
 {{- if not (hasKey $overridden "OTEL_TRACES_SAMPLER_ARG") -}}{{- $entries = append $entries $samplerArg -}}{{- end -}}
