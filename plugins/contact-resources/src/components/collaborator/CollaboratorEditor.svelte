@@ -79,4 +79,11 @@
   }
 </script>
 
-<AccountArrayEditor label={core.string.Collaborators} value={accounts} onChange={change} {width} {readonly} {allowedAccounts} />
+<AccountArrayEditor
+  label={core.string.Collaborators}
+  value={accounts}
+  onChange={change}
+  {width}
+  {readonly}
+  {allowedAccounts}
+/>

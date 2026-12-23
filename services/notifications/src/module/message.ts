@@ -107,7 +107,10 @@ async function getMessageRecipientAccounts (
   const notified = getNotifiedUsers(result)
   const collaborators = await getCollaboratorAccounts(client, cache, doc, space, notified)
 
-  if (doc._class !== document.class.Document && client.hierarchy.isDerived(message._class, activity.class.DocUpdateMessage)) {
+  if (
+    doc._class !== document.class.Document &&
+    client.hierarchy.isDerived(message._class, activity.class.DocUpdateMessage)
+  ) {
     const update = message as DocUpdateMessage
     if (update.objectClass === core.class.Collaborator) {
       const account = update.objectAttributes?.collaborator as AccountUuid | undefined

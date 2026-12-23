@@ -480,18 +480,23 @@ describe('message module', () => {
           })
           mockClient.model.findAllSync.mockImplementation((cls: string) => {
             if (cls === notification.class.MessageNotificationType) {
-              return [{
-                _id: typeId,
-                group: document.ids.DocumentNotificationGroup,
-                field,
-                messageClass: activity.class.DocUpdateMessage,
-                objectClass: document.class.Document,
-                attachedToClass: document.class.Document,
-                defaultEnabled: false
-              }]
+              return [
+                {
+                  _id: typeId,
+                  group: document.ids.DocumentNotificationGroup,
+                  field,
+                  messageClass: activity.class.DocUpdateMessage,
+                  objectClass: document.class.Document,
+                  attachedToClass: document.class.Document,
+                  defaultEnabled: false
+                }
+              ]
             }
             if (cls === notification.class.NotificationProvider) {
-              return [{ _id: inbox, defaultEnabled: true }, { _id: push, defaultEnabled: true }]
+              return [
+                { _id: inbox, defaultEnabled: true },
+                { _id: push, defaultEnabled: true }
+              ]
             }
             if (field === 'content') return [{ provider: inbox, enabledTypes: [typeId], ignoredTypes: [] }]
             return []
@@ -523,9 +528,9 @@ describe('message module', () => {
           mockCache.getSettings.mockResolvedValue(settings)
           mockCache.getCollaborators = jest.fn().mockResolvedValue([{ collaborator: sender.account }])
           mockCache.getReceivers.mockImplementation(async (accounts: AccountUuid[]) =>
-            accounts.map((account) => account === receiver.account
-              ? receiver
-              : { ...receiver, account, socialIds: [sender.socialId] })
+            accounts.map((account) =>
+              account === receiver.account ? receiver : { ...receiver, account, socialIds: [sender.socialId] }
+            )
           )
           mockGetCollaboratorAccounts.mockImplementation(getCollaboratorAccounts)
           mockGetMessageNotifyProviders.mockImplementation(getMessageNotifyProviders)
@@ -554,40 +559,46 @@ describe('message module', () => {
           })
         })
 
-        it.each(['title', 'content'])('notifies again when %s is edited after the first change was read', async (field) => {
-          change(field)
-          mockCache.getCollaborators.mockResolvedValue([{ collaborator: receiver.account }])
-          setType(inbox, true)
-          setType(push, true)
-          const activityId = 'msg-1'
-          const message = { ...mockTx.attributes, _id: activityId, createdOn: 100, modifiedOn: 300 }
-          mockCache.getDoc.mockImplementation(async (id: string) =>
-            id === activityId ? message : { ...mockDoc, _class: document.class.Document }
-          )
-          mockCache.getDocReadState.mockResolvedValue({ [receiver.account]: { timestamp: 200 } })
-          const operations = field === 'title'
-            ? { history: [], attributeUpdates: { attrKey: field } }
-            : { createdOn: 300, attributeUpdates: { attrKey: field } }
-          const tx = {
-            _class: core.class.TxUpdateDoc,
-            objectClass: activity.class.DocUpdateMessage,
-            objectId: activityId,
-            modifiedOn: 300,
-            modifiedBy: sender.socialId,
-            operations
-          } as unknown as TxUpdateDoc<DocUpdateMessage>
+        it.each(['title', 'content'])(
+          'notifies again when %s is edited after the first change was read',
+          async (field) => {
+            change(field)
+            mockCache.getCollaborators.mockResolvedValue([{ collaborator: receiver.account }])
+            setType(inbox, true)
+            setType(push, true)
+            const activityId = 'msg-1'
+            const message = { ...mockTx.attributes, _id: activityId, createdOn: 100, modifiedOn: 300 }
+            mockCache.getDoc.mockImplementation(async (id: string) =>
+              id === activityId ? message : { ...mockDoc, _class: document.class.Document }
+            )
+            mockCache.getDocReadState.mockResolvedValue({ [receiver.account]: { timestamp: 200 } })
+            const operations =
+              field === 'title'
+                ? { history: [], attributeUpdates: { attrKey: field } }
+                : { createdOn: 300, attributeUpdates: { attrKey: field } }
+            const tx = {
+              _class: core.class.TxUpdateDoc,
+              objectClass: activity.class.DocUpdateMessage,
+              objectId: activityId,
+              modifiedOn: 300,
+              modifiedBy: sender.socialId,
+              operations
+            } as unknown as TxUpdateDoc<DocUpdateMessage>
 
-          await handleMessage(mockClient, mockCache, txCache, result, tx)
+            await handleMessage(mockClient, mockCache, txCache, result, tx)
 
-          expect(mockPushNotification).toHaveBeenCalledTimes(1)
-          expect(mockPushNotification.mock.calls[0][4]).toEqual(expect.objectContaining({
-            receiver,
-            alreadyRead: false,
-            unreadMessage: { id: activityId, createdOn: 300, notified: true },
-            notification: expect.objectContaining({ id: activityId, createdOn: 300 }),
-            notifyProviders: expect.objectContaining({ [push]: [expect.objectContaining({ _id: typeId })] })
-          }))
-        })
+            expect(mockPushNotification).toHaveBeenCalledTimes(1)
+            expect(mockPushNotification.mock.calls[0][4]).toEqual(
+              expect.objectContaining({
+                receiver,
+                alreadyRead: false,
+                unreadMessage: { id: activityId, createdOn: 300, notified: true },
+                notification: expect.objectContaining({ id: activityId, createdOn: 300 }),
+                notifyProviders: expect.objectContaining({ [push]: [expect.objectContaining({ _id: typeId })] })
+              })
+            )
+          }
+        )
       })
 
       it('skips processing if receiver account is same as sender', async () => {

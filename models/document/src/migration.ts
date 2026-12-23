@@ -404,7 +404,8 @@ async function removeOldClasses (client: MigrationClient): Promise<void> {
 export async function mergeContentNotificationSettings (client: MigrationClient): Promise<void> {
   const _class = notification.class.NotificationTypeSetting
   const domain = client.hierarchy.getDomain(_class)
-  const legacyType = `${notification.class.MessageNotificationType}_${document.class.Document}_content` as Ref<NotificationType>
+  const legacyType =
+    `${notification.class.MessageNotificationType}_${document.class.Document}_content` as Ref<NotificationType>
   const canonicalType = document.ids.ContentNotification
   const legacy = { _class, type: legacyType }
   const settings = await client.find<NotificationTypeSetting>(domain, {
@@ -413,9 +414,9 @@ export async function mergeContentNotificationSettings (client: MigrationClient)
   })
   if (!settings.some((setting) => setting.type === legacyType)) return
 
-  const identityIds = Array.from(new Set(settings.flatMap((setting) =>
-    setting.createdBy == null ? [] : [setting.createdBy as SocialIdentityRef]
-  )))
+  const identityIds = Array.from(
+    new Set(settings.flatMap((setting) => (setting.createdBy == null ? [] : [setting.createdBy as SocialIdentityRef])))
+  )
   const identities = await client.find<SocialIdentity>(client.hierarchy.getDomain(contact.class.SocialIdentity), {
     _class: contact.class.SocialIdentity,
     _id: { $in: identityIds }
@@ -424,28 +425,38 @@ export async function mergeContentNotificationSettings (client: MigrationClient)
     _id: { $in: Array.from(new Set(identities.map((identity) => identity.attachedTo))) }
   })
   const accountByPerson = new Map(persons.map((person) => [person._id, person.personUuid]))
-  const ownerByIdentity = new Map(identities.map((identity) => [
-    identity._id,
-    accountByPerson.get(identity.attachedTo) ?? identity.attachedTo
-  ]))
+  const ownerByIdentity = new Map(
+    identities.map((identity) => [identity._id, accountByPerson.get(identity.attachedTo) ?? identity.attachedTo])
+  )
 
   const employees = await client.find<Person>(client.hierarchy.getDomain(contact.class.Person), {
-    personUuid: { $in: Array.from(new Set(persons.flatMap((person) => person.personUuid == null ? [] : [person.personUuid]))) },
+    personUuid: {
+      $in: Array.from(new Set(persons.flatMap((person) => (person.personUuid == null ? [] : [person.personUuid]))))
+    },
     [`${contact.mixin.Employee}.active`]: true
   })
   const employeesByAccount = groupByArray(employees, (employee): string | undefined => employee.personUuid)
-  const employeeIdentities = employees.length === 0
-    ? []
-    : await client.find<SocialIdentity>(client.hierarchy.getDomain(contact.class.SocialIdentity), {
-      _class: contact.class.SocialIdentity,
-      attachedTo: { $in: employees.map((employee) => employee._id) }
-    })
+  const employeeIdentities =
+    employees.length === 0
+      ? []
+      : await client.find<SocialIdentity>(client.hierarchy.getDomain(contact.class.SocialIdentity), {
+        _class: contact.class.SocialIdentity,
+        attachedTo: { $in: employees.map((employee) => employee._id) }
+      })
   const identitiesByEmployee = groupByArray(employeeIdentities, (identity) => identity.attachedTo)
 
-  const groups = groupByArray(settings.filter((setting) => setting.createdBy != null), (setting) =>
-    JSON.stringify([ownerByIdentity.get(setting.createdBy as SocialIdentityRef) ?? setting.createdBy, setting.attachedTo])
+  const groups = groupByArray(
+    settings.filter((setting) => setting.createdBy != null),
+    (setting) =>
+      JSON.stringify([
+        ownerByIdentity.get(setting.createdBy as SocialIdentityRef) ?? setting.createdBy,
+        setting.attachedTo
+      ])
   )
-  const updates: Array<{ filter: MigrationDocumentQuery<NotificationTypeSetting>, update: MigrateUpdate<NotificationTypeSetting> }> = []
+  const updates: Array<{
+    filter: MigrationDocumentQuery<NotificationTypeSetting>
+    update: MigrateUpdate<NotificationTypeSetting>
+  }> = []
   const duplicates: Array<Ref<NotificationTypeSetting>> = []
   for (const group of groups.values()) {
     if (!group.some((setting) => setting.type === legacyType && setting.enabled)) continue
@@ -453,9 +464,13 @@ export async function mergeContentNotificationSettings (client: MigrationClient)
     const account = ownerByIdentity.get(group[0].createdBy as SocialIdentityRef)
     const employees = employeesByAccount.get(account) ?? []
     // Match the identities delivery uses for each employee. With no active employee, keep each identity independent.
-    const scopes = employees.length > 0
-      ? employees.map((employee) => new Set(identitiesByEmployee.get(employee._id)?.map((identity) => identity._id)))
-      : Array.from(new Set(group.map((setting) => setting.createdBy as SocialIdentityRef)), (identity) => new Set([identity]))
+    const scopes =
+      employees.length > 0
+        ? employees.map((employee) => new Set(identitiesByEmployee.get(employee._id)?.map((identity) => identity._id)))
+        : Array.from(
+            new Set(group.map((setting) => setting.createdBy as SocialIdentityRef)),
+            (identity) => new Set([identity])
+          )
 
     for (const socialIds of scopes) {
       const visible = group.filter((setting) => socialIds.has(setting.createdBy as SocialIdentityRef))
