@@ -45,12 +45,12 @@ import activity, {
 } from '@hcengineering/activity'
 import { getResource, type IntlString, translate } from '@hcengineering/platform'
 import { isEmptyMarkup, markupToText } from '@hcengineering/text-core'
+import { getTitleKey } from '@hcengineering/server-activity-resources/utils'
 import serverActivity, {
-  getTitleKey,
   type IdentifierPresenter,
   type TitlePresenter,
   type UrlPresenter
-} from '@hcengineering/server-activity'
+} from '@hcengineering/server-activity-resources/types'
 
 import { type Client } from './types'
 import type Cache from './cache'

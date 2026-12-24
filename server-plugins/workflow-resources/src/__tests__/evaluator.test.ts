@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import workflow from '@hcengineering/model-workflow'
+import workflow from '@hcengineering/workflow'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { type Task } from '@hcengineering/task'
 import { type WorkflowFieldValue, type WorkflowValueFunction } from '@hcengineering/workflow'

@@ -14,7 +14,7 @@
 //
 
 import { ExecutionError } from '@hcengineering/process'
-import { ExecuteResult } from '@hcengineering/server-process'
+import { ExecuteResult } from '@hcengineering/server-process-resources/types'
 
 export function isError (value: ExecuteResult | any): value is ExecutionError {
   return (value as ExecutionError)?.error !== undefined

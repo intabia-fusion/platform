@@ -22,7 +22,7 @@ import {
   isOversizedMarkup,
   NotificationMessage
 } from '@hcengineering/notification'
-import { Receiver, Sender, TypeMatchClient } from '@hcengineering/server-notification'
+import { Receiver, Sender, TypeMatchClient } from '@hcengineering/server-notification-resources/types'
 import chunter, { ChatMessage } from '@hcengineering/chunter'
 import attachment, { Attachment } from '@hcengineering/attachment'
 

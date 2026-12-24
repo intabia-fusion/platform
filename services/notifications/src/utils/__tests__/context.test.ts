@@ -52,7 +52,7 @@ import core, {
   DocumentUpdate
 } from '@hcengineering/core'
 import { ContextRefs, Client } from '../../types'
-import { Receiver } from '@hcengineering/server-notification'
+import { Receiver } from '@hcengineering/server-notification-resources/types'
 import type Cache from '../../cache'
 
 describe('context utils', () => {

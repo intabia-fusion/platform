@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,22 +14,17 @@
 // limitations under the License.
 //
 
-import { ChannelItem } from '@hcengineering/contact'
-import type { PersonId, AttachedDoc, Class, Doc, Ref, Timestamp, IntegrationKind } from '@hcengineering/core'
-import { MessageNotificationType, NotificationProvider } from '@hcengineering/notification'
-import type { IntlString, Metadata, Plugin } from '@hcengineering/platform'
+import type { DocUpdateMessageViewlet } from '@hcengineering/activity'
+import type { Client, Class, Doc, Ref, Timestamp, IntegrationKind } from '@hcengineering/core'
+import { MessageNotificationType, NotificationProvider, type NotificationGroup } from '@hcengineering/notification'
+import type { IntlString, Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
+import type { Action } from '@hcengineering/view'
 import type { Handler, IntegrationType } from '@hcengineering/setting'
-import type { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { Message, NewMessage, SharedMessages } from './model'
 
-/**
- * @public
- */
-export interface Message extends BaseMessage, ChannelItem {
-  messageId: string
-  from: string
-  textContent: string
-}
+export type { Message, NewMessage, SharedMessages } from './model'
 
 /**
  * @public
@@ -40,15 +36,6 @@ export interface BaseMessage extends Doc {
   content: string
   copy?: string[]
   attachments?: number
-}
-
-/**
- * @public
- */
-export interface NewMessage extends BaseMessage {
-  status: 'new' | 'sent' | 'error'
-  error?: string
-  from?: PersonId
 }
 
 export * from './analytics'
@@ -67,13 +54,6 @@ export interface SharedMessage extends Doc {
   attachments?: number
   copy?: string[]
   sendOn: Timestamp
-}
-
-/**
- * @public
- */
-export interface SharedMessages extends AttachedDoc {
-  messages: SharedMessage[]
 }
 
 /**
@@ -99,6 +79,18 @@ export interface GmailSyncState {
 export const gmailId = 'gmail' as Plugin
 
 export default plugin(gmailId, {
+  function: {
+    HasEmail: '' as Resource<(doc?: Doc | Doc[] | undefined) => Promise<boolean>>,
+    MessageTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    IsEmailNotificationsAvailable: '' as Resource<() => boolean>
+  },
+  activity: {
+    GmailSharedMessage: '' as AnyComponent,
+    GmailWriteMessage: '' as AnyComponent
+  },
+  action: {
+    WriteEmail: '' as Ref<Action<Doc, any>>
+  },
   component: {
     Main: '' as AnyComponent,
     Connect: '' as AnyComponent,
@@ -110,7 +102,51 @@ export default plugin(gmailId, {
   string: {
     From: '' as IntlString,
     To: '' as IntlString,
-    EmailNotificationsDescription: '' as IntlString
+    EmailNotificationsDescription: '' as IntlString,
+    Copy: '' as IntlString,
+    MessagesSelected: '' as IntlString,
+    PublishSelected: '' as IntlString,
+    CreateMessage: '' as IntlString,
+    ShareMessages: '' as IntlString,
+    Connect: '' as IntlString,
+    RedirectGoogle: '' as IntlString,
+    ConnectGmail: '' as IntlString,
+    Reply: '' as IntlString,
+    Subject: '' as IntlString,
+    Send: '' as IntlString,
+    Resend: '' as IntlString,
+    NewMessage: '' as IntlString,
+    NewMessageTo: '' as IntlString,
+    Cancel: '' as IntlString,
+    SubjectPlaceholder: '' as IntlString,
+    CopyPlaceholder: '' as IntlString,
+    WriteEmail: '' as IntlString,
+    Shared: '' as IntlString,
+    AvailableTo: '' as IntlString,
+    Email: '' as IntlString,
+    HaveWrittenEmail: '' as IntlString,
+    NewIncomingMessage: '' as IntlString,
+    GooglePrivacy: '' as IntlString,
+    FailedToConnect: '' as IntlString,
+    TotalMessages: '' as IntlString,
+    Configure: '' as IntlString,
+    GmailSpace: '' as IntlString,
+    PersonSpaceInfo: '' as IntlString,
+    SharedSpaceInfo: '' as IntlString,
+    ConfigurationRequired: '' as IntlString,
+    MessageID: '' as IntlString,
+    IntegrationLabel: '' as IntlString,
+    IntegrationDescription: '' as IntlString,
+    SharedMessages: '' as IntlString,
+    SharedMessage: '' as IntlString,
+    ReplyTo: '' as IntlString,
+    Message: '' as IntlString,
+    Messages: '' as IntlString,
+    Incoming: '' as IntlString,
+    Status: '' as IntlString,
+    EmailPlaceholder: '' as IntlString,
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString
   },
   integrationType: {
     Gmail: '' as Ref<IntegrationType>
@@ -126,7 +162,10 @@ export default plugin(gmailId, {
     SharedMessage: '' as Ref<Class<SharedMessage>>
   },
   ids: {
-    EmailNotification: '' as Ref<MessageNotificationType>
+    EmailNotification: '' as Ref<MessageNotificationType>,
+    EmailNotificationGroup: '' as Ref<NotificationGroup>,
+    GmailSharedMessageActivityViewlet: '' as Ref<DocUpdateMessageViewlet>,
+    GmailWriteMessageActivityViewlet: '' as Ref<DocUpdateMessageViewlet>
   },
   metadata: {
     GmailURL: '' as Metadata<string>

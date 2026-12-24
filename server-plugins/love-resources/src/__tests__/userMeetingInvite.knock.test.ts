@@ -35,7 +35,7 @@ import contact, { type Person, type PersonSpace } from '@hcengineering/contact'
 import love, { MeetingStatus, type MeetingMinutes, type Room, type UserMeetingInvite } from '@hcengineering/love'
 import { OnUserMeetingInvite } from '../index'
 
-jest.mock('@hcengineering/server-contact', () => ({
+jest.mock('@hcengineering/server-contact-resources/utils', () => ({
   getAccountBySocialId: jest.fn(async () => 'account:owner1'),
   getSocialStrings: jest.fn(async () => [])
 }))

@@ -28,7 +28,7 @@ RSVP календаря - в [calendar-rsvp.md](calendar-rsvp.md).
 
 ## 1. Карта кода
 
-Полная и актуальная таблица пакетов (включая то, что добавилось позже: `plugins/love-assets`, `packages/audio-dsp`, `services/ai-bot/pod-ai-bot`, `models/recorder`, `models/media`) - [office-meetings.md](features/office-meetings.md). Для навигации по разделам ниже нужны только: `plugins/love` (типы, `getFreeRoomPlace`, `parseRoomName`, дефолтные комнаты), `plugins/love-resources` (клиент: сторы, `meetings.ts`, `invites.ts`, `liveKitClient.ts`, `loveClient.ts`, Svelte-компоненты), `models/love` (модель классов, миграции), `server-plugins/love-resources` (триггеры `OnUserMeetingInvite`, `OnEventUpdate`, `RoomInfo`), `services/love` (HTTP-сервис: `/getToken`, `/webhook`, ссылки и пароли митингов, гости, записи, polling, биллинг), `services/ai-bot/love-agent` (транскрипция).
+Полная и актуальная таблица пакетов (включая то, что добавилось позже: `plugins/love-assets`, `packages/audio-dsp`, `services/ai-bot/pod-ai-bot`, `models/recorder`, `plugins/media`) - [office-meetings.md](features/office-meetings.md). Для навигации по разделам ниже нужны только: `plugins/love` (типы, `getFreeRoomPlace`, `parseRoomName`, дефолтные комнаты), `plugins/love-resources` (клиент: сторы, `meetings.ts`, `invites.ts`, `liveKitClient.ts`, `loveClient.ts`, Svelte-компоненты), `models/love` (модель классов, миграции), `server-plugins/love-resources` (триггеры `OnUserMeetingInvite`, `OnEventUpdate`, `RoomInfo`), `services/love` (HTTP-сервис: `/getToken`, `/webhook`, ссылки и пароли митингов, гости, записи, polling, биллинг), `services/ai-bot/love-agent` (транскрипция).
 
 ---
 
@@ -120,7 +120,7 @@ RSVP календаря - в [calendar-rsvp.md](calendar-rsvp.md).
   - удаление мастера серии завершает все её живые сессии, удаление копии участником - ничего (мастер отличён по `access === 'owner'`);
   - отмена **одного вхождения** календарь делает не через `exdate`, а заменой вхождения копией с `isCancelled: true` (`deleteRecHandler`, `plugins/calendar-resources/src/index.ts:87`) - это приходит как `TxCreateDoc`, а не как правка серии; сессия этого вхождения (найдена по `eventId` + `occurrence`) завершается, остальные вхождения работают;
   - удаление `PermanentMeeting` завершает живые сессии по ссылке `meeting`, иначе комната остаётся занятой митингом, которого больше нет.
-- Триггер - это модельный документ: функция в серверном плагине без `serverCore.class.Trigger` не вызывается вообще, а воркспейс не получает новые модельные документы сам. Поэтому у каждой новой триггер-функции должна быть регистрация (`models/server-love/src/index.ts`) и шаг миграции (`models/server-love/src/migration.ts`, операция `serverLoveOperation`).
+- Триггер - это модельный документ: функция в серверном плагине без `serverCore.class.Trigger` не вызывается вообще, а воркспейс не получает новые модельные документы сам. Поэтому у каждой новой триггер-функции должна быть регистрация (`plugins/love/src/server-model.ts`) и шаг миграции (`server-plugins/love-resources/src/migration.ts`, операция `serverLoveOperation`).
 
 ### 2.6 PermanentMeeting
 

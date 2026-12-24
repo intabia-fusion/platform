@@ -14,6 +14,13 @@
 // limitations under the License.
 //
 
+import type {
+  TActivityMessage as ActivityMessage,
+  TDocUpdateMessage as DocUpdateMessage,
+  TActivityInfoMessage as ActivityInfoMessage,
+  TReaction as Reaction,
+  TSavedMessage as SavedMessage
+} from './model'
 import { Person } from '@hcengineering/contact'
 import {
   PersonId,
@@ -26,17 +33,14 @@ import {
   type RelatedDocument,
   Timestamp,
   Tx,
-  TxCUD,
-  Blob,
   Markup,
   Client,
   BlobType
 } from '@hcengineering/core'
-import type { Asset, IntlString, Plugin, Resource } from '@hcengineering/platform'
-import { plugin } from '@hcengineering/platform'
-import { Preference } from '@hcengineering/preference'
-import type { AnyComponent, ComponentExtensionId, LabelAndProps } from '@hcengineering/ui/src/types'
-import type { Action } from '@hcengineering/view'
+import { type Asset, type IntlString, type Plugin, type Resource, plugin } from '@hcengineering/platform'
+
+import type { AnyComponent, ComponentExtensionId, LabelAndProps, Location } from '@hcengineering/platform/ui'
+import type { Action, ActionCategory, ViewAction, ViewActionAvailabilityFunction } from '@hcengineering/view'
 
 import type { Applet, AppletInstance, AppletGetTitleFnResource, AppletCreateFnResource, AppletSnapshot } from './applet'
 import type { Poll, PollAnswer, VotePollAction } from './poll'
@@ -49,26 +53,7 @@ export { pollLimits } from './poll'
 /**
  * @public
  */
-export interface ActivityMessage extends AttachedDoc {
-  modifiedBy: PersonId
-  modifiedOn: Timestamp
-
-  isPinned?: boolean
-  message?: Markup
-
-  repliedPersons?: Ref<Person>[]
-  lastReply?: Timestamp
-
-  replies?: number
-  reactions?: number
-  applets?: number
-  editedOn?: Timestamp
-
-  forwardedMessage?: Ref<ActivityMessage>
-  forwardContent?: ForwardContent
-  forwardFromId?: Ref<Doc>
-  forwardFromClass?: Ref<Class<Doc>>
-}
+export type { TActivityMessage as ActivityMessage } from './model'
 
 export type ActivityMessageLite<T extends ActivityMessage = ActivityMessage> = Omit<
   T,
@@ -108,18 +93,7 @@ export interface ActivityMessageControl<T extends Doc = Doc> extends Doc {
  * General information activity message.
  * @public
  */
-export interface ActivityInfoMessage extends ActivityMessage {
-  title?: IntlString
-  message: IntlString
-  props?: Record<string, any>
-  icon?: Asset
-  iconProps?: Record<string, any>
-  editedOn?: Timestamp
-
-  // A possible set of links to some platform resources.
-  links?: { _class: Ref<Class<Doc>>, _id: Ref<Doc> }[]
-  markup?: Markup
-}
+export type { TActivityInfoMessage as ActivityInfoMessage } from './model'
 
 export interface ActivityInfoMessageViewlet extends Doc {
   match: DocumentQuery<ActivityInfoMessage>
@@ -141,25 +115,7 @@ export interface DocUpdateMessageHistory {
 /**
  * @public
  */
-export interface DocUpdateMessage extends ActivityMessage {
-  objectId: Ref<Doc>
-  objectClass: Ref<Class<Doc>>
-
-  objectTitle?: string
-  objectAttributes?: Record<string, any>
-
-  txId?: Ref<TxCUD<Doc>>
-
-  action: DocUpdateAction
-  updateCollection?: string
-  attributeUpdates?: DocAttributeUpdates
-
-  history: DocUpdateMessageHistory[]
-
-  messageIntl?: IntlString
-  intlParams?: Record<string, string | number>
-  intlParamsNotLocalized?: Record<string, IntlString>
-}
+export type { TDocUpdateMessage as DocUpdateMessage } from './model'
 
 export interface ActivityReference extends ActivityMessage {
   // A mentioned document
@@ -288,20 +244,12 @@ export interface ActivityExtension extends Doc {
 /**
  * @public
  */
-export interface Reaction extends AttachedDoc {
-  attachedTo: Ref<ActivityMessage>
-  attachedToClass: Ref<Class<ActivityMessage>>
-  emoji: string
-  image?: Ref<Blob>
-  createBy: PersonId
-}
+export type { TReaction as Reaction } from './model'
 
 /**
  * @public
  */
-export interface SavedMessage extends Preference {
-  attachedTo: Ref<ActivityMessage>
-}
+export type { TSavedMessage as SavedMessage } from './model'
 
 export interface ReplyProvider extends Doc {
   function: Resource<(message: ActivityMessage, event: MouseEvent) => Promise<void>>
@@ -325,6 +273,22 @@ export type ActivityMessagePreviewType = 'full' | 'content-only'
 export type ActivityMessageViewType = 'default' | 'short'
 
 export default plugin(activityId, {
+  actionImpl: {
+    AddReaction: '' as ViewAction,
+    SaveForLater: '' as ViewAction,
+    RemoveFromSaved: '' as ViewAction,
+    PinMessage: '' as ViewAction,
+    UnpinMessage: '' as ViewAction
+  },
+  category: {
+    Activity: '' as Ref<ActionCategory>
+  },
+  filter: {
+    AttributesFilter: '' as Resource<(message: ActivityMessage, _class?: Ref<Doc>) => boolean>,
+    PinnedFilter: '' as Resource<(message: ActivityMessage, _class?: Ref<Doc>) => boolean>,
+    AllFilter: '' as Resource<(message: ActivityMessage, _class?: Ref<Doc>) => boolean>,
+    ReferencesFilter: '' as Resource<(message: ActivityMessage, _class?: Ref<Doc>) => boolean>
+  },
   mixin: {
     ActivityDoc: '' as Ref<Mixin<ActivityDoc>>,
     ActivityAttributeUpdatesPresenter: '' as Ref<Mixin<ActivityAttributeUpdatesPresenter>>,
@@ -473,7 +437,19 @@ export default plugin(activityId, {
     CorrectAnswer: '' as IntlString,
     VoteNotCounted: '' as IntlString,
     RetractNotCounted: '' as IntlString,
-    VoteNotConfirmed: '' as IntlString
+    VoteNotConfirmed: '' as IntlString,
+    All: '' as IntlString,
+    CollectionUpdated: '' as IntlString,
+    DocAdded: '' as IntlString,
+    DocCreated: '' as IntlString,
+    DocDeleted: '' as IntlString,
+    Attributes: '' as IntlString,
+    Pinned: '' as IntlString,
+    Emoji: '' as IntlString,
+    Replies: '' as IntlString,
+    AddReaction: '' as IntlString,
+    SaveForLater: '' as IntlString,
+    RemoveFromLater: '' as IntlString
   },
   component: {
     Activity: '' as AnyComponent,
@@ -494,7 +470,15 @@ export default plugin(activityId, {
     Poll: '' as Ref<Applet>
   },
   ids: {
-    AddReactionNotification: '' as Ref<any>
+    AddReactionNotification: '' as Ref<any>,
+    AddReactionAction: '' as Ref<Action>,
+    SaveForLaterAction: '' as Ref<Action>,
+    RemoveFromLaterAction: '' as Ref<Action>,
+    PinMessageAction: '' as Ref<Action>,
+    UnpinMessageAction: '' as Ref<Action>,
+    AttributesActivityFilter: '' as Ref<ActivityMessagesFilter>,
+    PinnedActivityFilter: '' as Ref<ActivityMessagesFilter>,
+    MentionsActivityFilter: '' as Ref<ActivityMessagesFilter>
   },
   extension: {
     ActivityEmployeePresenter: '' as ComponentExtensionId
@@ -505,7 +489,12 @@ export default plugin(activityId, {
       (client: Client, doc?: Doc | null) => Promise<LabelAndProps | undefined>
     >,
     GetPollTitleFn: '' as AppletGetTitleFnResource,
-    CreatePollFn: '' as AppletCreateFnResource
+    CreatePollFn: '' as AppletCreateFnResource,
+    GetFragment: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    CanSaveForLater: '' as Resource<ViewActionAvailabilityFunction>,
+    CanRemoveFromSaved: '' as Resource<ViewActionAvailabilityFunction>,
+    CanPinMessage: '' as Resource<ViewActionAvailabilityFunction>,
+    CanUnpinMessage: '' as Resource<ViewActionAvailabilityFunction>
   },
   backreference: {
     // Update list of back references

@@ -25,7 +25,8 @@ import core, {
 } from '@hcengineering/core'
 import notification, { MessageNotificationType, NotificationGroup, NotificationType } from '@hcengineering/notification'
 import { TriggerControl } from '@hcengineering/server-core'
-import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification'
+import { Receiver, Sender, TypeMatchClient, TypeMatchFunc } from './types'
+import { formatName } from '@hcengineering/contact'
 import activity, { DocUpdateMessage } from '@hcengineering/activity'
 
 export const IsUserFieldValueTypeMatch: TypeMatchFunc = (
@@ -127,4 +128,26 @@ export function generateAttributeNotificationType (
     `${notification.class.MessageNotificationType}_${attribute.attributeOf}_${attribute.name}` as Ref<NotificationType>
   res.push(control.txFactory.createTxCreateDoc(notification.class.MessageNotificationType, core.space.Model, data, id))
   return res
+}
+
+export function truncateMessage (message: string, maxLength = 300): string {
+  const trimmed = message.trim()
+  if (trimmed.length > maxLength) return trimmed.slice(0, maxLength) + '...'
+  return trimmed
+}
+
+export function getSenderName (sender: Sender, lastNameFirst?: string): string {
+  if (sender.socialId === core.account.System || sender.socialId === core.account.ConfigUser) {
+    return 'System'
+  }
+
+  const { person } = sender
+
+  if (person === undefined) {
+    console.error('Cannot find person', { socialId: sender.socialId })
+
+    return 'Unknown user'
+  }
+
+  return formatName(person.name, lastNameFirst ?? 'false')
 }

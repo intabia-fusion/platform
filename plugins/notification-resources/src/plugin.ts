@@ -14,34 +14,4 @@
 // limitations under the License.
 */
 
-import type { IntlString } from '@hcengineering/platform'
-import { mergeIds } from '@hcengineering/platform'
-
-import notification, { notificationId } from '@hcengineering/notification'
-
-const additions = {
-  string: {
-    NoNotifications: '' as IntlString,
-    Track: '' as IntlString,
-    Remove: '' as IntlString,
-    RemoveAll: '' as IntlString,
-    MarkAsRead: '' as IntlString,
-    MarkAllAsRead: '' as IntlString,
-    Change: '' as IntlString,
-    AddedRemoved: '' as IntlString,
-    YouHaveJoinedTheConversation: '' as IntlString,
-    ChangeCollaborators: '' as IntlString,
-    Activity: '' as IntlString,
-    People: '' as IntlString,
-    Read: '' as IntlString,
-    Unread: '' as IntlString,
-    Unreads: '' as IntlString,
-    EnablePush: '' as IntlString,
-    NotificationBlockedInBrowser: '' as IntlString,
-    ReactedToYourMessage: '' as IntlString
-  }
-}
-
-const merged: typeof notification & typeof additions = mergeIds(notificationId, notification, additions)
-
-export default merged
+export { default } from '@hcengineering/notification'

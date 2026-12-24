@@ -49,7 +49,7 @@ import {
   getClassNotificationGroup,
   generateAttributeNotificationType
 } from '@hcengineering/server-notification-resources'
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 type ViewletConfigItem = BuildModelKey | string
 interface IndexedViewletConfigItem {

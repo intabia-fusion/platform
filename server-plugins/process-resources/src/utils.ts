@@ -29,7 +29,7 @@ import process, {
   SelectedRelation,
   SelectedUserRequest
 } from '@hcengineering/process'
-import serverProcess, { ProcessControl } from '@hcengineering/server-process'
+import serverProcess, { type ProcessControl } from './types'
 
 export async function getContextValue (value: any, control: ProcessControl, execution: Execution): Promise<any> {
   const context = parseContext(value)

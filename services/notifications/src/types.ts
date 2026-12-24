@@ -50,7 +50,7 @@ import {
 } from '@hcengineering/notification'
 import { Employee, SocialIdentity } from '@hcengineering/contact'
 import { StorageAdapter } from '@hcengineering/storage'
-import { Receiver } from '@hcengineering/server-notification'
+import { Receiver } from '@hcengineering/server-notification-resources/types'
 import { UserMentionInfo } from '@hcengineering/activity'
 import type { QueueTopic } from '@hcengineering/server-core'
 import type { HeldPush, PendingPushHolder } from './pendingPush'

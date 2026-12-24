@@ -32,7 +32,7 @@ import {
   type TxOperations
 } from '@hcengineering/core'
 import document, { type Document } from '@hcengineering/document'
-import core from '@hcengineering/model-core'
+import core from '@hcengineering/core'
 import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import * as fs from 'fs'
 import { imageSize } from 'image-size'

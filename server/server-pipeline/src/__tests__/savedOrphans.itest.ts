@@ -34,7 +34,7 @@ import core, {
   type WorkspaceUuid
 } from '@hcengineering/core'
 import buildModel from '@hcengineering/model-all'
-import { removeOrphanPreferences } from '@hcengineering/model-preference'
+import { removeOrphanPreferences } from '@hcengineering/server-preference-resources/migration'
 import {
   createPostgreeDestroyAdapter,
   createPostgresAdapter,
@@ -45,9 +45,9 @@ import {
 } from '@hcengineering/postgres'
 import { addLocation } from '@hcengineering/platform'
 import { DOMAIN_PREFERENCE } from '@hcengineering/preference'
-import { serverActivityId } from '@hcengineering/server-activity'
-import { serverAttachmentId } from '@hcengineering/server-attachment'
-import { serverChunterId } from '@hcengineering/server-chunter'
+import { serverActivityId } from '@hcengineering/activity/server'
+import { serverAttachmentId } from '@hcengineering/attachment/server'
+import { serverChunterId } from '@hcengineering/chunter/server'
 import { createDummyStorageAdapter, type Pipeline, SessionDataImpl, wrapPipeline } from '@hcengineering/server-core'
 import {
   getServerPipeline,

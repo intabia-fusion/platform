@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +16,7 @@
 
 import type { IntlString, Plugin, Resource, Asset } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import type { AnyComponent } from '@hcengineering/ui/src/types'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 import type { Class, Ref } from '@hcengineering/core'
 import type { UploadFilesFn, UploadFilesPopupFn, UploadHandlerDefinition, UploadHandler } from './types'
 
@@ -31,6 +32,8 @@ export const uploaderPlugin = plugin(uploaderId, {
     UploadHandlerDefinition: '' as Ref<Class<UploadHandlerDefinition>>
   },
   component: {
+    WorkbenchExtension: '' as AnyComponent,
+    FileUploadExt: '' as AnyComponent,
     FileUploadPopup: '' as AnyComponent
   },
   status: {
@@ -41,6 +44,7 @@ export const uploaderPlugin = plugin(uploaderId, {
   },
   string: {
     UploadFiles: '' as IntlString,
+    UploadingTo: '' as IntlString,
     UploadFolders: '' as IntlString,
     Cancel: '' as IntlString,
     Retry: '' as IntlString,

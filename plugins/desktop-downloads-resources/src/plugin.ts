@@ -14,26 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
-import desktopDownloads, { desktopDownloadsId } from '@hcengineering/desktop-downloads'
-
-export default mergeIds(desktopDownloadsId, desktopDownloads, {
-  component: {
-    FileDownloadExt: '' as AnyComponent
-  },
-  string: {
-    Downloads: '' as IntlString,
-    Completed: '' as IntlString,
-    Cancelled: '' as IntlString,
-    Interrupted: '' as IntlString,
-    Paused: '' as IntlString,
-    Progressing: '' as IntlString,
-    ShowInFolder: '' as IntlString,
-    OpenFile: '' as IntlString,
-    Open: '' as IntlString,
-    FileMissing: '' as IntlString,
-    OpenFailed: '' as IntlString,
-    OpenExecutable: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/desktop-downloads'

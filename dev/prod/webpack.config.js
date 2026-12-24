@@ -544,9 +544,9 @@ module.exports = [
             },
             minSize: 0
           },
-          // Bundle all *-assets plugins into single chunk
+          // Bundle integrated asset entry points into a single chunk
           'bundle-assets': {
-            test: /[\\/]([^\\/]*-assets)[\\/]/,
+            test: /(?:[\\/]plugins[\\/][^\\/]+|[\\/]services[\\/]github[\\/]github)[\\/](?:assets[\\/]|(?:lib|src)[\\/]assets\.[jt]s$)/,
             name: 'bundle-assets',
             priority: 4,
             reuseExistingChunk: true,

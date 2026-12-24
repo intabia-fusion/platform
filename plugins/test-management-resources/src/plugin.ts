@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,13 +14,4 @@
 // limitations under the License.
 //
 
-import type { IntlString } from '@hcengineering/platform'
-import { mergeIds } from '@hcengineering/platform'
-import testManagement, { testManagementId } from '@hcengineering/test-management'
-
-export default mergeIds(testManagementId, testManagement, {
-  string: {
-    Add: '' as IntlString,
-    Remove: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/test-management'

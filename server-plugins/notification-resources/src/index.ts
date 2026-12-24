@@ -32,7 +32,7 @@ import core, {
 } from '@hcengineering/core'
 import notification from '@hcengineering/notification'
 import { type TriggerControl } from '@hcengineering/server-core'
-import { isActivityDoc } from '@hcengineering/server-activity'
+import { isActivityDoc } from '@hcengineering/server-activity-resources/utils'
 
 import { moveContexts, OnSpaceAccessChanged, OnSpaceArchived } from './snapshot'
 import {

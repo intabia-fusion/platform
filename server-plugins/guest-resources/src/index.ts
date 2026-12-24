@@ -29,7 +29,7 @@ import {
 } from '@hcengineering/core'
 import guest, { PublicLink, getPublicLinkSpace, guestAccount, guestId } from '@hcengineering/guest'
 import { getMetadata } from '@hcengineering/platform'
-import serverCore, { TriggerControl } from '@hcengineering/server-core'
+import serverCore, { type TriggerControl, type TriggerFunc } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 import view from '@hcengineering/view'
 
@@ -121,7 +121,7 @@ function getDocFragment (object: Doc, client: TxOperations): string {
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
   trigger: {
-    OnPublicLinkCreate
+    OnPublicLinkCreate: OnPublicLinkCreate satisfies TriggerFunc
   }
 })
 

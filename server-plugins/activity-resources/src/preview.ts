@@ -36,12 +36,11 @@ import {
   getTitleKey,
   getTitlePresenter,
   hasPreview,
-  type Icon,
-  type IconPresenterFn,
   previewKey,
   previewSpace,
   previewUpdate
-} from '@hcengineering/server-activity'
+} from './preview-utils'
+import type { Icon, IconPresenterFn } from './types'
 
 // In the creating transaction: the chat of a collaborator and the notify contexts point at it right after.
 export async function OnDocCreated (txes: TxCreateDoc<Doc>[], control: TriggerControl): Promise<Tx[]> {

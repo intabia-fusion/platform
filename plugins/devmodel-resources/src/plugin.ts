@@ -13,13 +13,4 @@
 // limitations under the License.
 //
 
-import devmodel, { devModelId } from '@hcengineering/devmodel'
-import { mergeIds } from '@hcengineering/platform'
-import { type Ref } from '@hcengineering/core'
-import { type Application } from '@hcengineering/workbench'
-
-export default mergeIds(devModelId, devmodel, {
-  ids: {
-    DevModelApp: '' as Ref<Application>
-  }
-})
+export { default } from '@hcengineering/devmodel'

@@ -105,15 +105,15 @@ function typeOnlyImports (): Plugin {
   }
 }
 
-// The *-assets packages take their icons by a CommonJS require, as webpack builds them: here an url import.
+// The plugin assets modules take their icons by a CommonJS require, as webpack builds them: here an url import.
 function assetRequire (): Plugin {
   return {
     name: 'asset-require',
     enforce: 'pre',
     transform (code, id) {
-      if (!/-assets\/src\/index\.ts$/.test(id)) return undefined
+      if (!/plugins\/[^/]+\/src\/assets\.ts$/.test(id)) return undefined
       const imports: string[] = []
-      const out = code.replace(/require\((['"])([^'"]+\.(svg|png))\1\)/g, (_match, _quote, path: string) => {
+      const out = code.replace(/require\((['"])([^'"]+\.(svg|png|jpg|wav))\1\)/g, (_match, _quote, path: string) => {
         const name = `__asset${imports.length}`
         imports.push(`import ${name} from '${path}?url'`)
         return name

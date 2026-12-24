@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,9 +14,11 @@
 // limitations under the License.
 //
 
+import type { Ref } from '@hcengineering/core'
+import type { Application } from '@hcengineering/workbench'
 import type { Asset, Metadata, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import type { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 /**
  * @public
@@ -23,6 +26,9 @@ import type { AnyComponent } from '@hcengineering/ui'
 export const devModelId = 'devmodel' as Plugin
 
 export default plugin(devModelId, {
+  ids: {
+    DevModelApp: '' as Ref<Application>
+  },
   icon: {
     Activity: '' as Asset
   },

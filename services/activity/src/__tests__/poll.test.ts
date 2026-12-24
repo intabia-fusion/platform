@@ -28,7 +28,7 @@ import core, {
   type TxUpdateDoc,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { hashQuizAnswer } from '@hcengineering/server-activity'
+import { hashQuizAnswer } from '@hcengineering/server-activity-resources/middleware'
 
 import { VotePollHandler } from '../poll'
 import { type Client } from '../types'

@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,22 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-
-import hulyMail, { hulyMailId } from '@hcengineering/huly-mail'
-
-export default mergeIds(hulyMailId, hulyMail, {
-  string: {
-    Connect: '' as IntlString,
-    ConnectHulyMail: '' as IntlString,
-    Email: '' as IntlString,
-    FailedToConnect: '' as IntlString,
-    Configure: '' as IntlString,
-    ChannelSpace: '' as IntlString,
-    PersonSpaceInfo: '' as IntlString,
-    SharedSpaceInfo: '' as IntlString,
-    Mailbox: '' as IntlString,
-    MailboxesNotConfigured: '' as IntlString,
-    ConfigureMailBoxes: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/huly-mail'

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import { AttachedDoc, Blob, CollectionSize, Doc, Ref, Type, TypedSpace } from '@hcengineering/core'
+import { Type, TypedSpace } from '@hcengineering/core'
 
 import drive from './plugin'
 
@@ -26,45 +26,13 @@ export function TypeFileVersion (): Type<number> {
 export type Drive = TypedSpace
 
 /** @public */
-export interface Resource extends Doc<Drive> {
-  title: string
-  parent: Ref<Resource>
-  path: Ref<Resource>[]
-
-  comments?: number
-
-  // ugly but needed here to get version lookup work for Resource
-  file?: Ref<FileVersion>
-}
+export type { TResource as Resource } from './model'
 
 /** @public */
-export interface Folder extends Resource {
-  parent: Ref<Folder>
-  path: Ref<Folder>[]
-
-  file?: undefined
-
-  folders?: number
-  files?: number
-}
+export type { TFolder as Folder } from './model'
 
 /** @public */
-export interface File extends Resource {
-  parent: Ref<Folder>
-  path: Ref<Folder>[]
-
-  file: Ref<FileVersion>
-  versions: CollectionSize<FileVersion>
-  version: number
-}
+export type { TFile as File } from './model'
 
 /** @public */
-export interface FileVersion extends AttachedDoc<File, 'versions', Drive> {
-  title: string
-  file: Ref<Blob>
-  size: number
-  type: string
-  lastModified: number
-  metadata?: Record<string, any>
-  version: number
-}
+export type { TFileVersion as FileVersion } from './model'

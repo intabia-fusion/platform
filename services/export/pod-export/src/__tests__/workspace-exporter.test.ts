@@ -26,7 +26,7 @@ import {
   type LowLevelStorage,
   generateId
 } from '@hcengineering/core'
-import core from '@hcengineering/model-core'
+import core from '@hcengineering/core'
 import { type StorageAdapter, type Pipeline } from '@hcengineering/server-core'
 import { CrossWorkspaceExporter, type PipelineFactory, type RelationDefinition } from '../workspace'
 

@@ -1,5 +1,6 @@
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,32 +14,14 @@
 // limitations under the License.
 //
 
-import { type Person } from '@hcengineering/contact'
-import type { AttachedDoc, Class, Doc, Mixin, Ref, Timestamp, Tx } from '@hcengineering/core'
+import type { NotificationGroup, TxNotificationType } from '@hcengineering/notification'
+import type { Class, Mixin, Ref } from '@hcengineering/core'
 import type { Asset, IntlString, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { AnyComponent } from '@hcengineering/ui'
-import { ChatMessage } from '@hcengineering/chunter'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { Request, RequestDecisionComment, RequestPresenter } from './model'
 
-/**
- * @public
- */
-export interface Request extends AttachedDoc {
-  requested: Ref<Person>[]
-  approved: Ref<Person>[]
-  approvedDates?: Timestamp[]
-  requiredApprovesCount: number
-  rejected?: Ref<Person>
-  status: RequestStatus
-  tx: Tx
-  rejectedTx?: Tx
-  comments?: number
-}
-
-/**
- * @public
- */
-export type RequestDecisionComment = ChatMessage
+export type { Request, RequestDecisionComment, RequestPresenter } from './model'
 
 /**
  * @public
@@ -48,13 +31,6 @@ export enum RequestStatus {
   Completed = 'Completed',
   Rejected = 'Rejected',
   Cancelled = 'Cancelled'
-}
-
-/**
- * @public
- */
-export interface RequestPresenter extends Class<Doc> {
-  presenter: AnyComponent
 }
 
 /**
@@ -75,13 +51,40 @@ const request = plugin(requestId, {
   },
   component: {
     RequestPresenter: '' as AnyComponent,
-    RequestView: '' as AnyComponent
+    RequestView: '' as AnyComponent,
+    EditRequest: '' as AnyComponent,
+    NotificationRequestView: '' as AnyComponent,
+    RequestedChangedNotification: '' as AnyComponent
+  },
+  ids: {
+    RequestNotificationGroup: '' as Ref<NotificationGroup>,
+    CreateRequestNotification: '' as Ref<TxNotificationType>,
+    RemoveRequestNotification: '' as Ref<TxNotificationType>
   },
   string: {
     Requests: '' as IntlString,
     Request: '' as IntlString,
     NewRequestNotification: '' as IntlString,
-    CancelRequestNotification: '' as IntlString
+    CancelRequestNotification: '' as IntlString,
+    Approve: '' as IntlString,
+    Approved: '' as IntlString,
+    CreatedRequest: '' as IntlString,
+    Cancel: '' as IntlString,
+    For: '' as IntlString,
+    Change: '' as IntlString,
+    Add: '' as IntlString,
+    Remove: '' as IntlString,
+    Completed: '' as IntlString,
+    Reject: '' as IntlString,
+    Rejected: '' as IntlString,
+    Comment: '' as IntlString,
+    PleaseTypeMessage: '' as IntlString,
+    NoRequests: '' as IntlString,
+    Cancelled: '' as IntlString,
+    Status: '' as IntlString,
+    Requested: '' as IntlString,
+    NewRequest: '' as IntlString,
+    CancelRequest: '' as IntlString
   },
   emailTemplate: {
     NewRequestNotificationText: '' as IntlString,

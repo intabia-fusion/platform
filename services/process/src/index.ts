@@ -19,7 +19,7 @@ import { configureAnalytics, createOpenTelemetryMetricsContext, SplitLogger } fr
 import { newMetrics } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { initStatisticsContext, QueueTopic } from '@hcengineering/server-core'
-import { ProcessMessage } from '@hcengineering/server-process'
+import { ProcessMessage } from '@hcengineering/server-process-resources/types'
 import serverToken from '@hcengineering/server-token'
 import { join } from 'path'
 import config from './config'

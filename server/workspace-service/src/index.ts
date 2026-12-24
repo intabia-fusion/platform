@@ -32,7 +32,7 @@ import {
   type QueueWorkspaceMessage,
   type QueueWorkspaceWakeupMessage
 } from '@hcengineering/server-core'
-import serverNotification from '@hcengineering/server-notification'
+import serverNotification from '@hcengineering/notification/server'
 import { createStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
 import serverToken from '@hcengineering/server-token'
 import toolPlugin from '@hcengineering/server-tool'

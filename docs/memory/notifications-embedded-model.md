@@ -55,7 +55,7 @@
 
 ## Безопасность записи
 
-- Пользовательский апдейт `ReadState` обрезается до ключа `[account.uuid]` в `NotificationMiddleware`, и `TxMixin` на `ReadState`/`DocNotifyContext` запрещён: без этого вместе со своей позицией можно протащить чужую (тесты `server-plugins/notification/src/__tests__/middleware.test.ts`).
+- Пользовательский апдейт `ReadState` обрезается до ключа `[account.uuid]` в `NotificationMiddleware`, и `TxMixin` на `ReadState`/`DocNotifyContext` запрещён: без этого вместе со своей позицией можно протащить чужую (тесты `server-plugins/notification-resources/src/__tests__/middleware.test.ts`).
 - `isTriggerCtx` ставится на время derived-tx и восстанавливается в `finally` (`foundations/server/packages/middleware/src/triggers.ts`). `SessionData` общий на запрос, утёкший флаг давал соседним tx системный доступ к контекстам.
 
 ## Доставка и прочее

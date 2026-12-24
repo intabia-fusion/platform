@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,25 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-import media, { mediaId } from '@hcengineering/media'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
-
-export default mergeIds(mediaId, media, {
-  component: {
-    MediaExt: '' as AnyComponent
-  },
-  string: {
-    Camera: '' as IntlString,
-    Microphone: '' as IntlString,
-    Speaker: '' as IntlString,
-    NoMic: '' as IntlString,
-    NoCam: '' as IntlString,
-    NoSpeaker: '' as IntlString,
-    DefaultCam: '' as IntlString,
-    DefaultMic: '' as IntlString,
-    DefaultSpeaker: '' as IntlString,
-    On: '' as IntlString,
-    Off: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/media'

@@ -44,7 +44,7 @@ import serverCore, {
   wrapPipeline,
   type Pipeline
 } from '@hcengineering/server-core'
-import serverGuest, { serverGuestId } from '@hcengineering/server-guest'
+import serverGuest, { serverGuestId } from '@hcengineering/guest/server'
 import { postgresUrl, stopContainers } from '@hcengineering/test-containers'
 import { PublicFileAccessClient, PublicFileAccessError } from '@hcengineering/datalake'
 import { getPublicLink } from '@hcengineering/server-guest-resources'

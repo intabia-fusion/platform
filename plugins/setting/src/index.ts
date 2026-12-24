@@ -14,30 +14,33 @@
 // limitations under the License.
 //
 
+import type { TClassifierOrder as ClassifierOrder } from './model'
 import type {
-  AccountRole,
   Blob,
   Class,
   Configuration,
   Doc,
   Mixin,
-  Rank,
   Ref,
   Space,
   AccountUuid,
   Domain,
-  IntegrationKind,
   Timestamp
 } from '@hcengineering/core'
-import type { Metadata, Plugin } from '@hcengineering/platform'
-import { Asset, IntlString, Resource, plugin } from '@hcengineering/platform'
-import { TemplateField, TemplateFieldCategory } from '@hcengineering/templates'
-import { Action, AnyComponent } from '@hcengineering/ui'
-import { type Integration as AccountIntegration } from '@hcengineering/account-client'
+import type { IntegrationType, SettingsCategory, NotificationGroup } from '@hcengineering/view/presentation'
+import { type Metadata, type Plugin, Asset, IntlString, Resource, plugin } from '@hcengineering/platform'
+
+import type { DocUpdateMessageViewlet } from '@hcengineering/activity'
+import type { MessageNotificationType } from '@hcengineering/notification'
+import type { Widget } from '@hcengineering/workbench'
+import type { Action as ViewActionRef, ActionCategory, ViewAction } from '@hcengineering/view'
+import { TemplateField, TemplateFieldCategory, type TemplateFieldFunc } from '@hcengineering/templates'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 import { SpaceTypeCreator, SpaceTypeEditor } from './spaceTypeEditor'
 import type { WebhookIncomingRule, WebhookMissHistory, WebhookMissSpace } from './webhookRules'
 
+export type { Handler, IntegrationType, SettingsCategory } from '@hcengineering/view/presentation'
 export type * from './spaceTypeEditor'
 export * from './utils'
 export * from './analytics'
@@ -45,32 +48,6 @@ export * from './webhookSecret'
 export * from './webhookRules'
 
 export const DOMAIN_SETTING = 'setting' as Domain
-
-/**
- * @public
- */
-export type Handler = Resource<(integration: AccountIntegration) => Promise<void>>
-
-/**
- * @public
- */
-export interface IntegrationType extends Doc {
-  label: IntlString
-  description: IntlString
-  descriptionComponent?: AnyComponent
-  stateComponent?: AnyComponent
-  icon: AnyComponent
-  allowMultiple: boolean
-  kind: IntegrationKind
-
-  createComponent?: AnyComponent
-  onDisconnect?: Handler
-  onDisconnectAll?: Handler // Disconnect for all workspaces
-  reconnectComponent?: AnyComponent
-  configureComponent?: AnyComponent
-
-  getActions?: Resource<(integration?: AccountIntegration) => Promise<Action[]>>
-}
 
 /**
  * @public
@@ -102,35 +79,7 @@ export type UserMixin = Class<Doc>
  *
  * Mixin to keep ordering of classifiers (mixins) in the class editor.
  */
-export interface ClassifierOrder extends Class<Doc> {
-  rank: Rank
-}
-
-/**
- * @public
- */
-export interface SettingsCategory extends Doc {
-  name: string
-  label: IntlString
-  icon: Asset
-  component: AnyComponent
-  props?: Record<string, any>
-
-  // If defined, will pass kind with key to component
-  extraComponents?: Record<string, AnyComponent>
-
-  group?: string
-
-  // If defined, will sort using order.
-  order?: number
-  role: AccountRole
-
-  // A feature to be used with hides
-  feature?: string
-
-  expandable?: boolean
-  adminOnly?: boolean
-}
+export type { TClassifierOrder as ClassifierOrder } from './model'
 
 /**
  * @public
@@ -401,6 +350,22 @@ export interface WebhookStat extends Doc {
 export const settingId = 'setting' as Plugin
 
 export default plugin(settingId, {
+  function: {
+    GetValue: '' as Resource<TemplateFieldFunc>,
+    GetOwnerFirstName: '' as Resource<TemplateFieldFunc>,
+    GetOwnerLastName: '' as Resource<TemplateFieldFunc>,
+    GetOwnerPosition: '' as Resource<TemplateFieldFunc>
+  },
+  actionImpl: {
+    DeleteMixin: '' as ViewAction<Record<string, any>>
+  },
+  action: {
+    CreateMixin: '' as Ref<ViewActionRef<Doc, any>>,
+    DeleteMixin: '' as Ref<ViewActionRef>
+  },
+  category: {
+    Settings: '' as Ref<ActionCategory>
+  },
   space: {
     WebhookMissHistory: '' as Ref<WebhookMissSpace>
   },
@@ -427,7 +392,13 @@ export default plugin(settingId, {
     OfficeSettings: '' as Ref<Doc>,
     SidebarMenuSettings: '' as Ref<Doc>,
     DisablePermissionsConfiguration: '' as Ref<Configuration>,
-    Mailboxes: '' as Ref<Doc>
+    Mailboxes: '' as Ref<Doc>,
+    SettingsWidget: '' as Ref<Widget>,
+    EnumSetting: '' as Ref<Doc>,
+    Configure: '' as Ref<Doc>,
+    SettingNotificationGroup: '' as Ref<NotificationGroup>,
+    IntegrationDisabledNotification: '' as Ref<MessageNotificationType>,
+    UpdateIntegrationActivityViewlet: '' as Ref<DocUpdateMessageViewlet>
   },
   mixin: {
     Editable: '' as Ref<Mixin<Editable>>,
@@ -480,7 +451,32 @@ export default plugin(settingId, {
     Mailboxes: '' as AnyComponent,
     AddEmailSocialId: '' as AnyComponent,
     OfficeSettings: '' as AnyComponent,
-    SidebarMenuSettings: '' as AnyComponent
+    SidebarMenuSettings: '' as AnyComponent,
+    EditEnum: '' as AnyComponent,
+    ManageSpaceTypes: '' as AnyComponent,
+    ManageSpaceTypesTools: '' as AnyComponent,
+    ManageSpaceTypeContent: '' as AnyComponent,
+    Spaces: '' as AnyComponent,
+    AddSocialId: '' as AnyComponent,
+    EnumSetting: '' as AnyComponent,
+    StringTypeEditor: '' as AnyComponent,
+    HyperlinkTypeEditor: '' as AnyComponent,
+    BooleanTypeEditor: '' as AnyComponent,
+    NumberTypeEditor: '' as AnyComponent,
+    IdentifierTypeEditor: '' as AnyComponent,
+    EmployeeRefEditor: '' as AnyComponent,
+    DateTypeEditor: '' as AnyComponent,
+    MarkupTypeEditor: '' as AnyComponent,
+    RefEditor: '' as AnyComponent,
+    AssociationEditor: '' as AnyComponent,
+    EnumTypeEditor: '' as AnyComponent,
+    General: '' as AnyComponent,
+    Members: '' as AnyComponent,
+    CreateMixin: '' as AnyComponent,
+    InviteSetting: '' as AnyComponent,
+    ArrayEditor: '' as AnyComponent,
+    Configure: '' as AnyComponent,
+    SettingsWidget: '' as AnyComponent
   },
   string: {
     ConfirmOperation: '' as IntlString,
@@ -582,7 +578,307 @@ export default plugin(settingId, {
     Disconnected: '' as IntlString,
     Available: '' as IntlString,
     NotConnectedIntegration: '' as IntlString,
-    IntegrationIsUnstable: '' as IntlString
+    IntegrationIsUnstable: '' as IntlString,
+    IntegrationDisabled: '' as IntlString,
+    IntegrationDisabledSetting: '' as IntlString,
+    IntegrationDisabledDescr: '' as IntlString,
+    IntegrationWith: '' as IntlString,
+    DeleteStatus: '' as IntlString,
+    DeleteStatusConfirm: '' as IntlString,
+    DeleteAttribute: '' as IntlString,
+    UnknownAttributeType: '' as IntlString,
+    UnknownType: '' as IntlString,
+    DeleteAttributeConfirm: '' as IntlString,
+    DeleteAttributeExistConfirm: '' as IntlString,
+    DeleteMixin: '' as IntlString,
+    DeleteMixinConfirm: '' as IntlString,
+    DeleteMixinExistConfirm: '' as IntlString,
+    Attribute: '' as IntlString,
+    Attributes: '' as IntlString,
+    Custom: '' as IntlString,
+    WithTime: '' as IntlString,
+    DateMode: '' as IntlString,
+    Type: '' as IntlString,
+    CreatingAttribute: '' as IntlString,
+    EditAttribute: '' as IntlString,
+    CreateEnum: '' as IntlString,
+    EditEnum: '' as IntlString,
+    Enums: '' as IntlString,
+    EnumsSettingHint: '' as IntlString,
+    EnumTitle: '' as IntlString,
+    EnumsCount: '' as IntlString,
+    ProjectTypesCount: '' as IntlString,
+    Options: '' as IntlString,
+    EnterOptionTitle: '' as IntlString,
+    NewEnumDialogClose: '' as IntlString,
+    NewEnumDialogCloseNote: '' as IntlString,
+    NewValue: '' as IntlString,
+    Leave: '' as IntlString,
+    LeaveDescr: '' as IntlString,
+    Select: '' as IntlString,
+    AddOwner: '' as IntlString,
+    ReadonlyGuest: '' as IntlString,
+    User: '' as IntlString,
+    Maintainer: '' as IntlString,
+    Guest: '' as IntlString,
+    Owner: '' as IntlString,
+    ApiKeyExpired: '' as IntlString,
+    MinValue: '' as IntlString,
+    MaxValue: '' as IntlString,
+    IntegerOnly: '' as IntlString,
+    OwnerFirstName: '' as IntlString,
+    OwnerLastName: '' as IntlString,
+    Role: '' as IntlString,
+    FailedToSave: '' as IntlString,
+    ImportEnum: '' as IntlString,
+    ImportEnumCopy: '' as IntlString,
+    CreateMixin: '' as IntlString,
+    OldNames: '' as IntlString,
+    NewClassName: '' as IntlString,
+    HideAttribute: '' as IntlString,
+    ShowAttribute: '' as IntlString,
+    Visibility: '' as IntlString,
+    Hidden: '' as IntlString,
+    DefaultValue: '' as IntlString,
+    SelectAValue: '' as IntlString,
+    DateOnly: '' as IntlString,
+    OnlyTime: '' as IntlString,
+    DateAndTime: '' as IntlString,
+    Configuration: '' as IntlString,
+    ConfigurationEnabled: '' as IntlString,
+    ConfigurationDisabled: '' as IntlString,
+    ConfigDisable: '' as IntlString,
+    ConfigEnable: '' as IntlString,
+    ConfigBeta: '' as IntlString,
+    ClassSettingHint: '' as IntlString,
+    ClassProperties: '' as IntlString,
+    Mixins: '' as IntlString,
+    BaseClasses: '' as IntlString,
+    ClassColon: '' as IntlString,
+    MixinColon: '' as IntlString,
+    NewSpaceType: '' as IntlString,
+    SpaceTypeTitle: '' as IntlString,
+    Description: '' as IntlString,
+    CountSpaces: '' as IntlString,
+    RoleName: '' as IntlString,
+    Permissions: '' as IntlString,
+    Assignees: '' as IntlString,
+    DeleteRole: '' as IntlString,
+    DeleteRoleConfirmation: '' as IntlString,
+    DeleteWorkspace: '' as IntlString,
+    DeleteWorkspaceConfirm: '' as IntlString<{ days: number, readonlyDays: number }>,
+    DeleteSpaceType: '' as IntlString,
+    DeleteSpaceTypeConfirm: '' as IntlString,
+    WorkspaceName: '' as IntlString,
+    Workspace: '' as IntlString,
+    Calendar: '' as IntlString,
+    StartOfTheWeek: '' as IntlString,
+    SystemSetupString: '' as IntlString,
+    DefaultString: '' as IntlString,
+    WorkspaceNamePattern: '' as IntlString,
+    DisablePermissions: '' as IntlString,
+    EnablePermissions: '' as IntlString,
+    DisablePermissionsConfirmation: '' as IntlString,
+    EnablePermissionsConfirmation: '' as IntlString,
+    BetaWarning: '' as IntlString,
+    DangerZone: '' as IntlString,
+    ContentReports: '' as IntlString,
+    ContentReportsDescription: '' as IntlString,
+    AccessControl: '' as IntlString,
+    GuestAccess: '' as IntlString,
+    GuestAccessDescription: '' as IntlString,
+    GuestSignUpDescription: '' as IntlString,
+    GuestChannelsDescription: '' as IntlString,
+    GuestChannelsArrayLabel: '' as IntlString,
+    ApiAccess: '' as IntlString,
+    CreateApiKey: '' as IntlString,
+    ApiKeyName: '' as IntlString,
+    ApiKeyOperations: '' as IntlString,
+    ApiKeyOperationsHint: '' as IntlString,
+    ApiKeyExpiresOn: '' as IntlString,
+    ApiKeyTokenTtl: '' as IntlString,
+    ApiKeyTokenTtlHint: '' as IntlString,
+    ApiKeyTokenTtlDays: '' as IntlString,
+    ApiKeyCreatedOn: '' as IntlString,
+    ApiKeyLastUsed: '' as IntlString,
+    ApiKeyNeverUsed: '' as IntlString,
+    ApiKeyRevoked: '' as IntlString,
+    ApiKeyReadOnly: '' as IntlString,
+    RevokeApiKey: '' as IntlString,
+    RevokeApiKeyConfirm: '' as IntlString,
+    ApiKeyCreated: '' as IntlString,
+    ApiKeyShownOnceHint: '' as IntlString,
+    NoApiKeys: '' as IntlString,
+    ApiKeysUsage: '' as IntlString,
+    ApiKeyLimitReachedError: '' as IntlString,
+    PersonalApiKeys: '' as IntlString,
+    IntegrationApiKeys: '' as IntlString,
+    CreatePersonalApiKey: '' as IntlString,
+    CreateIntegrationApiKey: '' as IntlString,
+    PersonalApiKeyHint: '' as IntlString,
+    PersonalApiKeyReadOnlyHint: '' as IntlString,
+    ApiKeyFullRights: '' as IntlString,
+    ApiKeySpaces: '' as IntlString,
+    ApiKeyAddAll: '' as IntlString,
+    ApiKeySpacesHint: '' as IntlString,
+    ApiKeySpacesPlaceholder: '' as IntlString,
+    ApiKeyAllSpaces: '' as IntlString,
+    ApiKeyIncomingAllowed: '' as IntlString,
+    ApiKeyIncomingNotAllowed: '' as IntlString,
+    ApiKeyAllowIncoming: '' as IntlString,
+    ApiKeyAllowIncomingHint: '' as IntlString,
+    ApiKeyColumnKey: '' as IntlString,
+    ApiKeyColumnIncoming: '' as IntlString,
+    ApiKeyColumnRights: '' as IntlString,
+    ApiKeyOpsCount: '' as IntlString,
+    ImportDocumentPermission: '' as IntlString,
+    ImportDocumentDescription: '' as IntlString,
+    SelectUsers: '' as IntlString,
+    ManageIdentities: '' as IntlString,
+    AddNew: '' as IntlString,
+    Release: '' as IntlString,
+    ReleaseSocialId: '' as IntlString,
+    ReleaseSocialIdConfirm: '' as IntlString,
+    ReleasePrimarySocialId: '' as IntlString,
+    ReleasePrimarySocialIdConfirm: '' as IntlString,
+    Login: '' as IntlString,
+    Primary: '' as IntlString,
+    IdentifierExists: '' as IntlString,
+    Reset: '' as IntlString,
+    Restricted: '' as IntlString,
+    RestrictedAttributeWarning: '' as IntlString,
+    PasswordAgingRule: '' as IntlString,
+    PasswordAgingRuleDescription: '' as IntlString,
+    ShowInTitle: '' as IntlString,
+    SpaceMembersOnly: '' as IntlString,
+    LastOwnerLeaveTitle: '' as IntlString,
+    LastOwnerLeaveMessage: '' as IntlString,
+    DeleteAccount: '' as IntlString,
+    DeleteAccountConfirm: '' as IntlString<{ days: number }>,
+    DeleteAccountBlocked: '' as IntlString<{ workspaces: string }>,
+    OverrideAttribute: '' as IntlString,
+    Required: '' as IntlString,
+
+    WebhookAccess: '' as IntlString,
+    WebhookIncomingAccess: '' as IntlString,
+    WebhookConstructHint: '' as IntlString,
+    WebhookConstructOperation: '' as IntlString,
+    WebhookConstructTarget: '' as IntlString,
+    WebhookConstructPickTarget: '' as IntlString,
+    WebhookIncomingPlaceholderProject: '' as IntlString,
+    WebhookIncomingPlaceholderChannel: '' as IntlString,
+    WebhookIncomingPlaceholderTeamspace: '' as IntlString,
+    WebhookIncomingPlaceholderIssue: '' as IntlString,
+    WebhookIncomingPlaceholderDocument: '' as IntlString,
+    WebhookIncomingEndpoint: '' as IntlString,
+    WebhookIncomingEndpointHeaderAuth: '' as IntlString,
+    WebhookIncomingEndpointPathAuth: '' as IntlString,
+    WebhookIncomingEndpointRules: '' as IntlString,
+    AddWebhook: '' as IntlString,
+    NoWebhooks: '' as IntlString,
+    WebhookUrl: '' as IntlString,
+    WebhookUrlPlaceholder: '' as IntlString,
+    WebhookUrlHttpsOnly: '' as IntlString,
+    WebhookEventsLabel: '' as IntlString,
+    WebhookEventsHint: '' as IntlString,
+    WebhookSpaces: '' as IntlString,
+    WebhookSpacesHint: '' as IntlString,
+    WebhookEventIssueCreated: '' as IntlString,
+    WebhookEventIssueStatusChanged: '' as IntlString,
+    WebhookEventIssueAssigned: '' as IntlString,
+    WebhookEventIssueCommented: '' as IntlString,
+    WebhookEventMessagePosted: '' as IntlString,
+    WebhookEventDocumentCreated: '' as IntlString,
+    WebhookExamplePayload: '' as IntlString,
+    WebhookExampleTool: '' as IntlString,
+    WebhookExamplePostmanHint: '' as IntlString,
+    WebhookEnabled: '' as IntlString,
+    WebhookDisabled: '' as IntlString,
+    WebhookFailureCount: '' as IntlString,
+    WebhookLastError: '' as IntlString,
+    WebhookCreate: '' as IntlString,
+    WebhookSecrets: '' as IntlString,
+    WebhookSecretShownHint: '' as IntlString,
+    WebhookSecretReveal: '' as IntlString,
+    WebhookSecretHide: '' as IntlString,
+    WebhookSecretAdd: '' as IntlString,
+    WebhookSecretAddHint: '' as IntlString,
+    WebhookSecretRevoke: '' as IntlString,
+    WebhookSecretRevokeConfirm: '' as IntlString,
+    WebhookSecretMinOne: '' as IntlString,
+    WebhookSecretMaxTwo: '' as IntlString,
+    WebhookSecretCreatedOn: '' as IntlString,
+    WebhookDeliveries: '' as IntlString,
+    WebhookDeliveriesEmpty: '' as IntlString,
+    WebhookDeliverySuccess: '' as IntlString,
+    WebhookDeliveryFailed: '' as IntlString,
+    WebhookSendTest: '' as IntlString,
+    WebhookTestSuccess: '' as IntlString,
+    WebhookTestFailure: '' as IntlString,
+    WebhookDelete: '' as IntlString,
+    WebhookDeleteConfirm: '' as IntlString,
+    WebhookEventDeliveredCount: '' as IntlString,
+    WebhookEventIssueTimeReported: '' as IntlString,
+    WebhookEventIssueTimeReportUpdated: '' as IntlString,
+    WebhookExamples: '' as IntlString,
+    WebhookExamplesIncoming: '' as IntlString,
+    WebhookExamplesOutgoing: '' as IntlString,
+    ApiKeyOperationCounts: '' as IntlString,
+
+    WebhookRules: '' as IntlString,
+    WebhookRulesCount: '' as IntlString,
+    WebhookMissHistory: '' as IntlString,
+    WebhookMissNoRules: '' as IntlString,
+    WebhookMissMatch: '' as IntlString,
+    WebhookMissArray: '' as IntlString,
+    WebhookMissFilter: '' as IntlString,
+    WebhookMissForbidden: '' as IntlString,
+    WebhookMissTarget: '' as IntlString,
+    NoWebhookRules: '' as IntlString,
+    WebhookRuleMoveUp: '' as IntlString,
+    WebhookRuleMoveDown: '' as IntlString,
+    EditWebhookRule: '' as IntlString,
+    WebhookRuleDelete: '' as IntlString,
+    WebhookRuleDeleteConfirm: '' as IntlString,
+    CreateWebhookRule: '' as IntlString,
+    WebhookRuleFromTemplate: '' as IntlString,
+    WebhookRuleFromTemplateTitle: '' as IntlString,
+    WebhookRuleFromTemplateNoOps: '' as IntlString,
+    WebhookRuleFromTemplateAuthHint: '' as IntlString,
+    WebhookRuleSampleBody: '' as IntlString,
+    WebhookRuleSampleBodyPlaceholder: '' as IntlString,
+    WebhookRuleSampleBodyInvalid: '' as IntlString,
+    WebhookRuleSendExample: '' as IntlString,
+    WebhookRuleSource: '' as IntlString,
+    WebhookRuleTemplateDocsLink: '' as IntlString,
+    WebhookRulePickPath: '' as IntlString,
+    WebhookRuleInsertValue: '' as IntlString,
+    WebhookRuleNoSampleHint: '' as IntlString,
+    WebhookRuleConditions: '' as IntlString,
+    WebhookRulePathPlaceholder: '' as IntlString,
+    WebhookRuleValuePlaceholder: '' as IntlString,
+    WebhookRuleValuesPlaceholder: '' as IntlString,
+    WebhookRuleOpEq: '' as IntlString,
+    WebhookRuleOpNeq: '' as IntlString,
+    WebhookRuleOpExists: '' as IntlString,
+    WebhookRuleOpRegex: '' as IntlString,
+    WebhookRuleOpIn: '' as IntlString,
+    WebhookRuleForEach: '' as IntlString,
+    WebhookRuleForEachPlaceholder: '' as IntlString,
+    WebhookRuleForEachNone: '' as IntlString,
+    WebhookRuleWhere: '' as IntlString,
+    WebhookRuleFields: '' as IntlString,
+    WebhookRuleFieldTemplatePlaceholder: '' as IntlString,
+    WebhookRulePreview: '' as IntlString,
+    WebhookRulePreviewNoSample: '' as IntlString,
+    WebhookRulePreviewError: '' as IntlString,
+    WebhookRulePreviewMatched: '' as IntlString,
+    WebhookRulePreviewNotMatched: '' as IntlString,
+    WebhookRulePreviewItems: '' as IntlString,
+    WebhookRulePreviewTooMany: '' as IntlString,
+    WebhookRuleConditionPassed: '' as IntlString,
+    WebhookRuleConditionFailed: '' as IntlString,
+    Value: '' as IntlString
   },
   emailTemplate: {
     IntegrationDisabledNotificationText: '' as IntlString,

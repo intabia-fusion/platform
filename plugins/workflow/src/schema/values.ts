@@ -13,9 +13,8 @@
 // limitations under the License.
 //
 
+import type { WorkflowValueFunction } from '../model'
 import type { AnyAttribute, Class, Doc, Mixin, Ref } from '@hcengineering/core'
-import type { IntlString, Resource } from '@hcengineering/platform'
-import type { AnyComponent } from '@hcengineering/ui'
 
 /**
  * Base field reference descriptor
@@ -27,16 +26,6 @@ export interface Field {
 }
 
 export type WorkflowValuePreset = '$currentUser' | '$now'
-
-export interface WorkflowValueFunction extends Doc {
-  of: Ref<Class<Doc>>
-  to?: Ref<Class<Doc>>
-  category: string
-  label: IntlString
-  type: 'convert' | 'transform'
-  editor?: AnyComponent
-  propsLabelPresenter?: Resource<(props: Record<string, any>) => IntlString>
-}
 
 export interface WorkflowTransformCall {
   func: Ref<WorkflowValueFunction>
@@ -74,3 +63,5 @@ export interface UpdateFieldValueConfig extends Field {
 export interface FieldListProps<TField extends Field = Field> {
   fields?: TField[]
 }
+
+export type { WorkflowValueFunction } from '../model'

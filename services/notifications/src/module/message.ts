@@ -44,7 +44,8 @@ import notification, {
   isOversizedChatMessage,
   isOversizedMarkup
 } from '@hcengineering/notification'
-import { truncateMessage, Sender, Receiver } from '@hcengineering/server-notification'
+import { truncateMessage } from '@hcengineering/server-notification-resources/utils'
+import { Sender, Receiver } from '@hcengineering/server-notification-resources/types'
 import { isEmptyMarkup, markupToText } from '@hcengineering/text-core'
 import chunter, { ChatMessage } from '@hcengineering/chunter'
 

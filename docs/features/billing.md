@@ -8,10 +8,9 @@
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| models/billing | `models/billing/src` | категория настроек Billing (роль Owner) + extension воркбена |
-| plugins/billing | `plugins/billing/src` | типы планов/пакетов, локализация, `pricing.ts` (расчёт цены) |
+| plugins/billing | `plugins/billing/src`, `plugins/billing/src/model.ts` | типы планов/пакетов, локализация, `pricing.ts` (расчёт цены), категория Billing (роль Owner) и extension воркбена |
 | plugins/billing-resources | `plugins/billing-resources/src` | UI: подписки, лимиты, usage, админ-вкладки |
-| plugins/billing-assets | `plugins/billing-assets` | иконки/ассеты плагина billing |
+| plugins/billing | `plugins/billing` | иконки/ассеты плагина billing |
 | packages/billing-client | `packages/billing-client/src` | HTTP-клиент к `pod-billing` (статистика, usage) |
 | packages/payment-client | `packages/payment-client/src` | HTTP-клиент к `pod-payment` (подписки, checkout, preview) |
 | server/account | `server/account/src` | модель `Subscription`/`WorkspacePurchase`, free-лимиты, seat-проверки, админ-операции |

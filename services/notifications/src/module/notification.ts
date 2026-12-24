@@ -34,7 +34,7 @@ import notificationPlugin, {
   PushCallData
 } from '@hcengineering/notification'
 import { Class, Doc, generateId, Ref, Space, Markup } from '@hcengineering/core'
-import { Receiver } from '@hcengineering/server-notification'
+import { Receiver } from '@hcengineering/server-notification-resources/types'
 import { ActivityMessage } from '@hcengineering/activity'
 import { translate, IntlString } from '@hcengineering/platform'
 import { isEmptyMarkup, markupToText } from '@hcengineering/text-core'

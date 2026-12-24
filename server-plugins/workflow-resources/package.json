@@ -1,19 +1,19 @@
 {
   "name": "@hcengineering/server-workflow-resources",
   "version": "0.7.0",
-  "main": "src/index.ts",
+  "main": "lib/index.js",
   "types": "types/index.d.ts",
   "author": "Intabia Fusion",
   "license": "EPL-2.0",
   "scripts": {
-    "build": "compile ui",
+    "build": "compile",
     "build:docs": "api-extractor run --local",
     "format": "format src",
     "svelte-check": "do-svelte-check",
     "_phase:svelte-check": "do-svelte-check",
-    "build:watch": "compile ui",
+    "build:watch": "compile",
     "test": "jest --passWithNoTests --silent",
-    "_phase:build": "compile build-ui",
+    "_phase:build": "compile build",
     "_phase:test": "jest --passWithNoTests --silent",
     "_phase:format": "format src"
   },
@@ -40,13 +40,23 @@
     "eslint-config-standard": "catalog:",
     "@stylistic/eslint-plugin": "catalog:"
   },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./middleware": {
+      "types": "./types/middleware.d.ts",
+      "require": "./lib/middleware.js",
+      "import": "./lib/middleware.js"
+    }
+  },
   "dependencies": {
     "@hcengineering/contact": "workspace:^0.7.0",
     "@hcengineering/core": "workspace:^0.7.24",
-    "@hcengineering/model-workflow": "workspace:^0.7.0",
     "@hcengineering/platform": "workspace:^0.7.19",
     "@hcengineering/server-core": "workspace:^0.7.18",
-    "@hcengineering/server-workflow": "workspace:^0.7.0",
     "@hcengineering/tags": "workspace:^0.7.0",
     "@hcengineering/task": "workspace:^0.7.0",
     "@hcengineering/tracker": "workspace:^0.7.0",

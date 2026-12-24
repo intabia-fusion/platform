@@ -25,14 +25,7 @@ export interface ExportResultDoc {
 /**
  * @public
  */
-export interface ExportResultRecord extends Doc {
-  sourceWorkspace: string
-  targetWorkspace: string
-  exportedCount: number
-  exportedDocumentIds: Ref<Doc>[]
-  objectClass: Ref<Class<Doc>>
-  title?: string
-}
+export type { ExportResultRecord } from './model'
 
 export enum OperationType {
   IDENTITY = 'identity',

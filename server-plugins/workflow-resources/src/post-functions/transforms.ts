@@ -14,7 +14,7 @@
 //
 
 import { type Ref } from '@hcengineering/core'
-import workflow from '@hcengineering/model-workflow'
+import workflow from '@hcengineering/workflow'
 import { type WorkflowTransformCall, type WorkflowValueFunction } from '@hcengineering/workflow'
 import { type TransformFn } from './types'
 

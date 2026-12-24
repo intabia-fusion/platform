@@ -46,14 +46,13 @@ import {
 } from '@hcengineering/core'
 import { Asset, IntlString, Resource, Status } from '@hcengineering/platform'
 import { Preference } from '@hcengineering/preference'
-import {
+import type {
   AnyComponent,
-  AnySvelteComponent,
-  type ComponentExtensionId,
+  ComponentImplementation,
   Location,
   Location as PlatformLocation,
-  type LabelAndProps
-} from '@hcengineering/ui'
+  LabelAndProps
+} from '@hcengineering/platform/ui'
 
 /**
  * @public
@@ -511,20 +510,7 @@ export interface ViewletConfigOptions {
  * When descriptor is set, scope is filtered by applicableToClass / disabledForClass.
  * @public
  */
-export interface ViewletViewAction extends Doc {
-  /** When set, action applies to this viewlet (and template viewlets). */
-  viewlet?: Ref<Viewlet>
-  /** When set, action applies to viewlets with this descriptor; use applicableToClass / disabledForClass to scope. */
-  descriptor?: Ref<ViewletDescriptor>
-  extension: ComponentExtensionId
-  config?: Record<string, any>
-  /** Placement of the action in the header. Default is 'actions'. */
-  location?: 'actions' | 'extra'
-  /** When descriptor is set: show only when viewlet.attachTo is this class or a subclass. */
-  applicableToClass?: Ref<Class<Doc>>
-  /** When descriptor is set: hide when viewlet.attachTo is this class or a subclass. */
-  disabledForClass?: Ref<Class<Doc>>
-}
+export type { TViewletViewAction as ViewletViewAction } from './model'
 
 /**
  * @public
@@ -725,7 +711,7 @@ export interface DisplayProps {
  */
 export interface BuildModelKey {
   key: string
-  presenter?: AnyComponent | AnySvelteComponent
+  presenter?: AnyComponent | ComponentImplementation
   // A set of extra props passed to presenter.
   props?: Record<string, any>
   // A set of extra props which using for display.
@@ -745,7 +731,7 @@ export interface AttributeModel {
   key: string
   label: IntlString
   _class: Ref<Class<Doc>>
-  presenter: AnySvelteComponent
+  presenter: ComponentImplementation
   // Extra properties for component
   props?: Record<string, any>
   displayProps?: DisplayProps

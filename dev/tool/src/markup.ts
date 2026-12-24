@@ -49,8 +49,8 @@ import core, {
   systemAccountUuid
 } from '@hcengineering/core'
 import document, { type Document } from '@hcengineering/document'
-import { DOMAIN_DOCUMENTS } from '@hcengineering/model-controlled-documents'
-import { DOMAIN_DOCUMENT } from '@hcengineering/model-document'
+import { DOMAIN_DOCUMENTS } from '@hcengineering/controlled-documents/model'
+import { DOMAIN_DOCUMENT } from '@hcengineering/document/model'
 import { getDBClient } from '@hcengineering/postgres'
 import { withRetry } from '@hcengineering/retry'
 import { getAccountClient } from '@hcengineering/server-client'

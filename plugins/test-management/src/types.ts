@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,19 +14,12 @@
 // limitations under the License.
 //
 
-import { Attachment } from '@hcengineering/attachment'
-import { Employee } from '@hcengineering/contact'
-import {
-  Doc,
-  type CollectionSize,
-  type Ref,
-  type Markup,
-  TypedSpace,
-  MarkupBlobRef,
-  AttachedDoc,
-  Timestamp
-} from '@hcengineering/core'
-import { IconProps } from '@hcengineering/view'
+import type { TestPlanModel } from './model'
+
+export type { TestProject, TestSuite, TestCase, TestRun, TestResult, TestPlanItem } from './model'
+
+/** @public */
+export type TestPlan = Omit<TestPlanModel, 'results'>
 
 /** @public */
 export enum TestCaseType {
@@ -73,70 +67,9 @@ export enum TestCaseStatus {
 }
 
 /** @public */
-export interface TestProject extends TypedSpace, IconProps {
-  fullDescription?: Markup
-}
-
-/** @public */
-export interface TestSuite extends Doc {
-  space: Ref<TestProject>
-  name: string
-  description?: string
-  parent: Ref<TestSuite>
-  testCases?: CollectionSize<TestCase>
-}
-
-/** @public */
-export interface TestCase extends AttachedDoc<TestSuite, 'testCases', TestProject> {
-  name: string
-  description: MarkupBlobRef | null
-  type: TestCaseType
-  priority: TestCasePriority
-  status: TestCaseStatus
-  assignee: Ref<Employee>
-  attachments?: CollectionSize<Attachment>
-  comments?: number
-}
-
-/** @public */
-export interface TestRun extends Doc {
-  name: string
-  description: MarkupBlobRef | null
-  dueDate?: Timestamp
-  results?: CollectionSize<TestResult>
-}
-
-/** @public */
 export enum TestRunStatus {
   Untested,
   Blocked,
   Passed,
   Failed
-}
-
-// TODO: Refactor to associations
-/** @public */
-export interface TestResult extends AttachedDoc<TestRun, 'results', TestProject> {
-  name: string
-  testCase: Ref<TestCase>
-  testSuite?: Ref<TestSuite>
-  status?: TestRunStatus
-  description: MarkupBlobRef | null
-  assignee?: Ref<Employee>
-  attachments?: CollectionSize<Attachment>
-  comments?: number
-}
-
-/** @public */
-export interface TestPlan extends Doc {
-  name: string
-  description: MarkupBlobRef | null
-  items?: CollectionSize<TestPlanItem>
-}
-
-/** @public */
-export interface TestPlanItem extends AttachedDoc<TestPlan, 'items', TestProject> {
-  testCase: Ref<TestCase>
-  testSuite?: Ref<TestSuite>
-  assignee?: Ref<Employee>
 }

@@ -56,7 +56,7 @@ Kill-switch: `SHARED_SYSTEM_MODEL=false` (дефолт true) отключает 
 
 Четыре места молча правили документ shared-модели, взятый через `findAllSync`, вместо клона - каждое теперь клонирует перед записью (в коде комментарий вида "belongs to a model shared across workspaces"): `Triggers.addDerived` (`foundations/server/packages/core/src/triggers.ts`, `clone(match)`), обновление прав роли (`foundations/server/packages/middleware/src/spacePermissions.ts`), `syncContext` (`server-plugins/process-resources/src/index.ts`), `fillLookup`/`fillReverseLookup` в mongo-адаптере (`foundations/server/packages/mongo/src/storage.ts`, `hierarchy.clone`).
 
-`DomainFindMiddleware.findAll` (`foundations/server/packages/middleware/src/domainFind.ts`) для `DOMAIN_MODEL` возвращал живой `modelDb.findAllSync` без клона; `TxOperations.diffUpdate` мутировал его на месте, из-за чего падала миграция `migrateViewlets` (`models/card/src/migration.ts`) с "Cannot assign to read only property", оставляя осиротевшие `TxUpdateDoc` для Viewlet в `model_tx` (видно по warn `no document found, failed to apply model transaction, skipping` при старте). Теперь зовёт `modelDb.findAll` (клонирует).
+`DomainFindMiddleware.findAll` (`foundations/server/packages/middleware/src/domainFind.ts`) для `DOMAIN_MODEL` возвращал живой `modelDb.findAllSync` без клона; `TxOperations.diffUpdate` мутировал его на месте, из-за чего падала миграция `migrateViewlets` (`server-plugins/card-resources/src/migration.ts`) с "Cannot assign to read only property", оставляя осиротевшие `TxUpdateDoc` для Viewlet в `model_tx` (видно по warn `no document found, failed to apply model transaction, skipping` при старте). Теперь зовёт `modelDb.findAll` (клонирует).
 
 ## Где модель НЕ шарится
 

@@ -18,7 +18,7 @@ Stands (`dev/test-base/src/stands.ts`): `sanity` (tests/, accounts admin/user1-4
 
 ## Constraints found the hard way
 
-- **Restores must be serial.** `fillAccountUuids` (`models/contact/src/migration.ts`) holds a `traverse` cursor while issuing further queries; concurrent `backup-restore --upgrade` runs deadlock on pgbouncer (`pool_mode = transaction`) with no error - the process just stops at `filling account uuids...`. Everything else per workspace runs in parallel.
+- **Restores must be serial.** `fillAccountUuids` (`server-plugins/contact-resources/src/migration.ts`) holds a `traverse` cursor while issuing further queries; concurrent `backup-restore --upgrade` runs deadlock on pgbouncer (`pool_mode = transaction`) with no error - the process just stops at `filling account uuids...`. Everything else per workspace runs in parallel.
 - **One env per phase.** The tool reads config from `process.env` at command time, so workspaces are grouped by region and `applyEnv` (`dev/test-base/src/tool.ts`) deletes keys the new env does not define (`REGION_INFO` would otherwise leak from the europe phase) via `Reflect.deleteProperty` - assigning `undefined` would set the string `'undefined'`.
 - `docker compose up -d` blocks on container healthchecks in its own process, so the model warmup runs alongside it.
 

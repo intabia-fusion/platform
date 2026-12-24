@@ -1,4 +1,5 @@
 // Copyright © 2022-2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -11,56 +12,42 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Contact, Employee, Person } from '@hcengineering/contact'
-import type {
-  AttachedDoc,
-  Class,
-  Client,
-  Doc,
-  IntegrationKind,
-  Markup,
-  Mixin,
-  PersonId,
-  Ref,
-  Space,
-  SystemSpace,
-  Timestamp
-} from '@hcengineering/core'
-import { NotificationType } from '@hcengineering/notification'
+import type { Person } from '@hcengineering/contact'
+import type { Class, Client, Doc, IntegrationKind, Mixin, Ref, SystemSpace, Timestamp } from '@hcengineering/core'
+import { NotificationType, type NotificationGroup } from '@hcengineering/notification'
 import type { Asset, IntlString, Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { Preference } from '@hcengineering/preference'
 import { Handler, IntegrationType } from '@hcengineering/setting'
-import { AnyComponent, ComponentExtensionId } from '@hcengineering/ui'
+import type { Widget } from '@hcengineering/workbench'
+import type { Action, ActionCategory, ViewAction, Viewlet, ViewletDescriptor } from '@hcengineering/view'
+import type { AnyComponent, ComponentExtensionId } from '@hcengineering/platform/ui'
+import type {
+  Calendar,
+  ExternalCalendar,
+  Event,
+  PrimaryCalendar,
+  ReccuringEvent,
+  ReccuringInstance,
+  BusySlot,
+  Schedule,
+  CalendarEventPresenter
+} from './model'
+export type {
+  Calendar,
+  ExternalCalendar,
+  Event,
+  PrimaryCalendar,
+  ReccuringEvent,
+  ReccuringInstance,
+  BusySlot,
+  Schedule,
+  CalendarEventPresenter
+} from './model'
 
 /**
  * @public
  */
 export type Visibility = 'public' | 'freeBusy' | 'private'
-
-/**
- * @public
- */
-export interface Calendar extends Doc {
-  name: string
-  hidden: boolean
-  visibility: Visibility
-  user: PersonId
-  access: AccessLevel
-}
-
-/**
- * @public
- */
-export interface ExternalCalendar extends Calendar {
-  default: boolean
-  externalId: string
-  externalUser: string
-}
-
-export interface PrimaryCalendar extends Preference {
-  attachedTo: Ref<Calendar>
-}
 
 /**
  * @public
@@ -81,69 +68,6 @@ export interface RecurringRule {
   byMonth?: number[]
   bySetPos?: number[]
   wkst?: 'SU' | 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA'
-}
-
-/**
- * @public
- */
-export interface ReccuringEvent extends Event {
-  rules: RecurringRule[]
-  exdate: Timestamp[]
-  rdate: Timestamp[]
-  originalStartTime: Timestamp
-  timeZone: string
-}
-
-/**
- * @public
- */
-export interface Event extends AttachedDoc {
-  // PersonSpace of the owner; subclasses may live elsewhere (WorkSlot).
-  space: Ref<Space>
-  eventId: string
-  title: string
-  description: Markup
-
-  calendar: Ref<Calendar>
-
-  location?: string
-
-  allDay: boolean
-
-  // Event scheduled date
-  date: Timestamp
-
-  // Event due date for long events.
-  dueDate: Timestamp
-
-  attachments?: number
-
-  participants: Ref<Contact>[]
-
-  externalParticipants?: string[]
-
-  reminders?: Timestamp[]
-
-  visibility?: Visibility
-
-  access: AccessLevel
-
-  /** Participant's own answer, written only into their copy of the event (F1 §8). */
-  rsvp?: RsvpStatus
-
-  /** Answers gathered on the master. Copies live in their owners' spaces, so only the server
-   *  can see them all - the organiser reads this, never the copies themselves. */
-  rsvpSummary?: RsvpSummary
-
-  /** Who answered what, mirrored into every copy by the server: a participant cannot read the other
-   *  copies, so the breakdown travels with their own one along with the tally above. */
-  rsvpMembers?: RsvpMembers
-
-  timeZone?: string
-
-  user: PersonId
-
-  blockTime: boolean
 }
 
 /**
@@ -179,64 +103,7 @@ export enum AccessLevel {
   Owner = 'owner'
 }
 
-/**
- * @public
- * use for an instance of a recurring event
- */
-export interface ReccuringInstance extends ReccuringEvent {
-  recurringEventId: string
-  originalStartTime: number
-  isCancelled?: boolean
-  virtual?: boolean
-}
-
-/**
- * @public
- *
- * Free/busy interval without event content. Lives in the shared space so anyone
- * planning a meeting can read it.
- */
-export interface BusySlot extends Doc {
-  person: Ref<Person>
-
-  // Source event, key for upsert and removal.
-  eventId: string
-
-  date: Timestamp
-  dueDate: Timestamp
-  allDay: boolean
-  // Title of a `public` event, empty for everything else - the only detail a non-participant may see.
-  title?: string
-  timeZone?: string
-
-  // Recurrence rules, occurrences are not materialized.
-  rules?: RecurringRule[]
-  exdate?: Timestamp[]
-  rdate?: Timestamp[]
-}
-
-/**
- * @public
- */
-export interface CalendarEventPresenter extends Class<Event> {
-  presenter: AnyComponent
-}
-
 export type ScheduleAvailability = Record<number, { start: number, end: number }[]>
-
-/**
- * @public
- */
-export interface Schedule extends Doc {
-  owner: Ref<Employee>
-  title: string
-  description?: string
-  meetingDuration: number
-  meetingInterval: number
-  availability: ScheduleAvailability
-  timeZone: string
-  calendar?: Ref<Calendar>
-}
 
 /**
  * @public
@@ -257,6 +124,21 @@ export const calendarId = 'calendar' as Plugin
  * @public
  */
 const calendarPlugin = plugin(calendarId, {
+  viewlet: {
+    Calendar: '' as Ref<ViewletDescriptor>,
+    CalendarEvent: '' as Ref<Viewlet>
+  },
+  actionImpl: {
+    SaveEventReminder: '' as ViewAction,
+    DeleteRecEvent: '' as ViewAction
+  },
+  category: {
+    Calendar: '' as Ref<ActionCategory>
+  },
+  action: {
+    SaveEventReminder: '' as Ref<Action>,
+    DeleteRecEvent: '' as Ref<Action>
+  },
   class: {
     Calendar: '' as Ref<Class<Calendar>>,
     ExternalCalendar: '' as Ref<Class<ExternalCalendar>>,
@@ -306,7 +188,15 @@ const calendarPlugin = plugin(calendarId, {
     DocReminder: '' as AnyComponent,
     ConnectApp: '' as AnyComponent,
     ScheduleEditor: '' as AnyComponent,
-    IntegrationState: '' as AnyComponent
+    IntegrationState: '' as AnyComponent,
+    IntegrationConnect: '' as AnyComponent,
+    CreateCalendar: '' as AnyComponent,
+    EventPresenter: '' as AnyComponent,
+    CalendarIntegrationIcon: '' as AnyComponent,
+    CalendarEventPresenter: '' as AnyComponent,
+    IntegrationConfigure: '' as AnyComponent,
+    CalendarWidget: '' as AnyComponent,
+    CalendarSettings: '' as AnyComponent
   },
   string: {
     ReminderTime: '' as IntlString,
@@ -383,7 +273,81 @@ const calendarPlugin = plugin(calendarId, {
     // Lead-time units are read by the calendar UI and by the reminder presenter of the meetings UI.
     DueMinutes: '' as IntlString,
     DueHours: '' as IntlString,
-    DueDays: '' as IntlString
+    DueDays: '' as IntlString,
+    Event: '' as IntlString,
+    Events: '' as IntlString,
+    NoEvents: '' as IntlString,
+    Reminder: '' as IntlString,
+    RemindMeAt: '' as IntlString,
+    CreateReminder: '' as IntlString,
+    ModeDay: '' as IntlString,
+    ModeWeek: '' as IntlString,
+    ModeMonth: '' as IntlString,
+    ModeYear: '' as IntlString,
+    TableView: '' as IntlString,
+    AllDay: '' as IntlString,
+    AndMore: '' as IntlString,
+    CreateEvent: '' as IntlString,
+    EventFor: '' as IntlString,
+    ReccuringEvent: '' as IntlString,
+    HideDetails: '' as IntlString,
+    ExternalParticipants: '' as IntlString,
+    RedirectGoogle: '' as IntlString,
+    Connect: '' as IntlString,
+    ConnectCalendar: '' as IntlString,
+    EditRecEvent: '' as IntlString,
+    RemoveRecEvent: '' as IntlString,
+    ThisEvent: '' as IntlString,
+    ThisAndNext: '' as IntlString,
+    AllEvents: '' as IntlString,
+    EventTitlePlaceholder: '' as IntlString,
+    TimeZone: '' as IntlString,
+    Repeat: '' as IntlString,
+    DoNotRepeat: '' as IntlString,
+    Every: '' as IntlString,
+    On: '' as IntlString,
+    OnUntil: '' as IntlString,
+    Starts: '' as IntlString,
+    Ends: '' as IntlString,
+    Never: '' as IntlString,
+    After: '' as IntlString,
+    Year: '' as IntlString,
+    MondayShort: '' as IntlString,
+    TuesdayShort: '' as IntlString,
+    WednesdayShort: '' as IntlString,
+    ThursdayShort: '' as IntlString,
+    FridayShort: '' as IntlString,
+    SaturdayShort: '' as IntlString,
+    SundayShort: '' as IntlString,
+    Times: '' as IntlString,
+    AddParticipants: '' as IntlString,
+    Sync: '' as IntlString,
+    Hidden: '' as IntlString,
+    SeeAllNumberParticipants: '' as IntlString,
+    SeeAllNumberReminders: '' as IntlString,
+    DefaultVisibility: '' as IntlString,
+    GooglePrivacy: '' as IntlString,
+    PrimaryCalendar: '' as IntlString,
+    Each: '' as IntlString,
+    OnThe: '' as IntlString,
+    First: '' as IntlString,
+    Second: '' as IntlString,
+    Third: '' as IntlString,
+    Fourth: '' as IntlString,
+    Fifth: '' as IntlString,
+    NextToLast: '' as IntlString,
+    Last: '' as IntlString,
+    Weekday: '' as IntlString,
+    WeekendDay: '' as IntlString,
+    // Only the ids the calendar UI does not own: `mergeIds` overwrites what the base plugin
+    // already has, and a repeated key throws at load, taking the whole model bundle with it.
+    ApplicationLabelCalendar: '' as IntlString,
+    Shift: '' as IntlString,
+    State: '' as IntlString,
+    CreatedReminder: '' as IntlString,
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString,
+    IntegrationDescr: '' as IntlString
   },
   handler: {
     DisconnectHandler: '' as Handler,
@@ -406,7 +370,10 @@ const calendarPlugin = plugin(calendarId, {
   },
   ids: {
     ReminderNotification: '' as Ref<NotificationType>,
-    NoAttached: '' as Ref<Event>
+    NoAttached: '' as Ref<Event>,
+    CalendarNotificationGroup: '' as Ref<NotificationGroup>,
+    CalendarWidget: '' as Ref<Widget>,
+    Settings: '' as Ref<Doc>
   },
   function: {
     ConfigureCalDavAccess: '' as Resource<() => Promise<void>>,
