@@ -1,5 +1,6 @@
 //
 // Copyright © 2026 Intabia Fusion Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -25,11 +26,13 @@ import core, {
   Doc,
   Ref,
   SortingOrder,
+  Space,
   Timestamp,
   generateId,
   groupByArray
 } from '@hcengineering/core'
 import activity, { ActivityMessage, Applet, AppletSnapshot, DocUpdateMessage } from '@hcengineering/activity'
+import document from '@hcengineering/document'
 import notification, {
   DocNotifyContext,
   NotificationIntl,
@@ -70,7 +73,7 @@ import {
   isSender
 } from '../utils/utils'
 import { capMarkup } from '../utils/misc'
-import { Client, Result, TxCache, NotifyProviders } from '../types'
+import { Client, NotificationSettings, Result, TxCache, NotifyProviders } from '../types'
 import { cancelHeldPushes, pushDismissMessage } from './dismiss'
 import Cache from '../cache'
 import { pushNotification as _pushNotification } from './notification'
@@ -91,6 +94,31 @@ export async function handleMessage (
   } else if (tx._class === core.class.TxUpdateDoc) {
     await handleUpdateMessage(client, cache, txCache, result, tx as TxUpdateDoc<ActivityMessage>)
   }
+}
+
+async function getMessageRecipientAccounts (
+  client: Client,
+  cache: Cache,
+  doc: Doc,
+  space: Space,
+  message: ActivityMessage,
+  result: Result
+): Promise<AccountUuid[]> {
+  const notified = getNotifiedUsers(result)
+  const collaborators = await getCollaboratorAccounts(client, cache, doc, space, notified)
+
+  if (
+    doc._class !== document.class.Document &&
+    client.hierarchy.isDerived(message._class, activity.class.DocUpdateMessage)
+  ) {
+    const update = message as DocUpdateMessage
+    if (update.objectClass === core.class.Collaborator) {
+      const account = update.objectAttributes?.collaborator as AccountUuid | undefined
+      if (account != null && !collaborators.includes(account)) collaborators.push(account)
+    }
+  }
+
+  return collaborators
 }
 
 async function handleCreateMessage (
@@ -125,25 +153,14 @@ async function handleCreateMessage (
   const readState = await cache.getDocReadState(doc._id)
   trackLatestMessage(client, result, readState, message._id, message.createdOn ?? message.modifiedOn)
 
-  const notified = getNotifiedUsers(result)
-  const collaborators = await getCollaboratorAccounts(client, cache, doc, space, notified)
+  const accounts = await getMessageRecipientAccounts(client, cache, doc, space, message, result)
+  if (accounts.length === 0) return
 
-  if (client.hierarchy.isDerived(message._class, activity.class.DocUpdateMessage)) {
-    const dum = message as DocUpdateMessage
-
-    if (dum.objectClass === core.class.Collaborator) {
-      const acc = dum.objectAttributes?.collaborator as AccountUuid | undefined
-      if (acc != null && !collaborators.includes(acc)) collaborators.push(acc)
-    }
-  }
-
-  if (collaborators.length === 0) return
-
-  const receivers = await cache.getReceivers(collaborators)
+  const receivers = await cache.getReceivers(accounts)
   if (receivers.length === 0) {
-    client.ctx.warn('No receivers resolved for message creation collaborators', {
+    client.ctx.warn('No receivers resolved for message creation', {
       messageId: message._id,
-      collaborators
+      accounts
     })
     return
   }
@@ -194,7 +211,8 @@ async function handleCreateMessage (
         notifyResult,
         attachments,
         applets,
-        alreadyRead
+        alreadyRead,
+        settings
       )
     } else if (!alreadyRead) {
       await addUnreadMessage(client, receiver, doc, unreadMessage, context, result, txCache, cache)
@@ -482,8 +500,9 @@ async function handleUpdateDUM (
     ops.history !== undefined || ops.$push?.history !== undefined || ops.$pull?.history !== undefined
 
   const isCombine = ops.$push?.history !== undefined && Object.keys(ops).length === 1
+  const collaborativeEdit = ops.attributeUpdates != null && 'createdOn' in ops && typeof ops.createdOn === 'number'
 
-  if (!historyChanged || isCombine) {
+  if ((!historyChanged && !collaborativeEdit) || isCombine) {
     return
   }
 
@@ -492,21 +511,16 @@ async function handleUpdateDUM (
 
   const doc = await cache.getDoc(message.attachedTo, message.attachedToClass)
   if (doc === undefined) return
+  const isDocument = doc._class === document.class.Document
+  if (!historyChanged && !isDocument) return
 
   const space = await cache.getDocSpace(doc)
   if (space === undefined) return
 
-  const notified = getNotifiedUsers(result)
-  const collaborators = await getCollaboratorAccounts(client, cache, doc, space, notified)
+  const accounts = await getMessageRecipientAccounts(client, cache, doc, space, message, result)
+  if (accounts.length === 0) return
 
-  if (message.objectClass === core.class.Collaborator) {
-    const acc = message.objectAttributes?.collaborator as AccountUuid | undefined
-    if (acc != null && !collaborators.includes(acc)) collaborators.push(acc)
-  }
-
-  if (collaborators.length === 0) return
-
-  const receivers = await cache.getReceivers(collaborators)
+  const receivers = await cache.getReceivers(accounts)
   if (receivers.length === 0) return
 
   const sender = await cache.getSender(tx.modifiedBy)
@@ -515,31 +529,33 @@ async function handleUpdateDUM (
   const contexts = await cache.getContexts(doc._id)
   const readState = await cache.getDocReadState(doc._id)
 
-  const unreadMessage: UnreadMessage = {
-    id: message._id,
-    createdOn: message.createdOn ?? message.modifiedOn
-  }
-  const messageTimestamp = message.createdOn ?? message.modifiedOn
+  const messageTimestamp = isDocument ? tx.modifiedOn : (message.createdOn ?? message.modifiedOn)
+  const unreadMessage: UnreadMessage = { id: message._id, createdOn: messageTimestamp }
 
   for (const receiver of receivers) {
     if (isSender(receiver, sender)) continue
+
+    const cached = contexts.find((it) => it.user === receiver.account)
+    if (
+      isDocument &&
+      cached?.latestNotifications?.some((it) => it.id === message._id && it.createdOn >= messageTimestamp) === true
+    ) {
+      continue
+    }
 
     const readPosition = readState?.[receiver.account]
     const alreadyRead = readPosition != null && readPosition.timestamp >= messageTimestamp
 
     const mode = getMode(docSettings, receiver.account)
-
-    const cached = contexts.find((it) => it.user === receiver.account)
+    const notifyResult = !isMuted(mode)
+      ? await getMessageNotifyProviders(client, message, doc, receiver, settings, mode)
+      : {}
+    const type = (notifyResult[notification.providers.InboxNotificationProvider] ?? [])[0]
 
     if (cached != null) {
       pullDUMFromContext(client, cached, tx.objectId, result)
     }
     const context = cached != null ? withoutMessage(cached, tx.objectId) : undefined
-
-    const notifyResult = !isMuted(mode)
-      ? await getMessageNotifyProviders(client, message, doc, receiver, settings, mode)
-      : {}
-    const type = (notifyResult[notification.providers.InboxNotificationProvider] ?? [])[0]
 
     if (type != null) {
       await pushNotification(
@@ -557,7 +573,9 @@ async function handleUpdateDUM (
         notifyResult,
         [],
         [],
-        alreadyRead
+        alreadyRead,
+        settings,
+        messageTimestamp
       )
     } else if (!alreadyRead) {
       await addUnreadMessage(client, receiver, doc, unreadMessage, context, result, txCache, cache)
@@ -723,12 +741,13 @@ async function pushNotification (
   notifyResult: NotifyProviders,
   attachments: BlobType[],
   applets: AppletSnapshot[],
-  alreadyRead: boolean
+  alreadyRead: boolean,
+  settings: NotificationSettings,
+  notificationTimestamp = message.createdOn ?? message.modifiedOn
 ): Promise<void> {
   const content = await getMessageIntl(client, txCache, type, doc, message, applets, sender, receiver)
   const contextRefs = await getContextRefs(client, cache, doc)
   const pushSubscriptions = await cache.getPushSubscriptions(receiver.account)
-  const settings = await cache.getSettings()
   await _pushNotification(client, txCache, result, context, {
     unreadMessage:
       unreadMessage == null
@@ -752,7 +771,7 @@ async function pushNotification (
       truncated: isOversizedChatMessage(message) || undefined,
       attachments,
       applets,
-      createdOn: message.createdOn ?? message.modifiedOn,
+      createdOn: notificationTimestamp,
       createdBy: message.createdBy ?? message.modifiedBy
     },
     intl: content,

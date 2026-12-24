@@ -24,16 +24,20 @@ import core, {
   PersonId
 } from '@hcengineering/core'
 import activity, { ActivityMessage, DocUpdateMessage } from '@hcengineering/activity'
+import document from '@hcengineering/document'
 import notification, { DocNotifyContext, EMBEDDED_MARKUP_LIMIT, UnreadMessageId } from '@hcengineering/notification'
 import { Receiver, Sender } from '@hcengineering/server-notification'
 import { Employee, PersonSpace } from '@hcengineering/contact'
 
 import { Result, TxCache } from '../../types'
 import { handleMessage, addUnreadMessage } from '../message'
+import { getCollaboratorAccounts } from '../../utils/misc'
+import { getMessageNotifyProviders } from '../../utils/providers'
 
 jest.mock('../../config', () => ({
   __esModule: true,
   default: {
+    AllowedNotificationProviders: ['all'],
     LatestNotificationsSliceSize: 5
   },
   LatestNotificationsSliceSize: 5
@@ -456,6 +460,145 @@ describe('message module', () => {
         mockCache.getSettings.mockResolvedValue({})
         mockCache.getContexts.mockResolvedValue([])
         mockCache.getDocSettings.mockResolvedValue([])
+      })
+
+      describe('document collaborator notifications', () => {
+        const inbox = notification.providers.InboxNotificationProvider
+        const push = notification.providers.PushNotificationProvider
+        const typeId = 'document-change'
+        let memberSpace: Space
+        let settings: { settingsByProvider: Map<string, any[]>, typesByProvider: Map<string, any[]> }
+
+        function change (field: string): void {
+          Object.assign(mockTx.attributes, {
+            _class: activity.class.DocUpdateMessage,
+            action: 'update',
+            attachedToClass: document.class.Document,
+            objectClass: document.class.Document,
+            objectId: mockDoc._id,
+            attributeUpdates: { attrKey: field }
+          })
+          mockClient.model.findAllSync.mockImplementation((cls: string) => {
+            if (cls === notification.class.MessageNotificationType) {
+              return [
+                {
+                  _id: typeId,
+                  group: document.ids.DocumentNotificationGroup,
+                  field,
+                  messageClass: activity.class.DocUpdateMessage,
+                  objectClass: document.class.Document,
+                  attachedToClass: document.class.Document,
+                  defaultEnabled: false
+                }
+              ]
+            }
+            if (cls === notification.class.NotificationProvider) {
+              return [
+                { _id: inbox, defaultEnabled: true },
+                { _id: push, defaultEnabled: true }
+              ]
+            }
+            if (field === 'content') return [{ provider: inbox, enabledTypes: [typeId], ignoredTypes: [] }]
+            return []
+          })
+        }
+
+        function setType (provider: string, enabled: boolean, type = typeId): void {
+          const setting = { attachedTo: provider, type, enabled, createdBy: receiver.socialIds[0] }
+          settings.typesByProvider.set(provider, [setting])
+        }
+
+        beforeEach(() => {
+          memberSpace = {
+            ...mockSpace,
+            _class: document.class.Teamspace,
+            private: true,
+            members: [receiver.account, sender.account as AccountUuid]
+          }
+          settings = { settingsByProvider: new Map(), typesByProvider: new Map() }
+          mockClient.model = { findAllSync: jest.fn() }
+          Object.assign(mockClient.hierarchy, {
+            isDerived: jest.fn((actual, expected) => actual === expected),
+            hasClass: () => true,
+            getBaseClass: (cls: string) => cls,
+            hasMixin: () => false
+          })
+          mockCache.getDoc.mockResolvedValue({ ...mockDoc, _class: document.class.Document })
+          mockCache.getDocSpace.mockResolvedValue(memberSpace)
+          mockCache.getSettings.mockResolvedValue(settings)
+          mockCache.getCollaborators = jest.fn().mockResolvedValue([{ collaborator: sender.account }])
+          mockCache.getReceivers.mockImplementation(async (accounts: AccountUuid[]) =>
+            accounts.map((account) =>
+              account === receiver.account ? receiver : { ...receiver, account, socialIds: [sender.socialId] }
+            )
+          )
+          mockGetCollaboratorAccounts.mockImplementation(getCollaboratorAccounts)
+          mockGetMessageNotifyProviders.mockImplementation(getMessageNotifyProviders)
+          change('content')
+        })
+
+        it('skips a space member with Inbox and Push enabled who is not a document collaborator', async () => {
+          setType(inbox, true)
+          setType(push, true)
+
+          await handleMessage(mockClient, mockCache, txCache, result, mockTx)
+
+          expect(mockCache.getReceivers).toHaveBeenCalledWith([sender.account])
+          expect(mockPushNotification).not.toHaveBeenCalled()
+          expect(mockGetCreateContextTx).not.toHaveBeenCalled()
+        })
+
+        it('preserves default inbox delivery for a document collaborator and notifies them once', async () => {
+          mockCache.getCollaborators.mockResolvedValue([{ collaborator: receiver.account }])
+
+          await handleMessage(mockClient, mockCache, txCache, result, mockTx)
+
+          expect(mockPushNotification).toHaveBeenCalledTimes(1)
+          expect(mockPushNotification.mock.calls[0][4].notifyProviders).toEqual({
+            [inbox]: [expect.objectContaining({ _id: typeId })]
+          })
+        })
+
+        it.each(['title', 'content'])(
+          'notifies again when %s is edited after the first change was read',
+          async (field) => {
+            change(field)
+            mockCache.getCollaborators.mockResolvedValue([{ collaborator: receiver.account }])
+            setType(inbox, true)
+            setType(push, true)
+            const activityId = 'msg-1'
+            const message = { ...mockTx.attributes, _id: activityId, createdOn: 100, modifiedOn: 300 }
+            mockCache.getDoc.mockImplementation(async (id: string) =>
+              id === activityId ? message : { ...mockDoc, _class: document.class.Document }
+            )
+            mockCache.getDocReadState.mockResolvedValue({ [receiver.account]: { timestamp: 200 } })
+            const operations =
+              field === 'title'
+                ? { history: [], attributeUpdates: { attrKey: field } }
+                : { createdOn: 300, attributeUpdates: { attrKey: field } }
+            const tx = {
+              _class: core.class.TxUpdateDoc,
+              objectClass: activity.class.DocUpdateMessage,
+              objectId: activityId,
+              modifiedOn: 300,
+              modifiedBy: sender.socialId,
+              operations
+            } as unknown as TxUpdateDoc<DocUpdateMessage>
+
+            await handleMessage(mockClient, mockCache, txCache, result, tx)
+
+            expect(mockPushNotification).toHaveBeenCalledTimes(1)
+            expect(mockPushNotification.mock.calls[0][4]).toEqual(
+              expect.objectContaining({
+                receiver,
+                alreadyRead: false,
+                unreadMessage: { id: activityId, createdOn: 300, notified: true },
+                notification: expect.objectContaining({ id: activityId, createdOn: 300 }),
+                notifyProviders: expect.objectContaining({ [push]: [expect.objectContaining({ _id: typeId })] })
+              })
+            )
+          }
+        )
       })
 
       it('skips processing if receiver account is same as sender', async () => {
@@ -1325,7 +1468,10 @@ describe('message module', () => {
       expect(mockCache.getDoc).toHaveBeenCalled()
     })
 
-    it('pulls DUM from context and handles pushNotification for receiver', async () => {
+    it('pulls DUM from context without making a read channel activity unread again', async () => {
+      mockTx.modifiedOn = 300
+      mockDoc._class = 'chunter:class:Channel' as typeof mockDoc._class
+      mockCache.getDocReadState.mockResolvedValue({ [receiver.account]: { timestamp: 200 } })
       const messageDoc = {
         _id: 'msg-1',
         attachedTo: 'doc-1',
@@ -1368,7 +1514,13 @@ describe('message module', () => {
       })
 
       // Should push new notification
-      expect(mockPushNotification).toHaveBeenCalled()
+      expect(mockPushNotification.mock.calls[0][4]).toEqual(
+        expect.objectContaining({
+          alreadyRead: true,
+          unreadMessage: undefined,
+          notification: expect.objectContaining({ createdOn: 100 })
+        })
+      )
     })
 
     it('pushes against a context without the pulled entry and leaves the cached context alone', async () => {
