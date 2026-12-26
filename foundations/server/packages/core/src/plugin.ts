@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2021 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,33 +15,16 @@
 // limitations under the License.
 //
 
-import { type Metadata, type Plugin, plugin } from '@hcengineering/platform'
-
+import serverCore from '@hcengineering/core/server-model'
 import type { Class, Mixin, Ref } from '@hcengineering/core'
 import type { ObjectDDParticipant, SearchPresenter, Trigger } from './types'
 
-/**
- * @public
- */
-export const serverCoreId = 'server-core' as Plugin
+export { serverCoreId } from '@hcengineering/core/server-model'
 
-/**
- * @public
- */
-const serverCore = plugin(serverCoreId, {
-  class: {
-    Trigger: '' as Ref<Class<Trigger>>
-  },
+export default serverCore as Omit<typeof serverCore, 'class' | 'mixin'> & {
+  class: { Trigger: Ref<Class<Trigger>> }
   mixin: {
-    ObjectDDParticipant: '' as Ref<ObjectDDParticipant>,
-    SearchPresenter: '' as Ref<Mixin<SearchPresenter>>
-  },
-  metadata: {
-    FrontUrl: '' as Metadata<string>,
-    FilesUrl: '' as Metadata<string>,
-    ElasticIndexName: '' as Metadata<string>,
-    ElasticIndexVersion: '' as Metadata<string>
+    ObjectDDParticipant: Ref<ObjectDDParticipant>
+    SearchPresenter: Ref<Mixin<SearchPresenter>>
   }
-})
-
-export default serverCore
+}

@@ -47,8 +47,8 @@ import { Worker, isMainThread, parentPort } from 'worker_threads'
 import { CSVWriter } from './csv'
 
 import { AvatarType, getPersonBySocialKey } from '@hcengineering/contact'
-import contact from '@hcengineering/model-contact'
-import recruit from '@hcengineering/model-recruit'
+import contact from '@hcengineering/contact/model'
+import recruit from '@hcengineering/recruit/model'
 import { type Vacancy } from '@hcengineering/recruit'
 import { WebSocket } from 'ws'
 

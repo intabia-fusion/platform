@@ -9,7 +9,7 @@ Replaced `foundations/hulypulse` (Rust WebSocket service) and `packages/hulypuls
 
 Both live in `DOMAIN_TRANSIENT` (InMemory adapter, already wired in `server/server-pipeline/src/pipeline.ts`) with class-level `TransientTTL` mixin (`TransientMiddleware` auto-expires).
 
-A third transient class, `WorkspacesNotification` (cross-workspace unread, TTL 300s), was added later to `models/pulse/src/index.ts` on the same substrate - see [features/planner-calendar.md](features/planner-calendar.md).
+A third transient class, `WorkspacesNotification` (cross-workspace unread, TTL 300s), was added later to `plugins/pulse/src/model.ts` on the same substrate - see [features/planner-calendar.md](features/planner-calendar.md).
 
 ## Why transient docs > dedicated pulse protocol
 
@@ -25,14 +25,14 @@ A third transient class, `WorkspacesNotification` (cross-workspace unread, TTL 3
 - **Deterministic `_id`**: `presence:${objectId}:${personId}` / `typing:${objectId}:${socialId}` so repeated writes update a single doc instead of creating duplicates.
 - **Space = target doc's space** (not `core.space.Workspace`). `PresenceContext.svelte` passes `object.space`; `ChatMessageInput.svelte` passes the same object's `space` to `setTyping`. Prevents leaking presence/typing info to users who cannot see the private target doc.
 - **TTL class-level only**: `DocumentPresence` = 10s, `TypingIndicator` = 3s. No per-doc TTL - scope didn't need it.
-- **`TypingIndicator.objectId` is a plain string**, not `Ref<Doc>` (`models/pulse/src/index.ts`) - the type still allows composite keys, though the current single call site (`ChatMessageInput.svelte`) passes a real `object._id`.
+- **`TypingIndicator.objectId` is a plain string**, not `Ref<Doc>` (`plugins/pulse/src/model.ts`) - the type still allows composite keys, though the current single call site (`ChatMessageInput.svelte`) passes a real `object._id`.
 - **`UserStatus.away`** (`core`, transient, next to `online`): the client reports `away` on the websocket ping (`client.metadata.PresenceProvider`, `packages/ui/src/presence.ts`: 10 min without input, a hidden tab after 1 min, desktop lock/suspend at once); the transactor stores it per workspace and a person is away only when every session of theirs says so. The field is optional, "absent" reads as not away, so old clients keep the previous behaviour; a session whose hello says `client: mobile` or `client: cli` never counts as at the computer (neither reports idleness). The notifications service reads it into `Receiver.away` and holds native pushes while the receiver is online and not away (`docs/features/notifications.md`).
-- **`TransientTTL` mixin is class-level**: applied via `builder.mixin(classRef, core.class.Class, core.mixin.TransientTTL, { ttl })` in the model package (`models/pulse/src/index.ts`), mirroring the `@Mixin(core.mixin.TransientTTL, core.class.Class)` decorator pattern in `models/core/src/core.ts` (`TTTransientTTL`).
+- **`TransientTTL` mixin is class-level**: applied via `builder.mixin(classRef, core.class.Class, core.mixin.TransientTTL, { ttl })` in the model subpath (`plugins/pulse/src/model.ts`), mirroring the `@Mixin(core.mixin.TransientTTL, core.class.Class)` decorator pattern in `models/core/src/core.ts` (`TTTransientTTL`).
 
 ## Package structure
 
 - `plugins/pulse` - interfaces only (`DocumentPresence`, `TypingIndicator`, plugin id, class refs). Deps: `@hcengineering/core`, `@hcengineering/contact`, `@hcengineering/platform`.
-- `models/pulse` - `@Model` classes + `createModel` that runs `createModel(...)` and applies `TransientTTL` mixins. Registered in `models/all/src/index.ts`.
+- `plugins/pulse/src/model.ts` - `@Type` classes + `createModel` that runs `createModel(...)` and applies `TransientTTL` mixins. Registered in `models/all/src/index.ts`.
 - `plugins/presence-resources/src/{presence,typing}.ts` - rewritten on top of `createQuery(true)` + `getClient()`. Svelte-action pattern preserved (`presence`, `typing` still return `{update, destroy}`).
 
 ## Cleanup

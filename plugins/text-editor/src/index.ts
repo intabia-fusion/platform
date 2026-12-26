@@ -1,6 +1,7 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
 // Copyright © 2022, 2023, 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -17,6 +18,7 @@
 import { textEditorId } from './plugin'
 
 export { default } from './plugin'
-export type * from '@hcengineering/presentation/src/types'
+export type * from '@hcengineering/view/presentation'
 export * from './types'
+export type { RefInputActionItem, TextEditorExtensionFactory, TextEditorAction } from './model'
 export { textEditorId }

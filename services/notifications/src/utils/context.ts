@@ -40,7 +40,7 @@ import notification, {
   isUnreadMessageChunk,
   isUnreadMessageId
 } from '@hcengineering/notification'
-import { Receiver } from '@hcengineering/server-notification'
+import { Receiver } from '@hcengineering/server-notification-resources/types'
 
 import { Client, ContextRefs, Result } from '../types'
 import type Cache from '../cache'

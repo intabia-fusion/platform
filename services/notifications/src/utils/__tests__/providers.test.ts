@@ -50,7 +50,7 @@ import notification, { NotificationType, NotificationProvider, TxNotificationTyp
 import { Client, NotificationSettings } from '../../types'
 import { PersonId, Ref, TxCUD, Doc, Class } from '@hcengineering/core'
 import { ActivityMessage } from '@hcengineering/activity'
-import { Receiver } from '@hcengineering/server-notification'
+import { Receiver } from '@hcengineering/server-notification-resources/types'
 
 jest.mock('../../config', () => ({
   __esModule: true,

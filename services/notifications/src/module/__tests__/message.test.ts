@@ -25,7 +25,7 @@ import core, {
 } from '@hcengineering/core'
 import activity, { ActivityMessage, DocUpdateMessage } from '@hcengineering/activity'
 import notification, { DocNotifyContext, EMBEDDED_MARKUP_LIMIT, UnreadMessageId } from '@hcengineering/notification'
-import { Receiver, Sender } from '@hcengineering/server-notification'
+import { Receiver, Sender } from '@hcengineering/server-notification-resources/types'
 import { Employee, PersonSpace } from '@hcengineering/contact'
 
 import { Result, TxCache } from '../../types'

@@ -35,12 +35,40 @@
     "@types/jest": "catalog:",
     "eslint-config-standard": "catalog:",
     "eslint-plugin-svelte": "catalog:",
-    "@stylistic/eslint-plugin": "catalog:"
+    "@stylistic/eslint-plugin": "catalog:",
+    "@hcengineering/middleware": "workspace:^0.7.22"
   },
   "dependencies": {
     "@hcengineering/core": "workspace:^0.7.24",
     "@hcengineering/platform": "workspace:^0.7.19",
     "@hcengineering/server-core": "workspace:^0.7.18",
-    "@hcengineering/task": "workspace:^0.7.0"
+    "@hcengineering/task": "workspace:^0.7.0",
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/tags": "workspace:^0.7.0",
+    "@hcengineering/notification": "workspace:^0.7.0",
+    "@hcengineering/activity": "workspace:^0.7.0",
+    "@hcengineering/workflow": "workspace:^0.7.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./migration": {
+      "types": "./types/migration.d.ts",
+      "require": "./lib/migration.js",
+      "import": "./lib/migration.js"
+    },
+    "./middleware": {
+      "types": "./types/middleware.d.ts",
+      "require": "./lib/middleware.js",
+      "import": "./lib/middleware.js"
+    },
+    "./statusMergeOps": {
+      "types": "./types/statusMergeOps.d.ts",
+      "require": "./lib/statusMergeOps.js",
+      "import": "./lib/statusMergeOps.js"
+    }
   }
 }

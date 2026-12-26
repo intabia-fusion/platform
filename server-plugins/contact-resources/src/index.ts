@@ -54,10 +54,15 @@ import core, {
 } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { makeRank } from '@hcengineering/rank'
-import { getAccountBySocialId, getCurrentPerson } from '@hcengineering/server-contact'
+import { getAccountBySocialId, getCurrentPerson } from './utils'
 import serverCore, { TriggerControl } from '@hcengineering/server-core'
 import { workbenchId } from '@hcengineering/workbench'
-import { StringPresenterFn, PresenterControl, IconPresenterFn, Icon } from '@hcengineering/server-activity'
+import {
+  StringPresenterFn,
+  PresenterControl,
+  IconPresenterFn,
+  Icon
+} from '@hcengineering/server-activity-resources/types'
 
 import { ManageCollaboratorsTrigger, CollaboratorTitlePresenter } from './collaborators'
 

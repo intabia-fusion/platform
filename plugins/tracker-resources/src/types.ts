@@ -16,7 +16,6 @@
 import { SortingOrder, type SortingQuery } from '@hcengineering/core'
 import { type Asset, type IntlString } from '@hcengineering/platform'
 import {
-  IssuePriority,
   IssuesDateModificationPeriod,
   IssuesGrouping,
   IssuesOrdering,
@@ -24,14 +23,6 @@ import {
   type Issue
 } from '@hcengineering/tracker'
 import tracker from './plugin'
-
-export const issuePriorities: Record<IssuePriority, { icon: Asset, label: IntlString }> = {
-  [IssuePriority.NoPriority]: { icon: tracker.icon.PriorityNoPriority, label: tracker.string.NoPriority },
-  [IssuePriority.Urgent]: { icon: tracker.icon.PriorityUrgent, label: tracker.string.Urgent },
-  [IssuePriority.High]: { icon: tracker.icon.PriorityHigh, label: tracker.string.High },
-  [IssuePriority.Medium]: { icon: tracker.icon.PriorityMedium, label: tracker.string.Medium },
-  [IssuePriority.Low]: { icon: tracker.icon.PriorityLow, label: tracker.string.Low }
-}
 
 export const issuesGroupByOptions: Record<IssuesGrouping, IntlString> = {
   [IssuesGrouping.Status]: tracker.string.Status,
@@ -70,14 +61,6 @@ export const milestoneStatusAssets: Record<MilestoneStatus, { icon: Asset, label
   [MilestoneStatus.Canceled]: { icon: tracker.icon.MilestoneStatusCanceled, label: tracker.string.Canceled }
 }
 
-export const defaultPriorities = [
-  IssuePriority.NoPriority,
-  IssuePriority.Low,
-  IssuePriority.Medium,
-  IssuePriority.High,
-  IssuePriority.Urgent
-]
-
 export const issuesGroupBySorting: Record<IssuesGrouping, SortingQuery<Issue>> = {
   [IssuesGrouping.Status]: { '$lookup.status.rank': SortingOrder.Ascending },
   [IssuesGrouping.Assignee]: { assignee: SortingOrder.Ascending },
@@ -86,3 +69,5 @@ export const issuesGroupBySorting: Record<IssuesGrouping, SortingQuery<Issue>> =
   [IssuesGrouping.Milestone]: { '$lookup.milestone.label': SortingOrder.Ascending },
   [IssuesGrouping.NoGrouping]: { rank: SortingOrder.Ascending }
 }
+
+export { defaultPriorities, issuePriorities } from '@hcengineering/tracker/priorities'

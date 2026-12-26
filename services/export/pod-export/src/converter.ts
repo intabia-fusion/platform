@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -32,9 +33,8 @@ import {
   type IdMap,
   type Space
 } from '@hcengineering/core'
-import { type Attachment } from '@hcengineering/attachment'
-import attachment from '@hcengineering/model-attachment'
-import core from '@hcengineering/model-core'
+import attachment, { type Attachment } from '@hcengineering/attachment'
+import core from '@hcengineering/core'
 import { StorageAdapter } from '@hcengineering/server-core'
 import { UnifiedAttachment, UnifiedDoc } from './types'
 

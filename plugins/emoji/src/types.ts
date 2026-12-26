@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,7 +14,10 @@
 // limitations under the License.
 //
 import type { Emoji } from 'emojibase'
-import type { Blob, Doc, Ref } from '@hcengineering/core'
+import type { Blob, Ref } from '@hcengineering/core'
+import type { CustomEmoji } from './model'
+
+export type { CustomEmoji } from './model'
 
 export { default as Emoji } from 'emojibase'
 export type ExtendedEmoji = Emoji | CustomEmoji
@@ -24,12 +28,6 @@ export type TextOrEmoji = string | { emoji: string } | { emoji: string, image: R
 export interface ParsedTextWithEmojis {
   nodes: TextOrEmoji[]
   emojisOnly: boolean
-}
-
-/** @public */
-export interface CustomEmoji extends Doc {
-  shortcode: string
-  image: Ref<Blob>
 }
 
 export function isCustomEmoji (emoji: ExtendedEmoji): emoji is CustomEmoji {

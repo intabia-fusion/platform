@@ -13,16 +13,4 @@
 // limitations under the License.
 //
 
-import activity, { activityId } from '@hcengineering/activity'
-import type { IntlString } from '@hcengineering/platform'
-import { mergeIds } from '@hcengineering/platform'
-
-export default mergeIds(activityId, activity, {
-  string: {
-    All: '' as IntlString,
-    CollectionUpdated: '' as IntlString,
-    DocAdded: '' as IntlString,
-    DocCreated: '' as IntlString,
-    DocDeleted: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/activity'

@@ -13,38 +13,19 @@
 // limitations under the License.
 //
 
-import { Event } from '@hcengineering/calendar'
-import type { Channel, Organization, Person } from '@hcengineering/contact'
-import type {
-  AttachedData,
-  AttachedDoc,
-  Collection,
-  MarkupBlobRef,
-  Markup,
-  Ref,
-  Status,
-  Timestamp
-} from '@hcengineering/core'
+import type { TVacancy as Vacancy } from './model/types'
+
+import type { Channel, Person } from '@hcengineering/contact'
+import type { AttachedData, Collection, Ref, Status, Timestamp } from '@hcengineering/core'
 import { Poll } from '@hcengineering/survey'
 import { TagReference } from '@hcengineering/tags'
-import type { Project, Task } from '@hcengineering/task'
+import type { Task } from '@hcengineering/task'
 
 /** @public */
-export interface Vacancy extends Project {
-  fullDescription: MarkupBlobRef | null
-  attachments?: number
-  dueTo?: Timestamp
-  location?: string
-  company?: Ref<Organization>
-  comments?: number
-  number: number
-  polls?: Collection<Poll>
-}
+export type { TVacancy as Vacancy } from './model/types'
 
 /** @public */
-export interface VacancyList extends Organization {
-  vacancies: number
-}
+export type { TVacancyList as VacancyList } from './model/types'
 
 /** @public */
 export interface Candidate extends Person {
@@ -87,31 +68,10 @@ export interface Applicant extends Task {
 }
 
 /** @public */
-export interface ApplicantMatch extends AttachedDoc {
-  attachedTo: Ref<Candidate>
-
-  complete: boolean
-  vacancy: string
-  summary: string
-  response: string
-}
+export type { TApplicantMatch as ApplicantMatch } from './model/types'
 
 /** @public */
-export interface Review extends Event {
-  attachedTo: Ref<Candidate>
-  number: number
-  verdict: string
-  application?: Ref<Applicant>
-  company?: Ref<Organization>
-  opinions?: number
-}
+export type { TReview as Review } from './model/types'
 
 /** @public */
-export interface Opinion extends AttachedDoc {
-  number: number
-  attachedTo: Ref<Review>
-  comments?: number
-  attachments?: number
-  description: Markup
-  value: string
-}
+export type { TOpinion as Opinion } from './model/types'

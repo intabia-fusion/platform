@@ -1,0 +1,419 @@
+//
+// Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+
+import activity, { type ActivityMessageControl } from '@hcengineering/activity'
+import { type Chat, chunterId, type ChunterSpace, type ContentReportAction } from '@hcengineering/chunter'
+import contact from '@hcengineering/contact'
+import core, { AccountRole, type Class, DOMAIN_TRANSIENT, type IndexingConfiguration } from '@hcengineering/core'
+import { type Builder, Type } from '@hcengineering/model'
+import print from '@hcengineering/print'
+import view, { createAttributeApplier } from '@hcengineering/view/model'
+import presentation from '@hcengineering/view/presentation'
+import { WidgetType } from '@hcengineering/workbench'
+import workbench from '@hcengineering/workbench/model'
+
+import chunter from './index'
+import { defineActions } from './model/actions'
+import { defineNotifications } from './model/notifications'
+import {
+  DOMAIN_CHUNTER,
+  TChannel,
+  TChat,
+  TChatMessage,
+  TChatNavSortPreference,
+  TChatSyncInfo,
+  TChunterSpace,
+  TDirectMessage,
+  TObjectChatPanel,
+  TThreadMessage
+} from './model/types'
+
+export { chunterId } from '@hcengineering/chunter'
+export * from './model/types'
+
+export interface TContentReportAction extends ContentReportAction {}
+@Type(chunter.class.ContentReportAction, core.class.Doc, DOMAIN_TRANSIENT)
+export abstract class TContentReportAction {}
+
+export function createModel (builder: Builder): void {
+  builder.createDoc(activity.class.ActivityInfoMessageViewlet, core.space.Model, {
+    match: { message: chunter.string.ContentReport },
+    presenter: chunter.component.ContentReportPresenter
+  })
+
+  builder.createModel(
+    TChunterSpace,
+    TChannel,
+    TDirectMessage,
+    TContentReportAction,
+    TChatMessage,
+    TThreadMessage,
+    TObjectChatPanel,
+    TChatSyncInfo,
+    TChat,
+    TChatNavSortPreference
+  )
+
+  // The action lives in memory only until the trigger has read it.
+  builder.mixin(chunter.class.ContentReportAction, core.class.Class, core.mixin.TransientTTL, { ttl: 60 })
+
+  createAttributeApplier(builder, core.class.Doc, 'comments', chunter.function.CommentsApplier)
+
+  builder.createDoc(
+    workbench.class.Application,
+    core.space.Model,
+    {
+      label: chunter.string.ApplicationLabelChunter,
+      locationDataResolver: chunter.function.LocationDataResolver,
+      icon: chunter.icon.Chunter,
+      alias: chunterId,
+      hidden: false,
+      hasNavigator: true,
+      component: chunter.component.Chat,
+      position: 'top',
+      order: 200,
+      showNotifyMarkerFn: chunter.function.ShowNotifyMarkerFn
+    },
+    chunter.app.Chunter
+  )
+
+  builder.createDoc(
+    workbench.class.Widget,
+    core.space.Model,
+    {
+      label: chunter.string.Chat,
+      type: WidgetType.Flexible,
+      icon: chunter.icon.Chunter,
+      closeIfNoTabs: true,
+      onTabClose: chunter.function.CloseChatWidgetTab,
+      component: chunter.component.ChatWidget,
+      tabComponent: chunter.component.ChatWidgetTab
+    },
+    chunter.ids.ChatWidget
+  )
+
+  builder.createDoc(presentation.class.ComponentPointExtension, core.space.Model, {
+    extension: workbench.extensions.WorkbenchTabExtensions,
+    component: chunter.component.WorkbenchTabExtension
+  })
+
+  // Last button of the sidebar bar: opens the Direct with the AI assistant.
+  builder.createDoc(presentation.class.ComponentPointExtension, core.space.Model, {
+    extension: workbench.extensions.WidgetsBarExtensions,
+    component: chunter.component.AIChatButton
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, core.mixin.TxAccessLevel, {
+    createAccessLevel: AccountRole.Guest
+  })
+
+  builder.mixin(chunter.class.ChatMessage, core.class.Class, core.mixin.TxAccessLevel, {
+    createAccessLevel: AccountRole.Guest
+  })
+
+  builder.mixin(chunter.class.ThreadMessage, core.class.Class, core.mixin.TxAccessLevel, {
+    createAccessLevel: AccountRole.Guest
+  })
+
+  const spaceClasses = [chunter.class.Channel, chunter.class.DirectMessage]
+
+  builder.createDoc(
+    presentation.class.ObjectSearchCategory,
+    core.space.Model,
+    {
+      icon: chunter.icon.Hashtag,
+      label: chunter.string.Channels,
+      title: chunter.string.Channels,
+      query: chunter.completion.ChannelQuery,
+      context: ['search', 'mention', 'spotlight'],
+      classToSearch: chunter.class.Channel,
+      priority: 500
+    },
+    chunter.completion.ChannelCategory
+  )
+
+  // ChunterSpace itself decodes class-less chat links, whose concrete class is not known yet.
+  for (const spaceClass of [chunter.class.ChunterSpace, chunter.class.Channel, chunter.class.DirectMessage]) {
+    builder.mixin(spaceClass, core.class.Class, view.mixin.LinkIdProvider, {
+      encode: chunter.function.GetChunterSpaceLinkId,
+      decode: chunter.function.ParseChunterSpaceLinkId
+    })
+  }
+
+  spaceClasses.forEach((spaceClass) => {
+    builder.mixin(spaceClass, core.class.Class, activity.mixin.ActivityDoc, {})
+
+    builder.mixin(spaceClass, core.class.Class, view.mixin.LinkProvider, {
+      encode: chunter.function.GetChunterSpaceLinkFragment
+    })
+
+    builder.mixin(spaceClass, core.class.Class, view.mixin.ObjectEditor, {
+      editor: chunter.component.EditChannel
+    })
+
+    builder.mixin(spaceClass, core.class.Class, view.mixin.ObjectPanel, {
+      component: chunter.component.ChannelPanel
+    })
+  })
+
+  // Presenters
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, view.mixin.ObjectIcon, {
+    component: chunter.component.DirectIcon
+  })
+
+  builder.mixin(chunter.class.Channel, core.class.Class, view.mixin.ObjectIcon, {
+    component: chunter.component.ChannelIcon
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, view.mixin.ObjectTitle, {
+    titleProvider: chunter.function.DirectTitleProvider
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, view.mixin.ObjectLabel, {
+    labelProvider: chunter.function.DirectLabelProvider
+  })
+
+  builder.mixin(chunter.class.Channel, core.class.Class, view.mixin.ObjectTitle, {
+    titleProvider: chunter.function.ChannelTitleProvider
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: chunter.component.DmPresenter
+  })
+
+  builder.mixin(chunter.class.Channel, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: chunter.component.ChannelPresenter
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, view.mixin.SpaceHeader, {
+    header: chunter.component.DmHeader
+  })
+
+  builder.mixin(chunter.class.Channel, core.class.Class, view.mixin.SpaceHeader, {
+    header: chunter.component.ChannelHeader
+  })
+
+  builder.mixin(chunter.class.ChatMessage, core.class.Class, view.mixin.CollectionPresenter, {
+    presenter: chunter.component.ChatMessagesPresenter
+  })
+
+  builder.mixin(chunter.class.ChatMessage, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: chunter.component.ChatMessagePresenter
+  })
+
+  builder.mixin(chunter.class.ThreadMessage, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: chunter.component.ThreadMessagePresenter
+  })
+
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: chunter.class.Channel,
+      descriptor: view.viewlet.Table,
+      configOptions: {
+        hiddenKeys: ['name', 'description']
+      },
+      config: ['', 'topic', 'private', 'archived', 'members'],
+      props: { enableChecking: false },
+      viewOptions: {
+        groupBy: [],
+        orderBy: [],
+        other: [
+          {
+            key: 'hideArchived',
+            type: 'toggle',
+            defaultValue: true,
+            actionTarget: 'options',
+            action: view.function.HideArchived,
+            label: view.string.HideArchived
+          }
+        ]
+      }
+    },
+    chunter.viewlet.Channels
+  )
+
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: chunter.class.DirectMessage,
+      descriptor: view.viewlet.Table,
+      configOptions: {
+        hiddenKeys: ['name', 'description', 'archived', 'private', 'autoJoin', 'owners', 'members']
+      },
+      config: ['', 'modifiedOn'],
+      props: { enableChecking: false }
+    },
+    chunter.viewlet.DirectMessages
+  )
+
+  builder.mixin(chunter.class.Channel, core.class.Class, chunter.mixin.ObjectChatPanel, {
+    ignoreKeys: ['archived', 'collaborators', 'lastMessage', 'pinned', 'description', 'members', 'owners']
+  })
+
+  builder.mixin(chunter.class.Channel, core.class.Class, view.mixin.IgnoreActions, {
+    actions: [print.action.Print]
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, view.mixin.IgnoreActions, {
+    actions: [
+      view.action.Archive,
+      view.action.Delete,
+      print.action.Print,
+      // The members of a one-to-one direct never change: it is hidden, a group can be left
+      { _class: chunter.class.DirectMessage, action: view.action.Leave, query: { type: 'person' } }
+    ]
+  })
+
+  builder.mixin(chunter.class.DirectMessage, core.class.Class, chunter.mixin.ObjectChatPanel, {
+    ignoreKeys: ['archived', 'collaborators', 'lastMessage', 'pinned', 'topic', 'description', 'members', 'owners']
+  })
+
+  builder.createDoc(activity.class.ReplyProvider, core.space.Model, {
+    function: chunter.function.ReplyToThread
+  })
+
+  builder.mixin(chunter.class.Channel, core.class.Class, view.mixin.ClassFilters, {
+    filters: ['name', 'topic', 'private', 'archived', 'members'],
+    strict: true
+  })
+
+  builder.mixin(chunter.class.ChatMessage, core.class.Class, presentation.mixin.InstantTransactions, {
+    txClasses: [core.class.TxCreateDoc]
+  })
+
+  // Activity
+  builder.createDoc<ActivityMessageControl<ChunterSpace>>(activity.class.ActivityMessageControl, core.space.Model, {
+    objectClass: chunter.class.Channel,
+    skip: [
+      { _class: core.class.TxMixin },
+      { _class: core.class.TxCreateDoc, objectClass: { $ne: chunter.class.Channel } },
+      { _class: core.class.TxRemoveDoc }
+    ],
+    allowedFields: ['members']
+  })
+
+  builder.createDoc<ActivityMessageControl<ChunterSpace>>(activity.class.ActivityMessageControl, core.space.Model, {
+    objectClass: chunter.class.DirectMessage,
+    skip: [{ _class: core.class.TxMixin }, { _class: core.class.TxCreateDoc }, { _class: core.class.TxRemoveDoc }],
+    allowedFields: ['members']
+  })
+
+  builder.createDoc(activity.class.DocUpdateMessageViewlet, core.space.Model, {
+    objectClass: chunter.class.Channel,
+    action: 'create',
+    component: chunter.activity.ChannelCreatedMessage
+  })
+
+  builder.createDoc(activity.class.DocUpdateMessageViewlet, core.space.Model, {
+    objectClass: chunter.class.Channel,
+    action: 'update',
+    config: {
+      members: {
+        presenter: chunter.activity.MembersChangedMessage
+      }
+    }
+  })
+
+  builder.mixin(chunter.class.ChatMessage, core.class.Class, activity.mixin.ActivityMessagePreview, {
+    presenter: chunter.component.ChatMessagePreview
+  })
+
+  builder.mixin(chunter.class.ThreadMessage, core.class.Class, activity.mixin.ActivityMessagePreview, {
+    presenter: chunter.component.ThreadMessagePreview
+  })
+
+  builder.mixin(activity.class.ActivityMessage, core.class.Class, view.mixin.LinkProvider, {
+    encode: chunter.function.GetMessageLink
+  })
+
+  builder.mixin(chunter.class.ThreadMessage, core.class.Class, view.mixin.LinkProvider, {
+    encode: chunter.function.GetThreadLink
+  })
+
+  builder.createDoc(
+    activity.class.ActivityMessagesFilter,
+    core.space.Model,
+    {
+      label: chunter.string.Comments,
+      position: 60,
+      filter: chunter.filter.ChatMessagesFilter
+    },
+    chunter.ids.ChatMessagesActivityFilter
+  )
+
+  builder.createDoc(activity.class.ActivityExtension, core.space.Model, {
+    ofClass: chunter.class.Channel,
+    components: { input: { component: chunter.component.ChatMessageInput } }
+  })
+
+  builder.createDoc(activity.class.ActivityExtension, core.space.Model, {
+    ofClass: chunter.class.DirectMessage,
+    components: { input: { component: chunter.component.ChatMessageInput } }
+  })
+
+  builder.createDoc(activity.class.ActivityExtension, core.space.Model, {
+    ofClass: activity.class.DocUpdateMessage,
+    components: { input: { component: chunter.component.ChatMessageInput } }
+  })
+
+  builder.createDoc(activity.class.ActivityExtension, core.space.Model, {
+    ofClass: chunter.class.ChatMessage,
+    components: { input: { component: chunter.component.ChatMessageInput } }
+  })
+
+  builder.createDoc(activity.class.ActivityExtension, core.space.Model, {
+    ofClass: activity.class.ActivityReference,
+    components: { input: { component: chunter.component.ChatMessageInput } }
+  })
+
+  // Indexing
+  builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
+    domain: DOMAIN_CHUNTER,
+    disabled: [{ _class: 1 }, { space: 1 }, { modifiedBy: 1 }, { createdBy: 1 }, { createdOn: -1 }]
+  })
+
+  // Extensions
+  builder.createDoc(presentation.class.ComponentPointExtension, core.space.Model, {
+    extension: contact.extension.EmployeePopupActions,
+    component: chunter.component.DirectMessageButton
+  })
+  builder.createDoc(presentation.class.ComponentPointExtension, core.space.Model, {
+    extension: activity.extension.ActivityEmployeePresenter,
+    component: chunter.component.EmployeePresenter
+  })
+
+  defineActions(builder)
+  defineNotifications(builder)
+
+  builder.mixin(chunter.class.ChatSyncInfo, core.class.Class, core.mixin.IndexConfiguration, {
+    indexes: [],
+    searchDisabled: true
+  })
+
+  builder.mixin<Class<Chat>, IndexingConfiguration<Chat>>(
+    chunter.class.Chat,
+    core.class.Class,
+    core.mixin.IndexConfiguration,
+    {
+      indexes: []
+    }
+  )
+}
+
+export { default } from './index'

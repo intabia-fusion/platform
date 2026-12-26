@@ -11,17 +11,16 @@
   `currentColor`.
 - Svelte-компонентов иконок в `ui` и `presentation` нет; легаси-экспорты `Icon*` удалены, места рисуют `ui.icon.*`
   (`ui/components/icons/SquareSpinner.svelte` - спиннер, не иконка).
-- Id иконок плагинов (`loadMetadata(<plugin>.icon, ...)` в `plugins/*-assets`): 369 ведут на символы кита, 118 - на
-  спрайт своего плагина.
+- Id иконок плагинов регистрируются в `plugins/<plugin>/src/assets.ts` через `loadAssets`.
 
 ## Как устроено
 
 - Иконка, нужная больше чем одному плагину, - символ кита; код рисует `ui.icon.*`.
 - Id плагина, который может лежать в данных (`card.icon.Tag` пишется в созданные теги, `time.icon.Planned` - в
   документы из триггеров, иконки классов и типов в моделях), сохранён и ведёт на символ кита:
-  `const uiIcons = require('@hcengineering/ui/assets/icons.svg')`, `` Tag: `${uiIcons}#check-circle` ``. Старые документы
+  `loadAssets(card.icon, { Tag: { asset: ui.icon.CheckCircle }, ... })`. Старые документы
   показывают иконку кита без миграции данных. Id без использования в коде и данных удалены вместе с символами.
-- Иконка, которая имеет смысл только в одном плагине, - символ его спрайта `plugins/<plugin>-assets/assets/icons.svg`
+- Иконка, которая имеет смысл только в одном плагине, - символ его спрайта `plugins/<plugin>/assets/icons.svg`
   по тому же стандарту (hr `PTO`, `Sick`, `Vacation`, request `Approve` / `Reject`, recorder `Stop`, `Pause`). Плагин без
   своих иконок спрайта не имеет.
 - Цвет задаёт место: `fill` у `Icon`, `iconProps={{ fill }}` у кнопки. Так красятся статусы test-management

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   Client,
   DocumentQuery,
   MeasureContext,
@@ -27,7 +27,6 @@ import {
   Space
 } from '@hcengineering/core'
 import { type TransformConfig } from '@hcengineering/export'
-import core from '@hcengineering/model-core'
 import { StorageAdapter } from '@hcengineering/server-core'
 import path from 'path'
 import { UnifiedConverter } from './converter'

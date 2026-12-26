@@ -25,21 +25,27 @@ function findPackageJson (id, fromDir) {
 }
 
 /**
- * Vite plugin: resolves a bare `@hcengineering/<name>` import to the package's TypeScript sources
- * (`svelte` field, else a TypeScript `main`). Vite refuses raw TypeScript as a package entry, and the
- * CommonJS `lib/` is not converted outside node_modules.
+ * Vite plugin: resolves workspace package entries and explicit exported `lib/*.js` subpaths
+ * to TypeScript sources. CommonJS `lib/` is not converted outside node_modules.
  */
 export function workspaceSources () {
   return {
     name: 'workspace-ts-entry',
     enforce: 'pre',
     resolveId (id, importer) {
-      if (!id.startsWith('@hcengineering/') || id.split('/').length !== 2) return null
-      const pkgJson = findPackageJson(id, importer !== undefined ? dirname(importer) : process.cwd())
+      if (!id.startsWith('@hcengineering/')) return null
+      const [scope, name, ...subpath] = id.split('/')
+      const pkgJson = findPackageJson(`${scope}/${name}`, importer !== undefined ? dirname(importer) : process.cwd())
       if (pkgJson === undefined) return null
-      const { svelte, main } = JSON.parse(readFileSync(pkgJson, 'utf-8'))
-      const source = [svelte, main].find((field) => typeof field === 'string' && field.endsWith('.ts'))
+      const { svelte, main, exports } = JSON.parse(readFileSync(pkgJson, 'utf-8'))
+      let source = [svelte, main].find((field) => typeof field === 'string' && field.endsWith('.ts'))
       if (source === undefined) return null
+      if (subpath.length > 0) {
+        const exported = exports?.[`./${subpath.join('/')}`]
+        const target = typeof exported === 'string' ? exported : exported?.import ?? exported?.default
+        if (typeof target !== 'string' || !target.startsWith('./lib/') || !target.endsWith('.js')) return null
+        source = target.replace(/^\.\/lib\//, './src/').replace(/\.js$/, '.ts')
+      }
       const entry = join(dirname(realpathSync(pkgJson)), source)
       return existsSync(entry) ? entry : null
     }

@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import workflow from '@hcengineering/model-workflow'
+import workflow from '@hcengineering/workflow'
 import { type WorkflowValueFunction } from '@hcengineering/workflow'
 import { ALL_CONVERSIONS, applyValueFunctions } from '../post-functions/transforms'
 

@@ -14,7 +14,7 @@
 //
 
 import type { Meta, StoryObj } from '@storybook/svelte'
-import registerLoginStrings from '../../../../plugins/login-assets/src/lang'
+import registerLoginStrings from '../../../../plugins/login/src/lang'
 import Join from '../../../../plugins/login-resources/src/components/Join.svelte'
 
 registerLoginStrings()

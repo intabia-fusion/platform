@@ -14,25 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-import drive, { driveId } from '@hcengineering/drive'
-
-export default mergeIds(driveId, drive, {
-  string: {
-    CreateDrive: '' as IntlString,
-    CreateFolder: '' as IntlString,
-    UploadFile: '' as IntlString,
-    Download: '' as IntlString,
-    Upload: '' as IntlString,
-    EditDrive: '' as IntlString,
-    Rename: '' as IntlString,
-    Root: '' as IntlString,
-    FileVersions: '' as IntlString,
-    EmptyFolder: '' as IntlString,
-    DropFilesHere: '' as IntlString,
-    DropFilesHint: '' as IntlString,
-    FoldersCount: '' as IntlString,
-    FilesCount: '' as IntlString,
-    FolderEmpty: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/drive'

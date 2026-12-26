@@ -1,5 +1,6 @@
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,23 +14,12 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Domain, Ref, Space } from '@hcengineering/core'
+import type { Class, Domain, Ref } from '@hcengineering/core'
 import type { Asset, IntlString, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
 
-/**
- * @public
- */
-export interface Preference extends Doc {
-  attachedTo: string
-}
-
-/**
- * @public
- */
-export interface SpacePreference extends Preference {
-  attachedTo: Ref<Space>
-}
+import type { Preference, SpacePreference } from './model'
+export type { Preference, SpacePreference } from './model'
 
 /**
  * @public

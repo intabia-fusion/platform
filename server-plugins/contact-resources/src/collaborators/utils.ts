@@ -35,7 +35,8 @@ import core, {
 import type { TriggerControl } from '@hcengineering/server-core'
 import { MeasureContext } from '@hcengineering/measurements'
 import contact from '@hcengineering/contact'
-import { getAccountBySocialId, getAddCollaboratorsTxes, getEmployeesBySocialIds } from '@hcengineering/server-contact'
+import { getAccountBySocialId, getEmployeesBySocialIds } from '../utils'
+import { getAddCollaboratorsTxes } from '@hcengineering/server-core'
 
 async function getValueCollaborators (
   ctx: MeasureContext,

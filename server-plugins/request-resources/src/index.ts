@@ -33,9 +33,10 @@ import {
   Receiver,
   TypeMatchClient,
   TypeMatchFunc
-} from '@hcengineering/server-notification'
+} from '@hcengineering/server-notification-resources/types'
 import { Employee } from '@hcengineering/contact'
-import { StringPresenterFn, PresenterControl, getDocTitle } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
+import { getDocTitle } from '@hcengineering/server-activity-resources/utils'
 
 /**
  * @public

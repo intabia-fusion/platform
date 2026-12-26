@@ -15,32 +15,22 @@
 // limitations under the License.
 //
 
-import type { AttachedDoc, Blob, BlobMetadata, Class, Doc, Ref } from '@hcengineering/core'
+import type { ActivityMessage, ActivityMessagesFilter } from '@hcengineering/activity'
+import type { ActionCategory, ViewAction } from '@hcengineering/view'
+import type { Blob, BlobMetadata, Class, Doc, Domain, Ref } from '@hcengineering/core'
 import type { Asset, Plugin } from '@hcengineering/platform'
 import { IntlString, plugin, Resource } from '@hcengineering/platform'
-import type { Preference } from '@hcengineering/preference'
-import { AnyComponent } from '@hcengineering/ui'
-import { Widget } from '@hcengineering/workbench'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { Widget } from '@hcengineering/workbench'
+
+import type { Attachment, Embedding, Photo, SavedAttachments, Drawing } from './model'
 
 export * from './analytics'
 export * from './category'
 
-/**
- * @public
- */
-export interface Attachment extends AttachedDoc {
-  name: string
-  file: Ref<Blob>
-  size: number
-  type: string
-  lastModified: number
-  description?: string
-  pinned?: boolean // If defined and true, will be shown in top of attachments collection
+export type { Attachment, Embedding, Photo, SavedAttachments, Drawing } from './model'
 
-  readonly?: boolean // If readonly, user will not be able to remove or modify this attachment
-
-  metadata?: AttachmentMetadata
-}
+export const DOMAIN_ATTACHMENT = 'attachment' as Domain
 
 /**
  * @public
@@ -61,33 +51,7 @@ export type AttachmentValue = Ref<Blob> | Ref<Attachment> | DraftAttachment | At
 /**
  * @public
  */
-export type Embedding = Attachment
-
-/**
- * @public
- */
 export type AttachmentMetadata = BlobMetadata
-
-/**
- * @public
- */
-export type Photo = Attachment
-
-/**
- * @public
- */
-export interface SavedAttachments extends Preference {
-  attachedTo: Ref<Attachment>
-}
-
-/**
- * @public
- */
-export interface Drawing extends Doc {
-  parent: Ref<Doc>
-  parentClass: Ref<Class<Doc>>
-  content?: string
-}
 
 /**
  * @public
@@ -95,13 +59,28 @@ export interface Drawing extends Doc {
 export const attachmentId = 'attachment' as Plugin
 
 export default plugin(attachmentId, {
+  filter: {
+    AttachmentsFilter: '' as Resource<(message: ActivityMessage, _class?: Ref<Doc>) => boolean>
+  },
+  category: {
+    Attachments: '' as Ref<ActionCategory>
+  },
+  actionImpl: {
+    AddAttachmentToSaved: '' as ViewAction,
+    DeleteAttachmentFromSaved: '' as ViewAction,
+    DeleteAttachment: '' as ViewAction
+  },
   component: {
     Attachments: '' as AnyComponent,
     DraftAttachmentsEditor: '' as AnyComponent,
     Photos: '' as AnyComponent,
     AttachmentsPresenter: '' as AnyComponent,
     DrawingPresenter: '' as AnyComponent,
-    PDFViewer: '' as AnyComponent
+    PDFViewer: '' as AnyComponent,
+    AttachmentPresenter: '' as AnyComponent,
+    VoiceAttachmentPresenter: '' as AnyComponent,
+    PreviewWidget: '' as AnyComponent,
+    PreviewPopupActions: '' as AnyComponent
   },
   icon: {
     Attachment: '' as Asset,
@@ -120,7 +99,8 @@ export default plugin(attachmentId, {
     DeleteFile: '' as Resource<(id: string) => Promise<void>>
   },
   ids: {
-    PreviewWidget: '' as Ref<Widget>
+    PreviewWidget: '' as Ref<Widget>,
+    AttachmentsActivityFilter: '' as Ref<ActivityMessagesFilter>
   },
   string: {
     UploadDropFilesHere: '' as IntlString,
@@ -149,7 +129,33 @@ export default plugin(attachmentId, {
     AttachmentRemoved: '' as IntlString,
     OpenInWindow: '' as IntlString,
     Embeddings: '' as IntlString,
-    Transcribing: '' as IntlString
+    Transcribing: '' as IntlString,
+    NoAttachments: '' as IntlString,
+    Photos: '' as IntlString,
+    AddAttachmentToSaved: '' as IntlString,
+    RemoveAttachmentFromSaved: '' as IntlString,
+    Pinned: '' as IntlString,
+    FilesUploading: '' as IntlString,
+    FilesNotUploaded: '' as IntlString,
+    UploadInterrupted: '' as IntlString,
+    UploadInterruptedHint: '' as IntlString,
+    FilesNotAttached: '' as IntlString,
+    FilesNotAttachedHint: '' as IntlString,
+    AddAttachment: '' as IntlString,
+    File: '' as IntlString,
+    Name: '' as IntlString,
+    Size: '' as IntlString,
+    Type: '' as IntlString,
+    Photo: '' as IntlString,
+    Date: '' as IntlString,
+    LastModified: '' as IntlString,
+    SavedAttachments: '' as IntlString,
+    Description: '' as IntlString,
+    PinAttachment: '' as IntlString,
+    UnPinAttachment: '' as IntlString,
+    FilterAttachments: '' as IntlString,
+    RemovedAttachment: '' as IntlString,
+    ContentType: '' as IntlString
   },
   function: {
     AttachmentsApplier: '' as Resource<any>

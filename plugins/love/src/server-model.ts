@@ -1,0 +1,94 @@
+//
+// Copyright © 2024 Hardcore Engineering Inc.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+
+import calendar from '@hcengineering/calendar'
+import contact from '@hcengineering/contact'
+import core from '@hcengineering/core'
+import { type Builder } from '@hcengineering/model'
+import serverCore from '@hcengineering/core/server-model'
+import love from './index'
+import serverLove from './server'
+import serverActivity from '@hcengineering/activity/server'
+
+export { serverLoveId } from './server'
+
+export function createModel (builder: Builder): void {
+  builder.mixin(love.class.MeetingMinutes, core.class.Class, serverActivity.mixin.UrlPresenter, {
+    presenter: serverLove.function.MeetingMinutesUrlPresenter
+  })
+
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnEmployee,
+    txMatch: {
+      _class: core.class.TxMixin,
+      objectClass: contact.class.Person,
+      mixin: contact.mixin.Employee,
+      'attributes.active': { $exists: true }
+    }
+  })
+
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnUserStatus,
+    txMatch: {
+      objectClass: core.class.UserStatus
+    },
+    isAsync: true
+  })
+
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnParticipantInfo,
+    txMatch: {
+      objectClass: love.class.ParticipantInfo
+    }
+  })
+
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnRoomInfo,
+    txMatch: {
+      objectClass: love.class.RoomInfo
+    }
+  })
+
+  // Unified trigger for UserMeetingInvite - handles creation, sender updates, and recipient responses
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnUserMeetingInvite,
+    txMatch: {
+      objectClass: love.class.UserMeetingInvite
+    }
+  })
+
+  // Trigger to sync Event updates with MeetingMinutes
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnEventUpdate,
+    txMatch: {
+      objectClass: calendar.class.Event
+    }
+  })
+
+  // Keeps an owner in the member list of a permanent meeting, and ends its session when the meeting
+  // is deleted. Registered here: the function alone is never called, a trigger doc binds it.
+  builder.createDoc(serverCore.class.Trigger, core.space.Model, {
+    trigger: serverLove.trigger.OnPermanentMeetingUpdate,
+    txMatch: {
+      objectClass: love.class.PermanentMeeting
+    }
+  })
+
+  builder.mixin(love.class.MeetingMinutes, core.class.Class, serverCore.mixin.SearchPresenter, {
+    searchIcon: love.icon.MeetingMinutes,
+    title: [['name']],
+    contentField: 'summary'
+  })
+}

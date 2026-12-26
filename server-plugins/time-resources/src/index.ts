@@ -32,7 +32,7 @@ import core, {
 } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
 import type { TriggerControl } from '@hcengineering/server-core'
-import serverTime, { ToDoFactory } from '@hcengineering/server-time'
+import serverTime, { type ToDoFactory } from './types'
 import task, { makeRank } from '@hcengineering/task'
 import time, { ProjectToDo, ToDo, ToDoPriority, WorkSlot } from '@hcengineering/time'
 import tracker, { Issue, IssueStatus, Project, TimeSpendReport } from '@hcengineering/tracker'
@@ -42,7 +42,7 @@ import {
   Receiver,
   TypeMatchClient,
   TypeMatchFunc
-} from '@hcengineering/server-notification'
+} from '@hcengineering/server-notification-resources/types'
 import { jsonToMarkup, nodeDoc, nodeParagraph, nodeText } from '@hcengineering/text-core'
 
 /**

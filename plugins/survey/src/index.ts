@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,10 +14,10 @@
 // limitations under the License.
 //
 
-import { Class, Doc, Ref, Space } from '@hcengineering/core'
-import { plugin, IntlString, type Asset, type Plugin } from '@hcengineering/platform'
-import { Viewlet } from '@hcengineering/view'
-import { AnyComponent } from '@hcengineering/ui'
+import { Class, Doc, Ref, Space, type Client } from '@hcengineering/core'
+import { plugin, IntlString, type Asset, type Plugin, type Resource } from '@hcengineering/platform'
+import { Viewlet, type Action, type ActionCategory, type ViewAction } from '@hcengineering/view'
+import type { AnyComponent, Location, ResolvedLocation } from '@hcengineering/platform/ui'
 import { Poll, Survey } from './types'
 
 export * from './types'
@@ -106,6 +107,24 @@ const survey = plugin(surveyId, {
     PollCollection: '' as AnyComponent,
     PollPresenter: '' as AnyComponent,
     SurveyPresenter: '' as AnyComponent
+  },
+  resolver: {
+    Location: '' as Resource<(loc: Location) => Promise<ResolvedLocation | undefined>>
+  },
+  function: {
+    GetPollLink: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    GetSurveyLink: '' as Resource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    PollTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    SurveyTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>
+  },
+  actionImpl: {
+    DeletePoll: '' as ViewAction
+  },
+  action: {
+    DeletePoll: '' as Ref<Action<Doc, any>>
+  },
+  category: {
+    Survey: '' as Ref<ActionCategory>
   },
   viewlet: {
     TableSurvey: '' as Ref<Viewlet>,

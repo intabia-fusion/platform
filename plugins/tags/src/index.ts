@@ -1,5 +1,6 @@
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,25 +14,16 @@
 // limitations under the License.
 //
 
-import type { AttachedDoc, Class, Doc, Ref } from '@hcengineering/core'
+import type { Class, Doc, Ref } from '@hcengineering/core'
 import type { Asset, IntlString, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { AnyComponent } from '@hcengineering/ui'
-import type { AttributeApplierFn, FilterMode } from '@hcengineering/view'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { AttributeApplierFn, FilterFunction, FilterMode, ViewAction } from '@hcengineering/view'
+import type { TagCategory, TagElement, TagReference } from './model'
+
+export type { TagCategory, TagElement, TagReference } from './model'
 
 export * from './analytics'
-
-/**
- * @public
- */
-export interface TagElement extends Doc {
-  title: string
-  targetClass: Ref<Class<Doc>>
-  description: string
-  color: number
-  category: Ref<TagCategory>
-  refCount?: number
-}
 
 /**
  * @public
@@ -51,41 +43,15 @@ export type ExpertKnowledge = 6 | 7 | 8
 /**
  * @public
  */
-export interface TagReference extends AttachedDoc {
-  tag: Ref<TagElement>
-  title: string // Copy of title for full text search, updated with trigger.
-  color: number // Copy of color from tagElement. Updated with trigger.
-
-  // If set in [8-10] it is speciality, [5-7] - meaningfull, [1-4] - initial
-  weight?: InitialKnowledge | MeaningfullKnowledge | ExpertKnowledge
-}
-
-/**
- * Defined set of skills per category.
- *
- * Will be used as skill category templates or category detection
- * @public
- */
-export interface TagCategory extends Doc {
-  icon: Asset
-  label: string
-  targetClass: Ref<Class<Doc>>
-  // A list of possible variants.
-  tags: string[]
-
-  // If defined, will be used for unidentified tags
-  default: boolean
-}
-
-/**
- * @public
- */
 export const tagsId = 'tags' as Plugin
 
 /**
  * @public
  */
 const tagsPlugin = plugin(tagsId, {
+  actionImpl: {
+    Open: '' as ViewAction
+  },
   class: {
     TagElement: '' as Ref<Class<TagElement>>,
     TagReference: '' as Ref<Class<TagReference>>,
@@ -97,6 +63,7 @@ const tagsPlugin = plugin(tagsId, {
     Level2: '' as Asset,
     Level3: '' as Asset
   },
+  // Without it, CLI version is failed with some svelte dependency exception.
   component: {
     DraftTagsEditor: '' as AnyComponent,
     DocTagsEditor: '' as AnyComponent,
@@ -109,22 +76,77 @@ const tagsPlugin = plugin(tagsId, {
     LabelsPresenter: '' as AnyComponent,
     TagElementPresenter: '' as AnyComponent,
     TagsEditorPopup: '' as AnyComponent,
-    ObjectsTagsEditorPopup: '' as AnyComponent
+    ObjectsTagsEditorPopup: '' as AnyComponent,
+    CategoryPresenter: '' as AnyComponent,
+    TagElementCountPresenter: '' as AnyComponent,
+    Tags: '' as AnyComponent,
+    TagReferencePresenter: '' as AnyComponent,
+    TagReferenceActivityPresenter: '' as AnyComponent,
+    TagElementActivityPresenter: '' as AnyComponent,
+    TagsItemPresenter: '' as AnyComponent,
+    TagsFilter: '' as AnyComponent,
+    TagsFilterPresenter: '' as AnyComponent
   },
   string: {
     Tags: '' as IntlString,
     AddLabel: '' as IntlString,
-    TagLabel: '' as IntlString
+    TagLabel: '' as IntlString,
+    NoTags: '' as IntlString,
+    AddTag: '' as IntlString,
+    EditTag: '' as IntlString,
+    AddTagTooltip: '' as IntlString,
+    AddNowTooltip: '' as IntlString,
+    CancelLabel: '' as IntlString,
+    SearchCreate: '' as IntlString,
+    QuickAddItems: '' as IntlString,
+    NoItems: '' as IntlString,
+    TagDescriptionLabel: '' as IntlString,
+    TagDescriptionPlaceholder: '' as IntlString,
+    WeightPlaceholder: '' as IntlString,
+    CategoryPlaceholder: '' as IntlString,
+    TagTooltip: '' as IntlString,
+    Tag: '' as IntlString,
+    TagCreateLabel: '' as IntlString,
+    TagName: '' as IntlString,
+    SaveLabel: '' as IntlString,
+    CategoryLabel: '' as IntlString,
+    AllCategories: '' as IntlString,
+    SelectAll: '' as IntlString,
+    SelectNone: '' as IntlString,
+    ApplyTags: '' as IntlString,
+
+    Weight: '' as IntlString,
+    Expert: '' as IntlString,
+    Meaningfull: '' as IntlString,
+    Initial: '' as IntlString,
+    NumberLabels: '' as IntlString,
+    TagElementLabel: '' as IntlString,
+    TitleLabel: '' as IntlString,
+    DescriptionLabel: '' as IntlString,
+    ColorLabel: '' as IntlString,
+    WeightLabel: '' as IntlString,
+    TagReferenceLabel: '' as IntlString,
+    TargetClassLabel: '' as IntlString,
+    TargetCategoryLabel: '' as IntlString,
+    TagReference: '' as IntlString,
+    AssetLabel: '' as IntlString,
+    CategoryTargetClass: '' as IntlString,
+    CategoryTagsLabel: '' as IntlString,
+    DefaultLabel: '' as IntlString
   },
   category: {
-    NoCategory: '' as Ref<TagCategory>
+    NoCategory: '' as Ref<TagCategory>,
+    Category: '' as Ref<TagCategory>
   },
   filter: {
     FilterTagsIn: '' as Ref<FilterMode>,
     FilterTagsNin: '' as Ref<FilterMode>
   },
   function: {
-    LabelsApplier: '' as Resource<AttributeApplierFn>
+    LabelsApplier: '' as Resource<AttributeApplierFn>,
+    FilterTagsInResult: '' as FilterFunction,
+    FilterTagsNinResult: '' as FilterFunction,
+    CreateTagElement: '' as Resource<(props?: Record<string, any>) => Promise<Ref<Doc> | undefined>>
   }
 })
 

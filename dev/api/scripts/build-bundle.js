@@ -33,6 +33,7 @@ const path = require('path')
 const { execSync } = require('child_process')
 const yaml = require('js-yaml')
 const semver = require('semver')
+const ts = require('typescript')
 
 const DEV_API_DIR = path.resolve(__dirname, '..')
 const REPO_ROOT = path.resolve(DEV_API_DIR, '..', '..')
@@ -242,6 +243,37 @@ function patchTimerTypes(content, rel) {
     .replace(/(private\s+dialTimer\s*:\s*)number(\s*\|\s*undefined)/, '$1any$2')
 }
 
+// Models combine interfaces and decorated classes. Their emitted declarations
+// preserve both halves of the instance type without the registration code.
+function modelTypes(proj, rel) {
+  const declarationPath = path.join(proj.fullPath, 'types', rel.replace(/\.ts$/, '.d.ts'))
+  const source = ts.createSourceFile(declarationPath, fs.readFileSync(declarationPath, 'utf8'), ts.ScriptTarget.Latest, true)
+  const printer = ts.createPrinter()
+  const statements = []
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      if (statement.moduleSpecifier.text !== '@hcengineering/model') statements.push(statement)
+    } else if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) {
+      statements.push(statement)
+    } else if (ts.isClassDeclaration(statement)) {
+      if (!statement.members.every((member) => ts.isPropertyDeclaration(member) || ts.isIndexSignatureDeclaration(member))) {
+        throw new Error(`${declarationPath}: model class contains non-property members`)
+      }
+      statements.push(ts.factory.createInterfaceDeclaration(
+        statement.modifiers?.filter((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword),
+        statement.name, statement.typeParameters, statement.heritageClauses,
+        statement.members.map((member) => ts.isIndexSignatureDeclaration(member) ? member : ts.factory.createPropertySignature(
+          member.modifiers, member.name, member.questionToken, member.type
+        ))
+      ))
+    } else if (ts.isExportDeclaration(statement) && statement.isTypeOnly) {
+      statements.push(statement)
+    }
+  }
+  if (!statements.some((statement) => !ts.isImportDeclaration(statement))) return null
+  return printer.printList(ts.ListFormat.MultiLine, ts.factory.createNodeArray(statements), source)
+}
+
 function copyAndRewrite(proj, bundleShortNames, cfg, stats) {
   const short = shortName(proj.name, cfg.sourceScopes)
   const srcDir = path.join(proj.fullPath, 'src')
@@ -253,15 +285,26 @@ function copyAndRewrite(proj, bundleShortNames, cfg, stats) {
   fs.rmSync(destDir, { recursive: true, force: true })
   fs.mkdirSync(destDir, { recursive: true })
 
+  const plugin = proj.pkgJson.exports?.['./model'] != null
   for (const file of walkFiles(srcDir)) {
     const rel = path.relative(srcDir, file)
     if (rel.split(path.sep).includes('__tests__')) continue
     if (/\.(test|spec)\.(ts|tsx|js|jsx)$/.test(file)) continue
     if (/(?:^|\/)testUtils\.(ts|tsx|js|jsx)$/.test(rel.replace(/\\/g, '/'))) continue
+    if (['lang.ts', 'assets.ts'].includes(rel) && proj.pkgJson.exports?.[`./${rel.slice(0, -3)}`]) continue
+    if (plugin && ['server.ts', 'server-model.ts'].includes(rel)) continue
     const dst = path.join(destDir, rel)
     fs.mkdirSync(path.dirname(dst), { recursive: true })
     if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(file)) {
       let raw = fs.readFileSync(file, 'utf8')
+      if (/['"]@hcengineering\/model(?:\/[^'"]*)?['"]/.test(raw)) {
+        if (/^(model\.ts|model\/.*\.ts|presentation-model\.ts)$/.test(rel)) {
+          raw = modelTypes(proj, rel)
+          if (raw == null) continue
+        } else if (/^(server-model\.ts|model-permissions\.ts|model-data\/.*\.ts)$/.test(rel)) {
+          continue
+        }
+      }
       // Drop re-exports of testUtils
       raw = raw.replace(/^\s*export\s*\*\s*from\s+['"][^'"]*testUtils['"];?\s*$/gm, '')
       let rewritten = rewriteImports(raw, bundleShortNames, cfg, path.relative(REPO_ROOT, file))
@@ -419,6 +462,13 @@ function emitPackageJson(cfg, bundle, projects, partial) {
       types: `./types/${short}/*.d.ts`,
       default: `./lib/${short}/*.js`
     }
+    if (projects.get(name).pkgJson.exports?.['./model'] != null) {
+      exportsMap[`./${short}/model`] = null
+      exportsMap[`./${short}/model/*`] = null
+      exportsMap[`./${short}/presentation-model`] = null
+      exportsMap[`./${short}/server`] = null
+      exportsMap[`./${short}/server-model`] = null
+    }
   }
 
   const pkg = {
@@ -429,7 +479,12 @@ function emitPackageJson(cfg, bundle, projects, partial) {
     main: './lib/index.js',
     types: './types/index.d.ts',
     exports: exportsMap,
-    files: ['lib', 'types', 'src'],
+    files: [
+      'lib', 'types', 'src',
+      '!lib/*/model.js*',
+      '!lib/*/model/**',
+      '!lib/*/presentation-model.js*'
+    ],
     repository: {
       type: 'git',
       url: 'https://github.com/intabia-fusion/foundation.git'

@@ -46,8 +46,8 @@ import notification, {
   PushSubscriptionSetting
 } from '@hcengineering/notification'
 import contact, { Employee, Person, PersonSpace, SocialIdentity, SocialIdentityRef } from '@hcengineering/contact'
-import { Receiver, Sender } from '@hcengineering/server-notification'
-import { hasPreview } from '@hcengineering/server-activity'
+import { Receiver, Sender } from '@hcengineering/server-notification-resources/types'
+import { hasPreview } from '@hcengineering/server-activity-resources/preview'
 import { LRUCache } from 'lru-cache'
 
 import { Client, EmployeeInfo, NotificationSettings, SocialIdentityInfo } from './types'

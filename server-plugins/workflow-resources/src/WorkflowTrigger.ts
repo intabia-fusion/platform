@@ -24,7 +24,7 @@ import {
 } from '@hcengineering/core'
 import { type TriggerControl } from '@hcengineering/server-core'
 import { type TaskType, type Project } from '@hcengineering/task'
-import workflow from '@hcengineering/model-workflow'
+import workflow from '@hcengineering/workflow'
 import workflowPlugin, {
   stripAttributeFromRules,
   type ProjectWorkflow,

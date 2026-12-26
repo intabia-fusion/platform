@@ -1,5 +1,6 @@
 //
 // Copyright © 2024-2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -12,8 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import type { Asset, IntlString, Resource } from '@hcengineering/platform'
 import type { Blob as PlatformBlob, Class, Doc, Ref } from '@hcengineering/core'
+import type { UploadHandlerDefinition } from './model'
+
+export type { UploadHandlerDefinition } from './model'
 
 /** @public */
 export interface FileWithPath extends File {
@@ -31,15 +34,6 @@ export type UploadHandler = (options: FileUploadOptions) => Promise<void>
 
 /** @public */
 export type GetUploadHandlers = () => Promise<UploadHandlerDefinition[]>
-
-/** @public */
-export interface UploadHandlerDefinition extends Doc {
-  icon: Asset
-  label: IntlString
-  order?: number
-  category?: string
-  handler: Resource<UploadHandler>
-}
 
 /** @public */
 export interface FileUploadTarget {

@@ -1,4 +1,4 @@
-import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification'
+import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification-resources/types'
 import { NotificationType } from '@hcengineering/notification'
 import { AccountUuid, concatLink, Doc } from '@hcengineering/core'
 import { DocUpdateMessage } from '@hcengineering/activity'
@@ -11,7 +11,7 @@ import {
   PropsPresenterFn,
   Icon,
   IntlStringPresenterFn
-} from '@hcengineering/server-activity'
+} from '@hcengineering/server-activity-resources/types'
 import { encodeObjectURI } from '@hcengineering/view'
 import serverCore from '@hcengineering/server-core'
 import { getMetadata, IntlString } from '@hcengineering/platform'

@@ -2,19 +2,9 @@
 // Copyright © 2023 Hardcore Engineering Inc.
 //
 
-import training, { type Training, trainingId, type TrainingRequest } from '@hcengineering/training'
-import { mergeIds, type Resource } from '@hcengineering/platform'
-import { type ComponentType } from 'svelte'
-import { type Ref } from '@hcengineering/core'
-import {
-  type Action,
-  type GetAllValuesFunc,
-  type ObjectTitle,
-  type SortFunc,
-  type ViewActionAvailabilityFunction,
-  type ViewActionFunction,
-  type ViewletDescriptor
-} from '@hcengineering/view'
+import training from '@hcengineering/training'
+import type { Resource } from '@hcengineering/platform'
+import type { ComponentType } from 'svelte'
 import type EmployeeEditor from './components/EmployeeEditor.svelte'
 import type IncomingRequestPresenter from './components/IncomingRequestPresenter.svelte'
 import type IncomingRequestStatePresenter from './components/IncomingRequestStatePresenter.svelte'
@@ -49,88 +39,42 @@ import type ViewMyTrainings from './components/ViewMyTrainings.svelte'
 import type ViewSentRequests from './components/ViewSentRequests.svelte'
 import type ViewTraineesResults from './components/ViewTraineesResults.svelte'
 
-export default mergeIds(trainingId, training, {
-  component: {
-    EmployeeEditor: '' as Resource<ComponentType<EmployeeEditor>>,
-    IncomingRequestAttemptsPresenter: '' as Resource<ComponentType<IncomingRequestAttemptsPresenter>>,
-    IncomingRequestPresenter: '' as Resource<ComponentType<IncomingRequestPresenter>>,
-    IncomingRequestStatePresenter: '' as Resource<ComponentType<IncomingRequestStatePresenter>>,
-    SentRequestCompletionPresenter: '' as Resource<ComponentType<SentRequestCompletionPresenter>>,
-    SentRequestPresenter: '' as Resource<ComponentType<SentRequestPresenter>>,
-    SentRequestStatePresenter: '' as Resource<ComponentType<SentRequestStatePresenter>>,
-    TrainingPresenter: '' as Resource<ComponentType<TrainingPresenter>>,
-    TrainingAttemptNumberPresenter: '' as Resource<ComponentType<TrainingAttemptNumberPresenter>>,
-    TrainingAttemptPanel: '' as Resource<ComponentType<TrainingAttemptPanel>>,
-    TrainingAttemptPresenter: '' as Resource<ComponentType<TrainingAttemptPresenter>>,
-    TrainingAttemptScorePresenter: '' as Resource<ComponentType<TrainingAttemptScorePresenter>>,
-    TrainingAttemptStateFilterPresenter: '' as Resource<ComponentType<TrainingAttemptStateFilterPresenter>>,
-    TrainingAttemptStatePresenter: '' as Resource<ComponentType<TrainingAttemptStatePresenter>>,
-    TrainingCodePresenter: '' as Resource<ComponentType<TrainingCodePresenter>>,
-    TrainingCreator: '' as Resource<ComponentType<TrainingCreator>>,
-    TrainingPanel: '' as Resource<ComponentType<TrainingPanel>>,
-    TrainingPassingScorePresenter: '' as Resource<ComponentType<TrainingPassingScorePresenter>>,
-    TrainingRequestDueDateEditor: '' as Resource<ComponentType<TrainingRequestDueDateEditor>>,
-    TrainingRequestMaxAttemptsEditor: '' as Resource<ComponentType<TrainingRequestMaxAttemptsEditor>>,
-    TrainingRequestMaxAttemptsPresenter: '' as Resource<ComponentType<TrainingRequestMaxAttemptsPresenter>>,
-    TrainingRequestNotificationPresenter: '' as Resource<ComponentType<TrainingRequestNotificationPresenter>>,
-    TrainingRequestPanel: '' as Resource<ComponentType<TrainingRequestPanel>>,
-    TrainingRequestTraineesEditor: '' as Resource<ComponentType<TrainingRequestTraineesEditor>>,
-    TrainingStateFilterPresenter: '' as Resource<ComponentType<TrainingStateFilterPresenter>>,
-    TrainingStatePresenter: '' as Resource<ComponentType<TrainingStatePresenter>>,
-    TrainingTitlePresenter: '' as Resource<ComponentType<TrainingTitlePresenter>>,
-    ViewAllTrainings: '' as Resource<ComponentType<ViewAllTrainings>>,
-    ViewIncomingRequests: '' as Resource<ComponentType<ViewIncomingRequests>>,
-    ViewMyTrainings: '' as Resource<ComponentType<ViewMyTrainings>>,
-    ViewMyResults: '' as Resource<ComponentType<ViewMyResults>>,
-    ViewSentRequests: '' as Resource<ComponentType<ViewSentRequests>>,
-    ViewTraineesResults: '' as Resource<ComponentType<ViewTraineesResults>>
-  },
-  action: {
-    TrainingChangeOwner: '' as Ref<Action<Training>>,
-    TrainingChangeOwnerAction: '' as Resource<ViewActionFunction<Training>>,
-    TrainingChangeOwnerIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
+interface Components {
+  EmployeeEditor: Resource<ComponentType<EmployeeEditor>>
+  IncomingRequestAttemptsPresenter: Resource<ComponentType<IncomingRequestAttemptsPresenter>>
+  IncomingRequestPresenter: Resource<ComponentType<IncomingRequestPresenter>>
+  IncomingRequestStatePresenter: Resource<ComponentType<IncomingRequestStatePresenter>>
+  SentRequestCompletionPresenter: Resource<ComponentType<SentRequestCompletionPresenter>>
+  SentRequestPresenter: Resource<ComponentType<SentRequestPresenter>>
+  SentRequestStatePresenter: Resource<ComponentType<SentRequestStatePresenter>>
+  TrainingPresenter: Resource<ComponentType<TrainingPresenter>>
+  TrainingAttemptNumberPresenter: Resource<ComponentType<TrainingAttemptNumberPresenter>>
+  TrainingAttemptPanel: Resource<ComponentType<TrainingAttemptPanel>>
+  TrainingAttemptPresenter: Resource<ComponentType<TrainingAttemptPresenter>>
+  TrainingAttemptScorePresenter: Resource<ComponentType<TrainingAttemptScorePresenter>>
+  TrainingAttemptStateFilterPresenter: Resource<ComponentType<TrainingAttemptStateFilterPresenter>>
+  TrainingAttemptStatePresenter: Resource<ComponentType<TrainingAttemptStatePresenter>>
+  TrainingCodePresenter: Resource<ComponentType<TrainingCodePresenter>>
+  TrainingCreator: Resource<ComponentType<TrainingCreator>>
+  TrainingPanel: Resource<ComponentType<TrainingPanel>>
+  TrainingPassingScorePresenter: Resource<ComponentType<TrainingPassingScorePresenter>>
+  TrainingRequestDueDateEditor: Resource<ComponentType<TrainingRequestDueDateEditor>>
+  TrainingRequestMaxAttemptsEditor: Resource<ComponentType<TrainingRequestMaxAttemptsEditor>>
+  TrainingRequestMaxAttemptsPresenter: Resource<ComponentType<TrainingRequestMaxAttemptsPresenter>>
+  TrainingRequestNotificationPresenter: Resource<ComponentType<TrainingRequestNotificationPresenter>>
+  TrainingRequestPanel: Resource<ComponentType<TrainingRequestPanel>>
+  TrainingRequestTraineesEditor: Resource<ComponentType<TrainingRequestTraineesEditor>>
+  TrainingStateFilterPresenter: Resource<ComponentType<TrainingStateFilterPresenter>>
+  TrainingStatePresenter: Resource<ComponentType<TrainingStatePresenter>>
+  TrainingTitlePresenter: Resource<ComponentType<TrainingTitlePresenter>>
+  ViewAllTrainings: Resource<ComponentType<ViewAllTrainings>>
+  ViewIncomingRequests: Resource<ComponentType<ViewIncomingRequests>>
+  ViewMyTrainings: Resource<ComponentType<ViewMyTrainings>>
+  ViewMyResults: Resource<ComponentType<ViewMyResults>>
+  ViewSentRequests: Resource<ComponentType<ViewSentRequests>>
+  ViewTraineesResults: Resource<ComponentType<ViewTraineesResults>>
+}
 
-    TrainingDelete: '' as Ref<Action<Training>>,
-    TrainingDeleteAction: '' as Resource<ViewActionFunction<Training>>,
-    TrainingDeleteIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
-
-    TrainingDraft: '' as Ref<Action<Training>>,
-    TrainingDraftAction: '' as Resource<ViewActionFunction<Training>>,
-    TrainingDraftIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
-
-    TrainingDuplicate: '' as Ref<Action<Training>>,
-    TrainingDuplicateAction: '' as Resource<ViewActionFunction<Training>>,
-    TrainingDuplicateIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
-
-    TrainingRelease: '' as Ref<Action<Training>>,
-    TrainingReleaseAction: '' as Resource<ViewActionFunction<Training>>,
-    TrainingReleaseIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>,
-
-    TrainingRequestCancel: '' as Ref<Action<TrainingRequest>>,
-    TrainingRequestCancelAction: '' as Resource<ViewActionFunction<TrainingRequest>>,
-    TrainingRequestCancelIsAvailable: '' as Resource<ViewActionAvailabilityFunction<TrainingRequest>>,
-
-    TrainingRequestChangeOwner: '' as Ref<Action<TrainingRequest>>,
-    TrainingRequestChangeOwnerAction: '' as Resource<ViewActionFunction<TrainingRequest>>,
-    TrainingRequestChangeOwnerIsAvailable: '' as Resource<ViewActionAvailabilityFunction<TrainingRequest>>,
-
-    TrainingRequestCreate: '' as Ref<Action<Training>>,
-    TrainingRequestCreateAction: '' as Resource<ViewActionFunction<Training>>,
-    TrainingRequestCreateIsAvailable: '' as Resource<ViewActionAvailabilityFunction<Training>>
-  },
-  function: {
-    TrainingAttemptStateSort: '' as SortFunc,
-    TrainingAttemptStateAllValues: '' as GetAllValuesFunc,
-    TrainingRequestObjectTitleProvider: '' as ObjectTitle['titleProvider'],
-    TrainingStateSort: '' as SortFunc,
-    TrainingStateAllValues: '' as GetAllValuesFunc
-  },
-  viewlet: {
-    IncomingRequests: '' as Ref<ViewletDescriptor>,
-    SentRequests: '' as Ref<ViewletDescriptor>,
-    TrainingAttempts: '' as Ref<ViewletDescriptor>,
-    TrainingIncomingRequests: '' as Ref<ViewletDescriptor>,
-    TrainingSentRequests: '' as Ref<ViewletDescriptor>,
-    TrainingAttemptsNested: '' as Ref<ViewletDescriptor>
-  }
-})
+export default training as Omit<typeof training, 'component'> & {
+  component: Omit<typeof training.component, keyof Components> & Components
+}

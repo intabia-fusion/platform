@@ -67,7 +67,7 @@ import tracker, { trackerId } from '@hcengineering/tracker'
 import { trainingId } from '@hcengineering/training'
 import uiPlugin from '@hcengineering/ui/src/plugin'
 import { uploaderId } from '@hcengineering/uploader'
-import { mediaId } from '@hcengineering/media/src/plugin'
+import { mediaId } from '@hcengineering/media'
 import recorder, { recorderId } from '@hcengineering/recorder'
 import { viewId } from '@hcengineering/view'
 import workbench, { workbenchId } from '@hcengineering/workbench'
@@ -88,62 +88,62 @@ async function loadAssets(): Promise<void> {
   /* webpackChunkName: "contact" */
 
   await Promise.all([
-    await import(/* webpackChunkName: "assets" */'@hcengineering/activity-assets'),
-    // await import(/* webpackChunkName: "assets" */'@hcengineering/analytics-collector-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/attachment-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/calendar-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/card-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/chunter-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/contact-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/controlled-documents-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/desktop-preferences-assets'),
-    // await import(/* webpackChunkName: "assets" */'@hcengineering/diffview-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/document-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/drive-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/export-assets'),
-    // await import(/* webpackChunkName: "assets" */'@hcengineering/gmail-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/guest-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/global-profile-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/hr-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/inventory-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/lead-assets'),
-    // await import(/* webpackChunkName: "assets" */'@hcengineering/login-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/love-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/notification-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/preference-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/print-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/process-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/products-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/questions-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/recruit-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/request-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/setting-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/support-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/survey-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/tags-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/task-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/telegram-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/templates-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/test-management-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/text-editor-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/time-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/tracker-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/training-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/uploader-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/recorder-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/media-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/view-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/workbench-assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/activity/assets'),
+    // await import(/* webpackChunkName: "assets" */'@hcengineering/analytics-collector/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/attachment/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/calendar/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/card/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/chunter/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/contact/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/controlled-documents/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/desktop-preferences/assets'),
+    // await import(/* webpackChunkName: "assets" */'@hcengineering/diffview/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/document/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/drive/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/export/assets'),
+    // await import(/* webpackChunkName: "assets" */'@hcengineering/gmail/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/guest/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/global-profile/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/hr/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/inventory/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/lead/assets'),
+    // await import(/* webpackChunkName: "assets" */'@hcengineering/login/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/love/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/notification/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/preference/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/print/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/process/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/products/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/questions/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/recruit/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/request/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/setting/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/support/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/survey/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/tags/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/task/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/telegram/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/templates/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/test-management/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/text-editor/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/time/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/tracker/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/training/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/uploader/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/recorder/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/media/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/view/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/workbench/assets'),
 
-    await import(/* webpackChunkName: "assets" */'@hcengineering/mail-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/github-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/achievement-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/emoji-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/billing-assets'),
-    // await import(/* webpackChunkName: "assets" */'@hcengineering/huly-mail-assets'),
-    // await import(/* webpackChunkName: "assets" */'@hcengineering/ai-assistant-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/rating-assets'),
-    await import(/* webpackChunkName: "assets" */'@hcengineering/workflow-assets')]
+    await import(/* webpackChunkName: "assets" */'@hcengineering/mail/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/github/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/achievement/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/emoji/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/billing/assets'),
+    // await import(/* webpackChunkName: "assets" */'@hcengineering/huly-mail/assets'),
+    // await import(/* webpackChunkName: "assets" */'@hcengineering/ai-assistant/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/rating/assets'),
+    await import(/* webpackChunkName: "assets" */'@hcengineering/workflow/assets')]
   )
 }
 
@@ -266,66 +266,66 @@ const configs: Record<string, string> = {
 }
 
 import presentationStrings from '@hcengineering/presentation/src/lang'
-import textEditorStrings from '@hcengineering/text-editor-assets/lang'
+import textEditorStrings from '@hcengineering/text-editor/lang'
 import uiStrings from '@hcengineering/ui/src/lang'
 import uiIcons from '@hcengineering/ui/src/icons'
-import uploaderStrings from '@hcengineering/uploader-assets/lang'
-import recorderStrings from '@hcengineering/recorder-assets/lang'
-import mediaStrings from '@hcengineering/media-assets/lang'
-import activityStrings from '@hcengineering/activity-assets/lang'
-import attachmentStrings from '@hcengineering/attachment-assets/lang'
+import uploaderStrings from '@hcengineering/uploader/lang'
+import recorderStrings from '@hcengineering/recorder/lang'
+import mediaStrings from '@hcengineering/media/lang'
+import activityStrings from '@hcengineering/activity/lang'
+import attachmentStrings from '@hcengineering/attachment/lang'
 import aiBotResourcesStrings from '@hcengineering/ai-bot-resources/src/lang'
-import calendarStrings from '@hcengineering/calendar-assets/lang'
-import chunterStrings from '@hcengineering/chunter-assets/lang'
-import contactStrings from '@hcengineering/contact-assets/lang'
-import driveStrings from '@hcengineering/drive-assets/lang'
-import gmailStrings from '@hcengineering/gmail-assets/lang'
-import hrStrings from '@hcengineering/hr-assets/lang'
-import inventoryStrings from '@hcengineering/inventory-assets/lang'
-import leadStrings from '@hcengineering/lead-assets/lang'
-import loginStrings from '@hcengineering/login-assets/lang'
-import notificationStrings from '@hcengineering/notification-assets/lang'
-import onboardStrings from '@hcengineering/onboard-assets/lang'
-import preferenceStrings from '@hcengineering/preference-assets/lang'
-import recruitStrings from '@hcengineering/recruit-assets/lang'
-import requestStrings from '@hcengineering/request-assets/lang'
-import settingStrings from '@hcengineering/setting-assets/lang'
-import supportStrings from '@hcengineering/support-assets/lang'
-import tagsStrings from '@hcengineering/tags-assets/lang'
-import taskStrings from '@hcengineering/task-assets/lang'
-import telegramStrings from '@hcengineering/telegram-assets/lang'
-import templatesStrings from '@hcengineering/templates-assets/lang'
-import trackerStrings from '@hcengineering/tracker-assets/lang'
-import viewStrings from '@hcengineering/view-assets/lang'
-import workbenchStrings from '@hcengineering/workbench-assets/lang'
-import desktopPreferencesStrings from '@hcengineering/desktop-preferences-assets/lang'
-import diffviewStrings from '@hcengineering/diffview-assets/lang'
-import documentStrings from '@hcengineering/document-assets/lang'
-import timeStrings from '@hcengineering/time-assets/lang'
-import githubStrings from '@hcengineering/github-assets/lang'
-import controlledDocumentsStrings from '@hcengineering/controlled-documents-assets/lang'
-import productsStrings from '@hcengineering/products-assets/lang'
-import questionsStrings from '@hcengineering/questions-assets/lang'
-import trainingStrings from '@hcengineering/training-assets/lang'
-import guestStrings from '@hcengineering/guest-assets/lang'
-import globalProfileStrings from '@hcengineering/global-profile-assets/lang'
-import loveStrings from '@hcengineering/love-assets/lang'
-import printStrings from '@hcengineering/print-assets/lang'
-import exportStrings from '@hcengineering/export-assets/lang'
-import analyticsCollectorStrings from '@hcengineering/analytics-collector-assets/lang'
-import testManagementStrings from '@hcengineering/test-management-assets/lang'
-import surveyStrings from '@hcengineering/survey-assets/lang'
-import cardStrings from '@hcengineering/card-assets/lang'
-import mailStrings from '@hcengineering/mail-assets/lang'
-import processStrings from '@hcengineering/process-assets/lang'
-import achievementStrings from '@hcengineering/achievement-assets/lang'
-import emojiStrings from '@hcengineering/emoji-assets/lang'
-import billingStrings from '@hcengineering/billing-assets/lang'
-import adminStrings from '@hcengineering/admin-assets/lang'
-import hulyMailStrings from '@hcengineering/huly-mail-assets/lang'
-import aiAssistantStrings from '@hcengineering/ai-assistant-assets/lang'
-import ratingStrings from '@hcengineering/rating-assets/lang'
-import workflowStrings from '@hcengineering/workflow-assets/lang'
+import calendarStrings from '@hcengineering/calendar/lang'
+import chunterStrings from '@hcengineering/chunter/lang'
+import contactStrings from '@hcengineering/contact/lang'
+import driveStrings from '@hcengineering/drive/lang'
+import gmailStrings from '@hcengineering/gmail/lang'
+import hrStrings from '@hcengineering/hr/lang'
+import inventoryStrings from '@hcengineering/inventory/lang'
+import leadStrings from '@hcengineering/lead/lang'
+import loginStrings from '@hcengineering/login/lang'
+import notificationStrings from '@hcengineering/notification/lang'
+import onboardStrings from '@hcengineering/onboard/lang'
+import preferenceStrings from '@hcengineering/preference/lang'
+import recruitStrings from '@hcengineering/recruit/lang'
+import requestStrings from '@hcengineering/request/lang'
+import settingStrings from '@hcengineering/setting/lang'
+import supportStrings from '@hcengineering/support/lang'
+import tagsStrings from '@hcengineering/tags/lang'
+import taskStrings from '@hcengineering/task/lang'
+import telegramStrings from '@hcengineering/telegram/lang'
+import templatesStrings from '@hcengineering/templates/lang'
+import trackerStrings from '@hcengineering/tracker/lang'
+import viewStrings from '@hcengineering/view/lang'
+import workbenchStrings from '@hcengineering/workbench/lang'
+import desktopPreferencesStrings from '@hcengineering/desktop-preferences/lang'
+import diffviewStrings from '@hcengineering/diffview/lang'
+import documentStrings from '@hcengineering/document/lang'
+import timeStrings from '@hcengineering/time/lang'
+import githubStrings from '@hcengineering/github/lang'
+import controlledDocumentsStrings from '@hcengineering/controlled-documents/lang'
+import productsStrings from '@hcengineering/products/lang'
+import questionsStrings from '@hcengineering/questions/lang'
+import trainingStrings from '@hcengineering/training/lang'
+import guestStrings from '@hcengineering/guest/lang'
+import globalProfileStrings from '@hcengineering/global-profile/lang'
+import loveStrings from '@hcengineering/love/lang'
+import printStrings from '@hcengineering/print/lang'
+import exportStrings from '@hcengineering/export/lang'
+import analyticsCollectorStrings from '@hcengineering/analytics-collector/lang'
+import testManagementStrings from '@hcengineering/test-management/lang'
+import surveyStrings from '@hcengineering/survey/lang'
+import cardStrings from '@hcengineering/card/lang'
+import mailStrings from '@hcengineering/mail/lang'
+import processStrings from '@hcengineering/process/lang'
+import achievementStrings from '@hcengineering/achievement/lang'
+import emojiStrings from '@hcengineering/emoji/lang'
+import billingStrings from '@hcengineering/billing/lang'
+import adminStrings from '@hcengineering/admin/lang'
+import hulyMailStrings from '@hcengineering/huly-mail/lang'
+import aiAssistantStrings from '@hcengineering/ai-assistant/lang'
+import ratingStrings from '@hcengineering/rating/lang'
+import workflowStrings from '@hcengineering/workflow/lang'
 
 function configureI18n(): void {
   const platformLangs: Record<string, () => Promise<any>> = {

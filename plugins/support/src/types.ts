@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,24 +14,9 @@
 // limitations under the License.
 //
 
-import { Account, Doc } from '@hcengineering/core'
-import { Resource } from '@hcengineering/platform'
+import { Account } from '@hcengineering/core'
 
-/**
- * @public
- */
-export interface SupportConversation extends Doc {
-  conversationId: string
-  hasUnreadMessages: boolean
-}
-
-/**
- * @public
- */
-export interface SupportSystem extends Doc {
-  name: string
-  factory: Resource<SupportWidgetFactory>
-}
+export type { SupportConversation, SupportSystem } from './model'
 
 /**
  * @public

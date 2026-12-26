@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +16,7 @@
 
 import type { Plugin, Asset, IntlString } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { type AnyComponent, type ComponentExtensionId } from '@hcengineering/ui'
+import type { AnyComponent, ComponentExtensionId } from '@hcengineering/platform/ui'
 
 /** @public */
 export const mediaId = 'media' as Plugin
@@ -24,7 +25,9 @@ export const mediaPlugin = plugin(mediaId, {
   component: {
     MediaPopupCamSelector: '' as AnyComponent,
     MediaPopupMicSelector: '' as AnyComponent,
-    MediaPopupSpkSelector: '' as AnyComponent
+    MediaPopupSpkSelector: '' as AnyComponent,
+    MediaExt: '' as AnyComponent,
+    WorkbenchExtension: '' as AnyComponent
   },
   extension: {
     StateIndicator: '' as ComponentExtensionId,
@@ -45,7 +48,18 @@ export const mediaPlugin = plugin(mediaId, {
     CameraInUseMessage: '' as IntlString,
     CameraInUseRetry: '' as IntlString,
     CameraNotAllowed: '' as IntlString,
-    DefaultCameraError: '' as IntlString
+    DefaultCameraError: '' as IntlString,
+    Camera: '' as IntlString,
+    Microphone: '' as IntlString,
+    Speaker: '' as IntlString,
+    NoMic: '' as IntlString,
+    NoCam: '' as IntlString,
+    NoSpeaker: '' as IntlString,
+    DefaultCam: '' as IntlString,
+    DefaultMic: '' as IntlString,
+    DefaultSpeaker: '' as IntlString,
+    On: '' as IntlString,
+    Off: '' as IntlString
   }
 })
 

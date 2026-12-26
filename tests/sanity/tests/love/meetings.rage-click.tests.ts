@@ -223,7 +223,7 @@ async function cleanupScheduledMeetingEvent (setup: ScheduledMeetingSetup): Prom
 
 async function openCalendar (page: Page): Promise<void> {
   // Calendar has no standalone app/URL route - it is a Fixed WidgetsBar widget
-  // (models/calendar/src/index.ts `calendar.ids.CalendarWidget`), opened the same way as Love's
+  // (plugins/calendar/src/model.ts `calendar.ids.CalendarWidget`), opened the same way as Love's
   // own Office widget: `AppItem`'s root button id is `'app-' + label` (packages/workbench-
   // resources/.../AppItem.svelte), where `label` is the untranslated IntlString id.
   if (!page.url().startsWith(`${PlatformURI}/workbench/${MEETINGS_WS}`)) {

@@ -25,56 +25,15 @@ import platform, {
   isPlatformPropagateError,
   PlatformError,
   setPlatformStatus,
-  unknownError,
-  type Resource
+  unknownError
 } from '@hcengineering/platform'
 
-/**
- * @public
- */
-export interface PresentationMiddleware {
-  next?: PresentationMiddleware
-
-  tx: (tx: Tx) => Promise<TxResult>
-
-  notifyTx: (...tx: Tx[]) => Promise<void>
-
-  findAll: <T extends Doc>(
-    _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
-    options?: FindOptions<T>
-  ) => Promise<FindResult<T>>
-
-  domainRequest: <T>(
-    domain: OperationDomain,
-    params: DomainParams,
-    options?: DomainRequestOptions
-  ) => Promise<DomainResult<T>>
-
-  findOne: <T extends Doc>(
-    _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
-    options?: FindOptions<T>
-  ) => Promise<WithLookup<T> | undefined>
-
-  subscribe: <T extends Doc>(
-    _class: Ref<Class<T>>,
-    query: DocumentQuery<T>,
-    options: FindOptions<T> | undefined,
-    refresh: () => void
-  ) => Promise<{
-    unsubscribe: () => void
-    query?: DocumentQuery<T>
-    options?: FindOptions<T>
-  }>
-
-  close: () => Promise<void>
-}
-
-/**
- * @public
- */
-export type PresentationMiddlewareCreator = (client: Client, next?: PresentationMiddleware) => PresentationMiddleware
+import type { PresentationMiddleware, PresentationMiddlewareCreator } from '@hcengineering/view/presentation'
+export type {
+  PresentationMiddleware,
+  PresentationMiddlewareCreator,
+  PresentationMiddlewareFactory
+} from '@hcengineering/view/presentation'
 
 /**
  * @public
@@ -352,13 +311,6 @@ export abstract class BasePresentationMiddleware {
     }
     return { unsubscribe: () => {} }
   }
-}
-
-/**
- * @public
- */
-export interface PresentationMiddlewareFactory extends Doc {
-  createPresentationMiddleware: Resource<PresentationMiddlewareCreator>
 }
 
 /**

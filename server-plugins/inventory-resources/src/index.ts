@@ -19,7 +19,7 @@ import { getMetadata } from '@hcengineering/platform'
 import serverCore from '@hcengineering/server-core'
 import view from '@hcengineering/view'
 import { workbenchId } from '@hcengineering/workbench'
-import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity'
+import { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
 
 /**
  * @public
@@ -34,6 +34,6 @@ const productUrlPresenter: StringPresenterFn = async (doc: Doc, control: Present
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
   function: {
-    ProductUrlPresenter: productUrlPresenter
+    ProductUrlPresenter: productUrlPresenter satisfies StringPresenterFn
   }
 })

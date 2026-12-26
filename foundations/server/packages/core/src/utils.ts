@@ -13,6 +13,7 @@ import core, {
   type BrandingMap,
   type BulkUpdateEvent,
   type Class,
+  type Collaborator,
   type Client,
   type ClientConnection,
   type Doc,
@@ -35,6 +36,7 @@ import core, {
   type SessionData,
   type Space,
   type Tx,
+  type TxCreateDoc,
   type TxResult,
   type TxWorkspaceEvent,
   type WorkspaceIds
@@ -44,7 +46,7 @@ import { createHash, type Hash } from 'crypto'
 import fs from 'fs'
 import type { DbAdapter } from './adapter'
 import { BackupClientOps } from './storage'
-import type { OneSecondCounters, Pipeline } from './types'
+import type { OneSecondCounters, Pipeline, TriggerControl } from './types'
 
 /**
  * Return some estimation for object size
@@ -592,4 +594,26 @@ export class OneSecondCountersImpl implements OneSecondCounters {
       }
     }
   }
+}
+
+export function getAddCollaboratorsTxes (
+  objectId: Ref<Doc>,
+  objectClass: Ref<Class<Doc>>,
+  objectSpace: Ref<Space>,
+  control: TriggerControl,
+  collaborators: AccountUuid[]
+): TxCreateDoc<Collaborator>[] {
+  const res: TxCreateDoc<Collaborator>[] = []
+  for (const collaborator of collaborators) {
+    const createTx = control.txFactory.createTxCreateDoc(core.class.Collaborator, objectSpace, {
+      attachedTo: objectId,
+      attachedToClass: objectClass,
+      collaborator,
+      collection: 'collaborators'
+    })
+
+    const tx = control.txFactory.createTxCollectionCUD(objectClass, objectId, objectSpace, 'collaborators', createTx)
+    res.push(tx as TxCreateDoc<Collaborator>)
+  }
+  return res
 }

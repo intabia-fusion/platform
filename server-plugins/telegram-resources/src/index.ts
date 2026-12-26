@@ -29,7 +29,7 @@ import {
 import { NotificationType } from '@hcengineering/notification'
 import { TriggerControl } from '@hcengineering/server-core'
 import telegram, { TelegramMessage } from '@hcengineering/telegram'
-import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification'
+import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification-resources/types'
 
 /**
  * @public

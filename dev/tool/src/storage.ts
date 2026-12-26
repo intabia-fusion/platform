@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import { type Attachment } from '@hcengineering/attachment'
+import { type Attachment, DOMAIN_ATTACHMENT } from '@hcengineering/attachment'
 import {
   type Blob,
   type MeasureContext,
@@ -26,7 +26,6 @@ import {
 } from '@hcengineering/core'
 import { type DatalakeClient } from '@hcengineering/datalake'
 import { type UploadObjectParams } from '@hcengineering/datalake/types/client'
-import { DOMAIN_ATTACHMENT } from '@hcengineering/model-attachment'
 import { type S3Config, type S3Service } from '@hcengineering/s3'
 import {
   type ListBlobResult,

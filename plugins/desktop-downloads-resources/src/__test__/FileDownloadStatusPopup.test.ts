@@ -28,8 +28,8 @@ import {
 import { downloads, removeDownloadItem, updateDownloadItem } from '../store'
 import Popup from '../components/FileDownloadStatusPopup.svelte'
 
-const en = JSON.parse(readFileSync('../desktop-downloads-assets/lang/en.json', 'utf8'))
-const ru = JSON.parse(readFileSync('../desktop-downloads-assets/lang/ru.json', 'utf8'))
+const en = JSON.parse(readFileSync('../desktop-downloads/lang/en.json', 'utf8'))
+const ru = JSON.parse(readFileSync('../desktop-downloads/lang/ru.json', 'utf8'))
 
 const settle = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 20))

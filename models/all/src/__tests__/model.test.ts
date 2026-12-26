@@ -25,6 +25,30 @@ import core, {
   type Ref,
   type Tx
 } from '@hcengineering/core'
+import testManagement from '@hcengineering/test-management'
+import converter from '@hcengineering/converter'
+import desktopPreferences from '@hcengineering/desktop-preferences'
+import emoji from '@hcengineering/emoji'
+import exportPlugin from '@hcengineering/export'
+import rating from '@hcengineering/rating'
+import guest from '@hcengineering/guest'
+import survey from '@hcengineering/survey'
+import inventory from '@hcengineering/inventory'
+import attachment from '@hcengineering/attachment'
+import gmail from '@hcengineering/gmail'
+import telegram from '@hcengineering/telegram'
+import templates from '@hcengineering/templates'
+import aiBot from '@hcengineering/ai-bot'
+import textEditor from '@hcengineering/text-editor'
+import tags from '@hcengineering/tags'
+import preference from '@hcengineering/preference'
+import print from '@hcengineering/print'
+import pulse from '@hcengineering/pulse'
+import support from '@hcengineering/support'
+import uploader from '@hcengineering/uploader'
+import request from '@hcengineering/request'
+import calendar from '@hcengineering/calendar'
+import questions from '@hcengineering/questions'
 import builder from '..'
 
 const ctx = new MeasureMetricsContext('test', {})
@@ -48,9 +72,140 @@ function classifiers (): Ref<Classifier>[] {
 }
 
 describe('built model resolves', () => {
+  it('preserves request, calendar and questions schemas', () => {
+    expect(hierarchy.getClass(request.class.Request).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.findDomain(request.class.Request)).toBe('request')
+    for (const name of ['requested', 'approved', 'status', 'rejected', 'comments']) {
+      expect(hierarchy.getAttribute(request.class.Request, name)).toBeDefined()
+    }
+    expect(hierarchy.isMixin(request.mixin.RequestDecisionComment)).toBe(true)
+    expect(hierarchy.getClass(calendar.class.Event).extends).toBe(core.class.AttachedDoc)
+    for (const name of ['calendar', 'title', 'date', 'dueDate']) {
+      expect(hierarchy.getAttribute(calendar.class.Event, name)).toBeDefined()
+    }
+    expect(hierarchy.getClass(questions.class.Question).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.findDomain(questions.class.Question)).toBe('questions')
+    expect(hierarchy.getClass(questions.class.Assessment).extends).toBe(questions.class.Question)
+    for (const name of ['rank', 'title', 'owner', 'releasedOn', 'releasedBy']) {
+      expect(hierarchy.getAttribute(questions.class.Question, name)).toBeDefined()
+    }
+  })
+
+  it('preserves the export result model', () => {
+    expect(hierarchy.getClass(exportPlugin.class.ExportResultRecord).extends).toBe(core.class.Doc)
+    expect(hierarchy.findDomain(exportPlugin.class.ExportResultRecord)).toBe('export')
+    expect(hierarchy.getAttribute(exportPlugin.class.ExportResultRecord, 'exportedCount')).toBeDefined()
+  })
+
+  it('preserves rating class parents', () => {
+    expect(hierarchy.getClass(rating.class.DocReaction).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(rating.class.PersonRating).extends).toBe(core.class.Doc)
+  })
+
+  it('preserves guest, survey and inventory model schemas', () => {
+    expect(hierarchy.getClass(guest.class.PublicLink).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(survey.class.Survey).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(survey.class.Poll).extends).toBe(core.class.Doc)
+    expect(hierarchy.getAttribute(survey.class.Survey, 'name')).toBeDefined()
+    expect(hierarchy.getAttribute(survey.class.Poll, 'survey')).toBeDefined()
+    for (const id of [inventory.class.Category, inventory.class.Product, inventory.class.Variant]) {
+      expect(hierarchy.getClass(id).extends).toBe(core.class.AttachedDoc)
+      expect(hierarchy.getAttribute(id, 'name')).toBeDefined()
+    }
+    expect(hierarchy.getAttribute(inventory.class.Variant, 'sku')).toBeDefined()
+  })
+
+  it('preserves tags, preferences and print registrations', () => {
+    expect(hierarchy.getClass(tags.class.TagElement).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(tags.class.TagReference).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.getClass(tags.class.TagCategory).extends).toBe(core.class.Doc)
+    expect(hierarchy.findDomain(tags.class.TagElement)).toBe('tags')
+    expect(hierarchy.getAttribute(tags.class.TagReference, 'tag').type).toMatchObject({ to: tags.class.TagElement })
+    expect(hierarchy.getAttribute(tags.class.TagElement, 'color').type._class).toBe(core.class.TypeString)
+    expect(hierarchy.getAttribute(tags.class.TagCategory, 'tags')).toBeDefined()
+    expect(hierarchy.getClass(preference.class.Preference).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(preference.class.SpacePreference).extends).toBe(preference.class.Preference)
+    expect(hierarchy.getAttribute(preference.class.Preference, 'attachedTo')).toBeDefined()
+    expect(hierarchy.getAttribute(preference.class.SpacePreference, 'attachedTo').type).toMatchObject({
+      to: core.class.Space
+    })
+    expect(modelDb.findObject(print.action.Print)).toMatchObject({ action: print.actionImpl.Print })
+    expect(modelDb.findObject(print.previewExtension.DOCX)).toMatchObject({ component: print.component.DOCXViewer })
+  })
+
+  it('preserves attachment, Gmail and Telegram schemas', () => {
+    expect(hierarchy.getClass(attachment.class.Attachment).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.getClass(attachment.class.Embedding).extends).toBe(attachment.class.Attachment)
+    expect(hierarchy.getAttribute(attachment.class.Attachment, 'file')).toBeDefined()
+    expect(hierarchy.getClass(gmail.class.Message).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.getClass(gmail.class.NewMessage).extends).toBe(core.class.Doc)
+    expect(hierarchy.getAttribute(gmail.class.Message, 'subject')).toBeDefined()
+    expect(hierarchy.getAttribute(gmail.class.SharedMessages, 'messages')).toBeDefined()
+    expect(hierarchy.getClass(telegram.class.Message).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.getClass(telegram.class.NewMessage).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.getAttribute(telegram.class.Message, 'content')).toBeDefined()
+    expect(hierarchy.getAttribute(telegram.class.SharedMessages, 'messages')).toBeDefined()
+    expect(modelDb.findObject(gmail.providers.EmailNotificationProvider)).toMatchObject({ holdMs: 60 * 60 * 1000 })
+  })
+
+  it('preserves templates, AI bot and text editor schemas', () => {
+    expect(hierarchy.getClass(templates.class.MessageTemplate).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(templates.class.TemplateCategory).extends).toBe(core.class.Space)
+    expect(hierarchy.getAttribute(templates.class.MessageTemplate, 'title')).toBeDefined()
+    expect(hierarchy.getAttribute(templates.class.MessageTemplate, 'message')).toBeDefined()
+    expect(hierarchy.getClass(aiBot.class.AIRequest).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(aiBot.class.AudioTranscribe).extends).toBe(attachment.class.Attachment)
+    expect(hierarchy.getAttribute(aiBot.class.AIRequest, 'status')).toBeDefined()
+    expect(hierarchy.getAttribute(aiBot.class.AudioTranscribe, 'state')).toBeDefined()
+    expect(hierarchy.getClass(textEditor.class.RefInputActionItem).extends).toBe(core.class.Doc)
+    expect(hierarchy.getClass(textEditor.class.TextEditorAction).extends).toBe(core.class.Doc)
+    expect(modelDb.findObject(templates.ids.TemplatePopupAction)).toMatchObject({
+      action: templates.action.ShowTemplates
+    })
+  })
+
   it('has a non-trivial model', () => {
     expect(model.length).toBeGreaterThan(1000)
     expect(classifiers().length).toBeGreaterThan(100)
+  })
+
+  it('preserves test-management class IDs and test case metadata', () => {
+    expect(testManagement.class.TestCase).toBe('testManagement:class:TestCase')
+    expect(testManagement.class.TestSuite).toBe('testManagement:class:TestSuite')
+    expect(hierarchy.getClass(testManagement.class.TestCase).extends).toBe(core.class.AttachedDoc)
+    expect(hierarchy.findDomain(testManagement.class.TestCase)).toBe('test-management')
+    expect(hierarchy.getAttribute(testManagement.class.TestCase, 'status')).toMatchObject({
+      readonly: true,
+      type: { _class: testManagement.class.TypeTestCaseStatus }
+    })
+    expect(hierarchy.getAttribute(testManagement.class.TestSuite, 'testCases').type).toMatchObject({
+      of: testManagement.class.TestCase
+    })
+  })
+
+  it('preserves the classes and mixins of the integrated models', () => {
+    expect(hierarchy.getClass(desktopPreferences.class.DesktopNotificationPreference).extends).toBe(
+      'preference:class:Preference'
+    )
+    expect(hierarchy.getClass(support.class.SupportConversation).extends).toBe('preference:class:Preference')
+    expect(hierarchy.findDomain(support.class.SupportSystem)).toBe('model')
+    expect(hierarchy.isMixin(converter.mixin.MarkdownValueFormatter)).toBe(true)
+    expect(hierarchy.getClass(converter.mixin.MarkdownValueFormatter).extends).toBe(core.class.Class)
+    expect(hierarchy.findDomain(emoji.class.CustomEmoji)).toBe('emoji')
+    expect(hierarchy.getAttribute(emoji.class.CustomEmoji, 'shortcode')).toMatchObject({
+      readonly: true,
+      type: { _class: core.class.TypeString }
+    })
+    expect(hierarchy.getAttribute(emoji.class.CustomEmoji, 'image')).toMatchObject({
+      readonly: true,
+      type: { to: core.class.Blob }
+    })
+    expect(hierarchy.findDomain(uploader.class.UploadHandlerDefinition)).toBe('model')
+    expect(pulse.class.DocumentPresence).toBe('pulse:class:DocumentPresence')
+    expect(hierarchy.findDomain(pulse.class.DocumentPresence)).toBe('transient')
+    expect(hierarchy.classHierarchyMixin(pulse.class.DocumentPresence, core.mixin.TransientTTL)?.ttl).toBe(10)
+    expect(hierarchy.classHierarchyMixin(pulse.class.TypingIndicator, core.mixin.TransientTTL)?.ttl).toBe(3)
+    expect(hierarchy.classHierarchyMixin(pulse.class.WorkspacesNotification, core.mixin.TransientTTL)?.ttl).toBe(300)
   })
 
   it('resolves every class up to core:class:Obj', () => {

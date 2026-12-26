@@ -1,3 +1,7 @@
+import type { ColorDefinition } from '@hcengineering/platform/ui'
+export { PaletteColorIndexes } from '@hcengineering/platform/ui'
+export type { ColorDefinition } from '@hcengineering/platform/ui'
+
 /**
  * @public
  */
@@ -6,19 +10,6 @@ export interface RGBColor {
   g: number
   b: number
 }
-/**
- * @public
- */
-export interface ColorDefinition {
-  name: string
-  color: string
-  icon?: string
-  iconText?: string
-  title?: string
-  number?: string
-  background?: string
-}
-
 const define = (
   name: string,
   color: string,
@@ -65,36 +56,6 @@ const defineAvatarColor = (
         ? defineAlpha(dark, background)
         : `linear-gradient(90deg, ${gradient.map((it) => defineAlpha(dark, background, it)).join(',')})`
   }
-}
-
-/**
- * @public
- */
-export enum PaletteColorIndexes {
-  Firework,
-  Watermelon,
-  Pink,
-  Fuchsia,
-  Lavander,
-  Mauve,
-  Heather,
-  Orchid,
-  Blueberry,
-  Arctic,
-  Sky,
-  Cerulean,
-  Waterway,
-  Ocean,
-  Turquoise,
-  Houseplant,
-  Crocodile,
-  Grass,
-  Sunshine,
-  Orange,
-  Pumpkin,
-  Cloud,
-  Coin,
-  Porpoise
 }
 
 /**

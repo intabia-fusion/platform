@@ -43,7 +43,8 @@ import notification, {
   UnreadMessageChunk
 } from '@hcengineering/notification'
 import activity, { ActivityMessage } from '@hcengineering/activity'
-import { truncateMessage, type Receiver, Sender } from '@hcengineering/server-notification'
+import { truncateMessage } from '@hcengineering/server-notification-resources/utils'
+import { type Receiver, Sender } from '@hcengineering/server-notification-resources/types'
 import { markupToText } from '@hcengineering/text-core'
 
 import { Client, NotifyProviders, Result, TxCache } from '../types'

@@ -8,22 +8,22 @@
 
 | Класс | Смысл | Файл |
 | --- | --- | --- |
-| `TProject` | `identifier` (FullText, префикс `PROJECT-N`), `sequence`, `defaultIssueStatus`, `defaultAssignee`, `defaultTimeReportDay`, `relatedIssueTargets` | `models/tracker/src/types.ts` |
-| `TComponent` | `label`, `description`, `lead`; агрегация по названию без учёта регистра | `models/tracker/src/types.ts` |
-| `TMilestone` | `label`, `status: MilestoneStatus`, `targetDate` | `models/tracker/src/types.ts` |
-| `TaskType` | `name`, `parent: Ref<ProjectType>`, `isRootTaskType`, `allowAnyParent`, `allowedAsChildOf`, `ofClass`, `targetClass`, `statuses`, `statusClass`, `statusCategories` | `models/task/src/index.ts` |
-| `TaskTypeDescriptor` | `statusCategoriesFunc`, `defaultStatusesFunc`, `allowCreate` | `models/task/src/index.ts` |
-| `Workflow`/`WorkflowTransition` | Конечный автомат статусов на пару "тип проекта + тип задачи"; переход: `from`/`to`/`rank`+ 3 вида правил | `models/workflow/src/index.ts` |
+| `TProject` | `identifier` (FullText, префикс `PROJECT-N`), `sequence`, `defaultIssueStatus`, `defaultAssignee`, `defaultTimeReportDay`, `relatedIssueTargets` | `plugins/tracker/src/model/types.ts` |
+| `TComponent` | `label`, `description`, `lead`; агрегация по названию без учёта регистра | `plugins/tracker/src/model/types.ts` |
+| `TMilestone` | `label`, `status: MilestoneStatus`, `targetDate` | `plugins/tracker/src/model/types.ts` |
+| `TaskType` | `name`, `parent: Ref<ProjectType>`, `isRootTaskType`, `allowAnyParent`, `allowedAsChildOf`, `ofClass`, `targetClass`, `statuses`, `statusClass`, `statusCategories` | `plugins/task/src/model.ts` |
+| `TaskTypeDescriptor` | `statusCategoriesFunc`, `defaultStatusesFunc`, `allowCreate` | `plugins/task/src/model.ts` |
+| `Workflow`/`WorkflowTransition` | Конечный автомат статусов на пару "тип проекта + тип задачи"; переход: `from`/`to`/`rank`+ 3 вида правил | `plugins/workflow/src/model.ts` |
 
 `MilestoneStatus` (`Planned/InProgress/Completed/Canceled`) - `plugins/tracker/src/index.ts`.
 
-Классический тип задачи `tracker.taskTypes.Issue` ("Classic Issue", root, `allowAnyParent`) и статусы Backlog/Todo/In Progress/Done/Canceled (категории UnStarted/ToDo/Active/Won/Lost) заданы статически в `defineSpaceType` - `models/tracker/src/index.ts`, список статусов `classicIssueTaskStatuses`
+Классический тип задачи `tracker.taskTypes.Issue` ("Classic Issue", root, `allowAnyParent`) и статусы Backlog/Todo/In Progress/Done/Canceled (категории UnStarted/ToDo/Active/Won/Lost) заданы статически в `defineSpaceType` - `plugins/tracker/src/model.ts`, список статусов `classicIssueTaskStatuses`
 
 ## Как работает
 
 ### Переход статуса под workflow
 
-- Любой CUD на `Task`/`Issue` проходит через `WorkflowMiddleware.tx` (`server-plugins/workflow/src/middleware.ts`): проверка `InitialStatusNotAllowed`/`ForbiddenTransition`/`SelfTransitionNotAllowed`/`TransitionConflict` (`hasSelfTransition`/`getTransitionConflict` - `plugins/workflow/src/utils.ts`), затем исполнение серверных валидаторов/пост-функций правила перехода.
+- Любой CUD на `Task`/`Issue` проходит через `WorkflowMiddleware.tx` (`server-plugins/workflow-resources/src/middleware.ts`): проверка `InitialStatusNotAllowed`/`ForbiddenTransition`/`SelfTransitionNotAllowed`/`TransitionConflict` (`hasSelfTransition`/`getTransitionConflict` - `plugins/workflow/src/utils.ts`), затем исполнение серверных валидаторов/пост-функций правила перехода.
 - Ошибки задачи уходят со `StatusOptions.display = StatusDisplay.Notification` и заголовком `options.title` и показываются тостом на 10 с (`addStatusNotification` - `packages/ui/src/utils.ts`); сервер кладёт id задачи, статусов и подписи полей в `params.refs`, а тост `WorkflowErrorNotification` (`plugins/workflow-resources`) по коду ошибки собирает текст из своих строк и компонентов: статус с иконкой, номер задачи ссылкой, поле жирным.
 - Серверный текст ошибки остаётся для статус-бара, когда тосты выключены.
 - Повтор той же ошибки по той же задаче заменяет тост (`StatusOptions.group`).
@@ -56,7 +56,7 @@ UnStarted/ToDo/Active/Won/Lost, классические статусы Issue Ba
 
 #### Смена типа задачи
 
-Действие `ChangeTaskType`; освобождает переход workflow при смене `kind` (см. `server-plugins/workflow/src/middleware.ts`). История активности неизменяема: запись о создании и другие старые записи сохраняют тип на момент события, документ ищется по родительскому классу (см. `../memory/activity-history-class.md`). У обратных ссылок `ActivityReference` триггер `OnDocClassChanged` обновляет текущие указатели `attachedToClass`/`srcDocClass`/`attachedDocClass`; миграция `repair-task-reference-classes-v1` (`models/task/src/referenceClasses.ts`) восстанавливает их у существующих задач, в том числе после удаления старого типа.
+Действие `ChangeTaskType`; освобождает переход workflow при смене `kind` (см. `server-plugins/workflow-resources/src/middleware.ts`). История активности неизменяема: запись о создании и другие старые записи сохраняют тип на момент события, документ ищется по родительскому классу (см. `../memory/activity-history-class.md`). У обратных ссылок `ActivityReference` триггер `OnDocClassChanged` обновляет текущие указатели `attachedToClass`/`srcDocClass`/`attachedDocClass`; миграция `repair-task-reference-classes-v1` (`server-plugins/task-resources/src/migration.ts`) восстанавливает их у существующих задач, в том числе после удаления старого типа.
 
 #### Экспорт/импорт TaskType
 
@@ -89,7 +89,7 @@ UnStarted/ToDo/Active/Won/Lost, классические статусы Issue Ba
 
 - `deleteProjectTypeStatus` (`plugins/task-resources/src/statusDelete.ts`) решает по запросу `statusUsageDomain` (`getStatusUsage`; сервер считает все пространства, клиентский `findAll` не видит архивные и чужие): задачи типа проекта (сумма `byKind`), проекты с этим статусом по умолчанию (`projects`) и workflow, где он начальный, участвует в переходе или перечислен в правилах `SubtaskStatus`/`ParentStatus` (`loadWorkflowUsage`).
 - Ничего нет - подтверждение и `removeStatusFromType` (запись типа проекта, `statusOrder`, типы задач; документ `Status` остаётся, если его определяет модель, его используют другие типы проектов или задач, workflow этого типа проекта, или есть задачи в любом пространстве); иначе `DeleteStateConfirmationPopup` (с числами сервера) просит статус-приёмник, затем `MergeStatusesConfirm` и серверное слияние `statusMergeDomain` с `transfer: true`: другая категория и источник вне типа проекта допустимы.
-- Удаление статуса из одного типа задач использует тот же выбор приёмника и окно подтверждения. Слияние и подсчёт задач ограничены этим типом задачи через `taskTypes`. Ошибка воркфлоу и принудительный перенос остаются в окне подтверждения. - `plugins/task-resources/src/statusDelete.ts`, `server-plugins/task/src/statusMergeOps.ts`.
+- Удаление статуса из одного типа задач использует тот же выбор приёмника и окно подтверждения. Слияние и подсчёт задач ограничены этим типом задачи через `taskTypes`. Ошибка воркфлоу и принудительный перенос остаются в окне подтверждения. - `plugins/task-resources/src/statusDelete.ts`, `server-plugins/task-resources/src/statusMergeOps.ts`.
 - При отказе из-за отсутствующего перехода кнопки «Открыть воркфлоу» и «Перенести принудительно» находятся под объяснением в блоке ошибки. Если отказали несколько воркфлоу, первая кнопка открывает список. Для длинного списка доступны прокрутка и поиск по названию воркфлоу. Сервер переносит задачи, для которых нет перехода, без его выполнения. Остальные задачи проходят обычные проверки воркфлоу. Конфликты в графе блокируют удаление.
 - Перед снятием статуса с типа задачи сервер ждёт уже начатые назначения и проверяет, остались ли в старом статусе задачи. Если остались, статус можно удалить повторной попыткой. Пока сервер снимает статус, новые назначения в него отклоняются.
 - Пока выполняется удаление, панель статуса блокирует сохранение. Сервер сверяет исходный статус, тип задачи и проект перед принудительным переносом и повторно проверяет переход. Повтор удаления из типа задачи исправляет записи активности и у задач, уже перенесённых предыдущей попыткой.
@@ -116,12 +116,12 @@ Validators (`FieldRequired`, `SubtaskStatus`, `ParentStatus`), Requests (`Screen
 
 - `OnWorkflowDelete`/`OnTaskTypeDelete`/`OnStatusDelete`/`OnScreenDelete`/`OnAttributeDelete`. - `server-plugins/workflow-resources/src/WorkflowTrigger.ts`.
 - `OnAttributeDelete` снимает удалённый атрибут с экранов (`ScreenField`) и вычищает его из `props.fields` правил переходов, правило без полей удаляется (`stripAttributeFromRules` - `plugins/workflow/src/utils.ts`).
-- Попап удаления атрибута заранее показывает затронутые экраны и workflow с переходами - `plugins/workflow-resources/src/components/AttributeUsages.svelte`, зарегистрирован как `setting.class.AttributeUsageProvider` в `models/workflow/src/index.ts`.
+- Попап удаления атрибута заранее показывает затронутые экраны и workflow с переходами - `plugins/workflow-resources/src/components/AttributeUsages.svelte`, зарегистрирован как `setting.class.AttributeUsageProvider` в `plugins/workflow/src/model.ts`.
 
 #### Создание workflow и его экранов перехода
 
 - `CreateWorkflow.svelte` создаёт workflow (`createWorkflow(client, type._id, taskTypeId, name)`) для выбранного типа задачи в типе проекта; `ProjectTypeWorkflowsSectionEditor.svelte` - раздел настроек типа проекта со списком его workflow и импортом конфигурации (`ImportWorkflowPopup`).
-- `ProjectTypeScreensSectionEditor.svelte` - раздел со списком "экранов" (класс `Screen`/`TScreen` - `models/workflow/src/types.ts`), создаются через `CreateScreen.svelte`: экран - форма валидации перед переходом, привязанная к типу задачи (`targetClass`) внутри типа проекта.
+- `ProjectTypeScreensSectionEditor.svelte` - раздел со списком "экранов" (класс `Screen` - `plugins/workflow/src/model.ts`), создаются через `CreateScreen.svelte`: экран - форма валидации перед переходом, привязанная к типу задачи (`targetClass`) внутри типа проекта.
 - UI над правил `WorkflowRuleConfig`/`ScreenRequest`. - `plugins/workflow-resources/src/components/{CreateWorkflow.svelte,ProjectTypeWorkflowsSectionEditor.svelte,ProjectTypeScreensSectionEditor.svelte}`.
 
 #### Экспорт/импорт workflow-конфигурации
@@ -180,17 +180,17 @@ Validators (`FieldRequired`, `SubtaskStatus`, `ParentStatus`), Requests (`Screen
 - Owner/maintainer видят "Настроить workflow" (`workflows`, `openProjectType(type, 'workflows')`) и открытие редактора выбранного workflow (`openProjectTypeWorkflow`).
 - Оба действия удаления используют `actionImpl.DeleteProject`, но разные `query`/`visibilityTester`: `DeleteProject` - архивирование (`view.string.Archive`, `archived: false`, `CanArchiveSpace`); `DeleteProjectClean` - удаление архивного (`workbench.string.Delete`, `archived: true`, `CanDeleteSpace`).
 
-Файлы: `models/tracker/src/actions.ts`, `models/tracker/src/index.ts`, `plugins/tracker-resources/src/{projectSettings.ts,projectSettingsLogic.ts,projectCopyLogic.ts,projectActions.ts}`, `components/projects/{CreateProject,ProjectBasePopup,ProjectBaseItem}.svelte`.
+Файлы: `plugins/tracker/src/model/actions.ts`, `plugins/tracker/src/model.ts`, `plugins/tracker-resources/src/{projectSettings.ts,projectSettingsLogic.ts,projectCopyLogic.ts,projectActions.ts}`, `components/projects/{CreateProject,ProjectBasePopup,ProjectBaseItem}.svelte`.
 
 Название типа проекта при создании (`CreateProjectType.svelte` → `CreateSpaceType.svelte`) и переименовании (`ProjectTypeGeneralSectionEditor.svelte` → `SpaceTypeGeneralSectionEditor.svelte`) ограничено 32 символами через `limit`, как у типа задачи; существующие длинные названия автоматически не сокращаются. Другие типы пространств сохраняют прежний лимит.
 
 Длинное название типа проекта в `GeneralSection.svelte` (`plugins/tracker-resources/src/components/projects/settings/`) ограничено шириной поля, сокращается многоточием; полный текст доступен через стандартный `tooltip` при наведении. В заголовке класса свойств типа (`plugins/setting-resources/src/components/ClassAttributes.svelte`) действует такое же ограничение и подсказка с полным названием класса.
 
-Группированный список проектов использует общую CSS-сетку колонок на всю ширину: название получает 4 доли, исполнитель 2, дата 1, участники / «Присоединиться» 2; колонка участников расположена последней справа в списке и таблице проектов. Конфигурация `columnWidths` и `minRowWidth` задана в `models/tracker/src/viewlets.ts`, рендер — `ListView.svelte`/`ListItem.svelte` в view-resources. Названия сокращаются многоточием с полным текстом при наведении; при ширине меньше 44rem список прокручивается горизонтально, сохраняя выравнивание и доступность всех полей.
+Группированный список проектов использует общую CSS-сетку колонок на всю ширину: название получает 4 доли, исполнитель 2, дата 1, участники / «Присоединиться» 2; колонка участников расположена последней справа в списке и таблице проектов. Конфигурация `columnWidths` и `minRowWidth` задана в `plugins/tracker/src/model/viewlets.ts`, рендер — `ListView.svelte`/`ListItem.svelte` в view-resources. Названия сокращаются многоточием с полным текстом при наведении; при ширине меньше 44rem список прокручивается горизонтально, сохраняя выравнивание и доступность всех полей.
 
 #### Дефолтный проект
 
-`tracker.project.DefaultProject` (`identifier: 'TSK'`, `autoJoin: true`) создаётся миграцией `create-defaults`, только если не удалён пользователем. - `models/tracker/src/migration.ts`.
+`tracker.project.DefaultProject` (`identifier: 'TSK'`, `autoJoin: true`) создаётся миграцией `create-defaults`, только если не удалён пользователем. - `server-plugins/tracker-resources/src/migration.ts`.
 
 #### Запрет создания проектов
 
@@ -198,7 +198,7 @@ Permission `ForbidCreateProject` - `forbid`-правило на `TxCreateDoc`/`P
 
 #### Компоненты
 
-Агрегация/группировка по названию компонента без учёта регистра (`label.toLowerCase().trim()`; одноимённые компоненты разных проектов объединяются в одну группу), `lead` в агрегации не используется. - `plugins/tracker-resources/src/component.ts` (`CreateComponentAggregationManager`, `GrouppingComponentManager`), `models/tracker/src/index.ts`.
+Агрегация/группировка по названию компонента без учёта регистра (`label.toLowerCase().trim()`; одноимённые компоненты разных проектов объединяются в одну группу), `lead` в агрегации не используется. - `plugins/tracker-resources/src/component.ts` (`CreateComponentAggregationManager`, `GrouppingComponentManager`), `plugins/tracker/src/model.ts`.
 
 #### Вехи
 
@@ -234,22 +234,22 @@ Permission `ForbidCreateProject` - `forbid`-правило на `TxCreateDoc`/`P
 
 ## Куда смотреть, если нужно...
 
-- Добавить/поменять правило workflow (validator/request/post-function) -> `plugins/workflow/src/schema/` + сервер `server-plugins/workflow/src/middleware.ts`.
-- Добавить функцию-трансформ значения для `UpdateFieldValue` -> `models/workflow/src/functions.ts`.
+- Добавить/поменять правило workflow (validator/request/post-function) -> `plugins/workflow/src/schema/` + сервер `server-plugins/workflow-resources/src/middleware.ts`.
+- Добавить функцию-трансформ значения для `UpdateFieldValue` -> `plugins/workflow/src/model-data/functions.ts`.
 - Какие поля можно выбрать источником значения `UpdateFieldValue` -> `isAttributeCompatible` / `SOURCE_ONLY_FIELDS` в `plugins/workflow-resources/src/components/postFunctions/editors/update-field/utils.ts`; приведение значения к типу поля на сервере -> `resolveValue` в `server-plugins/workflow-resources/src/post-functions/evaluator.ts`.
-- Изменить статусы по умолчанию классического Issue -> `classicIssueTaskStatuses` (`models/tracker/src/index.ts`) + `defineSpaceType`.
+- Изменить статусы по умолчанию классического Issue -> `classicIssueTaskStatuses` (`plugins/tracker/src/model.ts`) + `defineSpaceType`.
 - Изменить экспорт/импорт конфигурации workflow -> `plugins/workflow/src/transfer/` (`export.ts`/`import.ts`/`compatibility.ts`).
 - Добавить в правило новое место, где хранится ссылка на атрибут -> `stripAttributeFromRules` (`plugins/workflow/src/utils.ts`): по ней триггер `OnAttributeDelete` чистит правила, а попап удаления атрибута ищет затронутые workflow.
-- Изменить иерархию/наследование типов задач -> `models/task/src/index.ts` (`TTaskType`) + `plugins/task/src/transfer/` (перенос между проектами).
+- Изменить иерархию/наследование типов задач -> `plugins/task/src/model.ts` (`TTaskType`) + `plugins/task/src/transfer/` (перенос между проектами).
 
 ## Настройки и конфигурация
 
-- Permission `tracker.permission.ForbidCreateProject` - запрет создания проектов на уровне workspace (`models/tracker/src/permissions.ts`).
-- Мод. `core.mixin.TxAccessLevel: Maintainer` на `Workflow`/`WorkflowTransition` - редактировать workflow может только Maintainer+ (`models/workflow/src/index.ts`).
+- Permission `tracker.permission.ForbidCreateProject` - запрет создания проектов на уровне workspace (`plugins/tracker/src/model/permissions.ts`).
+- Мод. `core.mixin.TxAccessLevel: Maintainer` на `Workflow`/`WorkflowTransition` - редактировать workflow может только Maintainer+ (`plugins/workflow/src/model.ts`).
 
 ## Тесты
 
-- Workflow: `plugins/workflow/src/__tests__/{utils,validators}.test.ts` + `__tests__/transfer/{compatibility,export,import,resolver,utils}.test.ts`; `plugins/task/src/__tests__/transfer/{attributes,export,hierarchy,import}.test.ts`; `server-plugins/workflow/src/__tests__/middleware.test.ts`.
+- Workflow: `plugins/workflow/src/__tests__/{utils,validators}.test.ts` + `__tests__/transfer/{compatibility,export,import,resolver,utils}.test.ts`; `plugins/task/src/__tests__/transfer/{attributes,export,hierarchy,import}.test.ts`; `server-plugins/workflow-resources/src/__tests__/middleware.test.ts`.
 - Sanity (Playwright): `tests/sanity/tests/tracker/` (`tracker.spec.ts`, `kanban.spec.ts`, `filter.spec.ts`, `subissues.spec.ts`, `template.spec.ts`, `milestone.spec.ts`, `related-issues.spec.ts`, `relations.spec.ts`, `labels.spec.ts`, `component.spec.ts`, `projects.spec.ts`, и др.), page-объекты в `tests/sanity/tests/model/tracker/`.
 
 ## Связанные документы

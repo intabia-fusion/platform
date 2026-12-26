@@ -26,8 +26,8 @@ import {
   BlobType
 } from '@hcengineering/core'
 import { getMetadata, IntlString, translate } from '@hcengineering/platform'
-import { getAccountBySocialId, getPerson } from '@hcengineering/server-contact'
-import { getDocTitle } from '@hcengineering/server-activity'
+import { getAccountBySocialId, getPerson } from '@hcengineering/server-contact-resources/utils'
+import { getDocTitle } from '@hcengineering/server-activity-resources/preview'
 import serverCore, { type TriggerControl } from '@hcengineering/server-core'
 import {
   type MarkupNode,

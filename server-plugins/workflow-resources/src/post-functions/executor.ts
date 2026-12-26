@@ -17,8 +17,8 @@ import core, { type Tx, TxProcessor, type TxUpdateDoc, type TxMixin, type TxCUD 
 import { type TriggerControl } from '@hcengineering/server-core'
 import { getResource } from '@hcengineering/platform'
 import { type Task } from '@hcengineering/task'
-import workflow from '@hcengineering/model-workflow'
-import serverWorkflow, { type PostFunctionImpl } from '@hcengineering/server-workflow'
+import workflow from '@hcengineering/workflow'
+import serverWorkflow, { type PostFunctionImpl } from '../types'
 import {
   type WorkflowPostFunction,
   type WorkflowTransition,

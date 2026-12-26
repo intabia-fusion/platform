@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,10 +14,29 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Mixin, Ref, SpaceType, SpaceTypeDescriptor, Type, Permission } from '@hcengineering/core'
+import type {
+  Class,
+  Client,
+  Doc,
+  Mixin,
+  Ref,
+  SpaceType,
+  SpaceTypeDescriptor,
+  Type,
+  Permission
+} from '@hcengineering/core'
 import type { Asset, IntlString, Plugin, Resource as PlatformResource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import type { Location, ResolvedLocation } from '@hcengineering/ui/src/types'
+import type { AnyComponent, Location, ResolvedLocation } from '@hcengineering/platform/ui'
+import type { ObjectSearchCategory, ObjectSearchFactory } from '@hcengineering/view/presentation'
+import type {
+  Action,
+  ActionCategory,
+  ViewAction,
+  ViewActionAvailabilityFunction,
+  Viewlet,
+  ViewletDescriptor
+} from '@hcengineering/view'
 import { Drive, File, FileVersion, Folder, Resource } from './types'
 
 export * from './types'
@@ -27,6 +47,78 @@ export * from './types'
 export const driveId = 'drive' as Plugin
 
 export const drivePlugin = plugin(driveId, {
+  actionImpl: {
+    CreateChildFolder: '' as ViewAction,
+    CreateRootFolder: '' as ViewAction,
+    EditDrive: '' as ViewAction,
+    DownloadFile: '' as ViewAction,
+    RenameFile: '' as ViewAction,
+    RenameFolder: '' as ViewAction,
+    RestoreFileVersion: '' as ViewAction
+  },
+  action: {
+    CreateChildFolder: '' as Ref<Action>,
+    CreateRootFolder: '' as Ref<Action>,
+    EditDrive: '' as Ref<Action>,
+    DownloadFile: '' as Ref<Action>,
+    DeleteFile: '' as Ref<Action>,
+    DeleteFolder: '' as Ref<Action>,
+    RenameFile: '' as Ref<Action>,
+    RenameFolder: '' as Ref<Action>,
+    DeleteFileVersion: '' as Ref<Action>,
+    RestoreFileVersion: '' as Ref<Action>
+  },
+  category: {
+    Drive: '' as Ref<ActionCategory>
+  },
+  viewlet: {
+    Grid: '' as Ref<ViewletDescriptor>,
+    DriveTable: '' as Ref<Viewlet>,
+    FileTable: '' as Ref<Viewlet>,
+    FileGrid: '' as Ref<Viewlet>
+  },
+  completion: {
+    FileQuery: '' as PlatformResource<ObjectSearchFactory>,
+    FileCategory: '' as Ref<ObjectSearchCategory>,
+    FolderQuery: '' as PlatformResource<ObjectSearchFactory>,
+    FolderCategory: '' as Ref<ObjectSearchCategory>
+  },
+  function: {
+    DriveLinkProvider: '' as PlatformResource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    FolderLinkProvider: '' as PlatformResource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    FileLinkProvider: '' as PlatformResource<(doc: Doc, props: Record<string, any>) => Promise<Location>>,
+    CanCreateFolder: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanUpdateFile: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanUpdateFolder: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanDeleteFile: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanDeleteFolder: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanRenameFile: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanRenameFolder: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanUpdateFileVersion: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    CanDeleteFileVersion: '' as PlatformResource<ViewActionAvailabilityFunction>,
+    FileTitleProvider: '' as PlatformResource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>,
+    FolderTitleProvider: '' as PlatformResource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>
+  },
+  component: {
+    GridView: '' as AnyComponent,
+    CreateDrive: '' as AnyComponent,
+    DriveSpaceHeader: '' as AnyComponent,
+    DriveSpacePresenter: '' as AnyComponent,
+    DrivePanel: '' as AnyComponent,
+    DrivePresenter: '' as AnyComponent,
+    EditFile: '' as AnyComponent,
+    EditFolder: '' as AnyComponent,
+    FilePanel: '' as AnyComponent,
+    FolderPanel: '' as AnyComponent,
+    FolderPresenter: '' as AnyComponent,
+    FolderRefPresenter: '' as AnyComponent,
+    FilePresenter: '' as AnyComponent,
+    FileVersionPresenter: '' as AnyComponent,
+    FileVersionVersionPresenter: '' as AnyComponent,
+    MoveResource: '' as AnyComponent,
+    ResourcePresenter: '' as AnyComponent,
+    ResourceSizePresenter: '' as AnyComponent
+  },
   class: {
     Drive: '' as Ref<Class<Drive>>,
     File: '' as Ref<Class<File>>,
@@ -76,7 +168,36 @@ export const drivePlugin = plugin(driveId, {
     UpdateFolderPermission: '' as IntlString,
     UpdateFolderPermissionDescription: '' as IntlString,
     RemoveFolderPermission: '' as IntlString,
-    RemoveFolderPermissionDescription: '' as IntlString
+    RemoveFolderPermissionDescription: '' as IntlString,
+    CreateDrive: '' as IntlString,
+    CreateFolder: '' as IntlString,
+    UploadFile: '' as IntlString,
+    Download: '' as IntlString,
+    Upload: '' as IntlString,
+    EditDrive: '' as IntlString,
+    Rename: '' as IntlString,
+    Root: '' as IntlString,
+    FileVersions: '' as IntlString,
+    EmptyFolder: '' as IntlString,
+    DropFilesHere: '' as IntlString,
+    DropFilesHint: '' as IntlString,
+    FoldersCount: '' as IntlString,
+    FilesCount: '' as IntlString,
+    FolderEmpty: '' as IntlString,
+    Grid: '' as IntlString,
+    Name: '' as IntlString,
+    Description: '' as IntlString,
+    Metadata: '' as IntlString,
+    ContentType: '' as IntlString,
+    Size: '' as IntlString,
+    LastModified: '' as IntlString,
+    Parent: '' as IntlString,
+    Path: '' as IntlString,
+    Drives: '' as IntlString,
+    Files: '' as IntlString,
+    Folders: '' as IntlString,
+    Version: '' as IntlString,
+    Restore: '' as IntlString
   },
   descriptor: {
     DriveType: '' as Ref<SpaceTypeDescriptor>

@@ -21,13 +21,14 @@ import notification, {
   NotificationType,
   TxNotificationType
 } from '@hcengineering/notification'
-import serverNotification, {
+import serverNotification from '@hcengineering/notification/server'
+import {
   CreateNotificationResult,
   type Receiver,
-  truncateMessage,
   Sender,
   TypeMatch
-} from '@hcengineering/server-notification'
+} from '@hcengineering/server-notification-resources/types'
+import { truncateMessage } from '@hcengineering/server-notification-resources/utils'
 import { getResource } from '@hcengineering/platform'
 import { markupToText } from '@hcengineering/text-core'
 

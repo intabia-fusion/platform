@@ -16,7 +16,7 @@
 import { Doc } from '@hcengineering/core'
 import type { NotificationType } from '@hcengineering/notification'
 import type { TrainingRequest } from '@hcengineering/training'
-import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification'
+import { Receiver, TypeMatchClient, TypeMatchFunc } from '@hcengineering/server-notification-resources/types'
 import training from '@hcengineering/training'
 import { DocUpdateMessage } from '@hcengineering/activity'
 

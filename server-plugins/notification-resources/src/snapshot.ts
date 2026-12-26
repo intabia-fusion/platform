@@ -26,7 +26,7 @@ import core, {
   type TxUpdateDoc
 } from '@hcengineering/core'
 import notification, { type DocNotifyContext } from '@hcengineering/notification'
-import { findPreviewsByDoc, hasPreview } from '@hcengineering/server-activity'
+import { findPreviewsByDoc, hasPreview } from '@hcengineering/server-activity-resources/preview'
 import { type TriggerControl } from '@hcengineering/server-core'
 
 type SnapshotContext = Pick<

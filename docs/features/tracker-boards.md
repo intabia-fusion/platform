@@ -8,9 +8,9 @@
 
 | Класс | Смысл | Файл |
 | --- | --- | --- |
-| `TBoard` | Доска: `title`, `projects`, `visibility` (`all`/`me`), `author`, `editors`, `filter`, `preventDuplicateColumnTitles` (запрет одинаковых названий колонок; нет поля или `false` — выключено), `warnOnClosedStatuses` (предупреждать также о завершенных и отмененных статусах без колонки; нет поля или `false` - выключено), `columns` (название, категория, статусы, WIP-лимит), `swimlanes` (последняя - все остальные), `swimLaneBy` (дорожки по полю: `assignee`, `priority`, `component`, `milestone`, `attachedTo`, `space`; перекрывает `swimlanes`, `null` - выключено), `quickFilters`, `colorRules`, `density`, `cardFields` (поля карточки, `CardField[]`; нет поля - все); условия - JSON `Filter[]`, как `FilteredView.filters`; правят автор и `editors` (`canEditBoard`) | `models/tracker/src/types.ts`, типы и чистая логика - `plugins/tracker/src/boards.ts` |
-| `TBoardPreference` | Закрепление доски за пользователем (`attachedTo` - доска), влияет только на сортировку | `models/tracker/src/types.ts` |
-| `TBoardNavigationPreference` | Личный список `boards`, независимый от доступа; одна запись пользователя с фиксированным `attachedTo` и идентификатором по account UUID | `models/tracker/src/types.ts` |
+| `TBoard` | Доска: `title`, `projects`, `visibility` (`all`/`me`), `author`, `editors`, `filter`, `preventDuplicateColumnTitles` (запрет одинаковых названий колонок; нет поля или `false` — выключено), `warnOnClosedStatuses` (предупреждать также о завершенных и отмененных статусах без колонки; нет поля или `false` - выключено), `columns` (название, категория, статусы, WIP-лимит), `swimlanes` (последняя - все остальные), `swimLaneBy` (дорожки по полю: `assignee`, `priority`, `component`, `milestone`, `attachedTo`, `space`; перекрывает `swimlanes`, `null` - выключено), `quickFilters`, `colorRules`, `density`, `cardFields` (поля карточки, `CardField[]`; нет поля - все); условия - JSON `Filter[]`, как `FilteredView.filters`; правят автор и `editors` (`canEditBoard`) | `plugins/tracker/src/model/types.ts`, типы и чистая логика - `plugins/tracker/src/boards.ts` |
+| `TBoardPreference` | Закрепление доски за пользователем (`attachedTo` - доска), влияет только на сортировку | `plugins/tracker/src/model/types.ts` |
+| `TBoardNavigationPreference` | Личный список `boards`, независимый от доступа; одна запись пользователя с фиксированным `attachedTo` и идентификатором по account UUID | `plugins/tracker/src/model/types.ts` |
 
 ## Фичи
 
@@ -115,7 +115,7 @@
 
 - Видимость через пространство (решение 2026-10-28, "PersonSpace"): общая доска в `core.space.Workspace`, личная в `contact.class.PersonSpace` автора. `SpaceSecurityMiddleware` исключает личную доску из чужих `findAll` и рассылки.
 - `boardSpace`/`updateBoard` (`plugins/tracker-resources/src/boards.ts`): `createBoard` выбирает пространство; смена видимости пишет вместе `space` и `visibility`. Только автор; личное пространство текущего пользователя - `getCurrentEmployeeSpace`.
-- `BoardMiddleware` (`server-plugins/tracker/src/boardMiddleware.ts`) работает после `WorkflowMiddleware`.
+- `BoardMiddleware` (`server-plugins/tracker-resources/src/middleware.ts`) работает после `WorkflowMiddleware`.
 
 | Операция | Проверка сервера |
 | --- | --- |
@@ -160,7 +160,7 @@
 - `plugins/tracker/src/boards.ts` - типы и чистая логика досок.
 - `plugins/tracker-resources/src/boards.ts` - контекст, создание, обновление и пространство доски.
 - `plugins/tracker-resources/src/components/boards/` - страница, мастер создания, настройки, фильтры и подсказки.
-- `server-plugins/tracker/src/boardMiddleware.ts` - проверка прав записи.
+- `server-plugins/tracker-resources/src/middleware.ts` - проверка прав записи.
 - `packages/kanban/src/components/Kanban.svelte`, `KanbanRow.svelte` - шаблоны, привязки props/stores и публичные мосты `select`/`check`/`scroll`. В обычном канбане статусные зоны находятся над прокруткой карточек и остаются доступны при прокрутке колонки.
 - `packages/kanban/src/kanbanController.ts` - состояние жеста, drop, ранги, клавиатурная навигация и настройки колонок. Отдельные Svelte stores публикуют только изменившиеся поля.
 - `packages/kanban/src/boardView.ts`, `board.ts` - колонки, доступность переходов, геометрия карточки, вставка и соседние ранги. Геометрия использует `clientY` относительно всей карточки, поэтому вложенный заголовок не меняет сторону вставки. Исходная область drag учитывает прокрутку исходных контейнеров до общего Scroller, даже после удаления исходной карточки из DOM.

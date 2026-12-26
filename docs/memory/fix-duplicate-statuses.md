@@ -2,7 +2,7 @@
 
 Область: [Tracker](../features/tracker.md)
 
-Client: `mergeStatuses(params)` (`plugins/task-resources/src/statusMergeApi.ts`) sends `domainRequest(statusMergeDomain, params)`, `getStatusUsage` in the same file sends `statusUsageDomain`; contract types in `plugins/task/src/statusMerge.ts`. Server: `TaskMiddleware.domainRequest` (`server-plugins/task/src/middleware.ts`), logic in `statusMergeOps.ts`.
+Client: `mergeStatuses(params)` (`plugins/task-resources/src/statusMergeApi.ts`) sends `domainRequest(statusMergeDomain, params)`, `getStatusUsage` in the same file sends `statusUsageDomain`; contract types in `plugins/task/src/statusMerge.ts`. Server: `TaskMiddleware.domainRequest` (`server-plugins/task-resources/src/middleware.ts`), logic in `statusMergeOps.ts`.
 
 - Role Maintainer or higher; only same-category statuses of one project type. `ok: false` means nothing was written.
 - The merge writes as the system account, below the middlewares that watch `tx`, so `TaskMiddleware` refuses the caller itself before it runs: `SessionData.readOnly` (token `readonly`, set in `ClientSession.includeSessionContext`; WorkspaceReadOnly), an API key without write access, with named operations only or limited to spaces, and `SessionData.seatReadOnly` (set by `SeatLimitsMiddleware.domainRequest`) - both Forbidden. `domainRequestRaw` does not reject read-only sessions: other domain requests are reads.

@@ -12,10 +12,7 @@ describe('LinkIdProvider', () => {
     const control = { hierarchy } as unknown as TriggerControl
     const { function: fns } = await resources()
 
-    const id = await (fns.LinkIdProvider as any)(
-      { _class: 'recruit:class:Applicant', number: 7 } as unknown as Doc,
-      control
-    )
+    const id = await fns.LinkIdProvider({ _class: 'recruit:class:Applicant', number: 7 } as unknown as Doc, control)
 
     expect(id).toBe('APP-7')
   })

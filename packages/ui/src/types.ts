@@ -15,28 +15,42 @@
 //
 import type { AccountRole, Blob, Permission, Ref, Timestamp, TypedSpace } from '@hcengineering/core'
 import type { Asset, IntlString, Resource } from '@hcengineering/platform'
-import { type ComponentType } from 'svelte'
+import type { AnyComponent, LabelAndProps, Location } from '@hcengineering/platform/ui'
+import { type ComponentType, type SvelteComponent } from 'svelte'
+
+export { posAlignment, isPopupPosAlignment } from '@hcengineering/platform/ui'
+export type {
+  Action,
+  AnyComponent,
+  ComponentExtensionId,
+  HorizontalAlignment,
+  LabelAndProps,
+  Location,
+  PopupAlignment,
+  PopupPosAlignment,
+  PopupPositionElement,
+  ResolvedLocation,
+  TooltipAlignment,
+  VerticalAlignment
+} from '@hcengineering/platform/ui'
+
+declare module '@hcengineering/platform/ui' {
+  interface ComponentRegistry {
+    component: ComponentType
+    element: HTMLElement
+    event: Event
+    rect: DOMRect
+  }
+  interface ComponentTypeRegistry<Props extends Record<string, any>, Methods extends object> {
+    instance: SvelteComponent<Props> & Methods
+    constructorType: ComponentType<SvelteComponent<Props> & Methods>
+  }
+}
 
 export interface BlankViewProps {
   icon: IconComponent
   header: IntlString
   label?: IntlString
-}
-
-/**
- * Describe a browser URI location parsed to path, query and fragment.
- */
-export interface Location {
-  path: string[] // A useful path value
-  query?: Record<string, string | null> // a value of query parameters, no duplication are supported
-  fragment?: string // a value of fragment
-}
-
-export interface ResolvedLocation {
-  loc: Location
-  defaultLocation: Location
-  /** Restore the underlying page and panel when the resolved panel is closed. */
-  returnToPreviousPanel?: boolean
 }
 
 /**
@@ -65,14 +79,6 @@ export function areLocationsEqual (loc1: Location, loc2: Location): boolean {
 
 export type AnySvelteComponent = ComponentType
 export type Component<C extends AnySvelteComponent> = Resource<C>
-export type AnyComponent = Resource<AnySvelteComponent>
-
-/**
- * @public
- *
- * Component extension points.
- */
-export type ComponentExtensionId = string & { __componentPointId: true }
 
 /**
  * Allow to pass component with some predefined properties.
@@ -84,34 +90,6 @@ export interface AnySvelteComponentWithProps {
 }
 
 export type IconComponent = Asset | AnySvelteComponent | ComponentType
-
-export interface Action {
-  id?: string
-  label: IntlString
-  labelParams?: Record<string, any>
-  icon?: IconComponent
-  iconProps?: Record<string, any>
-  action: (props: any, ev: Event) => Promise<void>
-  inline?: boolean
-  link?: string
-  // Shows a check mark: the action toggles a setting that is on
-  checked?: boolean
-  // Shows an arrow: the action opens another page
-  opensPage?: boolean
-
-  // Submenu component
-  component?: AnyComponent | AnySvelteComponent
-  props?: Record<string, any>
-  isSubmenuRightClicking?: boolean
-  // Called with submenu popup close/update result for components which do not apply changes themselves
-  onSubmenuResult?: (result: any) => void | Promise<void>
-
-  inlineComponent?: AnyComponent | AnySvelteComponent
-  inlineComponentProps?: Record<string, any>
-
-  group?: string
-  order?: number
-}
 
 export interface IPopupItem {
   _id?: number
@@ -227,51 +205,6 @@ export interface ButtonItem {
   showTooltip?: LabelAndProps
 }
 
-export interface PopupPositionElement {
-  getBoundingClientRect: () => DOMRect
-  position?: {
-    v: VerticalAlignment
-    h: HorizontalAlignment
-  }
-  kind?: 'submenu'
-}
-
-export const posAlignment = [
-  'right',
-  'top',
-  'float',
-  'logo',
-  'logo-mini',
-  'logo-portrait',
-  'account',
-  'account-portrait',
-  'account-mobile',
-  'notify',
-  'notify-mobile',
-  'full',
-  'content',
-  'middle',
-  'help-center',
-  'centered',
-  'center',
-  'status',
-  'movable',
-  'full-centered'
-] as const
-
-export type PopupPosAlignment = (typeof posAlignment)[number]
-
-export function isPopupPosAlignment (x: any): x is PopupPosAlignment {
-  return typeof x === 'string' && posAlignment.includes(x as PopupPosAlignment)
-}
-
-export type PopupAlignment = PopupPosAlignment | PopupPositionElement | null
-
-// 'bottom-end': below the target, right edges aligned
-export type TooltipAlignment = 'top' | 'bottom' | 'bottom-end' | 'left' | 'right'
-export type VerticalAlignment = 'top' | 'bottom'
-export type HorizontalAlignment = 'left' | 'right'
-
 // Be aware to update front getResizeID() to properly store resized images.
 export type IconSize =
   | 'inline'
@@ -317,23 +250,6 @@ export function getIconSize2x (size: IconSize): IconSize {
 export interface DateOrShift {
   date?: number
   shift?: number
-}
-
-export interface LabelAndProps {
-  type?: 'tooltip'
-  label?: IntlString
-  element?: HTMLElement
-  direction?: TooltipAlignment
-  component?: AnySvelteComponent | AnyComponent
-  props?: any
-  anchor?: HTMLElement
-  onUpdate?: (result: any) => void
-  kind?: 'tooltip' | 'submenu' | 'popup'
-  keys?: string[]
-  timeout?: number
-  style?: 'default' | 'modern'
-  noArrow?: boolean
-  textAlign?: 'left' | 'center' | 'right'
 }
 
 /** A tooltip that carries a label, so it can also name the element it is attached to. */

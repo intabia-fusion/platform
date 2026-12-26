@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,7 +16,7 @@
 
 import type { IntlString, Plugin } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { type AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 export * from './types'
 
@@ -52,6 +53,12 @@ export default plugin(diffviewId, {
     Highlight: '' as AnyComponent
   },
   string: {
+    ShowDiff: '' as IntlString,
+    LargeDiffsAreHidden: '' as IntlString,
+    NoChanges: '' as IntlString,
+    FileIsTooLarge: '' as IntlString,
+    FileWasRenamed: '' as IntlString,
+    FileWasDeleted: '' as IntlString,
     ViewMode: '' as IntlString,
     Unified: '' as IntlString,
     Split: '' as IntlString,

@@ -1,5 +1,6 @@
 //
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,5 +15,6 @@
 //
 
 export * from './dsl'
+export { Model as Type } from './dsl'
 export * from './migration'
 export * from './utils'

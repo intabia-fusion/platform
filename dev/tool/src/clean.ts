@@ -61,9 +61,9 @@ import core, {
   platformNow,
   platformNowDiff
 } from '@hcengineering/core'
-import activity, { DOMAIN_ACTIVITY } from '@hcengineering/model-activity'
-import { DOMAIN_SPACE } from '@hcengineering/model-core'
-import recruitModel, { defaultApplicantStatuses } from '@hcengineering/model-recruit'
+import activity, { DOMAIN_ACTIVITY } from '@hcengineering/activity/model'
+import { DOMAIN_SPACE } from '@hcengineering/core'
+import recruitModel, { defaultApplicantStatuses } from '@hcengineering/recruit/model'
 import recruit, { type Applicant, type Vacancy } from '@hcengineering/recruit'
 import { getTransactorEndpoint } from '@hcengineering/server-client'
 import { type StorageAdapter } from '@hcengineering/server-core'

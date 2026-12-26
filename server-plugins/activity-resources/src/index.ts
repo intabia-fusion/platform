@@ -26,7 +26,7 @@ import core, {
   type TxUpdateDoc
 } from '@hcengineering/core'
 import type { TriggerControl } from '@hcengineering/server-core'
-import { findPreviewsByDoc, hasPreview } from '@hcengineering/server-activity'
+import { findPreviewsByDoc, hasPreview } from './preview-utils'
 
 import { ReferenceTrigger } from './references'
 import { FieldsIconPresenter, OnDocCreated, OnDocPreviewMoved, OnDocUpdated } from './preview'

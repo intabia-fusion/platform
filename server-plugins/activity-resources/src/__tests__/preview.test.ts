@@ -27,15 +27,15 @@ import core, {
   TxFactory,
   toFindResult
 } from '@hcengineering/core'
-import { getIconPresenter, getPropsPresenter } from '@hcengineering/server-activity'
+import { getIconPresenter, getPropsPresenter } from '../preview-utils'
 import { type TriggerControl } from '@hcengineering/server-core'
 
 import plugin from '../index'
 import { FieldsIconPresenter, OnDocCreated, OnDocPreviewMoved, OnDocUpdated } from '../preview'
 
 // What a preview shows is server-activity's to compute (tested there); here it comes from the document.
-jest.mock('@hcengineering/server-activity', () => {
-  const actual = jest.requireActual('@hcengineering/server-activity')
+jest.mock('../preview-utils', () => {
+  const actual = jest.requireActual('../preview-utils')
   return {
     ...actual,
     hasPreview: jest.fn((_control: unknown, _class: string) =>

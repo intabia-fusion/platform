@@ -8,41 +8,41 @@
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| models/contact | models/contact/src | модель Contact/Person/Organization/Employee/Channel/SocialIdentity, статический билд-модель |
-| models/server-contact | models/server-contact/src | регистрация серверных триггеров/презентеров contact в билд-модели |
+| @hcengineering/contact/model | plugins/contact/src/model.ts, models/all/src/contact.ts | классы Contact и регистрация модели |
+| `@hcengineering/contact/server-model` | plugins/contact/src/server-model.ts | регистрация серверных триггеров/презентеров contact в билд-модели |
 | plugins/contact | plugins/contact/src | типы, утилиты (ensureEmployee, поиск, аватары), клиентский кэш персон |
 | plugins/contact-resources | plugins/contact-resources/src | Svelte-компоненты, фильтры, resolvers, сторы (employeeByIdStore и т.п.) |
-| plugins/contact-assets | plugins/contact-assets/lang | переводы UI contact (12 языков) |
-| server-plugins/contact | server-plugins/contact/src | id триггеров/функций (декларации) + серверные утилиты (getPerson, getAccountBySocialId...) |
-| server-plugins/contact-resources | server-plugins/contact-resources/src | реализация триггеров (OnEmployeeCreate, OnPersonCreate, OnContactDelete...) |
-| models/lead | models/lead/src | модель Funnel/Lead/Customer, стадии воронки |
-| models/server-lead | models/server-lead/src | регистрация серверных презентеров lead |
+| plugins/contact | plugins/contact/lang | переводы UI contact (12 языков) |
+| `@hcengineering/contact/server` | plugins/contact/src/server.ts | id триггеров/функций (декларации) |
+| server-plugins/contact-resources | server-plugins/contact-resources/src | реализация триггеров (OnEmployeeCreate, OnPersonCreate, OnContactDelete...), серверные утилиты (`utils.ts`) и миграции |
+| @hcengineering/lead/model | plugins/lead/src/model.ts | модель Funnel/Lead/Customer, стадии воронки |
+| `@hcengineering/lead/server-model` | plugins/lead/src/server-model.ts | регистрация серверных презентеров lead |
 | plugins/lead | plugins/lead/src | типы Funnel/Lead/Customer |
 | plugins/lead-resources | plugins/lead-resources/src | UI воронки (Kanban/List/Table, создание лида) |
-| plugins/lead-assets | plugins/lead-assets/lang | переводы UI lead (12 языков) |
-| server-plugins/lead | server-plugins/lead/src | id серверных presenter-функций |
+| plugins/lead | plugins/lead/lang | переводы UI lead (12 языков) |
+| `@hcengineering/lead/server` | plugins/lead/src/server.ts | id серверных presenter-функций |
 | server-plugins/lead-resources | server-plugins/lead-resources/src | реализация presenter-функций (URL/идентификатор лида) |
 
 ## Модель данных
 
 | Класс | Смысл | Файл |
 | --- | --- | --- |
-| `TContact` | база: `name` (FullText), скрытые `avatarType`/`avatar`/`avatarProps`, коллекции `channels`/`attachments`/`comments`, `city` (FullText) | `models/contact/src/index.ts` |
-| `TChannel` (AttachedDoc) | канал связи: `provider`, `value` (FullText), `items`, `lastMessage` | `models/contact/src/index.ts` |
-| `TSocialIdentity` (AttachedDoc к Person) | подтверждённая идентичность: `key`/`type`/`value`(FullText)/`verifiedOn`/`isDeleted`; `_id` совпадает с `PersonId` | `models/contact/src/index.ts` |
-| `TPerson extends TContact` | `personUuid` (связь с глобальным аккаунтом), `birthday`, `socialIds`, `profile` (карточка UserProfile) | `models/contact/src/index.ts` |
-| `TMember` (AttachedDoc) | привязка произвольного `Contact` к организации | `models/contact/src/index.ts` |
-| `TOrganization extends TContact` | `description` (Markup), `members` | `models/contact/src/index.ts` |
-| `TStatus` (AttachedDoc к Employee) | статус сотрудника: `name`, `dueDate` | `models/contact/src/index.ts` |
-| `TEmployee` (миксин на Person) | `active`, `role: USER \| GUEST`, `statuses`, `position`, `timezone` | `models/contact/src/index.ts` |
-| `TPersonSpace` | личное пространство: `person` + `account` (AccountUuid) | `models/contact/src/index.ts` |
-| `TTranslation` (Preference на Employee) | настройки автоперевода: `enabled`, `translateTo`, `dontTranslate` | `models/contact/src/index.ts` |
-| `TRecentlyUsedPersonsPreference` | недавно использованные назначаемые (`assignees`) | `models/contact/src/index.ts` |
-| `TFunnel extends TProject` | воронка: `fullDescription` (FullText) | `models/lead/src/types.ts` |
-| `TLead extends TTask` | `attachedTo: Ref<Customer>` (ReadOnly), `startDate`, `title` (FullText), `assignee`, `status`, `space: Ref<Funnel>` | `models/lead/src/types.ts` |
-| `TCustomer` (миксин на Contact) | `leads`, `customerDescription`, `website`, `industry`, `labels` | `models/lead/src/types.ts` |
+| `TContact` | база: `name` (FullText), скрытые `avatarType`/`avatar`/`avatarProps`, коллекции `channels`/`attachments`/`comments`, `city` (FullText) | `plugins/contact/src/model.ts` |
+| `TChannel` (AttachedDoc) | канал связи: `provider`, `value` (FullText), `items`, `lastMessage` | `plugins/contact/src/model.ts` |
+| `TSocialIdentity` (AttachedDoc к Person) | подтверждённая идентичность: `key`/`type`/`value`(FullText)/`verifiedOn`/`isDeleted`; `_id` совпадает с `PersonId` | `plugins/contact/src/model.ts` |
+| `Person` (наследует `Contact`) | `personUuid` (связь с глобальным аккаунтом), `birthday`, `socialIds`, `profile` (карточка UserProfile) | `plugins/contact/src/model.ts` |
+| `TMember` (AttachedDoc) | привязка произвольного `Contact` к организации | `plugins/contact/src/model.ts` |
+| `Organization` (наследует `Contact`) | `description` (Markup), `members` | `plugins/contact/src/model.ts` |
+| `TStatus` (AttachedDoc к Employee) | статус сотрудника: `name`, `dueDate` | `plugins/contact/src/model.ts` |
+| `TEmployee` (миксин на Person) | `active`, `role: USER \| GUEST`, `statuses`, `position`, `timezone` | `plugins/contact/src/model.ts` |
+| `TPersonSpace` | личное пространство: `person` + `account` (AccountUuid) | `plugins/contact/src/model.ts` |
+| `TTranslation` (Preference на Employee) | настройки автоперевода: `enabled`, `translateTo`, `dontTranslate` | `plugins/contact/src/model.ts` |
+| `TRecentlyUsedPersonsPreference` | недавно использованные назначаемые (`assignees`) | `plugins/contact/src/model.ts` |
+| `TFunnel extends TProject` | воронка: `fullDescription` (FullText) | `plugins/lead/src/model/types.ts` |
+| `TLead extends TTask` | `attachedTo: Ref<Customer>` (ReadOnly), `startDate`, `title` (FullText), `assignee`, `status`, `space: Ref<Funnel>` | `plugins/lead/src/model/types.ts` |
+| `TCustomer` (миксин на Contact) | `leads`, `customerDescription`, `website`, `industry`, `labels` | `plugins/lead/src/model/types.ts` |
 
-Каналы связи (провайдеры): Phone, LinkedIn, Twitter, GitHub, Facebook, Homepage, Whatsapp, Profile, Viber - `models/contact/src/index.ts`. Провайдеры соц-идентичностей (используются для входа): Email, Huly, Phone, Google, GitHub, Telegram - `models/contact/src/index.ts`.
+Каналы связи (провайдеры): Phone, LinkedIn, Twitter, GitHub, Facebook, Homepage, Whatsapp, Profile, Viber - `models/all/src/contact.ts`. Провайдеры соц-идентичностей (используются для входа): Email, Huly, Phone, Google, GitHub, Telegram - `models/all/src/contact.ts`.
 
 ## Как работает
 
@@ -50,20 +50,20 @@
 2. **Создание Person -> карточка UserProfile.** `TxCreateDoc(Person)` триггерит `OnPersonCreate`, `server-plugins/contact-resources/src/index.ts`: создаётся `card.class.UserProfile` и `Person.profile` проставляется на неё.
 3. **Удаление контакта.** `TxRemoveDoc(Contact)` -> `OnContactDelete`, `server-plugins/contact-resources/src/index.ts`, удаляет связанные `Member`-записи в организациях.
 4. **Обновление канала -> подписка на уведомления.** `TxUpdateDoc(Channel, $inc.items)` -> `OnChannelUpdate`, `server-plugins/contact-resources/src/index.ts`, создаёт `Collaborator` для отправившего аккаунта.
-5. **Мерж дублирующихся персон.** Действие `contact.action.MergePersons`, `models/contact/src/index.ts`, открывает `plugins/contact-resources/src/components/MergePersons.svelte`; `merge()` переносит выбранные поля/каналы/соц-идентичности/миксины на `targetPerson`, `updateAllRefs` переписывает ссылки на исходную персону во всех классах, `accountClient.mergeSpecifiedPersons` мержит персоны на уровне глобального account-сервиса, после чего `sourcePerson` удаляется.
-6. **Lead в воронке.** Создание `Lead` (`CreateLead`) привязывает его к `Customer`-миксину на контакте и к `Funnel` (`space`); статус берётся из `defaultLeadStatuses`, `models/lead/src/spaceType.ts` (Backlog -> Incoming -> Negotiation -> OfferPreparing -> MakeADecision -> ContractConclusion -> Won/Lost). Табличное/канбан/списочное представления - `models/lead/src/index.ts` (см. ниже).
+5. **Мерж дублирующихся персон.** Действие `contact.action.MergePersons`, `models/all/src/contact.ts`, открывает `plugins/contact-resources/src/components/MergePersons.svelte`; `merge()` переносит выбранные поля/каналы/соц-идентичности/миксины на `targetPerson`, `updateAllRefs` переписывает ссылки на исходную персону во всех классах, `accountClient.mergeSpecifiedPersons` мержит персоны на уровне глобального account-сервиса, после чего `sourcePerson` удаляется.
+6. **Lead в воронке.** Создание `Lead` (`CreateLead`) привязывает его к `Customer`-миксину на контакте и к `Funnel` (`space`); статус берётся из `defaultLeadStatuses`, `plugins/lead/src/model/spaceType.ts` (Backlog -> Incoming -> Negotiation -> OfferPreparing -> MakeADecision -> ContractConclusion -> Won/Lost). Табличное/канбан/списочное представления - `plugins/lead/src/model.ts` (см. ниже).
 
 ## Фичи
 
 ### Contact
 
-- **Навигация и создание контактов (Сотрудники/Гости/Люди/Компании).** Приложение «Контакты» делит навигатор на спецразделы: Сотрудники (`role != GUEST`), Гости (`role = GUEST`), Люди (`Person` без миксина `Employee`, видимость - `PersonsSpecialVisibleIf`), Компании (видимость - `CompaniesSpecialVisibleIf`); создание гостя/персоны/компании - отдельные диалоги (создание сотрудника и его seat-лимиты - см. ниже). - `contact.app.Contacts`, `models/contact/src/index.ts:435-530`; `CreateGuest.svelte`/`CreatePerson.svelte`/`CreateOrganization.svelte`, `plugins/contact-resources/src/components/`.
+- **Навигация и создание контактов (Сотрудники/Гости/Люди/Компании).** Приложение «Контакты» делит навигатор на спецразделы: Сотрудники (`role != GUEST`), Гости (`role = GUEST`), Люди (`Person` без миксина `Employee`, видимость - `PersonsSpecialVisibleIf`), Компании (видимость - `CompaniesSpecialVisibleIf`); создание гостя/персоны/компании - отдельные диалоги (создание сотрудника и его seat-лимиты - см. ниже). - `contact.app.Contacts`, `models/all/src/contact.ts`; `CreateGuest.svelte`/`CreatePerson.svelte`/`CreateOrganization.svelte`, `plugins/contact-resources/src/components/`.
 - **Race-safe создание Person/Employee при логине.** `ensureEmployeeForPerson` параллелит поиск персоны/соц-идентичностей в один round-trip и использует `TxApplyIf`, чтобы конкурентные вызовы не создавали дубликаты Person/SocialIdentity/Employee. - `ensureEmployeeForPerson`, `plugins/contact/src/utils.ts`.
 - **Клиентский кэш персон.** Синхронные геттеры персон/соц-идентичностей по `PersonId`/`Ref<Person>` с подгрузкой в фоне. - `ContactCache`, `plugins/contact/src/cache.ts`; обёртки `plugins/contact/src/utils.ts`.
 - **Мерж дублирующихся персон.** См. сценарий 5. - `MergePersons.svelte`, `plugins/contact-resources/src/components/MergePersons.svelte`.
-- **Фильтры по каналам связи.** "Есть в", "Нет в", "Есть сообщения", "Есть новые сообщения" - фильтрация контактов по факту/новизне переписки в канале. - `filterChannelHasMessagesResult`, `filterChannelHasNewMessagesResult`, `plugins/contact-resources/src/utils.ts` (регистрация - `models/contact/src/index.ts`).
+- **Фильтры по каналам связи.** "Есть в", "Нет в", "Есть сообщения", "Есть новые сообщения" - фильтрация контактов по факту/новизне переписки в канале. - `filterChannelHasMessagesResult`, `filterChannelHasNewMessagesResult`, `plugins/contact-resources/src/utils.ts` (регистрация - `models/all/src/contact.ts`).
 - **Личное пространство (PersonSpace).** Создаётся автоматически при первой активации `Employee`. - `createPersonSpace`, `server-plugins/contact-resources/src/index.ts`.
-- **Автоперевод сообщений.** Настройка per-employee: включение, целевой язык, список исключённых языков. - `TTranslation`, `models/contact/src/index.ts`; UI-стор `plugins/contact-resources/src/translation.ts`.
+- **Автоперевод сообщений.** Настройка per-employee: включение, целевой язык, список исключённых языков. - `TTranslation`, `plugins/contact/src/model.ts`; UI-стор `plugins/contact-resources/src/translation.ts`.
 - **Автосинхронизация таймзоны браузера.** При смене таймзоны устройства обновляет `Employee.timezone`; пишет только если сменилась таймзона именно этого устройства (иначе несколько сессий в разных зонах бесконечно перетирали друг друга, FUSIO-1344). - `syncMyEmployeeTimezone`, `plugins/contact-resources/src/timezone.ts`.
 - **Скрытие отдельных каналов по региону.** Флагом `hide-ru-banned-channels` из UI-списка провайдеров убираются LinkedIn/Twitter/Facebook/Viber/Whatsapp. - `BANNED_CHANNEL_PROVIDERS`, `plugins/contact-resources/src/utils.ts`.
 - **Правка чужих сотрудников.** User ниже Maintainer не может менять Person другого сотрудника, вешать миксин Employee на чужую персону и создавать/менять/переносить Channel, чей родитель - чужой сотрудник (родитель берётся из сохранённого канала, не из tx). Свой Person, не-сотрудники, Maintainer и Owner без ограничений; UI показывает такие поля только для чтения по тому же правилу. - `processUserTx`, `isForbiddenUserContactTx`, `foundations/server/packages/middleware/src/guestPermissions.ts`; `canEditPersonContactDetails`, `plugins/contact-resources/src/utils.ts`.
@@ -71,16 +71,16 @@
 
 ### Lead
 
-- **Приложение «Сделки» (бета) с персональным разделом «Мои сделки».** Lead - отдельное приложение воркбенча (в названии - пометка «бета»); спецразделы навигации: «Мои сделки» (личный фильтр assigned/created/subscribed у текущего пользователя), «Заказчики» (Customer), «Воронки» (Funnel). - `lead.app.Lead`, `models/lead/src/index.ts:79-144`.
-- **Воронка с 8 стадиями по умолчанию.** Backlog, Incoming, Negotiation, Offer preparing, Make a decision, Contract conclusion, Won, Lost. - `defaultLeadStatuses`, `models/lead/src/spaceType.ts`.
-- **Lead как задача, привязанная к Customer.** `TLead extends TTask`, `attachedTo: Ref<Customer>` read-only после создания. - `models/lead/src/types.ts`.
-- **Customer - миксин на любом Contact.** Любую персону/организацию можно пометить `Customer` (website/industry/labels/leads). - `models/lead/src/types.ts`.
-- **Представления воронки.** Table/List/Kanban/Dashboard для Lead, Table для Funnel/Customer. - `lead.viewlet.TableFunnel` (`models/lead/src/index.ts`), `TableCustomer`, `TableLead`, `ListLead`, `KanbanLead`, `DashboardLead`.
-- **Запрет создания новой воронки.** Право `ForbidCreateFunnel` на `Funnel`. - `models/lead/src/permissions.ts`.
+- **Приложение «Сделки» (бета) с персональным разделом «Мои сделки».** Lead - отдельное приложение воркбенча (в названии - пометка «бета»); спецразделы навигации: «Мои сделки» (личный фильтр assigned/created/subscribed у текущего пользователя), «Заказчики» (Customer), «Воронки» (Funnel). - `lead.app.Lead`, `plugins/lead/src/model.ts`.
+- **Воронка с 8 стадиями по умолчанию.** Backlog, Incoming, Negotiation, Offer preparing, Make a decision, Contract conclusion, Won, Lost. - `defaultLeadStatuses`, `plugins/lead/src/model/spaceType.ts`.
+- **Lead как задача, привязанная к Customer.** `TLead extends TTask`, `attachedTo: Ref<Customer>` read-only после создания. - `plugins/lead/src/model/types.ts`.
+- **Customer - миксин на любом Contact.** Любую персону/организацию можно пометить `Customer` (website/industry/labels/leads). - `plugins/lead/src/model/types.ts`.
+- **Представления воронки.** Table/List/Kanban/Dashboard для Lead, Table для Funnel/Customer. - `lead.viewlet.TableFunnel` (`plugins/lead/src/model.ts`), `TableCustomer`, `TableLead`, `ListLead`, `KanbanLead`, `DashboardLead`.
+- **Запрет создания новой воронки.** Право `ForbidCreateFunnel` на `Funnel`. - `plugins/lead/src/model/permissions.ts`.
 
 ### Прочее
 
-- Fulltext-поиск в фильтрах контакта/атрибутов (`fullTextSummary: true`). - `models/contact/src/index.ts`.
+- Fulltext-поиск в фильтрах контакта/атрибутов (`fullTextSummary: true`). - `models/all/src/contact.ts`.
 - Presenter соц-идентичности. - `SocialIdentityPresenter.svelte`.
 - Скрытие запрещённых каналов связи по региону (`hide-ru-banned-channels`, FUSIO-927) - см. выше.
 - Race-safe `ensureEmployeeForPerson` + автосинхронизация таймзоны - PR "Parallelize login handshake queries" (#462) и "Stability fixes" (#444), FUSIO-1344.
@@ -109,22 +109,22 @@
 
 ## Куда смотреть, если нужно...
 
-- добавить канал связи (мессенджер и т.п.) -> `contact.channelProvider.*`, `models/contact/src/index.ts` + переводы в `plugins/contact-assets/lang`
-- добавить провайдера входа по соц-идентичности -> `contact.socialIdentityProvider.*`, `models/contact/src/index.ts`
+- добавить канал связи (мессенджер и т.п.) -> `contact.channelProvider.*`, `models/all/src/contact.ts` + переводы в `plugins/contact/lang`
+- добавить провайдера входа по соц-идентичности -> `contact.socialIdentityProvider.*`, `models/all/src/contact.ts`
 - изменить логику создания Person/Employee при логине -> `ensureEmployeeForPerson`, `plugins/contact/src/utils.ts`
 - изменить, что происходит при активации сотрудника (автовступление в пространства, PersonSpace) -> `OnEmployeeCreate`, `server-plugins/contact-resources/src/index.ts`
 - изменить логику мержа персон -> `MergePersons.svelte`, `plugins/contact-resources/src/components/MergePersons.svelte`
 - скрыть/показать канал связи по региону -> `BANNED_CHANNEL_PROVIDERS`, `plugins/contact-resources/src/utils.ts`
-- добавить/изменить стадию воронки Lead -> `defaultLeadStatuses`, `models/lead/src/spaceType.ts`
-- изменить колонки таблицы/канбана лидов -> viewlet'ы в `models/lead/src/index.ts`
-- изменить право доступа к разделу Lead -> `models/lead/src/permissions.ts`
+- добавить/изменить стадию воронки Lead -> `defaultLeadStatuses`, `plugins/lead/src/model/spaceType.ts`
+- изменить колонки таблицы/канбана лидов -> viewlet'ы в `plugins/lead/src/model.ts`
+- изменить право доступа к разделу Lead -> `plugins/lead/src/model/permissions.ts`
 - изменить формат отображения имени (Фамилия Имя / Имя Фамилия) -> `formatName`, `plugins/contact/src/utils.ts`, метаданные `contact.metadata.LastNameFirst`
 - изменить seat-лимиты при создании сотрудника -> `plugins/contact-resources/src/components/CreateEmployee.svelte`
 
 ## Настройки и конфигурация
 
 - `DISABLED_FEATURES=lead` - отключает приложение Lead целиком (`docs/disableFeatures.md`).
-- `DISABLED_FEATURES=auto-translate` - отключает настройку автоперевода (`setting.class.SettingsCategory` с `feature: 'auto-translate'`, `models/contact/src/index.ts`).
+- `DISABLED_FEATURES=auto-translate` - отключает настройку автоперевода (`setting.class.SettingsCategory` с `feature: 'auto-translate'`, `models/all/src/contact.ts`).
 - `DISABLED_FEATURES=hide-ru-banned-channels` - скрывает часть провайдеров каналов в UI (`plugins/contact-resources/src/utils.ts`).
 - Seat-лимиты воркспейса (`planLimits.usersLimit`) ограничивают создание Employee - источник лимитов описан в `docs/memory/billing-limits-enforcement.md`.
 

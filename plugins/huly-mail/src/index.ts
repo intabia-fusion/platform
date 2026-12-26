@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,9 +15,9 @@
 //
 
 import type { Ref, IntegrationKind } from '@hcengineering/core'
-import { type Plugin, plugin } from '@hcengineering/platform'
+import { type IntlString, type Plugin, plugin } from '@hcengineering/platform'
 import type { Handler, IntegrationType } from '@hcengineering/setting'
-import type { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 /**
  * @public
@@ -41,5 +42,20 @@ export default plugin(hulyMailId, {
   handler: {
     DisconnectHandler: '' as Handler,
     DisconnectAllHandler: '' as Handler
+  },
+  string: {
+    Connect: '' as IntlString,
+    ConnectHulyMail: '' as IntlString,
+    Email: '' as IntlString,
+    FailedToConnect: '' as IntlString,
+    Configure: '' as IntlString,
+    ChannelSpace: '' as IntlString,
+    PersonSpaceInfo: '' as IntlString,
+    SharedSpaceInfo: '' as IntlString,
+    Mailbox: '' as IntlString,
+    MailboxesNotConfigured: '' as IntlString,
+    ConfigureMailBoxes: '' as IntlString,
+    IntegrationLabel: '' as IntlString,
+    IntegrationDescription: '' as IntlString
   }
 })

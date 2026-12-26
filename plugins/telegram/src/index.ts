@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,14 +14,17 @@
 // limitations under the License.
 //
 
-import { ChannelItem } from '@hcengineering/contact'
-import { AttachedDoc, Class, Doc, IntegrationKind, Ref, Timestamp } from '@hcengineering/core'
-import { MessageNotificationType, NotificationProvider } from '@hcengineering/notification'
-import type { Asset, IntlString, Metadata, Plugin } from '@hcengineering/platform'
+import type { DocUpdateMessageViewlet } from '@hcengineering/activity'
+import { Class, Doc, IntegrationKind, Ref, Timestamp } from '@hcengineering/core'
+import { MessageNotificationType, NotificationProvider, type NotificationGroup } from '@hcengineering/notification'
+import type { Asset, IntlString, Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
 import type { Handler, IntegrationType } from '@hcengineering/setting'
-import { TemplateField } from '@hcengineering/templates'
-import type { AnyComponent } from '@hcengineering/ui'
+import { TemplateField, type TemplateFieldFunc } from '@hcengineering/templates'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { TelegramMessage, NewTelegramMessage, SharedTelegramMessages } from './model'
+
+export type { TelegramMessage, NewTelegramMessage, SharedTelegramMessages } from './model'
 
 /**
  * @public
@@ -28,18 +32,6 @@ import type { AnyComponent } from '@hcengineering/ui'
 export interface BaseTelegramMessage extends Doc {
   content: string
   attachments?: number
-}
-
-/**
- * @public
- */
-export interface TelegramMessage extends BaseTelegramMessage, ChannelItem {}
-
-/**
- * @public
- */
-export interface NewTelegramMessage extends BaseTelegramMessage, AttachedDoc {
-  status: 'new' | 'sent'
 }
 
 /**
@@ -54,13 +46,6 @@ export interface SharedTelegramMessage extends BaseTelegramMessage {
 /**
  * @public
  */
-export interface SharedTelegramMessages extends AttachedDoc {
-  messages: SharedTelegramMessage[]
-}
-
-/**
- * @public
- */
 export const telegramIntegrationKind = 'hulygram' as IntegrationKind
 
 /**
@@ -69,6 +54,14 @@ export const telegramIntegrationKind = 'hulygram' as IntegrationKind
 export const telegramId = 'telegram' as Plugin
 
 export default plugin(telegramId, {
+  activity: {
+    TelegramMessageCreated: '' as AnyComponent
+  },
+  function: {
+    GetCurrentEmployeeTG: '' as Resource<TemplateFieldFunc>,
+    GetIntegrationOwnerTG: '' as Resource<TemplateFieldFunc>,
+    IsTelegramNotificationsAvailable: '' as Resource<() => boolean>
+  },
   component: {
     Chat: '' as AnyComponent,
     Connect: '' as AnyComponent,
@@ -76,7 +69,10 @@ export default plugin(telegramId, {
     Configure: '' as AnyComponent,
     IconTelegram: '' as AnyComponent,
     SharedMessages: '' as AnyComponent,
-    StateComponent: '' as AnyComponent
+    StateComponent: '' as AnyComponent,
+    MessagePresenter: '' as AnyComponent,
+    NotificationProviderPresenter: '' as AnyComponent,
+    TelegramIntegrationDescription: '' as AnyComponent
   },
   integrationType: {
     Telegram: '' as Ref<IntegrationType>
@@ -86,7 +82,10 @@ export default plugin(telegramId, {
     DisconnectAllHandler: '' as Handler
   },
   ids: {
-    NewMessageNotification: '' as Ref<MessageNotificationType>
+    NewMessageNotification: '' as Ref<MessageNotificationType>,
+    NotificationGroup: '' as Ref<NotificationGroup>,
+    TelegramMessageSharedActivityViewlet: '' as Ref<DocUpdateMessageViewlet>,
+    TelegramMessageCreatedActivityViewlet: '' as Ref<DocUpdateMessageViewlet>
   },
   class: {
     Message: '' as Ref<Class<TelegramMessage>>,
@@ -130,7 +129,86 @@ export default plugin(telegramId, {
     TelegramIntegrationDesc: '' as IntlString,
     TelegramIntegrationDesc2: '' as IntlString,
     ToSetupNotification: '' as IntlString,
-    TelegramNotificationPath: '' as IntlString
+    TelegramNotificationPath: '' as IntlString,
+    Loading: '' as IntlString,
+    IntegrationConnected: '' as IntlString,
+
+    Disconnect: '' as IntlString,
+    Next: '' as IntlString,
+    Back: '' as IntlString,
+    Connect: '' as IntlString,
+    Connecting: '' as IntlString,
+    ConnectFull: '' as IntlString,
+    Password: '' as IntlString,
+    Phone: '' as IntlString,
+    PhonePlaceholder: '' as IntlString,
+    PhoneDescr: '' as IntlString,
+    PasswordDescr: '' as IntlString,
+    CodeDescr: '' as IntlString,
+    Cancel: '' as IntlString,
+    Share: '' as IntlString,
+    PublishSelected: '' as IntlString,
+    MessagesSelected: '' as IntlString,
+    ConnectBotInfoStart: '' as IntlString,
+    ConnectBotInfoEnd: '' as IntlString,
+    ConnectBotError: '' as IntlString,
+    TestConnection: '' as IntlString,
+    Connected: '' as IntlString,
+    Public: '' as IntlString,
+    Private: '' as IntlString,
+    TotalChannels: '' as IntlString,
+    SyncedChannels: '' as IntlString,
+    SyncEnabled: '' as IntlString,
+    SyncDisabled: '' as IntlString,
+    SelectAll: '' as IntlString,
+    Selected: '' as IntlString,
+    EnableSync: '' as IntlString,
+    DisableSync: '' as IntlString,
+    SelectAccess: '' as IntlString,
+    ConfigureIntegration: '' as IntlString,
+    Apply: '' as IntlString,
+
+    // Filter categories
+    Type: '' as IntlString,
+    SyncMode: '' as IntlString,
+    Access: '' as IntlString,
+
+    // Filter options
+    User: '' as IntlString,
+    Group: '' as IntlString,
+    Channel: '' as IntlString,
+
+    // Actions
+    Actions: '' as IntlString,
+    SelectAllAction: '' as IntlString,
+    UnselectAllAction: '' as IntlString,
+    EnableSynchronization: '' as IntlString,
+    DisableSynchronization: '' as IntlString,
+    SetPublicAccess: '' as IntlString,
+    SetPrivateAccess: '' as IntlString,
+
+    // Search and empty state messages
+    NoChannelsFound: '' as IntlString,
+    TryAdjustingSearch: '' as IntlString,
+    ClearSearch: '' as IntlString,
+    NoChannelsAvailable: '' as IntlString,
+    EnableSyncToConfigure: '' as IntlString,
+    ServiceIsUnavailable: '' as IntlString,
+    AccessCannotBeChanged: '' as IntlString,
+    IncorrectPhoneOrCode: '' as IntlString,
+    UnknownError: '' as IntlString,
+    SharedMessages: '' as IntlString,
+    SharedMessage: '' as IntlString,
+    Content: '' as IntlString,
+    Incoming: '' as IntlString,
+    Messages: '' as IntlString,
+    Telegram: '' as IntlString,
+    Status: '' as IntlString,
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString,
+    NewMessage: '' as IntlString,
+    NewIncomingMessage: '' as IntlString,
+    TelegramNotificationDescription: '' as IntlString
   },
   icon: {
     Shared: '' as Asset,

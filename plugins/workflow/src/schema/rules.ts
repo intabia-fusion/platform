@@ -13,24 +13,12 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Ref } from '@hcengineering/core'
-import type { Asset, IntlString } from '@hcengineering/platform'
-import type { AnyComponent } from '@hcengineering/ui'
+import type { WorkflowRule } from '../model'
+import type { Class, Ref } from '@hcengineering/core'
 
 import { AnyValidatorConfig } from './validators'
 import { AnyPostFnConfig } from './post-functions'
 import { AnyRequestConfig } from './request'
-
-export interface WorkflowRule extends Doc {
-  label: IntlString
-  description: IntlString
-  icon: Asset
-  group?: string
-  order: number
-
-  editor: AnyComponent
-  presenter: AnyComponent
-}
 
 /**
  * Strongly-typed rule configuration interface
@@ -46,3 +34,5 @@ export interface WorkflowRuleConfig<
 }
 
 export type AnyRuleConfig = AnyValidatorConfig | AnyPostFnConfig | AnyRequestConfig
+
+export type { WorkflowRule } from '../model'

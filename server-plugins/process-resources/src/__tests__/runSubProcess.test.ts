@@ -15,7 +15,7 @@
 
 import core, { type Ref, TxFactory } from '@hcengineering/core'
 import { type Execution, ExecutionStatus, type Process } from '@hcengineering/process'
-import { type ProcessControl } from '@hcengineering/server-process'
+import { type ProcessControl } from '../types'
 import { RunSubProcess } from '../functions'
 
 const processRef = 'process:1' as Ref<Process>

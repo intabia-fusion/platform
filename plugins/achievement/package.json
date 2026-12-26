@@ -7,7 +7,9 @@
   "files": [
     "lib/**/*",
     "types/**/*",
-    "tsconfig.json"
+    "tsconfig.json",
+    "assets/**/*",
+    "lang/**/*"
   ],
   "author": "Copyright \u00a9 Hardcore Engineering Inc.",
   "license": "EPL-2.0",
@@ -33,15 +35,47 @@
     "jest": "catalog:",
     "ts-jest": "catalog:",
     "@types/jest": "catalog:",
+    "@types/node": "catalog:",
     "eslint-config-standard": "catalog:",
     "eslint-plugin-svelte": "catalog:",
     "@stylistic/eslint-plugin": "catalog:"
   },
   "dependencies": {
-    "@hcengineering/platform": "workspace:^0.7.19"
+    "@hcengineering/platform": "workspace:^0.7.19",
+    "@hcengineering/core": "workspace:^0.7.24",
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/view": "workspace:^0.7.0",
+    "@hcengineering/contact": "workspace:^0.7.0"
   },
   "repository": "https://github.com/hcengineering/platform",
   "publishConfig": {
     "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./assets": {
+      "types": "./types/assets.d.ts",
+      "default": "./lib/assets.js"
+    },
+    "./assets/*.png": {
+      "require": "./assets/*.png",
+      "import": "./assets/*.png"
+    },
+    "./lang": {
+      "types": "./types/lang.d.ts",
+      "default": "./lib/lang.js"
+    },
+    "./lang/*.json": {
+      "require": "./lang/*.json",
+      "import": "./lang/*.json"
+    },
+    "./model": {
+      "types": "./types/model.d.ts",
+      "require": "./lib/model.js",
+      "import": "./lib/model.js"
+    }
   }
 }

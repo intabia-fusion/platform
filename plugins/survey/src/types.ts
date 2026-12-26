@@ -13,14 +13,11 @@
 // limitations under the License.
 //
 
-import { AttachedDoc, Doc, Ref } from '@hcengineering/core'
+import { Ref } from '@hcengineering/core'
 
-/** @public */
-export interface Survey extends Doc {
-  name: string
-  prompt: string
-  questions?: Question[]
-}
+import type { Survey } from './model'
+
+export type { Survey, Poll } from './model'
 
 /** @public */
 export enum QuestionKind {
@@ -51,6 +48,3 @@ export interface PollData {
   questions?: AnsweredQuestion[]
   isCompleted?: boolean
 }
-
-/** @public */
-export interface Poll extends PollData, AttachedDoc {}

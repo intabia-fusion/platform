@@ -37,7 +37,8 @@ import core, {
   type WorkspaceIds,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import buildModel, { migrateOperations } from '@hcengineering/model-all'
+import buildModel from '@hcengineering/model-all'
+import { migrateOperations } from '@hcengineering/model-migrations'
 import { type IntlString, plugin, type Plugin } from '@hcengineering/platform'
 import {
   createPostgreeDestroyAdapter,

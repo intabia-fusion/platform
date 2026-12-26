@@ -52,13 +52,12 @@ import notification, {
 } from '@hcengineering/notification'
 import {
   getAccountBySocialId,
-  getAddCollaboratorsTxes,
   getPerson,
   getPersonsBySocialIds,
   getPersonSpaces
-} from '@hcengineering/server-contact'
-import { findPreviewsByDoc, previewKey } from '@hcengineering/server-activity'
-import { TriggerControl } from '@hcengineering/server-core'
+} from '@hcengineering/server-contact-resources/utils'
+import { findPreviewsByDoc, previewKey } from '@hcengineering/server-activity-resources/preview'
+import { getAddCollaboratorsTxes, TriggerControl } from '@hcengineering/server-core'
 import { OnContentReport, OnReportedMessageRemoved } from './report'
 
 import {

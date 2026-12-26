@@ -315,7 +315,15 @@ export default plugin(coreId, {
     RoleAdmin: '' as IntlString,
     Archived: '' as IntlString,
     AddedCollaborator: '' as IntlString,
-    RemovedCollaborator: '' as IntlString
+    RemovedCollaborator: '' as IntlString,
+    ClassLabel: '' as IntlString,
+    ClassPropertyLabel: '' as IntlString,
+    Blob: '' as IntlString,
+    BlobContentType: '' as IntlString,
+    BlobEtag: '' as IntlString,
+    BlobVersion: '' as IntlString,
+    BlobStorageId: '' as IntlString,
+    BlobSize: '' as IntlString
   },
   descriptor: {
     SpacesType: '' as Ref<SpaceTypeDescriptor>

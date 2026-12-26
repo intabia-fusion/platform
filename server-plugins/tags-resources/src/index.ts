@@ -27,7 +27,7 @@ import core, {
   TxProcessor,
   TxRemoveDoc
 } from '@hcengineering/core'
-import { TriggerControl } from '@hcengineering/server-core'
+import { type ObjectDDParticipantFunc, type TriggerControl, type TriggerFunc } from '@hcengineering/server-core'
 import tags, { TagElement, TagReference } from '@hcengineering/tags'
 
 /**
@@ -87,9 +87,9 @@ export async function OnTagReference (txes: Tx[], control: TriggerControl): Prom
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
   trigger: {
-    onTagReference: OnTagReference
+    onTagReference: OnTagReference satisfies TriggerFunc
   },
   function: {
-    TagElementRemove
+    TagElementRemove: TagElementRemove satisfies ObjectDDParticipantFunc
   }
 })

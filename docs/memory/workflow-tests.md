@@ -30,7 +30,7 @@ Two things that are easy to get wrong there:
 
 ## Defect found by these tests
 
-`server-plugins/workflow/src/middleware.ts` matched transitions with `t.from == null || t.from.includes(fromStatus)`, so a transition saved with an empty `from` array blocked everything. Every other site - `PostFunctions.ts`, the client middleware, `StatusEditor` and `findTransitionConflict` - treats an empty array as "any status". Fixed by adding `t.from.length === 0` to the check (present in current code).
+`server-plugins/workflow-resources/src/middleware.ts` matched transitions with `t.from == null || t.from.includes(fromStatus)`, so a transition saved with an empty `from` array blocked everything. Every other site - `PostFunctions.ts`, the client middleware, `StatusEditor` and `findTransitionConflict` - treats an empty array as "any status". Fixed by adding `t.from.length === 0` to the check (present in current code).
 
 ## Playwright UI tests
 

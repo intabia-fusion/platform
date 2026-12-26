@@ -13,7 +13,4 @@
 // limitations under the License.
 //
 
-import { mergeIds } from '@hcengineering/platform'
-import aiBot, { aiBotId } from '@hcengineering/ai-bot'
-
-export default mergeIds(aiBotId, aiBot, {})
+export { default } from '@hcengineering/ai-bot'

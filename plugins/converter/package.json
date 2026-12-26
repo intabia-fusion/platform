@@ -38,10 +38,21 @@
     "@stylistic/eslint-plugin": "catalog:"
   },
   "dependencies": {
+    "@hcengineering/model": "workspace:^0.7.17",
     "@hcengineering/platform": "workspace:^0.7.19",
     "@hcengineering/core": "workspace:^0.7.24",
-    "@hcengineering/view": "workspace:^0.7.0",
-    "@hcengineering/presentation": "workspace:^0.7.0",
-    "@hcengineering/ui": "workspace:^0.7.0"
+    "@hcengineering/view": "workspace:^0.7.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./model": {
+      "types": "./types/model.d.ts",
+      "require": "./lib/model.js",
+      "import": "./lib/model.js"
+    }
   }
 }

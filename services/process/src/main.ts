@@ -51,13 +51,13 @@ import process, {
 } from '@hcengineering/process'
 import { QueueTopic } from '@hcengineering/server-core'
 import serverProcess, {
-  ExecuteResult,
-  MethodImpl,
-  ProcessControl,
-  ProcessMessage,
-  TimeMachineMessage,
-  TriggerImpl
-} from '@hcengineering/server-process'
+  type ExecuteResult,
+  type MethodImpl,
+  type ProcessControl,
+  type ProcessMessage,
+  type TimeMachineMessage,
+  type TriggerImpl
+} from '@hcengineering/server-process-resources/types'
 import { getContextValue } from '@hcengineering/server-process-resources'
 import { createCollaboratorClient } from './collaborator'
 import { isError } from './errors'

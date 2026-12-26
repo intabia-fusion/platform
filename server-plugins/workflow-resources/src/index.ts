@@ -13,6 +13,9 @@
 // limitations under the License.
 //
 
+import type { ValidatorFunc } from '@hcengineering/workflow'
+import type { PostFunctionFunc } from './types'
+
 import { PostFunctionsTrigger, FieldRequired, SubtaskStatus, ParentStatus } from './PostFunctions'
 import { UpdateFieldValue, ClearFieldValue } from './post-functions'
 import {
@@ -36,12 +39,12 @@ export default async () => ({
     OnTaskTypeUpdate
   },
   validatorExecutor: {
-    FieldRequired,
-    SubtaskStatus,
-    ParentStatus
+    FieldRequired: FieldRequired satisfies ValidatorFunc,
+    SubtaskStatus: SubtaskStatus satisfies ValidatorFunc,
+    ParentStatus: ParentStatus satisfies ValidatorFunc
   },
   postFunctionExecutor: {
-    UpdateFieldValue,
-    ClearFieldValue
+    UpdateFieldValue: UpdateFieldValue satisfies PostFunctionFunc,
+    ClearFieldValue: ClearFieldValue satisfies PostFunctionFunc
   }
 })

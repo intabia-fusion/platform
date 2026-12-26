@@ -49,7 +49,7 @@ import process, {
   UserResult,
   ContextId
 } from '@hcengineering/process'
-import { ExecuteResult, ProcessControl, SuccessExecutionContext } from '@hcengineering/server-process'
+import { ExecuteResult, ProcessControl, SuccessExecutionContext } from './types'
 import { isEmptyMarkup } from '@hcengineering/text-core'
 import time, { ToDoPriority } from '@hcengineering/time'
 import { resolveAttributeId } from './utils'

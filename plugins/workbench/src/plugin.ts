@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 // Copyright © 2025 Hardcore Engineering Inc.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
@@ -17,8 +18,13 @@
 import type { Class, Doc, Mixin, Ref, Space } from '@hcengineering/core'
 import type { Asset, IntlString, Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { type AnyComponent, type ComponentExtensionId, type Location } from '@hcengineering/ui'
-import { type Action, type ViewAction } from '@hcengineering/view'
+import type { AnyComponent, ComponentExtensionId, Location } from '@hcengineering/platform/ui'
+import {
+  type Action,
+  type ActionCategory,
+  type ViewAction,
+  type ViewActionAvailabilityFunction
+} from '@hcengineering/view'
 
 import type {
   Application,
@@ -36,6 +42,9 @@ export const workbenchId = 'workbench' as Plugin
 
 /** @public */
 export const workbenchPlugin = plugin(workbenchId, {
+  category: {
+    Workbench: '' as Ref<ActionCategory>
+  },
   class: {
     Application: '' as Ref<Class<Application>>,
     ApplicationNavModel: '' as Ref<Class<ApplicationNavModel>>,
@@ -55,7 +64,12 @@ export const workbenchPlugin = plugin(workbenchId, {
     InviteLink: '' as AnyComponent,
     Archive: '' as AnyComponent,
     SpecialView: '' as AnyComponent,
-    Themes: '' as AnyComponent
+    Themes: '' as AnyComponent,
+    SpacePanel: '' as AnyComponent,
+    Workbench: '' as AnyComponent,
+    WorkbenchTabs: '' as AnyComponent,
+    ApplicationPresenter: '' as AnyComponent,
+    ServerManager: '' as AnyComponent
   },
   string: {
     Archive: '' as IntlString,
@@ -66,7 +80,45 @@ export const workbenchPlugin = plugin(workbenchId, {
     OpenInSidebarNewTab: '' as IntlString,
     ConfigureWidgets: '' as IntlString,
     WorkspaceIsArchived: '' as IntlString,
-    WorkspaceIsMigrating: '' as IntlString
+    WorkspaceIsMigrating: '' as IntlString,
+    More: '' as IntlString,
+    Delete: '' as IntlString,
+    ShowMenu: '' as IntlString,
+    HideMenu: '' as IntlString,
+    Archived: '' as IntlString,
+    Open: '' as IntlString,
+    General: '' as IntlString,
+    Members: '' as IntlString,
+    BrowseSpaces: '' as IntlString,
+    AccountDisabled: '' as IntlString,
+    AccountDisabledDescr: '' as IntlString,
+    HelpAndSupport: '' as IntlString,
+    HelpCenter: '' as IntlString,
+    KeyboardShortcuts: '' as IntlString,
+    Documentation: '' as IntlString,
+    OpenPlatformGuide: '' as IntlString,
+    AccessWorkspaceSettings: '' as IntlString,
+    HowToWorkFaster: '' as IntlString,
+    ContactSupport: '' as IntlString,
+    ContactSupportDescription: '' as IntlString,
+    ContactSupportSubject: '' as IntlString,
+    OpenInNewTab: '' as IntlString,
+    NewVersionAvailable: '' as IntlString,
+    WhatsNew: '' as IntlString,
+    WhatsNewTitle: '' as IntlString,
+    WhatsNewAdded: '' as IntlString,
+    WhatsNewImproved: '' as IntlString,
+    WhatsNewFixed: '' as IntlString,
+    PleaseUpdate: '' as IntlString,
+    MobileNotSupported: '' as IntlString,
+    LogInAnyway: '' as IntlString,
+    WorkspaceCreating: '' as IntlString,
+    AccessDenied: '' as IntlString,
+    Widget: '' as IntlString,
+    WidgetPreference: '' as IntlString,
+    Tab: '' as IntlString,
+    Application: '' as IntlString,
+    HiddenApplication: '' as IntlString
   },
   icon: {
     Shortcuts: '' as Asset
@@ -85,7 +137,8 @@ export const workbenchPlugin = plugin(workbenchId, {
     DefaultSpace: '' as Metadata<Ref<Space>>,
     DefaultSpecial: '' as Metadata<string>,
     // Default for navigation expanded state
-    NavigationExpandedDefault: '' as Metadata<boolean>
+    NavigationExpandedDefault: '' as Metadata<boolean>,
+    MobileAllowed: '' as Metadata<boolean>
   },
   extensions: {
     WorkbenchExtensions: '' as ComponentExtensionId,
@@ -100,7 +153,10 @@ export const workbenchPlugin = plugin(workbenchId, {
     GetSidebarObject: '' as Resource<() => Partial<Pick<Doc, '_id' | '_class'>>>,
     LogIn: '' as Resource<(loginInfo: { account: string, token?: string }) => Promise<void>>,
     LogOut: '' as Resource<() => Promise<void>>,
-    OpenInNewTab: '' as Resource<(loc: Location) => Promise<void>>
+    OpenInNewTab: '' as Resource<(loc: Location) => Promise<void>>,
+    HasArchiveSpaces: '' as Resource<(spaces: Space[]) => Promise<boolean>>,
+    IsOwner: '' as Resource<(docs: Doc[]) => Promise<boolean>>,
+    CanCloseTab: '' as Resource<ViewActionAvailabilityFunction<Doc>>
   },
   actionImpl: {
     Navigate: '' as ViewAction<{
@@ -111,6 +167,10 @@ export const workbenchPlugin = plugin(workbenchId, {
       // If no space is selected, select first space from list
       spaceClass?: Ref<Class<Space>>
       spaceSpecial?: string
-    }>
+    }>,
+    PinTab: '' as Resource<(doc?: Doc | Doc[]) => Promise<void>>,
+    UnpinTab: '' as Resource<(doc?: Doc | Doc[]) => Promise<void>>,
+    CloseTab: '' as Resource<(doc?: Doc | Doc[]) => Promise<void>>,
+    CloseCurrentTab: '' as Resource<(doc?: Doc | Doc[]) => Promise<void>>
   }
 })

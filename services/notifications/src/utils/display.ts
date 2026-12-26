@@ -15,15 +15,16 @@
 
 import { AccountUuid, Doc, Ref } from '@hcengineering/core'
 import { NotificationIntl, NotificationType } from '@hcengineering/notification'
-import { getSenderName, type Receiver, Sender } from '@hcengineering/server-notification'
+import { getSenderName } from '@hcengineering/server-notification-resources/utils'
+import { type Receiver, Sender } from '@hcengineering/server-notification-resources/types'
 import { IntlString } from '@hcengineering/platform'
 import {
   getDocIdentifier as _getDocIdentifier,
   getDocTitle as _getDocTitle,
   getDocUrl as _getDocUrl,
-  getTitlePresenter,
-  PresenterControl
-} from '@hcengineering/server-activity'
+  getTitlePresenter
+} from '@hcengineering/server-activity-resources/utils'
+import { PresenterControl } from '@hcengineering/server-activity-resources/types'
 import activity, { ActivityMessage } from '@hcengineering/activity'
 import chunter, { type ThreadMessage } from '@hcengineering/chunter'
 

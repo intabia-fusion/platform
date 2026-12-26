@@ -55,6 +55,16 @@
     "access": "public"
   },
   "exports": {
+    "./collaboration-server": {
+      "types": "./types/collaboration-server.d.ts",
+      "require": "./lib/collaboration-server.js",
+      "import": "./lib/collaboration-server.js"
+    },
+    "./server-model": {
+      "types": "./types/server-model.d.ts",
+      "require": "./lib/server-model.js",
+      "import": "./lib/server-model.js"
+    },
     ".": {
       "types": "./types/index.d.ts",
       "require": "./lib/index.js",

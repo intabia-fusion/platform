@@ -13,34 +13,11 @@
 // limitations under the License.
 //
 
-import { AccountUuid, Doc, MarkupBlobRef, Rank, Ref, TypedSpace } from '@hcengineering/core'
-import { IconProps } from '@hcengineering/view'
+/** @public */
+export type { TTeamspace as Teamspace } from './model'
 
 /** @public */
-export interface Teamspace extends TypedSpace, IconProps {}
+export type { TDocument as Document } from './model'
 
 /** @public */
-export interface Document extends Doc, IconProps {
-  title: string
-  content: MarkupBlobRef | null
-  parent: Ref<Document>
-  space: Ref<Teamspace>
-
-  lockedBy?: AccountUuid | null
-
-  snapshots?: number
-  attachments?: number
-  comments?: number
-  embeddings?: number
-  labels?: number
-  references?: number
-
-  rank: Rank
-}
-
-/** @public */
-export interface DocumentSnapshot extends Doc {
-  title: string
-  content: MarkupBlobRef
-  parent: Ref<Document>
-}
+export type { TDocumentSnapshot as DocumentSnapshot } from './model'

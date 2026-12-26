@@ -18,7 +18,7 @@ import cardPlugin from '@hcengineering/card'
 import contact, { Employee, Person } from '@hcengineering/contact'
 import core, { Doc, matchQuery, Ref, Timestamp } from '@hcengineering/core'
 import { Execution, parseContext } from '@hcengineering/process'
-import { ProcessControl } from '@hcengineering/server-process'
+import { ProcessControl } from './types'
 import { markupToText } from '@hcengineering/text-core'
 import { getContextValue } from './utils'
 

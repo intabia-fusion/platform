@@ -1,5 +1,6 @@
 //
 // Copyright © 2022 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -16,9 +17,10 @@
 import { Class, Doc, type Domain, Mixin, Ref } from '@hcengineering/core'
 import type { Asset, IntlString, Metadata, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { IntegrationType } from '@hcengineering/setting'
-import { AnyComponent, Location, ResolvedLocation } from '@hcengineering/ui'
-import { Action } from '@hcengineering/view'
+import type { IntegrationType } from '@hcengineering/view/presentation'
+import type { AnyComponent, Location, ResolvedLocation } from '@hcengineering/platform/ui'
+import type { Application, LocationData } from '@hcengineering/workbench'
+import { Action, type ActionCategory, type ViewAction } from '@hcengineering/view'
 
 import {
   ActivityNotificationViewlet,
@@ -62,6 +64,22 @@ export const DOMAIN_READ_STATE = 'notification-read-state' as Domain
 export const notificationId = 'notification' as Plugin
 
 const notification = plugin(notificationId, {
+  groups: {},
+  actionImpl: {
+    Unsubscribe: '' as ViewAction,
+    ReadNotifyContext: '' as ViewAction,
+    RemoveDocNotifyContext: '' as ViewAction,
+    ClearAll: '' as ViewAction,
+    ReadAll: '' as ViewAction,
+    EditDocNotifications: '' as ViewAction
+  },
+  category: {
+    Notification: '' as Ref<ActionCategory>
+  },
+  app: {
+    Notification: '' as Ref<Application>,
+    Inbox: '' as Ref<Application>
+  },
   mixin: {
     NotificationObjectPresenter: '' as Ref<Mixin<NotificationObjectPresenter>>,
     NotificationPreview: '' as Ref<Mixin<NotificationPreview>>,
@@ -125,11 +143,15 @@ const notification = plugin(notificationId, {
     ProviderEmailPreferences: '' as AnyComponent,
     EmailPreferencesPopup: '' as AnyComponent,
     MutePopup: '' as AnyComponent,
-    NotificationAppearancePreferencesPresenter: '' as AnyComponent
+    NotificationAppearancePreferencesPresenter: '' as AnyComponent,
+    NotificationSettings: '' as AnyComponent
   },
   action: {
     ReadNotifyContext: '' as Ref<Action>,
-    RemoveDocNotifyContext: '' as Ref<Action>
+    RemoveDocNotifyContext: '' as Ref<Action>,
+    Unsubscribe: '' as Ref<Action>,
+    ClearAll: '' as Ref<Action>,
+    ReadAll: '' as Ref<Action>
   },
   icon: {
     Notifications: '' as Asset,
@@ -216,7 +238,33 @@ const notification = plugin(notificationId, {
     RemoveMeFromCollaborators: '' as IntlString,
     ShowChatBadge: '' as IntlString,
     Clearing: '' as IntlString,
-    Reading: '' as IntlString
+    Reading: '' as IntlString,
+    NoNotifications: '' as IntlString,
+    Track: '' as IntlString,
+    Remove: '' as IntlString,
+    RemoveAll: '' as IntlString,
+    MarkAsRead: '' as IntlString,
+    MarkAllAsRead: '' as IntlString,
+    Change: '' as IntlString,
+    AddedRemoved: '' as IntlString,
+    YouHaveJoinedTheConversation: '' as IntlString,
+    ChangeCollaborators: '' as IntlString,
+    Activity: '' as IntlString,
+    People: '' as IntlString,
+    Read: '' as IntlString,
+    Unread: '' as IntlString,
+    Unreads: '' as IntlString,
+    EnablePush: '' as IntlString,
+    NotificationBlockedInBrowser: '' as IntlString,
+    ReactedToYourMessage: '' as IntlString,
+    PlatformNotification: '' as IntlString,
+    EmailNotification: '' as IntlString,
+    Archive: '' as IntlString,
+    MarkAsUnread: '' as IntlString,
+    Message: '' as IntlString,
+    StarDocument: '' as IntlString,
+    UnstarDocument: '' as IntlString,
+    Unsubscribe: '' as IntlString
   },
   emailTemplate: {
     MeAddedInCollaboratorsNotificationText: '' as IntlString,
@@ -236,7 +284,9 @@ const notification = plugin(notificationId, {
     Notify: '' as Resource<NotifyFunc>,
     CheckWebPushPermission: '' as Resource<(value: boolean) => Promise<boolean>>,
     GetNotificationsClient: '' as Resource<NotificationsClientFactory>,
-    EditDocNotificationsVisibilityTester: '' as Resource<(doc: Doc | Doc[] | undefined) => Promise<boolean>>
+    EditDocNotificationsVisibilityTester: '' as Resource<(doc: Doc | Doc[] | undefined) => Promise<boolean>>,
+    CanReadNotifyContext: '' as Resource<(doc?: Doc | Doc[]) => Promise<boolean>>,
+    LocationDataResolver: '' as Resource<(loc: Location) => Promise<LocationData>>
   },
   resolver: {
     Location: '' as Resource<(loc: Location) => Promise<ResolvedLocation | undefined>>

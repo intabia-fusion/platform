@@ -15,7 +15,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import StorageCleanup from '../../../../plugins/admin-resources/src/components/StorageCleanup.svelte'
-  import registerStrings from '../../../../plugins/admin-assets/src/lang'
+  import registerStrings from '../../../../plugins/admin/src/lang'
 
   registerStrings()
   export let initialStatus: 'initial' | 'ready' | 'failed' = 'initial'

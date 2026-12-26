@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 import { ActivityMessage, ActivityMessageViewlet } from '@hcengineering/activity'
 import { Attachment } from '@hcengineering/attachment'
@@ -15,15 +16,25 @@ import {
   Mixin,
   PersonId,
   Ref,
+  type Space,
   Timestamp
 } from '@hcengineering/core'
-import { Asset, IntlString, Metadata, Plugin, plugin } from '@hcengineering/platform'
+import { Asset, IntlString, Metadata, Plugin, plugin, type Resource } from '@hcengineering/platform'
 import { Preference } from '@hcengineering/preference'
 import task, { ProjectTypeDescriptor, TaskStatusFactory, TaskTypeDescriptor } from '@hcengineering/task'
 import { ToDo } from '@hcengineering/time'
 import { Component, Issue, Project } from '@hcengineering/tracker'
-import { AnyComponent } from '@hcengineering/ui'
-import { PaletteColorIndexes } from '@hcengineering/ui/src/colors'
+import type { ActionCategory, Viewlet } from '@hcengineering/view'
+import type {
+  DocCreateFunction,
+  DocCreateAnalyticsPropsFunction,
+  ObjectSearchCategory,
+  NotificationGroup,
+  Handler,
+  IntegrationType
+} from '@hcengineering/view/presentation'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import { PaletteColorIndexes } from '@hcengineering/platform/ui'
 
 /**
  * @public
@@ -515,6 +526,30 @@ export const githubUserIntegrationKind = 'github-user' as IntegrationKind
 export const githubId = 'github' as Plugin
 
 export default plugin(githubId, {
+  category: {
+    Github: '' as Ref<ActionCategory>
+  },
+  ids: {
+    AssigneeNotification: '' as Ref<Doc>,
+    GithubNotificationGroup: '' as Ref<NotificationGroup>
+  },
+  functions: {
+    ShowForRepositoryOnly: '' as Resource<(spaces: Space[]) => Promise<boolean>>,
+    UpdateIssue: '' as Resource<DocCreateFunction>,
+    GetCreateIssueAnalyticsProps: '' as Resource<DocCreateAnalyticsPropsFunction>
+  },
+  viewlet: {
+    PullRequests: '' as Ref<Viewlet>
+  },
+  completion: {
+    PullRequestCategory: '' as Ref<ObjectSearchCategory>
+  },
+  integrationType: {
+    Github: '' as Ref<IntegrationType>
+  },
+  handler: {
+    DisconnectHandler: '' as Handler
+  },
   class: {
     DocSyncInfo: '' as Ref<Class<DocSyncInfo>>,
     GithubIntegration: '' as Ref<Class<GithubIntegration>>,
@@ -545,7 +580,31 @@ export default plugin(githubId, {
     Forks: '' as Asset
   },
   component: {
-    ConnectApp: '' as AnyComponent
+    ConnectApp: '' as AnyComponent,
+    GithubIcon: '' as AnyComponent,
+    EditPullRequest: '' as AnyComponent,
+    PullRequests: '' as AnyComponent,
+    RepositoryPresenter: '' as AnyComponent,
+    RepositoryPresenterRef: '' as AnyComponent,
+    RepositoryPresenterRefEditor: '' as AnyComponent,
+    GithubIssueInfo: '' as AnyComponent,
+    GithubIssueInfoHeader: '' as AnyComponent,
+    GithubIssuePresenter: '' as AnyComponent,
+    IntegrationState: '' as AnyComponent,
+    Connect: '' as AnyComponent,
+    Configure: '' as AnyComponent,
+    PullRequestPresenter: '' as AnyComponent,
+    TitlePresenter: '' as AnyComponent,
+    PullRequestNotificationPresenter: '' as AnyComponent,
+    AuthenticationCheck: '' as AnyComponent,
+    GithubIssueHeader: '' as AnyComponent,
+    GithubReviewPresenter: '' as AnyComponent,
+    GithubReviewThreadPresenter: '' as AnyComponent,
+
+    MergeableValuePresenter: '' as AnyComponent,
+    PullRequestStateValuePresenter: '' as AnyComponent,
+    PullRequestReviewDecisionValuePresenter: '' as AnyComponent,
+    PullRequestMergeState: '' as AnyComponent
   },
   metadata: {
     GithubApplication: '' as Metadata<string>,
@@ -566,7 +625,94 @@ export default plugin(githubId, {
     AuthenticationRevokedGithub: '' as IntlString,
     AuthenticatedWithGithubEmployee: '' as IntlString,
     AuthenticatedWithGithubRequired: '' as IntlString,
-    Suspended: '' as IntlString
+    Suspended: '' as IntlString,
+    Github: '' as IntlString,
+    GithubDesc: '' as IntlString,
+    Settings: '' as IntlString,
+    Connect: '' as IntlString,
+    Configure: '' as IntlString,
+    InstallApp: '' as IntlString,
+    NoIntegrationsConfigured: '' as IntlString,
+    ConnectionPending: '' as IntlString,
+    Repository: '' as IntlString,
+    NoRepository: '' as IntlString,
+    RepositoryInfo: '' as IntlString,
+    WithoutRepository: '' as IntlString,
+    RepositoryIn: '' as IntlString,
+    AssignRepository: '' as IntlString,
+    CreateGithubIssue: '' as IntlString,
+    PullRequests: '' as IntlString,
+    ChangedFiles: '' as IntlString,
+    ReviewedFiles: '' as IntlString,
+    All: '' as IntlString,
+    Active: '' as IntlString,
+    Closed: '' as IntlString,
+    Authorize: '' as IntlString,
+    ReAuthorize: '' as IntlString,
+    PleaseConnectToProject: '' as IntlString,
+    ConnectProject: '' as IntlString,
+    Enable: '' as IntlString,
+    Disable: '' as IntlString,
+    Disabled: '' as IntlString,
+    ProjectsInSync: '' as IntlString,
+    ProjectsConfig: '' as IntlString,
+    AuthorizeAs: '' as IntlString,
+    PleaseAuthorizeAs: '' as IntlString,
+    Integrations: '' as IntlString,
+    Options: '' as IntlString,
+    Projects: '' as IntlString,
+    OnlyOrganizationError: '' as IntlString,
+    IssueRepositoryTarget: '' as IntlString,
+    ComponentForRepository: '' as IntlString,
+    SyncEnabled: '' as IntlString,
+    ReviewPending: '' as IntlString,
+    ReviewCommented: '' as IntlString,
+    ReviewApproved: '' as IntlString,
+    ReviewChangesRequested: '' as IntlString,
+    ReviewDismissed: '' as IntlString,
+
+    Conflict: '' as IntlString,
+    ReadyForMerge: '' as IntlString,
+    PROpen: '' as IntlString,
+    PRMerged: '' as IntlString,
+    PRClosed: '' as IntlString,
+
+    InfoLogin: '' as IntlString,
+
+    Processing: '' as IntlString,
+    AutoClose: '' as IntlString,
+    RequestFailed: '' as IntlString,
+    CloseTab: '' as IntlString,
+    PleaseRetry: '' as IntlString,
+    Updated: '' as IntlString,
+    LinkToProject: '' as IntlString,
+    UnlinkFromProject: '' as IntlString,
+    LinkedWith: '' as IntlString,
+
+    UnlinkRepository: '' as IntlString,
+    UnlinkMessage: '' as IntlString,
+    UnlinkInstallationTitle: '' as IntlString,
+    UnlinkInstallation: '' as IntlString,
+    RemoveInstallation: '' as IntlString,
+    SelectWorkspaceToInstallApp: '' as IntlString,
+    SelectWorkspaceToInstallAppMsg: '' as IntlString,
+    Uninstall: '' as IntlString,
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString,
+    PRFile: '' as IntlString,
+    PRReview: '' as IntlString,
+    PRCommit: '' as IntlString,
+    PRDraft: '' as IntlString,
+    PRMergedAt: '' as IntlString,
+    PRClosedAt: '' as IntlString,
+    MergeCommitSHA: '' as IntlString,
+    GithubIssue: '' as IntlString,
+    GithubMilestone: '' as IntlString,
+    Mergeable: '' as IntlString,
+    GithubUser: '' as IntlString,
+
+    PullRequestMergeState: '' as IntlString,
+    PullRequestReviewDecision: '' as IntlString
   },
   emailTemplate: {
     AssigneeNotificationText: '' as IntlString,

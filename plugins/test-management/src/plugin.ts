@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -26,10 +27,10 @@ import {
 import type { Asset, IntlString, Plugin, Resource } from '@hcengineering/platform'
 
 import { plugin } from '@hcengineering/platform'
-import { type AnyComponent, type Location, type ResolvedLocation } from '@hcengineering/ui/src/types'
+import type { AnyComponent, Location, ResolvedLocation } from '@hcengineering/platform/ui'
 
-import { Action, ActionCategory, ViewAction, Viewlet } from '@hcengineering/view'
-import {
+import type { Action, ActionCategory, ViewAction, Viewlet } from '@hcengineering/view'
+import type {
   TestSuite,
   TestCase,
   TestProject,
@@ -114,6 +115,8 @@ export const testManagementPlugin = plugin(testManagementId, {
     DefaultProjectTypeData: '' as Ref<Mixin<TestProject>>
   },
   string: {
+    Add: '' as IntlString,
+    Remove: '' as IntlString,
     ConfigLabel: '' as IntlString,
     ConfigDescription: '' as IntlString,
     TestCaseType: '' as IntlString,
@@ -208,9 +211,33 @@ export const testManagementPlugin = plugin(testManagementId, {
     RunAssistant: '' as IntlString
   },
   category: {
+    TestSuite: '' as Ref<ActionCategory>,
+    TestCase: '' as Ref<ActionCategory>,
+    TestResult: '' as Ref<ActionCategory>,
+    TestProject: '' as Ref<ActionCategory>,
     TestManagement: '' as Ref<ActionCategory>
   },
   component: {
+    CreateTestCase: '' as AnyComponent,
+    TestCasePresenter: '' as AnyComponent,
+    ProjectPresenter: '' as AnyComponent,
+    ProjectSpacePresenter: '' as AnyComponent,
+    TestSuitePresenter: '' as AnyComponent,
+    EditTestSuite: '' as AnyComponent,
+    EditTestCase: '' as AnyComponent,
+    TestRunPresenter: '' as AnyComponent,
+    EditTestRun: '' as AnyComponent,
+    TestSuiteRefPresenter: '' as AnyComponent,
+    RunButton: '' as AnyComponent,
+    TestResultPresenter: '' as AnyComponent,
+    EditTestResult: '' as AnyComponent,
+    TestResultFooter: '' as AnyComponent,
+    TestRunHeader: '' as AnyComponent,
+    TestPlanPresenter: '' as AnyComponent,
+    CreateTestPlanButton: '' as AnyComponent,
+    TestPlanItemPresenter: '' as AnyComponent,
+    CreateTestRunButton: '' as AnyComponent,
+    RunTestPlanButton: '' as AnyComponent,
     TestCaseSearchIcon: '' as AnyComponent,
     TestCases: '' as AnyComponent,
     CreateProject: '' as AnyComponent,

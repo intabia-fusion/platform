@@ -13,10 +13,7 @@
 // limitations under the License.
 //
 
-import type { AccountUuid, Doc, Ref, Timestamp } from '@hcengineering/core'
-import type { PersonSpace } from '@hcengineering/contact'
-
-import type { AppletInstance } from './applet'
+import type { AccountUuid, Timestamp } from '@hcengineering/core'
 
 export type OptionID = string
 
@@ -32,45 +29,12 @@ export interface UserVote {
   options: OptionID[]
 }
 
-export interface Poll extends AppletInstance {
-  mode: 'single' | 'multiple'
-  anonymous?: boolean
-  quiz?: boolean
-  /** A voter may retract the vote and vote again; otherwise the first vote is final */
-  revote?: boolean
+export type { TPoll as Poll } from './model/poll'
 
-  question: string
-  options: PollOption[]
-  /** Correct option of a quiz: the server strips it on create and writes it back after endAt */
-  quizAnswer?: OptionID
-  /** HMAC of the correct option, lets the activity service check answers without storing it */
-  quizAnswerHash?: string
-
-  startAt?: Timestamp
-  endAt?: Timestamp
-
-  totalVotes: number
-  votes: Record<OptionID, number>
-  userVotes?: UserVote[]
-}
-
-export interface PollAnswer extends Doc<PersonSpace> {
-  attachedTo: Ref<AppletInstance>
-  options: OptionID[]
-
-  /** Correct option of a quiz, revealed to the voter by the activity service */
-  quizAnswer?: OptionID
-}
+export type { TPollAnswer as PollAnswer } from './model/poll'
 
 /** Transient, handled by the activity service */
-export interface VotePollAction extends Doc<PersonSpace> {
-  account: AccountUuid
-  attachedTo: Ref<AppletInstance>
-  options: OptionID[]
-  retract?: boolean
-  /** Asks to reveal the answer of an ended quiz */
-  reveal?: boolean
-}
+export type { TVotePollAction as VotePollAction } from './model/poll'
 
 export interface CreatePollParams {
   question: string

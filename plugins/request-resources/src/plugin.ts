@@ -13,26 +13,4 @@
 // limitations under the License.
 //
 
-import type { IntlString } from '@hcengineering/platform'
-import { mergeIds } from '@hcengineering/platform'
-import request, { requestId } from '@hcengineering/request'
-
-export default mergeIds(requestId, request, {
-  string: {
-    Approve: '' as IntlString,
-    Approved: '' as IntlString,
-    CreatedRequest: '' as IntlString,
-    Cancel: '' as IntlString,
-    For: '' as IntlString,
-    Change: '' as IntlString,
-    Add: '' as IntlString,
-    Remove: '' as IntlString,
-    Completed: '' as IntlString,
-    Reject: '' as IntlString,
-    Rejected: '' as IntlString,
-    Comment: '' as IntlString,
-    PleaseTypeMessage: '' as IntlString,
-    NoRequests: '' as IntlString,
-    Cancelled: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/request'

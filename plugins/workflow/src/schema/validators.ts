@@ -15,7 +15,7 @@
 
 import { Client, Ref, Status, StatusCategory, Tx } from '@hcengineering/core'
 import type { Task, TaskType } from '@hcengineering/task'
-import type { IntlString, Resource } from '@hcengineering/platform'
+import type { IntlString } from '@hcengineering/platform'
 
 import type { WorkflowTransition } from './core'
 import { WorkflowRule, WorkflowRuleConfig } from './rules'
@@ -49,10 +49,6 @@ export type ValidatorFunc = (
   context?: ValidatorContext
 ) => Promise<ValidationResult>
 
-export interface ValidatorImpl extends WorkflowValidator {
-  executor: Resource<ValidatorFunc>
-}
-
 export type WorkflowValidator = WorkflowRule
 export type WorkflowValidatorConfig<TProps extends Record<string, any> = Record<string, any>> = WorkflowRuleConfig<
   WorkflowValidator,
@@ -82,3 +78,5 @@ export type AnyValidatorConfig =
   | FieldRequiredValidatorConfig
   | SubtaskStatusesValidatorConfig
   | ParentStatusesValidatorConfig
+
+export type { ValidatorImpl } from '../model'

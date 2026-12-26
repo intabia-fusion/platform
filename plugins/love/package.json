@@ -7,9 +7,11 @@
   "files": [
     "lib/**/*",
     "types/**/*",
-    "tsconfig.json"
+    "tsconfig.json",
+    "assets/**/*",
+    "lang/**/*"
   ],
-  "author": "Copyright \u00a9 Hardcore Engineering Inc.",
+  "author": "Copyright © Hardcore Engineering Inc.",
   "license": "EPL-2.0",
   "scripts": {
     "build": "compile",
@@ -36,7 +38,8 @@
     "prettier-plugin-svelte": "catalog:",
     "eslint-config-standard": "catalog:",
     "eslint-plugin-svelte": "catalog:",
-    "@stylistic/eslint-plugin": "catalog:"
+    "@stylistic/eslint-plugin": "catalog:",
+    "@types/node": "catalog:"
   },
   "dependencies": {
     "@hcengineering/text-core": "workspace:^0.7.18",
@@ -44,7 +47,6 @@
     "@hcengineering/contact": "workspace:^0.7.0",
     "@hcengineering/preference": "workspace:^0.7.0",
     "@hcengineering/notification": "workspace:^0.7.0",
-    "@hcengineering/ui": "workspace:^0.7.0",
     "@hcengineering/calendar": "workspace:^0.7.0",
     "@hcengineering/drive": "workspace:^0.7.0",
     "@hcengineering/core": "workspace:^0.7.24",
@@ -52,17 +54,61 @@
     "@hcengineering/workbench": "workspace:^0.7.0",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/core": "^2.11.0",
-    "@opentelemetry/sdk-trace-base": "^2.11.0"
+    "@opentelemetry/sdk-trace-base": "^2.11.0",
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/activity": "workspace:^0.7.0",
+    "@hcengineering/attachment": "workspace:^0.7.0",
+    "@hcengineering/chunter": "workspace:^0.7.0",
+    "@hcengineering/media": "workspace:^0.7.0",
+    "@hcengineering/setting": "workspace:^0.7.0",
+    "@hcengineering/time": "workspace:^0.7.0"
   },
   "repository": "https://github.com/hcengineering/platform",
   "publishConfig": {
     "access": "public"
   },
   "exports": {
+    "./model": {
+      "types": "./types/model.d.ts",
+      "require": "./lib/model.js",
+      "import": "./lib/model.js"
+    },
+    "./server": {
+      "types": "./types/server.d.ts",
+      "require": "./lib/server.js",
+      "import": "./lib/server.js"
+    },
+    "./server-model": {
+      "types": "./types/server-model.d.ts",
+      "require": "./lib/server-model.js",
+      "import": "./lib/server-model.js"
+    },
     ".": {
       "types": "./types/index.d.ts",
       "require": "./lib/index.js",
       "import": "./lib/index.js"
+    },
+    "./lang/*.json": {
+      "require": "./lang/*.json",
+      "import": "./lang/*.json"
+    },
+    "./assets/*.svg": {
+      "require": "./assets/*.svg",
+      "import": "./assets/*.svg"
+    },
+    "./assets": {
+      "types": "./types/assets.d.ts",
+      "require": "./lib/assets.js",
+      "import": "./lib/assets.js"
+    },
+    "./lang": {
+      "types": "./types/lang.d.ts",
+      "require": "./lib/lang.js",
+      "import": "./lib/lang.js"
+    },
+    "./assets/*.wav": {
+      "require": "./assets/*.wav",
+      "import": "./assets/*.wav"
     }
   }
 }

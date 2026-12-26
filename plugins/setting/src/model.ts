@@ -1,0 +1,772 @@
+//
+// Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
+//
+// Licensed under the Eclipse Public License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License. You may
+// obtain a copy of the License at https://www.eclipse.org/legal/epl-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//
+// See the License for the specific language governing permissions and
+// limitations under the License.
+//
+
+import core, { type Class, type Doc, AccountRole, DOMAIN_MODEL, type Rank } from '@hcengineering/core'
+import contact from '@hcengineering/contact'
+
+import exportPlugin from '@hcengineering/export'
+import { defineCollaborators, Mixin, Type, Prop, TypeRank, UX, type Builder } from '@hcengineering/model'
+import notification, { type MessageNotificationType } from '@hcengineering/notification'
+import {
+  DOMAIN_SETTING,
+  settingId,
+  type AttributeUsageProvider,
+  type Editable,
+  type Integration,
+  type IntegrationType,
+  type InviteSettings,
+  type OfficeSettings,
+  type SettingsCategory,
+  type SpaceTypeCreator,
+  type SpaceTypeEditor,
+  type UserMixin,
+  type WebhookDelivery,
+  type WebhookEndpoint,
+  type WebhookIncomingRule,
+  type WebhookMissHistory,
+  type WebhookMissSpace,
+  type WebhookStat,
+  type WorkspaceSetting
+} from '@hcengineering/setting'
+import templates from '@hcengineering/templates'
+import view, { createAction } from '@hcengineering/view/model'
+import setting from './index'
+
+import activity from '@hcengineering/activity'
+import workbench, { WidgetType } from '@hcengineering/workbench/model'
+
+export { settingId } from '@hcengineering/setting'
+export { default } from './index'
+
+export interface TIntegration extends Integration {}
+@Type(setting.class.Integration, core.class.Doc, DOMAIN_SETTING)
+@UX(setting.string.Integrations)
+export abstract class TIntegration {}
+export interface TSettingsCategory extends SettingsCategory {}
+@Type(setting.class.SettingsCategory, core.class.Doc, DOMAIN_MODEL)
+export abstract class TSettingsCategory {}
+
+export interface TAttributeUsageProvider extends AttributeUsageProvider {}
+@Type(setting.class.AttributeUsageProvider, core.class.Doc, DOMAIN_MODEL)
+export abstract class TAttributeUsageProvider {}
+
+export interface TWorkspaceSettingCategory extends SettingsCategory {}
+@Type(setting.class.WorkspaceSettingCategory, core.class.Doc, DOMAIN_MODEL)
+export abstract class TWorkspaceSettingCategory {}
+
+export interface TIntegrationType extends IntegrationType {}
+@Type(setting.class.IntegrationType, core.class.Doc, DOMAIN_MODEL)
+export abstract class TIntegrationType {}
+
+export interface TEditable extends Editable {}
+@Mixin(setting.mixin.Editable, core.class.Class)
+export abstract class TEditable {}
+
+export interface TUserMixin extends UserMixin {}
+@Mixin(setting.mixin.UserMixin, core.class.Class)
+export abstract class TUserMixin {}
+
+export interface TClassifierOrder extends Class<Doc> {}
+@Mixin(setting.mixin.ClassifierOrder, core.class.Class)
+export abstract class TClassifierOrder {
+  @Prop(TypeRank(), core.string.Rank)
+  declare rank: Rank
+}
+
+export interface TInviteSettings extends InviteSettings {}
+@Type(setting.class.InviteSettings, core.class.Configuration, DOMAIN_SETTING)
+@UX(setting.string.InviteSettings)
+export abstract class TInviteSettings {}
+
+export interface TOfficeSettings extends OfficeSettings {}
+@Type(setting.class.OfficeSettings, core.class.Configuration, DOMAIN_SETTING)
+@UX(setting.string.OfficeSettings)
+export abstract class TOfficeSettings {}
+
+export interface TWorkspaceSetting extends WorkspaceSetting {}
+@Type(setting.class.WorkspaceSetting, core.class.Doc, DOMAIN_SETTING)
+export abstract class TWorkspaceSetting {}
+
+export interface TWebhookEndpoint extends WebhookEndpoint {}
+@Type(setting.class.WebhookEndpoint, core.class.Doc, DOMAIN_SETTING)
+export abstract class TWebhookEndpoint {}
+
+export interface TWebhookDelivery extends WebhookDelivery {}
+@Type(setting.class.WebhookDelivery, core.class.Doc, DOMAIN_SETTING)
+export abstract class TWebhookDelivery {}
+
+export interface TWebhookStat extends WebhookStat {}
+@Type(setting.class.WebhookStat, core.class.Doc, DOMAIN_SETTING)
+export abstract class TWebhookStat {}
+
+export interface TWebhookMissHistory extends WebhookMissHistory {}
+@Type(setting.class.WebhookMissHistory, core.class.Doc, DOMAIN_SETTING)
+export abstract class TWebhookMissHistory {}
+
+export interface TWebhookMissSpace extends WebhookMissSpace {}
+@Type(setting.class.WebhookMissSpace, core.class.Space)
+export abstract class TWebhookMissSpace {}
+
+export interface TWebhookIncomingRule extends WebhookIncomingRule {}
+@Type(setting.class.WebhookIncomingRule, core.class.Doc, DOMAIN_SETTING)
+export abstract class TWebhookIncomingRule {
+  // Declared as an attribute: SortableDocList reorders only classes that have `rank` in the hierarchy.
+  @Prop(TypeRank(), core.string.Rank)
+  declare rank: Rank
+}
+
+export interface TSpaceTypeEditor extends SpaceTypeEditor {}
+@Mixin(setting.mixin.SpaceTypeEditor, core.class.Class)
+export abstract class TSpaceTypeEditor {}
+
+export interface TSpaceTypeCreator extends SpaceTypeCreator {}
+@Mixin(setting.mixin.SpaceTypeCreator, core.class.Class)
+export abstract class TSpaceTypeCreator {}
+
+export function createModel (builder: Builder): void {
+  builder.createModel(
+    TIntegration,
+    TIntegrationType,
+    TSettingsCategory,
+    TWorkspaceSettingCategory,
+    TEditable,
+    TUserMixin,
+    TClassifierOrder,
+    TInviteSettings,
+    TOfficeSettings,
+    TWorkspaceSetting,
+    TWebhookEndpoint,
+    TWebhookDelivery,
+    TWebhookStat,
+    TWebhookIncomingRule,
+    TWebhookMissHistory,
+    TWebhookMissSpace,
+    TSpaceTypeEditor,
+    TSpaceTypeCreator,
+    TAttributeUsageProvider
+  )
+
+  builder.createDoc(
+    workbench.class.Widget,
+    core.space.Model,
+    {
+      label: setting.string.Settings,
+      type: WidgetType.Flexible,
+      icon: setting.icon.Setting,
+      component: setting.component.SettingsWidget
+    },
+    setting.ids.SettingsWidget
+  )
+
+  defineCollaborators(builder, setting.class.Integration, { fields: ['modifiedBy'] })
+
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'profile',
+      label: setting.string.AccountSettings,
+      icon: setting.icon.AccountSettings,
+      component: setting.component.Profile,
+      group: 'settings-account',
+      role: AccountRole.Guest,
+      order: 0
+    },
+    setting.ids.Profile
+  )
+
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'password',
+      label: setting.string.ChangePassword,
+      icon: setting.icon.Password,
+      component: setting.component.Password,
+      group: 'settings-account',
+      role: AccountRole.Guest,
+      order: 1000
+    },
+    setting.ids.Password
+  )
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'setting',
+      label: setting.string.WorkspaceSettings,
+      icon: setting.icon.Setting,
+      component: setting.component.WorkspaceSettings,
+      extraComponents: {
+        navigation: setting.component.WorkspaceSettings
+      },
+      group: 'settings',
+      role: AccountRole.User,
+      order: 2000
+    },
+    setting.ids.Setting
+  )
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'integrations',
+      label: setting.string.Integrations,
+      icon: setting.icon.Integrations,
+      component: setting.component.Integrations,
+      group: 'settings-account',
+      role: AccountRole.User,
+      feature: 'integrations',
+      order: 1500
+    },
+    setting.ids.Integrations
+  )
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'mailboxes',
+      label: setting.string.Mailboxes,
+      icon: setting.icon.Mailbox,
+      component: setting.component.Mailboxes,
+      group: 'settings-account',
+      feature: 'mailboxes',
+      role: AccountRole.User,
+      order: 1700
+    },
+    setting.ids.Mailboxes
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'general',
+      label: setting.string.General,
+      icon: setting.icon.Setting,
+      component: setting.component.General,
+      order: 900,
+      role: AccountRole.Owner
+    },
+    setting.ids.General
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'backup',
+      label: setting.string.Backup,
+      icon: setting.icon.Setting,
+      component: setting.component.Backup,
+      feature: 'backup',
+      order: 950,
+      role: AccountRole.Owner
+    },
+    setting.ids.Backup
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'integrations',
+      label: setting.string.ApiAndWebhooks,
+      icon: setting.icon.Setting,
+      component: setting.component.ApiKeys,
+      order: 975,
+      // Any member reaches the Incoming (API keys) section here; the Outgoing (webhooks) section is
+      // rendered Owner-only inside the component itself, via the same hasAccountRole check.
+      role: AccountRole.User
+    },
+    setting.ids.ApiKeys
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'owners',
+      label: setting.string.Members,
+      icon: setting.icon.Members,
+      component: setting.component.Members,
+      order: 1000,
+      role: AccountRole.Maintainer
+    },
+    setting.ids.Members
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'configuration',
+      label: setting.string.Configure,
+      icon: setting.icon.Setting,
+      component: setting.component.Configure,
+      order: 1200,
+      role: AccountRole.Owner
+    },
+    setting.ids.Configure
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'classes',
+      label: setting.string.Classes,
+      icon: setting.icon.Clazz,
+      component: setting.component.ClassSetting,
+      group: 'settings-editor',
+      role: AccountRole.Maintainer,
+      order: 4500
+    },
+    setting.ids.ClassSetting
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'relation',
+      label: core.string.Relations,
+      icon: setting.icon.Relations,
+      component: setting.component.RelationSetting,
+      group: 'settings-editor',
+      role: AccountRole.Maintainer,
+      order: 4501,
+      feature: 'relation'
+    },
+    setting.ids.Relations
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'enums',
+      label: setting.string.Enums,
+      icon: setting.icon.Enums,
+      component: setting.component.EnumSetting,
+      group: 'settings-editor',
+      role: AccountRole.User,
+      order: 4600,
+      expandable: true
+    },
+    setting.ids.EnumSetting
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'invites',
+      label: setting.string.InviteSettings,
+      icon: setting.icon.InviteSettings,
+      component: setting.component.InviteSetting,
+      group: 'settings-editor',
+      feature: 'invites',
+      role: AccountRole.Maintainer,
+      order: 4700
+    },
+    setting.ids.InviteSettings
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'export',
+      label: exportPlugin.string.Export,
+      icon: exportPlugin.icon.Export,
+      component: exportPlugin.component.ExportSettings,
+      group: 'settings-editor',
+      feature: 'export',
+      role: AccountRole.User,
+      order: 4800
+    },
+    setting.ids.Export
+  )
+  builder.createDoc(
+    setting.class.WorkspaceSettingCategory,
+    core.space.Model,
+    {
+      name: 'office',
+      label: setting.string.OfficeSettings,
+      icon: setting.icon.OfficeSettings,
+      component: setting.component.OfficeSettings,
+      group: 'settings-editor',
+      feature: 'love',
+      role: AccountRole.Maintainer,
+      order: 4900
+    },
+    setting.ids.OfficeSettings
+  )
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'sidebarMenu',
+      label: setting.string.SidebarMenuSettings,
+      icon: setting.icon.Setting,
+      component: setting.component.SidebarMenuSettings,
+      group: 'settings-account',
+      role: AccountRole.User,
+      order: 1650
+    },
+    setting.ids.SidebarMenuSettings
+  )
+  // Currently remove Support item from settings
+  // builder.createDoc(
+  //   setting.class.SettingsCategory,
+  //   core.space.Model,
+  //   {
+  //     name: 'support',
+  //     label: setting.string.Support,
+  //     icon: setting.icon.Support,
+  //     component: setting.component.Support,
+  //     group: 'main',
+  //     secured: false,
+  //     order: 5000
+  //   },
+  //   setting.ids.Support
+  // )
+  // builder.createDoc(
+  //   setting.class.SettingsCategory,
+  //   core.space.Model,
+  //   {
+  //     name: 'privacy',
+  //     label: setting.string.Privacy,
+  //     icon: setting.icon.Privacy,
+  //     component: setting.component.Privacy,
+  //     group: 'main',
+  //     secured: false,
+  //     order: 6000
+  //   },
+  //   setting.ids.Privacy
+  // )
+  // builder.createDoc(
+  //   setting.class.SettingsCategory,
+  //   core.space.Model,
+  //   {
+  //     name: 'terms',
+  //     label: setting.string.Terms,
+  //     icon: setting.icon.Terms,
+  //     component: setting.component.Terms,
+  //     group: 'main',
+  //     secured: false,
+  //     order: 10000
+  //   },
+  //   setting.ids.Terms
+  // )
+
+  builder.createDoc(
+    workbench.class.Application,
+    core.space.Model,
+    {
+      label: setting.string.Settings,
+      icon: setting.icon.Setting,
+      alias: settingId,
+      hidden: true,
+      hasNavigator: true,
+      component: setting.component.Settings
+    },
+    setting.ids.SettingApp
+  )
+
+  builder.mixin(core.class.TypeString, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.StringTypeEditor
+  })
+
+  builder.mixin(core.class.TypeHyperlink, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.HyperlinkTypeEditor
+  })
+
+  builder.mixin(core.class.TypeBoolean, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.BooleanTypeEditor
+  })
+
+  builder.mixin(core.class.TypeDate, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.DateTypeEditor
+  })
+
+  builder.mixin(contact.mixin.Employee, core.class.Class, view.mixin.TypeEditor, {
+    editor: setting.component.EmployeeRefEditor
+  })
+
+  builder.mixin(core.class.TypeMarkup, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.MarkupTypeEditor
+  })
+
+  builder.mixin(core.class.TypeNumber, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.NumberTypeEditor
+  })
+
+  builder.mixin(core.class.TypeIdentifier, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.IdentifierTypeEditor
+  })
+
+  builder.mixin(core.class.RefTo, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.RefEditor
+  })
+
+  builder.mixin(core.class.EnumOf, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.EnumTypeEditor
+  })
+
+  builder.mixin(core.class.ArrOf, core.class.Class, view.mixin.ObjectEditor, {
+    editor: setting.component.ArrayEditor
+  })
+
+  builder.mixin(core.class.Class, core.class.Class, view.mixin.IgnoreActions, {
+    actions: [view.action.Delete, view.action.Open]
+  })
+  builder.mixin(core.class.Attribute, core.class.Class, view.mixin.IgnoreActions, {
+    actions: [view.action.Delete]
+  })
+
+  createAction(
+    builder,
+    {
+      action: view.actionImpl.ShowPopup,
+      actionProps: {
+        component: setting.component.CreateMixin,
+        fillProps: {
+          _object: 'value'
+        }
+      },
+      label: setting.string.CreateMixin,
+      input: 'focus',
+      icon: view.icon.Pin,
+      category: setting.category.Settings,
+      target: core.class.Class,
+      context: {
+        mode: ['context', 'browser'],
+        group: 'edit'
+      }
+    },
+    setting.action.CreateMixin
+  )
+
+  createAction(
+    builder,
+    {
+      action: setting.actionImpl.DeleteMixin,
+      label: view.string.Delete,
+      icon: view.icon.Delete,
+      keyBinding: ['Meta + Backspace'],
+      category: view.category.General,
+      input: 'any',
+      target: setting.mixin.UserMixin,
+      context: { mode: ['context', 'browser'], group: 'remove' }
+    },
+    setting.action.DeleteMixin
+  )
+
+  builder.mixin(core.class.Space, core.class.Class, setting.mixin.Editable, {
+    value: true
+  })
+  builder.mixin(core.class.SpaceType, core.class.Class, setting.mixin.Editable, {
+    value: true
+  })
+
+  createAction(builder, {
+    action: view.actionImpl.UpdateDocument,
+    actionProps: {
+      key: 'hidden',
+      value: true
+    },
+    query: {
+      hidden: { $in: [false, undefined, null] }
+    },
+    label: setting.string.HideAttribute,
+    input: 'any',
+    icon: view.icon.EyeCrossed,
+    category: setting.category.Settings,
+    target: core.class.Attribute,
+    context: {
+      mode: ['context', 'browser'],
+      group: 'edit'
+    }
+  })
+
+  createAction(builder, {
+    action: view.actionImpl.UpdateDocument,
+    actionProps: {
+      key: 'hidden',
+      value: false
+    },
+    query: {
+      hidden: true
+    },
+    label: setting.string.ShowAttribute,
+    input: 'any',
+    icon: view.icon.Eye,
+    category: setting.category.Settings,
+    target: core.class.Attribute,
+    context: {
+      mode: ['context', 'browser'],
+      group: 'edit'
+    }
+  })
+
+  builder.createDoc(
+    templates.class.TemplateFieldCategory,
+    core.space.Model,
+    {
+      label: setting.string.Integrations
+    },
+    setting.templateFieldCategory.Integration
+  )
+
+  builder.createDoc(
+    templates.class.TemplateField,
+    core.space.Model,
+    {
+      label: setting.string.Value,
+      category: setting.templateFieldCategory.Integration,
+      func: setting.function.GetValue
+    },
+    setting.templateField.Value
+  )
+
+  builder.createDoc(
+    templates.class.TemplateField,
+    core.space.Model,
+    {
+      label: setting.string.OwnerFirstName,
+      category: setting.templateFieldCategory.Integration,
+      func: setting.function.GetOwnerFirstName
+    },
+    setting.templateField.OwnerFirstName
+  )
+
+  builder.createDoc(
+    templates.class.TemplateField,
+    core.space.Model,
+    {
+      label: setting.string.OwnerLastName,
+      category: setting.templateFieldCategory.Integration,
+      func: setting.function.GetOwnerLastName
+    },
+    setting.templateField.OwnerLastName
+  )
+
+  builder.createDoc(
+    templates.class.TemplateField,
+    core.space.Model,
+    {
+      label: contact.string.Position,
+      category: setting.templateFieldCategory.Integration,
+      func: setting.function.GetOwnerPosition
+    },
+    setting.templateField.OwnerPosition
+  )
+
+  builder.createDoc(
+    notification.class.NotificationGroup,
+    core.space.Model,
+    {
+      label: setting.string.Setting,
+      icon: setting.icon.Setting
+    },
+    setting.ids.SettingNotificationGroup
+  )
+
+  builder.createDoc<MessageNotificationType>(
+    notification.class.MessageNotificationType,
+    core.space.Model,
+    {
+      hidden: false,
+      generated: false,
+      label: setting.string.IntegrationDisabledSetting,
+      group: setting.ids.SettingNotificationGroup,
+      messageClass: activity.class.DocUpdateMessage,
+      field: 'disabled',
+      match: {
+        action: 'update',
+        'attributeUpdates.set': true
+      },
+      objectClass: setting.class.Integration,
+      attachedToClass: setting.class.Integration,
+      notifyAuthor: true,
+      templates: {
+        text: setting.emailTemplate.IntegrationDisabledNotificationText,
+        html: setting.emailTemplate.IntegrationDisabledNotificationHtml,
+        subject: setting.emailTemplate.IntegrationDisabledNotificationSubject
+      },
+      defaultEnabled: true
+    },
+    setting.ids.IntegrationDisabledNotification
+  )
+
+  builder.createDoc(
+    setting.class.SettingsCategory,
+    core.space.Model,
+    {
+      name: 'spaceTypes',
+      label: setting.string.SpaceTypes,
+      icon: setting.icon.Privacy, // TODO: update icon. Where is it displayed?
+      component: setting.component.ManageSpaceTypeContent,
+      extraComponents: {
+        navigation: setting.component.ManageSpaceTypes,
+        tools: setting.component.ManageSpaceTypesTools
+      },
+      group: 'settings-editor',
+      role: AccountRole.User,
+      order: 6000,
+      expandable: true
+    },
+    setting.ids.ManageSpaces
+  )
+
+  builder.mixin(core.class.SpaceType, core.class.Class, setting.mixin.SpaceTypeEditor, {
+    sections: [
+      {
+        id: 'general',
+        label: setting.string.General,
+        component: setting.component.SpaceTypeGeneralSectionEditor,
+        withoutContainer: true
+      },
+      {
+        id: 'properties',
+        label: setting.string.Properties,
+        component: setting.component.SpaceTypePropertiesSectionEditor,
+        withoutContainer: true
+      },
+      {
+        id: 'roles',
+        label: setting.string.Roles,
+        component: setting.component.SpaceTypeRolesSectionEditor
+      }
+    ],
+    subEditors: {
+      roles: setting.component.RoleEditor
+    }
+  })
+
+  builder.mixin(core.class.SpaceTypeDescriptor, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: setting.component.SpaceTypeDescriptorPresenter
+  })
+
+  builder.mixin(core.class.Permission, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: setting.component.PermissionPresenter
+  })
+
+  builder.mixin(core.class.AttributePermission, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: setting.component.AttributePermissionPresenter
+  })
+
+  builder.mixin(core.class.ClassPermission, core.class.Class, view.mixin.ObjectPresenter, {
+    presenter: setting.component.ClassPermissionPresenter
+  })
+
+  builder.createDoc(core.class.DomainIndexConfiguration, core.space.Model, {
+    domain: DOMAIN_SETTING,
+    disabled: [{ modifiedOn: 1 }, { modifiedBy: 1 }, { createdOn: 1 }, { space: 1 }]
+  })
+}

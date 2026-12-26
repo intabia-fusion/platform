@@ -31,7 +31,7 @@ import core, {
 } from '@hcengineering/core'
 import { type TriggerControl, type PipelineContext } from '@hcengineering/server-core'
 import task, { type Task, type Project, type TaskType } from '@hcengineering/task'
-import workflow from '@hcengineering/model-workflow'
+import workflow from '@hcengineering/workflow'
 import workflowPlugin, {
   type Screen,
   type ScreenField,
@@ -39,7 +39,7 @@ import workflowPlugin, {
   type Workflow,
   type WorkflowTransition
 } from '@hcengineering/workflow'
-import { WorkflowMiddleware } from '@hcengineering/server-workflow'
+import { WorkflowMiddleware } from '../middleware'
 
 import { PostFunctionsTrigger } from '../PostFunctions'
 

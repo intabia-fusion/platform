@@ -36,7 +36,7 @@ import notification, {
   NotificationType,
   TxNotificationType
 } from '@hcengineering/notification'
-import serverNotification, { Receiver } from '@hcengineering/server-notification'
+import serverNotification, { type Receiver } from '@hcengineering/server-notification-resources/types'
 import { getResource } from '@hcengineering/platform'
 
 import { Client, NotificationSettings, NotifyProviders } from '../types'

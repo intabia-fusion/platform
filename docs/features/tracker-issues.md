@@ -8,12 +8,12 @@
 
 | Класс | Смысл | Файл |
 | --- | --- | --- |
-| `TIssue` | Задача, `extends TTask`; `title`/`description` (FullText), `status`, `priority`, `assignee`, `component`, `milestone`, `estimation`/`remainingTime`/`reportedTime`, `subIssues`/`parents`/`childInfo` (денормализованное дерево), `blockedBy`/`relations`, `labels: Collection<TagReference>`, `template?`, `todos` (hidden, коллекция `ToDo`) | `models/tracker/src/types.ts` |
-| `TTask` (база) | `status`, `kind` (ReadOnly, ссылка на `TaskType`), `number`, `assignee`, `dueDate`, `rank` (lexorank), `labels`, `comments`, `attachments`, `isDone`, `identifier` | `models/task/src/index.ts` |
-| `TIssueTemplate` | Шаблон задачи: поля `IssueTemplateData` + `children: IssueTemplateChild[]` (дерево) | `models/tracker/src/types.ts` |
-| `TTimeSpendReport` | Запись времени: `attachedTo`, `employee`, `date`, `value`, `description`, `workslot?: Ref<WorkSlot>` (hidden, зеркалит слот планировщика) | `models/tracker/src/types.ts` |
-| `TRelatedIssueTarget` | Маппинг проект-проект для связей issues: `rule: RelatedClassRule \| RelatedSpaceRule` | `models/tracker/src/types.ts` |
-| `TTagCategory`/`TTagElement`/`TTagReference` | Категория меток / метка / привязка метки к документу (используется как `Issue.labels`) | `models/tags/src/index.ts` |
+| `TIssue` | Задача, `extends TTask`; `title`/`description` (FullText), `status`, `priority`, `assignee`, `component`, `milestone`, `estimation`/`remainingTime`/`reportedTime`, `subIssues`/`parents`/`childInfo` (денормализованное дерево), `blockedBy`/`relations`, `labels: Collection<TagReference>`, `template?`, `todos` (hidden, коллекция `ToDo`) | `plugins/tracker/src/model/types.ts` |
+| `TTask` (база) | `status`, `kind` (ReadOnly, ссылка на `TaskType`), `number`, `assignee`, `dueDate`, `rank` (lexorank), `labels`, `comments`, `attachments`, `isDone`, `identifier` | `plugins/task/src/model.ts` |
+| `TIssueTemplate` | Шаблон задачи: поля `IssueTemplateData` + `children: IssueTemplateChild[]` (дерево) | `plugins/tracker/src/model/types.ts` |
+| `TTimeSpendReport` | Запись времени: `attachedTo`, `employee`, `date`, `value`, `description`, `workslot?: Ref<WorkSlot>` (hidden, зеркалит слот планировщика) | `plugins/tracker/src/model/types.ts` |
+| `TRelatedIssueTarget` | Маппинг проект-проект для связей issues: `rule: RelatedClassRule \| RelatedSpaceRule` | `plugins/tracker/src/model/types.ts` |
+| `TagCategory`/`TagElement`/`TagReference` | Категория меток / метка / привязка метки к документу (используется как `Issue.labels`) | `plugins/tags/src/model.ts` |
 
 `IssuePriority` (`NoPriority/Urgent/High/Medium/Low`), `TimeReportDayType` (`CurrentWorkDay/PreviousWorkDay`), `IssuesGrouping`/`IssuesOrdering`
 
@@ -37,7 +37,7 @@
 
 ### Kanban: группировка и drag/drop
 
-- `KanbanView.svelte` (`plugins/tracker-resources/src/components/issues/KanbanView.svelte`) рендерит `IssueKanban` viewlet (`tracker.viewlet.IssueKanban` - `models/tracker/src/viewlets.ts`); `swimLaneBy` (none/assignee/priority/component/milestone/status/attachedTo/space) и `compactMode` - опции `issuesOptions(true)` (`models/tracker/src/viewlets.ts`); перетаскивание меняет `rank` (lexorank) карточки.
+- `KanbanView.svelte` (`plugins/tracker-resources/src/components/issues/KanbanView.svelte`) рендерит `IssueKanban` viewlet (`tracker.viewlet.IssueKanban` - `plugins/tracker/src/model/viewlets.ts`); `swimLaneBy` (none/assignee/priority/component/milestone/status/attachedTo/space) и `compactMode` - опции `issuesOptions(true)` (`plugins/tracker/src/model/viewlets.ts`); перетаскивание меняет `rank` (lexorank) карточки.
 - Порядок дорожек: пустая дорожка первой, дальше функция сортировки поля через `sortSwimLaneValues` (`plugins/tracker-resources/src/utils.ts`: статусы, приоритеты, вехи, исполнитель по имени - `personSort` в `plugins/contact-resources/src/utils.ts`), без неё - `orderSwimLanes` (`plugins/tracker-resources/src/swimLanes.ts`) по метке компонента, имени сотрудника или id.
 
 #### Загрузка карточек.
@@ -93,7 +93,7 @@
 - `watchTitle` сокращает заголовок при нехватке места: сворачивает цепочку родителей, затем скрывает проект и всю цепочку.
 - Шапка: ИИ, реакции, ссылка, "В сайдбар" (`view.icon.Sidebar`, та же контурная иконка в меню, документе и `EditDoc`), "Ещё", панель "Свойства".
 - `mobileAdaptive`: только номер, "Ещё", свойства. Расширения шапки скрыты; действия `header` открывают меню (`withHeaderActions` у `showMenu`).
-- Общая раскладка панели, списка и канбана: `view.mixin.ActionMenu` на `tracker.class.Issue`, `defineIssueMenu` в models/tracker/src/actions.ts. View `Menu` берёт её по классу, если вызов не задаёт `layout`.
+- Общая раскладка панели, списка и канбана: `view.mixin.ActionMenu` на `tracker.class.Issue`, `defineIssueMenu` в plugins/tracker/src/model/actions.ts. View `Menu` берёт её по классу, если вызов не задаёт `layout`.
 
 | Группа | Действия |
 | --- | --- |
@@ -108,7 +108,7 @@
 - Ширина текста: постоянная кнопка справа от первой строки (`maxWidthToggle="gutter"` у `Panel`), без сдвига при смене режима.
 - Атрибуты: все примеси класса, без переключателя дополнительных свойств. Кнопки боковой панели отделены разделителем ui `Panel`.
 
-Файлы: plugins/tracker-resources/src/components/issues/edit/EditIssue.svelte, `ControlPanel.svelte`; plugins/view-resources/src/components/Menu.svelte; plugins/tracker-resources/src/components/RelationsPopup.svelte; packages/panel/src/components/MaxWidthToggle.svelte; models/tracker/src/actions.ts.
+Файлы: plugins/tracker-resources/src/components/issues/edit/EditIssue.svelte, `ControlPanel.svelte`; plugins/view-resources/src/components/Menu.svelte; plugins/tracker-resources/src/components/RelationsPopup.svelte; packages/panel/src/components/MaxWidthToggle.svelte; plugins/tracker/src/model/actions.ts.
 
 ### Учёт времени
 
@@ -138,7 +138,7 @@
 
 #### Навигатор "Мои задачи" / "Все задачи"
 
-Два специала верхнего уровня трекера: "Мои задачи" (`tracker.string.MyIssues`, `tracker.component.MyIssues`) с вкладками `assigned`/`active`/`backlog`/`created`/`subscribed`, и "Все задачи" (`tracker.string.AllIssues`, `tracker.component.Issues`) с вкладками `all`/`active`/`backlog`. - `models/tracker/src/index.ts` (специалы `opt.myIssuesId`/`opt.allIssuesId`, их `componentProps.config`).
+Два специала верхнего уровня трекера: "Мои задачи" (`tracker.string.MyIssues`, `tracker.component.MyIssues`) с вкладками `assigned`/`active`/`backlog`/`created`/`subscribed`, и "Все задачи" (`tracker.string.AllIssues`, `tracker.component.Issues`) с вкладками `all`/`active`/`backlog`. - `plugins/tracker/src/model.ts` (специалы `opt.myIssuesId`/`opt.allIssuesId`, их `componentProps.config`).
 
 #### Viewlet'ы трекера
 
@@ -150,7 +150,7 @@
 
 Список и канбан используют `buildSortRules` (`plugins/view-resources/src/sortRules.ts`): ссылки на документы модели и значения `AllValuesFunc` упорядочиваются через `sortCategories`. Для `EnumOf` сохраняется порядок объявления значений. `ViewOptions.svelte` исключает поля текущей группировки из меню сортировки, если доступны другие поля; иначе оставляет первый настроенный вариант. Если выбранное поле стало полем группировки, компонент выбирает первый настроенный вариант вне группировки, когда такой вариант есть.
 
-Сортировка «Ручная» (`Manual`, `rank`) использует сохранённый порядок задач, изменяемый перетаскиванием: `ListCategory.svelte` (`plugins/view-resources/src/components/list/`) обновляет `rank` при этой сортировке; `KanbanView.svelte` трекера разрешает обновлять `rank` через `dontUpdateRank`. Подпись общего меню — `view.string.Manual` (`plugins/view-assets/lang/ru.json`), настроек доски — `tracker.string.Manual` (`plugins/tracker-assets/lang/ru.json`).
+Сортировка «Ручная» (`Manual`, `rank`) использует сохранённый порядок задач, изменяемый перетаскиванием: `ListCategory.svelte` (`plugins/view-resources/src/components/list/`) обновляет `rank` при этой сортировке; `KanbanView.svelte` трекера разрешает обновлять `rank` через `dontUpdateRank`. Подпись общего меню — `view.string.Manual` (`plugins/view/lang/ru.json`), настроек доски — `tracker.string.Manual` (`plugins/tracker/lang/ru.json`).
 
 #### Порядок групп по статусу
 
@@ -170,7 +170,7 @@
 
 #### Поиск в списке задач
 
-- Строка поиска `IssuesView` ищет только по заголовку, идентификатору и описанию: `$searchIn: ['title', 'identifier', 'content']`, где описание - `contentField` поисковика `Issue` (`models/server-tracker/src/index.ts`).
+- Строка поиска `IssuesView` ищет только по заголовку, идентификатору и описанию: `$searchIn: ['title', 'identifier', 'content']`, где описание - `contentField` поисковика `Issue` (`plugins/tracker/src/server-model.ts`).
 - Метки, комментарии и вложения не ищутся, для них есть фильтры.
 - Поиск отбирает задачи с сохранением сортировки вида.
 - Откат - убрать `$searchIn` в `IssuesView`. - `plugins/tracker-resources/src/components/issues/IssuesView.svelte`, `foundations/server/packages/elastic/src/adapter.ts` (`searchTargetFields`).
@@ -184,14 +184,14 @@
 
 - «Save as» создаёт `FilteredView` (`attachedTo` - alias приложения); блок «Фильтрованные отображения» показывает только те, где `users` содержит текущего пользователя.
 - Личный порядок хранит `FilteredViewPreference` (`attachedTo` - alias, `views` - массив id): `DOMAIN_PREFERENCE` приватный, перетаскивание не меняет чужой список.
-- Перетаскивание - `SortableList`, новые представления встают в конец. - `plugins/view-resources/src/components/filter/FilterSave.svelte`, `plugins/workbench-resources/src/components/SavedView.svelte`, `plugins/view-resources/src/savedViews.ts`, `models/view/src/index.ts`.
+- Перетаскивание - `SortableList`, новые представления встают в конец. - `plugins/view-resources/src/components/filter/FilterSave.svelte`, `plugins/workbench-resources/src/components/SavedView.svelte`, `plugins/view-resources/src/savedViews.ts`, `plugins/view/src/model.ts`.
 
 #### Фильтр по типу задачи
 
 - Строки попапа рисует `TaskTypeFilterItem`: сначала имя типа задачи, затем серым (`--theme-dark-color`) через `·` имя типа проекта иконкой - вместо общей подписи "тип проекта / тип задачи".
 - Префикс - `ProjectType.name` (`TaskType.parent`), а не имя проекта: один тип проекта обслуживает несколько проектов.
 - Попап шире прочих объектных фильтров (`.selectPopup.max-width-24`).
-- Компонент попапа подставлен через `view.mixin.AttributeFilter` на `task.class.TaskType`, поэтому так выглядят все фильтры по `Ref<TaskType>`; общий `TaskTypePresenter` и подпись выбранных значений не меняются. - `models/task/src/index.ts`, `plugins/task-resources/src/components/taskTypes/TaskTypeFilter.svelte`, `TaskTypeFilterItem.svelte`.
+- Компонент попапа подставлен через `view.mixin.AttributeFilter` на `task.class.TaskType`, поэтому так выглядят все фильтры по `Ref<TaskType>`; общий `TaskTypePresenter` и подпись выбранных значений не меняются. - `plugins/task/src/model.ts`, `plugins/task-resources/src/components/taskTypes/TaskTypeFilter.svelte`, `TaskTypeFilterItem.svelte`.
 
 #### Пустые группы/колонки статусов
 
@@ -201,7 +201,7 @@
 
 #### Раздел "Метки" в навигаторе
 
-Специал `labelsId` (`tracker.component.LabelsView`) оборачивает `tags.component.TagsView` и показывает все `TagElement` класса `Issue` по всему workspace, с созданием новой метки (`createItemLabel: tracker.string.AddLabel`); клик по метке (`onTag`) переходит в "Все задачи" и ставит фильтр по этой метке (`setFilterTag`). - `models/tracker/src/index.ts` (специал `opt.labelsId`), `plugins/tracker-resources/src/components/LabelsView.svelte`.
+Специал `labelsId` (`tracker.component.LabelsView`) оборачивает `tags.component.TagsView` и показывает все `TagElement` класса `Issue` по всему workspace, с созданием новой метки (`createItemLabel: tracker.string.AddLabel`); клик по метке (`onTag`) переходит в "Все задачи" и ставит фильтр по этой метке (`setFilterTag`). - `plugins/tracker/src/model.ts` (специал `opt.labelsId`), `plugins/tracker-resources/src/components/LabelsView.svelte`.
 
 ## Пользовательская документация
 
@@ -234,12 +234,12 @@
 
 ## Куда смотреть, если нужно...
 
-- Добавить поле в Issue -> `models/tracker/src/types.ts` (`TIssue`) + интерфейс `Issue` в `plugins/tracker/src/index.ts`.
+- Добавить поле в Issue -> `plugins/tracker/src/model/types.ts` (`TIssue`) + интерфейс `Issue` в `plugins/tracker/src/index.ts`.
 - Изменить пересчёт `reportedTime`/`remainingTime` -> `server-plugins/tracker-resources/src/index.ts` (`OnIssueUpdate`, `doTimeReportUpdate`) и `reduceChildInfoTree` (`plugins/tracker/src/index.ts`).
 - Поменять разбивку "потрачено/запланировано" -> `splitReportedTime` (`plugins/tracker/src/index.ts`).
-- Добавить действие над Issue (хоткей/попап) -> `models/tracker/src/actions.ts`.
-- Изменить viewlet/колонки списка/канбана -> `models/tracker/src/viewlets.ts`.
-- Поменять группировку/сортировку/swim lanes -> `issuesOptions` (`models/tracker/src/viewlets.ts`).
+- Добавить действие над Issue (хоткей/попап) -> `plugins/tracker/src/model/actions.ts`.
+- Изменить viewlet/колонки списка/канбана -> `plugins/tracker/src/model/viewlets.ts`.
+- Поменять группировку/сортировку/swim lanes -> `issuesOptions` (`plugins/tracker/src/model/viewlets.ts`).
 - Поменять, по чему ищет строка поиска задач -> `$searchIn` в `IssuesView.svelte`; поля индекса за каждым значением -> `searchTargetFields` (`foundations/server/packages/elastic/src/adapter.ts`), основной текст класса -> `contentField` его `SearchPresenter`.
 - Поправить формат длительности (`2h 30m`) -> `plugins/tracker/src/duration.ts`.
 

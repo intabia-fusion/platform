@@ -27,15 +27,16 @@ import {
   getDocTitle as _getDocTitle,
   getDocUrl as _getDocUrl,
   getTitlePresenter
-} from '@hcengineering/server-activity'
-import { getSenderName, Sender } from '@hcengineering/server-notification'
+} from '@hcengineering/server-activity-resources/utils'
+import { getSenderName } from '@hcengineering/server-notification-resources/utils'
+import { Sender } from '@hcengineering/server-notification-resources/types'
 import { Client, TxCache } from '../../types'
 import { Doc, AccountUuid } from '@hcengineering/core'
 import { NotificationType } from '@hcengineering/notification'
 import { ActivityMessage } from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
 
-jest.mock('@hcengineering/server-activity', () => ({
+jest.mock('@hcengineering/server-activity-resources/utils', () => ({
   getDocIcon: jest.fn(),
   getDocIdentifier: jest.fn(),
   getDocLabel: jest.fn(),
@@ -45,7 +46,7 @@ jest.mock('@hcengineering/server-activity', () => ({
   getTitlePresenter: jest.fn()
 }))
 
-jest.mock('@hcengineering/server-notification', () => ({
+jest.mock('@hcengineering/server-notification-resources/utils', () => ({
   getSenderName: jest.fn()
 }))
 

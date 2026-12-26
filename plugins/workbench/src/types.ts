@@ -16,10 +16,10 @@
 //
 
 import type { AccountRole, AccountUuid, Class, Doc, DocumentQuery, Obj, Ref, Space } from '@hcengineering/core'
-import { NotificationAppearancePreference } from '@hcengineering/notification'
+import type { NotificationAppearancePreference } from '@hcengineering/view/presentation'
 import type { Asset, IntlString, Resource } from '@hcengineering/platform'
 import type { Preference } from '@hcengineering/preference'
-import { AnyComponent, type AnySvelteComponent, Location, ResolvedLocation } from '@hcengineering/ui'
+import type { AnyComponent, ComponentImplementation, Location, ResolvedLocation } from '@hcengineering/platform/ui'
 
 /** @public */
 export type ReleaseNoteMedia =
@@ -114,7 +114,7 @@ export interface WidgetTab {
   id: string
   name?: string
   label?: IntlString
-  icon?: Asset | AnySvelteComponent
+  icon?: Asset | ComponentImplementation
   iconComponent?: AnyComponent
   iconProps?: Record<string, any>
   // Three states, like VSCode editor tabs:
@@ -147,9 +147,7 @@ export interface ApplicationNavModel extends Doc {
 }
 
 /** @public */
-export interface HiddenApplication extends Preference {
-  attachedTo: Ref<Application>
-}
+export type { THiddenApplication as HiddenApplication } from './model'
 
 /** @public */
 export interface SpacesNavModel {

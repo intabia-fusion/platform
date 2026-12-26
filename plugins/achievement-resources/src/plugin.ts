@@ -1,4 +1,5 @@
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -11,12 +12,4 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { mergeIds } from '@hcengineering/platform'
-import achievement, { achievementId } from '@hcengineering/achievement'
-import { type AnyComponent } from '@hcengineering/ui'
-
-export default mergeIds(achievementId, achievement, {
-  component: {
-    PersonAchievementsPresenter: '' as AnyComponent
-  }
-})
+export { default } from '@hcengineering/achievement'

@@ -11,11 +11,4 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { mergeIds } from '@hcengineering/platform'
-import rating, { ratingId } from '@hcengineering/rating'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
-export default mergeIds(ratingId, rating, {
-  component: {
-    RatingEditor: '' as AnyComponent
-  }
-})
+export { default } from '@hcengineering/rating'

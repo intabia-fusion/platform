@@ -1,5 +1,6 @@
 //
 // Copyright © 2020 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,6 +15,7 @@
 //
 
 import type { Id } from './platform'
+import type { Asset } from './index'
 
 /**
  * Platform Metadata Identifier (PMI).
@@ -35,13 +37,21 @@ export type ExtractType<T, X extends Record<string, Metadata<T>>> = {
 
 const metadata = new Map<Metadata<any>, any>()
 
+class AssetAlias {
+  constructor (readonly target: Asset) {}
+}
+
 /**
  * @public
  * @param id -
  * @returns
  */
 export function getMetadata<T> (id: Metadata<T>): T | undefined {
-  return metadata.get(id)
+  let value = metadata.get(id)
+  while (value instanceof AssetAlias) {
+    value = metadata.get(value.target)
+  }
+  return value
 }
 
 /**
@@ -66,5 +76,34 @@ export function loadMetadata<T, X extends Record<string, Metadata<T>>> (ids: X, 
       throw new Error(`no metadata provided, key: ${key}, id: ${String(id)}`)
     }
     metadata.set(id, resource)
+  }
+}
+
+/**
+ * Registers asset URLs and aliases. Aliases resolve even if the target is registered later.
+ * @public
+ */
+export function loadAssets<X extends Record<string, Asset>> (
+  ids: X,
+  data: { [K in keyof X]: string | { asset: Asset } }
+): void {
+  for (const key in ids) {
+    const id = ids[key]
+    const value = data[key]
+    if (value === undefined) {
+      throw new Error(`no metadata provided, key: ${key}, id: ${String(id)}`)
+    }
+    if (typeof value === 'string') {
+      metadata.set(id, value)
+      continue
+    }
+    let target = value.asset
+    while (true) {
+      if (target === id) throw new Error(`Cyclic asset alias: ${id}`)
+      const current = metadata.get(target)
+      if (!(current instanceof AssetAlias)) break
+      target = current.target
+    }
+    metadata.set(id, new AssetAlias(value.asset))
   }
 }

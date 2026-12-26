@@ -8,30 +8,26 @@
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| model-document | `models/document/src` | Модель `Document`/`Teamspace`/`DocumentSnapshot`, миграции, permissions |
-| document | `plugins/document/src` | Типы (`Document.parent/rank/lockedBy`, `Teamspace`), utils, analytics |
+| @hcengineering/document/model | `plugins/document/src/model.ts` | Модель `Document`/`Teamspace`/`DocumentSnapshot`, миграции, permissions |
+| document | `plugins/document/src`, `plugins/document/src/assets.ts`, `plugins/document/src/lang.ts`, `plugins/document/lang/*.json` | Типы (`Document.parent/rank/lockedBy`, `Teamspace`), utils, analytics; ресурсы и переводы |
 | document-resources | `plugins/document-resources/src` | UI: навигатор-иерархия, редактор, History/References sidebar (снапшоты Yjs) |
-| document-assets | `plugins/document-assets` | Локализация |
-| model-controlled-documents | `models/controlled-documents/src` | Модель `ControlledDocument`, роли, права, space type, actions |
-| controlled-documents | `plugins/controlled-documents/src` | Типы QMS-домена, `docutils.ts` (создание из шаблона) |
+| @hcengineering/controlled-documents/model | `plugins/controlled-documents/src/model.ts` | Модель `ControlledDocument`, роли, права, space type, actions |
+| controlled-documents | `plugins/controlled-documents/src`, `plugins/controlled-documents/src/assets.ts`, `plugins/controlled-documents/src/lang.ts`, `plugins/controlled-documents/lang/*.json` | Типы QMS-домена, `docutils.ts` (создание из шаблона); ресурсы и переводы |
 | controlled-documents-resources | `plugins/controlled-documents-resources/src` | UI: review/approval workflow, комментарии, вложения, diff, print |
-| controlled-documents-assets | `plugins/controlled-documents-assets` | Локализация |
-| model-text-editor | `models/text-editor/src` | Регистрация action-функций (`function.*`) редактора |
-| text-editor | `plugins/text-editor/src` | Типы: `TextFormatCategory`, `AwarenessState`, `CollaboratorType` |
+| `@hcengineering/text-editor/model` | `plugins/text-editor/src/model.ts` | Регистрация action-функций (`function.*`) редактора |
+| `@hcengineering/server-text-editor-resources/migration` | `server-plugins/text-editor-resources/src/migration.ts` | Миграции markup |
+| text-editor | `plugins/text-editor/src`, `plugins/text-editor/src/assets.ts`, `plugins/text-editor/src/lang.ts`, `plugins/text-editor/lang/*.json` | Типы: `TextFormatCategory`, `AwarenessState`, `CollaboratorType`; ресурсы и переводы |
 | text-editor-resources | `plugins/text-editor-resources/src` | tiptap kit, Yjs-провайдер, mentions, drawing board, inline comments, table-diff |
-| text-editor-assets | `plugins/text-editor-assets` | Локализация |
 | collaborator | `server/collaborator/src` | Yjs-сервер (Hocuspocus): загрузка/сохранение Y.Doc, RPC для истории версий |
 | pod-collaborator | `pods/collaborator/src` | Точка входа/бандл для деплоя collaborator-сервиса |
-| server-document | `server-plugins/document/src` | Декларации `function.*` (URL, link-провайдер, дочерние документы) |
+| `@hcengineering/document/server` | `plugins/document/src/server.ts` | Декларации `function.*` (URL, link-провайдер, дочерние документы) |
 | server-document-resources | `server-plugins/document-resources/src` | Реализация этих функций |
-| server-controlled-documents | `server-plugins/controlled-documents/src` | Декларации триггеров жизненного цикла |
+| `@hcengineering/controlled-documents/server` | `plugins/controlled-documents/src/server.ts` | Декларации триггеров жизненного цикла |
 | server-controlled-documents-resources | `server-plugins/controlled-documents-resources/src` | Реализация триггеров |
-| model-converter | `models/converter/src` | Миксин `TMarkdownValueFormatter` |
-| converter | `plugins/converter/src` | API markdown-экспорта (mixin/function/action) |
+| converter | `plugins/converter/src`, `plugins/converter/src/model.ts` | API markdown-экспорта (mixin/function/action), модель `MarkdownValueFormatter` |
 | converter-resources | `plugins/converter-resources/src` | Построение markdown-таблиц, escape, форматтеры значений |
-| diffview | `plugins/diffview/src` | Типы unified-diff (`DiffHunk`/`DiffFile`/`DiffLineType`) |
+| diffview | `plugins/diffview/src`, `plugins/diffview/src/assets.ts`, `plugins/diffview/src/lang.ts`, `plugins/diffview/lang/*.json` | Типы unified-diff (`DiffHunk`/`DiffFile`/`DiffLineType`); ресурсы и переводы |
 | diffview-resources | `plugins/diffview-resources/src` | `DiffView`/`InlineDiffView`/`Highlight` на базе `diff2html` |
-| diffview-assets | `plugins/diffview-assets` | Локализация |
 
 ## Модель данных
 
@@ -47,10 +43,10 @@
 | `DocumentAttachment` | Миксин на `Attachment`: `state: 'new'\|'referenced'`, `deletedIn: {major,minor}\|null` (мягкое удаление по версии) | `plugins/controlled-documents/src/types.ts` |
 | `DocumentTemplate` | Миксин-шаблон: `sequence`, `docPrefix` | `plugins/controlled-documents/src/types.ts` |
 | `DocumentTraining` | Миксин интеграции с тренингами (`training`/`roles`/`trainees`) | `plugins/controlled-documents/src/types.ts` |
-| `DocumentRequest`/`DocumentReviewRequest`/`DocumentApprovalRequest` | Синонимы `Request` (из `@hcengineering/request`) - собственно review/approval заявки | `plugins/controlled-documents/src/types.ts` |
+| `DocumentRequest`/`DocumentReviewRequest`/`DocumentApprovalRequest` | Синонимы `Request` (из `@hcengineering/request`) - собственно review/approval заявки | `plugins/request/src/model.ts`, `plugins/controlled-documents/src/types.ts` |
 | `ProjectDocument`/`ProjectMeta`/`DocumentMeta` | Иерархия документов в пространстве (дерево, путь родителей) | `plugins/controlled-documents/src/types.ts` |
 | `DocumentCategory` | Категория (акроним, фильтрация/права) | `plugins/controlled-documents/src/types.ts` |
-| `MarkdownValueFormatter` (mixin) | Кастомное форматирование значения поля при экспорте в markdown | `models/converter/src/index.ts` |
+| `MarkdownValueFormatter` (mixin) | Кастомное форматирование значения поля при экспорте в markdown | `plugins/converter/src/model.ts` |
 | `DiffHunk`/`DiffFile`/`DiffLineType` | Unified-diff структуры (не используются QMS-сравнением версий напрямую, см. ниже) | `plugins/diffview/src/types.ts` |
 
 ## Как работает
@@ -75,9 +71,9 @@
 5. `OnDocTitleChanged` - синхронизирует заголовок в `DocumentMeta`, если версия ещё черновик и нет более старых effective-версий - `server-plugins/controlled-documents-resources/src/index.ts`.
 
 ### 4. Markdown-экспорт ("Copy Document as Markdown")
-1. Действие зарегистрировано на `document.class.Document` (обычные документы, `models/document/src/index.ts`) и на `card.class.Card` (`models/card/src/actions.ts`); для `ControlledDocument` - через `converter.extensions.CopyAsMarkdownAction` (`models/controlled-documents/src/index.ts`).
+1. Действие зарегистрировано на `document.class.Document` (обычные документы, `plugins/document/src/model.ts`) и на `card.class.Card` (`models/all/src/card-actions.ts`); для `ControlledDocument` - через `converter.extensions.CopyAsMarkdownAction` (`plugins/controlled-documents/src/model.ts`).
 2. Обработчик `CopyDocumentMarkdown` - общий, в `view-resources` (не в `converter`): читает markup из блоба и конвертирует `markupToMarkdown(markupToJSON(...))` - `plugins/view-resources/src/actionImpl.ts`.
-3. Экспорт таблиц (`CopyAsMarkdownTable`, viewlet/список документов) идёт через `buildMarkdownTableFromDocs`/`buildMarkdownTableFromMetadata` - `plugins/converter-resources/src/markdown/tableBuilder.ts`, с кастомным форматированием значения через миксин `MarkdownValueFormatter` (у `Document` навешан `documents.function.FormatDocumentMarkdownValue` - `models/controlled-documents/src/index.ts`).
+3. Экспорт таблиц (`CopyAsMarkdownTable`, viewlet/список документов) идёт через `buildMarkdownTableFromDocs`/`buildMarkdownTableFromMetadata` - `plugins/converter-resources/src/markdown/tableBuilder.ts`, с кастомным форматированием значения через миксин `MarkdownValueFormatter` (у `Document` навешан `documents.function.FormatDocumentMarkdownValue` - `plugins/controlled-documents/src/model.ts`).
 
 ### 5. Сравнение версий (COMPARING)
 1. `DocumentDiffViewer.svelte` поднимает второй `Y.Doc` для сравниваемой версии (`createTiptapCollaborationData`) и рендерит структурный diff через `CollaborationDiffViewer`/`StringDiffViewer` из `text-editor-resources` - `plugins/controlled-documents-resources/src/components/document/DocumentDiffViewer.svelte`.
@@ -91,8 +87,8 @@
 ## Фичи
 
 ### Обычные документы (`document`)
-- **Шапка и меню документа.** Порядок как у задачи: ИИ, сводка реакций, ссылка (после копирования на 1.5 с галочка и «Скопировано»), «В боковую панель», «Ещё», затем боковые панели «Обратные ссылки» и «История» (отделены разделителем). Ширина текста - кнопка в правом поле контента (`maxWidthToggle="gutter"`). Обратные ссылки ищут источник по родительскому классу домена; ссылка с удалённым классом сохраняет текст без навигации и не вызывает ошибку при открытии (`ActivityReferencePresenter.svelte`, `referenceQuery.ts`, activity-resources). Меню «Ещё» одно для открытого документа и списков: раскладка в mixin `view.mixin.ActionMenu` на `document.class.Document` (открыть, новая вкладка, боковая панель; вложенный документ; блокировка, перенос; Копировать ▸ ссылку/Markdown, публичная ссылка, печать; удаление). - plugins/document-resources/src/components/EditDoc.svelte; models/document/src/index.ts.
-- **Основной текст в поиске.** `contentField: 'content'` у `document.class.Document` (`models/server-document/src/index.ts`): текст содержимого - в `fulltextSummary`, заголовок и прочие атрибуты - в `fulltextExtra`. У `DocumentMeta` основного текста нет (тело - отдельный `ControlledDocument`), весь её текст в `fulltextExtra`.
+- **Шапка и меню документа.** Порядок как у задачи: ИИ, сводка реакций, ссылка (после копирования на 1.5 с галочка и «Скопировано»), «В боковую панель», «Ещё», затем боковые панели «Обратные ссылки» и «История» (отделены разделителем). Ширина текста - кнопка в правом поле контента (`maxWidthToggle="gutter"`). Обратные ссылки ищут источник по родительскому классу домена; ссылка с удалённым классом сохраняет текст без навигации и не вызывает ошибку при открытии (`ActivityReferencePresenter.svelte`, `referenceQuery.ts`, activity-resources). Меню «Ещё» одно для открытого документа и списков: раскладка в mixin `view.mixin.ActionMenu` на `document.class.Document` (открыть, новая вкладка, боковая панель; вложенный документ; блокировка, перенос; Копировать ▸ ссылку/Markdown, публичная ссылка, печать; удаление). - plugins/document-resources/src/components/EditDoc.svelte; plugins/document/src/model.ts.
+- **Основной текст в поиске.** `contentField: 'content'` у `document.class.Document` (`plugins/document/src/server-model.ts`): текст содержимого - в `fulltextSummary`, заголовок и прочие атрибуты - в `fulltextExtra`. У `DocumentMeta` основного текста нет (тело - отдельный `ControlledDocument`), весь её текст в `fulltextExtra`.
 - **Иерархия документов в teamspace.** Дерево с drag&drop (`DropMarker`/`DropArea`), блокировка документа при редактировании (`lockedBy`). - `plugins/document-resources/src/components/navigator/DocHierarchy.svelte`, `plugins/document-resources/src/components/EditDoc.svelte`.
 - **Перенос в другой teamspace.** `moveDocument*` шлёт только изменившиеся `space`/`parent`, смена пространства и родителя пишется в активность. Сообщения активности переезжают в новое пространство в `services/activity` (`getMovedMessagesTxes`). - `plugins/document-resources/src/utils.ts`, `services/activity/src/activity.ts`, `docs/memory/activity_space_move.md`.
 - **История версий и восстановление содержимого.** RPC `getVersions`/`getVersionContent` на collaborator-сервере (снапшоты Y.Doc по имени `<objectId>-<objectAttr>-<timestamp>`), UI в сайдбаре History. FUSIO-1127. - `server/collaborator/src/rpc/methods/getVersions.ts`, `packages/presentation/src/collaborator.ts`, `plugins/document-resources/src/components/sidebar/History.svelte`.
@@ -107,27 +103,27 @@
 - **Таблицы в тексте: refresh/diff/original data.** Таблица может обновляться из источника, показывать diff и исходные данные отдельными попапами. - `plugins/text-editor-resources/src/components/extension/table/actions/{refreshTable,showTableDiff,seeOriginalTableData}.ts`.
 - **Совместная осведомлённость.** Курсоры/имена/цвета участников через awareness Hocuspocus. - `plugins/text-editor/src/types.ts`.
 - **Reconnect grace для нестабильного WS.** После сна вкладки WS часто закрывается с кодом 1006 - ошибка пользователю показывается только через 5с, если не переподключилось. - `plugins/text-editor-resources/src/provider/utils.ts`.
-- **Заметки на выделенном тексте.** Tiptap-марка `note` (не узел, не тред): выделение текста + кнопка "Заметка" в плавающей панели (`ConfigureNote`) открывает попап с текстом заметки и выбором из 9 цветовых вариантов (`NoteKind`); после отмеченного текста рисуется виджет-маркер `[]` (decoration), клик по нему показывает содержимое (`DisplayNotePopup`), повторное выделение и клик по значку - редактирование/удаление. - `NoteBaseExtension`/`NoteKind`, `foundations/core/packages/text/src/marks/noteBase.ts`; `NoteExtension`, `ConfigureNotePopup.svelte`/`DisplayNotePopup.svelte`, `plugins/text-editor-resources/src/components/extension/note.ts`; действие в тулбаре - `models/text-editor/src/index.ts:441`.
-- **Встроенные комментарии к выделенному тексту.** Кнопка "Comment" в тулбаре редактора (`CreateInlineComment`) создаёт тред-комментарий, привязанный к выделению в тексте документа/описания задачи; выделение подсвечивается декорацией, открытый тред показывает `InlineCommentThread` с ответами. Отдельный механизм от QMS-меток (`QMSInlineCommentMark`, см. "Как работает" §6). - `InlineCommentCollaborationExtension`, `plugins/text-editor-resources/src/components/extension/inlineComment.ts`; подключение - `plugins/text-editor-resources/src/kits/editor-kit.ts`; кнопка - `models/text-editor/src/index.ts:458`; UI треда - `plugins/chunter-resources/src/components/inline-comment/InlineCommentThread.svelte`.
+- **Заметки на выделенном тексте.** Tiptap-марка `note` (не узел, не тред): выделение текста + кнопка "Заметка" в плавающей панели (`ConfigureNote`) открывает попап с текстом заметки и выбором из 9 цветовых вариантов (`NoteKind`); после отмеченного текста рисуется виджет-маркер `[]` (decoration), клик по нему показывает содержимое (`DisplayNotePopup`), повторное выделение и клик по значку - редактирование/удаление. - `NoteBaseExtension`/`NoteKind`, `foundations/core/packages/text/src/marks/noteBase.ts`; `NoteExtension`, `ConfigureNotePopup.svelte`/`DisplayNotePopup.svelte`, `plugins/text-editor-resources/src/components/extension/note.ts`; действие в тулбаре - `plugins/text-editor/src/model.ts`.
+- **Встроенные комментарии к выделенному тексту.** Кнопка "Comment" в тулбаре редактора (`CreateInlineComment`) создаёт тред-комментарий, привязанный к выделению в тексте документа/описания задачи; выделение подсвечивается декорацией, открытый тред показывает `InlineCommentThread` с ответами. Отдельный механизм от QMS-меток (`QMSInlineCommentMark`, см. "Как работает" §6). - `InlineCommentCollaborationExtension`, `plugins/text-editor-resources/src/components/extension/inlineComment.ts`; подключение - `plugins/text-editor-resources/src/kits/editor-kit.ts`; кнопка - `plugins/text-editor/src/model.ts`; UI треда - `plugins/chunter-resources/src/components/inline-comment/InlineCommentThread.svelte`.
 
 ### Controlled Documents (QMS)
 - **Версионирование major/minor.** Общий `seqNumber` на все версии одного логического документа. - `plugins/controlled-documents/src/types.ts`.
-- **Три роли пространства.** Qualified User (review/approve/co-author), Manager (+create, категории, UpdateSpace), QARA (+archive, смена владельца). - `models/controlled-documents/src/roles.ts`.
-- **Пространство "Default Documents".** `SpaceType` с 3 ролями и набором space-scoped прав. - `models/controlled-documents/src/spaceType.ts`.
+- **Три роли пространства.** Qualified User (review/approve/co-author), Manager (+create, категории, UpdateSpace), QARA (+archive, смена владельца). - `plugins/controlled-documents/src/model-roles.ts`.
+- **Пространство "Default Documents".** `SpaceType` с 3 ролями и набором space-scoped прав. - `plugins/controlled-documents/src/model-spaceType.ts`.
 - **Вложения: перенос между версиями + мягкое удаление.** `state: 'new'|'referenced'`, `deletedIn: {major,minor}|null`; `null` снимает пометку (восстановление). - `plugins/controlled-documents/src/types.ts`, `plugins/controlled-documents-resources/src/docutils.ts`.
 - **Reason & Impact (change control).** Отдельная сущность `ChangeControl`, привязанная к версии документа, попадает в History. - `plugins/controlled-documents/src/types.ts`.
 - **PDF/печать.** Серверная генерация PDF: действие `Print` создаёт public link на документ и вызывает `printToPDF()`, которая обращается к `services/print/pod-print` - сервис рендерит страницу headless Chrome (Puppeteer) и возвращает PDF, опционально подписывает через `signPDF`. Печатная вёрстка (шапка/футер, `@media print`) - `plugins/controlled-documents-resources/src/components/print/DocumentPrintTitlePage.svelte`, `plugins/controlled-documents-resources/src/components/document/EditDocContent.svelte`; сервис печати - `services/print/pod-print/src/print.ts`, клиентский вызов - `plugins/print/src/utils.ts`.
 - **Интеграция с тренингами.** При переходе документа в Effective создаётся заявка на тренинг сотрудников (`DocumentTraining` миксин). - `plugins/controlled-documents/src/types.ts`, `server-plugins/controlled-documents-resources/src/index.ts`.
 - **Автор и владелец документа.** `author` (подписант, попадает в PDF-экспорт) и `owner` (отвечает за документ весь ЖЦ) - разные поля; смена владельца через попап `ChangeOwnerPopup` (право ограничено ролью, проверка `canChangeDocumentOwner`/`isDocOwner`). - `plugins/controlled-documents/src/types.ts`, `plugins/controlled-documents-resources/src/components/document/popups/ChangeOwnerPopup.svelte`, `plugins/controlled-documents-resources/src/utils.ts`.
-- **Фильтрация документов в Library.** `ClassFilters` на `documents.class.Document`: prefix, title, state, space, template, владелец/автор (`EmployeeFilter`), category, modifiedOn, labels, major/minor; набор видимых фильтров сужается `GetVisibleFilters`. Сохранение отфильтрованного списка как приватного/публичного вида - общий платформенный механизм `savedViews`. - `models/controlled-documents/src/index.ts`, `plugins/view-resources/src/{filter,savedViews}.ts`.
-- **Создание документа из шаблона (мастер).** UI-мастер в 4 шага: пространство+родитель → шаблон → название/описание/обоснование → команда (Co-Authors/Reviewers/Approvers) → `Create Draft`; один и тот же мастер создаёт документы и в "Общей документации" (категория Quality Documents), и в пространстве продукта ("Техническая документация"). - `plugins/controlled-documents-resources/src/docutils.ts` (`createControlledDocFromTemplate`), nav-группы `GeneralDocumentation`/`TechnicalDocumentation` - `models/controlled-documents/src/index.ts`.
+- **Фильтрация документов в Library.** `ClassFilters` на `documents.class.Document`: prefix, title, state, space, template, владелец/автор (`EmployeeFilter`), category, modifiedOn, labels, major/minor; набор видимых фильтров сужается `GetVisibleFilters`. Сохранение отфильтрованного списка как приватного/публичного вида - общий платформенный механизм `savedViews`. - `plugins/controlled-documents/src/model.ts`, `plugins/view-resources/src/{filter,savedViews}.ts`.
+- **Создание документа из шаблона (мастер).** UI-мастер в 4 шага: пространство+родитель → шаблон → название/описание/обоснование → команда (Co-Authors/Reviewers/Approvers) → `Create Draft`; один и тот же мастер создаёт документы и в "Общей документации" (категория Quality Documents), и в пространстве продукта ("Техническая документация"). - `plugins/controlled-documents-resources/src/docutils.ts` (`createControlledDocFromTemplate`), nav-группы `GeneralDocumentation`/`TechnicalDocumentation` - `plugins/controlled-documents/src/model.ts`.
 - **Шаблоны и категории документов.** `DocumentTemplates`/`Categories` - создание переиспользуемых шаблонов (префикс, авто-нумерация через `sequence`/`docPrefix`) и категорий для группировки документов. - `plugins/controlled-documents-resources/src/components/DocumentTemplates.svelte`, `plugins/controlled-documents-resources/src/components/Categories.svelte`, `plugins/controlled-documents/src/types.ts` (`DocumentTemplate`).
-- **Экспорт в другой workspace.** Отдельный от markdown-экспорта механизм (`export`/`export-resources` пакеты) - копирование документов/пространства целиком между инстансами. - `models/controlled-documents/src/index.ts` (`ExportProjectDocuments`, `ExportDocumentsFromSpace`).
+- **Экспорт в другой workspace.** Отдельный от markdown-экспорта механизм (`export`/`export-resources` пакеты) - копирование документов/пространства целиком между инстансами. - `plugins/controlled-documents/src/model.ts` (`ExportProjectDocuments`, `ExportDocumentsFromSpace`).
 
 ### Markdown / Converter
-- **"Copy Document as Markdown".** Контекстное меню и тулбар (FUSIO-777). - `models/document/src/index.ts`, `plugins/view-resources/src/actionImpl.ts`.
+- **"Copy Document as Markdown".** Контекстное меню и тулбар (FUSIO-777). - `plugins/document/src/model.ts`, `plugins/view-resources/src/actionImpl.ts`.
 - **Копирование таблиц как Markdown.** Включая таблицы связей (relationship). - `plugins/converter-resources/src/markdown/tableBuilder.ts`, `plugins/converter-resources/src/data/relationshipBuilder.ts`.
-- **`MarkdownValueFormatter`.** Точка расширения для кастомного форматирования значения поля при экспорте (используется `ControlledDocument`). - `models/converter/src/index.ts`.
+- **`MarkdownValueFormatter`.** Точка расширения для кастомного форматирования значения поля при экспорте (используется `ControlledDocument`). - `plugins/converter/src/model.ts`.
 
 ### Diff view
 - **Unified/split-просмотр диффов.** Общий переиспользуемый пакет; в QMS не используется (см. "Как работает" п.5) - применяется в GitHub PR review и подсветке кода в редакторе. - `plugins/diffview/src/index.ts`, `plugins/diffview-resources/src/parser.ts` (`diff2html`).
@@ -170,9 +166,9 @@
 
 ## Куда смотреть, если нужно...
 
-- Добавить новый триггер жизненного цикла QMS-документа - декларация в `server-plugins/controlled-documents/src/index.ts`, реализация в `server-plugins/controlled-documents-resources/src/index.ts`.
-- Изменить права/роли пространства документов - `models/controlled-documents/src/{roles,permissions,spaceType}.ts`.
-- Добавить поле в модель `ControlledDocument` - `plugins/controlled-documents/src/types.ts`, затем схема в `models/controlled-documents/src/types.ts`.
+- Добавить новый триггер жизненного цикла QMS-документа - декларация в `plugins/controlled-documents/src/server.ts`, реализация в `server-plugins/controlled-documents-resources/src/index.ts`.
+- Изменить права/роли пространства документов - `plugins/controlled-documents/src/model-{roles,permissions,spaceType}.ts`.
+- Добавить поле в модель `ControlledDocument` - `plugins/controlled-documents/src/types.ts`, затем схема в `plugins/controlled-documents/src/model-types.ts`.
 - Поменять формат markdown-экспорта таблицы - `plugins/converter-resources/src/markdown/tableBuilder.ts`.
 - Добавить tiptap-расширение редактора - `plugins/text-editor-resources/src/kits/editor-kit.ts`
   + новый файл в `components/extension/`.

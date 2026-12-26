@@ -17,7 +17,7 @@
 
 import attachment, { type Attachment } from '@hcengineering/attachment'
 import type { Tx, TxRemoveDoc } from '@hcengineering/core'
-import type { TriggerControl } from '@hcengineering/server-core'
+import type { SearchFacetsProvider, TriggerControl, TriggerFunc } from '@hcengineering/server-core'
 
 import { AttachmentSearchFacets } from './facets'
 
@@ -68,9 +68,9 @@ export async function OnAttachmentDelete (
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export default async () => ({
   trigger: {
-    OnAttachmentDelete
+    OnAttachmentDelete: OnAttachmentDelete satisfies TriggerFunc
   },
   function: {
-    AttachmentSearchFacets
+    AttachmentSearchFacets: AttachmentSearchFacets satisfies SearchFacetsProvider
   }
 })

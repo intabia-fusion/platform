@@ -13,26 +13,4 @@
 // limitations under the License.
 */
 
-import onboard, { onboardId } from '@hcengineering/onboard'
-import type { IntlString, StatusCode } from '@hcengineering/platform'
-import { mergeIds } from '@hcengineering/platform'
-
-export default mergeIds(onboardId, onboard, {
-  status: {
-    RequiredField: '' as StatusCode<{ field: string }>,
-    FieldsDoNotMatch: '' as StatusCode<{ field: string, field2: string }>,
-    ConnectingToServer: '' as StatusCode
-  },
-  string: {
-    CreateWorkspace: '' as IntlString,
-    LastName: '' as IntlString,
-    FirstName: '' as IntlString,
-    Workspace: '' as IntlString,
-    FillInProfile: '' as IntlString,
-    SetUpPassword: '' as IntlString,
-    Next: '' as IntlString,
-    Skip: '' as IntlString,
-    SignUpCompleted: '' as IntlString,
-    StartUsingHuly: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/onboard'

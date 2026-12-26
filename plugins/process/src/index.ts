@@ -1,4 +1,5 @@
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -11,12 +12,36 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { Card, ExportFunc, MasterTag, Tag } from '@hcengineering/card'
-import { Association, Class, Client, Doc, DocumentUpdate, ObjQueryType, Rank, Ref, Tx, Type } from '@hcengineering/core'
+import {
+  type TTrigger as Trigger,
+  type TTransition as Transition,
+  type TExecutionLog as ExecutionLog,
+  type TExecution as Execution,
+  type TProcessToDo as ProcessToDo,
+  type TApproveRequest as ApproveRequest,
+  type TState as State,
+  type TProcessCustomEvent as ProcessCustomEvent,
+  type TEventButton as EventButton,
+  type TProcessFunction as ProcessFunction,
+  type TUpdateCriteriaComponent as UpdateCriteriaComponent
+} from './model'
+
+import { Card, ExportFunc, MasterTag, Tag, type CardSection } from '@hcengineering/card'
+import {
+  Association,
+  Class,
+  Client,
+  Doc,
+  DocumentUpdate,
+  ObjQueryType,
+  Ref,
+  Type,
+  type Permission
+} from '@hcengineering/core'
 import { Asset, IntlString, Plugin, plugin, Resource } from '@hcengineering/platform'
-import { ToDo } from '@hcengineering/time'
-import { AnyComponent } from '@hcengineering/ui'
-import { AttributeCategory } from '@hcengineering/view'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import { type Action, type ViewAction, type ViewQueryAction, type Viewlet } from '@hcengineering/view'
+import type { PresentationMiddlewareCreator, PresentationMiddlewareFactory } from '@hcengineering/view/presentation'
 import { SelectedExecutionContext } from './types'
 
 /**
@@ -64,34 +89,11 @@ export interface ProcessContext {
 
 export type ContextId = string & { __contextId: true }
 
-export interface Trigger extends Doc {
-  icon: Asset
-  label: IntlString
-  requiredParams: string[]
-  editor?: AnyComponent
-  presenter?: AnyComponent
-  checkFunction?: Resource<CheckFunc>
-  init: boolean
-  auto?: boolean
-}
+export type { TTrigger as Trigger } from './model'
 
-export interface Transition extends Doc {
-  process: Ref<Process>
-  from: Ref<State> | null
-  to: Ref<State>
-  actions: Step<Doc>[]
-  trigger: Ref<Trigger>
-  triggerParams: Record<string, any>
-  rank: Rank
-}
+export type { TTransition as Transition } from './model'
 
-export interface ExecutionLog extends Doc {
-  execution: Ref<Execution>
-  card: Ref<Card>
-  process: Ref<Process>
-  transition?: Ref<Transition>
-  action: ExecutionLogAction
-}
+export type { TExecutionLog as ExecutionLog } from './model'
 
 export enum ExecutionLogAction {
   Started = 'started',
@@ -112,17 +114,7 @@ export enum ExecutionStatus {
   Cancelled = 'cancelled'
 }
 
-export interface Execution extends Doc {
-  process: Ref<Process>
-  currentState: Ref<State>
-  card: Ref<Card>
-  rollback: Tx[][] // just stack
-  error?: ExecutionError[] | null
-  context: ExecutionContext
-  result?: any
-  parentId?: Ref<Execution>
-  status: ExecutionStatus
-}
+export type { TExecution as Execution } from './model'
 
 export type ExecutionContext = Record<ContextId, any> & { __contextId: true }
 
@@ -133,38 +125,16 @@ export interface ExecutionError {
   transition: Ref<Transition> | undefined
 }
 
-export interface ProcessToDo extends ToDo {
-  execution: Ref<Execution>
+export type { TProcessToDo as ProcessToDo } from './model'
 
-  withRollback: boolean
-
-  results?: UserResult[]
-  field?: string
-  askRequired?: boolean
-}
-
-export interface ApproveRequest extends ProcessToDo {
-  card: Ref<Card>
-
-  approved?: boolean
-
-  reason?: string
-
-  group: string
-  field?: string
-  actionType?: 'approve' | 'review'
-}
+export type { TApproveRequest as ApproveRequest } from './model'
 
 export type MethodParams<T extends Doc> = {
   [P in keyof T]?: ObjQueryType<T[P]> | string
 } & DocumentUpdate<T> &
   Record<string, any>
 
-export interface State extends Doc {
-  process: Ref<Process>
-  title: string
-  rank: Rank
-}
+export type { TState as State } from './model'
 
 export type StepId = string & { __stepId: true }
 
@@ -188,18 +158,9 @@ export interface UserResult {
   type: Type<any>
 }
 
-export interface ProcessCustomEvent extends Doc {
-  eventType: string
-  execution: Ref<Execution>
-  card: Ref<Card>
-}
+export type { TProcessCustomEvent as ProcessCustomEvent } from './model'
 
-export interface EventButton extends Doc {
-  title: string
-  eventType: string
-  execution: Ref<Execution>
-  card: Ref<Card>
-}
+export type { TEventButton as EventButton } from './model'
 
 export interface Method<T extends Doc> extends Doc {
   label: IntlString
@@ -217,23 +178,9 @@ export interface CreatedContext {
   nameField?: string
 }
 
-export interface ProcessFunction extends Doc {
-  type: 'transform' | 'reduce' | 'context' | 'convert'
-  of: Ref<Class<Doc>>
-  to?: Ref<Class<Doc>>
-  editor?: AnyComponent
-  presenter?: AnyComponent
-  category: AttributeCategory | undefined
-  allowMany?: boolean
-  label: IntlString
-}
+export type { TProcessFunction as ProcessFunction } from './model'
 
-export interface UpdateCriteriaComponent extends Doc {
-  category: AttributeCategory
-  editor: AnyComponent
-  of: Ref<Class<Doc>>
-  props: Record<string, any>
-}
+export type { TUpdateCriteriaComponent as UpdateCriteriaComponent } from './model'
 
 export * from './dslContext'
 export * from './errors'
@@ -241,6 +188,134 @@ export type * from './types'
 export * from './utils'
 
 export default plugin(processId, {
+  action: {
+    RunProcess: '' as Ref<Action<Doc, any>>,
+    ContinueExecution: '' as Ref<Action<Doc, any>>
+  },
+  actionImpl: {
+    ContinueExecution: '' as ViewAction
+  },
+  ids: {
+    ProcessSettings: '' as Ref<Doc>,
+    ProcessToDoCreated: '' as Ref<Doc>,
+    ApproveRequestCreated: '' as Ref<Doc>
+  },
+  pipeline: {
+    ProcessMiddleware: '' as Ref<PresentationMiddlewareFactory>
+  },
+  section: {
+    CardProcesses: '' as Ref<CardSection>,
+    CardApproveRequest: '' as Ref<CardSection>
+  },
+  app: {
+    Process: '' as Ref<Doc>
+  },
+  permission: {
+    RunProcess: '' as Ref<Permission>,
+    CancelProcess: '' as Ref<Permission>,
+    ForbidRunProcess: '' as Ref<Permission>,
+    ForbidCancelProcess: '' as Ref<Permission>
+  },
+  transformPresenter: {
+    NumberPresenter: '' as AnyComponent,
+    RolePresenter: '' as AnyComponent
+  },
+  transformEditor: {
+    MultiArrayElementEditor: '' as AnyComponent,
+    ArrayElementEditor: '' as AnyComponent,
+    DateOffsetEditor: '' as AnyComponent,
+    NumberEditor: '' as AnyComponent,
+    AppendEditor: '' as AnyComponent,
+    ReplaceEditor: '' as AnyComponent,
+    SplitEditor: '' as AnyComponent,
+    CutEditor: '' as AnyComponent,
+    FilterEditor: '' as AnyComponent,
+    DateDifferenceEditor: '' as AnyComponent
+  },
+  criteriaEditor: {
+    BaseCriteria: '' as AnyComponent,
+    RangeCriteria: '' as AnyComponent,
+    ArraySizeCriteria: '' as AnyComponent
+  },
+  component: {
+    Main: '' as AnyComponent,
+    ProcessEditor: '' as AnyComponent,
+    ProcessesSettingSection: '' as AnyComponent,
+    SubProcessEditor: '' as AnyComponent,
+    CancelSubProcessEditor: '' as AnyComponent,
+    ApproveRequestEditor: '' as AnyComponent,
+    ApproveRequestPresenter: '' as AnyComponent,
+    ApproveRequestTriggerEditor: '' as AnyComponent,
+    ApproveRequestTriggerPresenter: '' as AnyComponent,
+    UpdateCardEditor: '' as AnyComponent,
+    ToDoEditor: '' as AnyComponent,
+    SubProcessPresenter: '' as AnyComponent,
+    ToDoPresenter: '' as AnyComponent,
+    RunProcessPopup: '' as AnyComponent,
+    UpdateCardPresenter: '' as AnyComponent,
+    RequestsExtension: '' as AnyComponent,
+    ProcessesExtension: '' as AnyComponent,
+    ProcessesHeaderExtension: '' as AnyComponent,
+    ProcessPresenter: '' as AnyComponent,
+    ExecutonPresenter: '' as AnyComponent,
+    ExecutionMyToDos: '' as AnyComponent,
+    ExecutonProgressPresenter: '' as AnyComponent,
+    ExecutionContextSelector: '' as AnyComponent,
+    NestedContextSelector: '' as AnyComponent,
+    RelatedContextSelector: '' as AnyComponent,
+    FunctionSelector: '' as AnyComponent,
+    RunProcessCardPopup: '' as AnyComponent,
+    ContextSelectorPopup: '' as AnyComponent,
+    ErrorPresenter: '' as AnyComponent,
+    RequestUserInput: '' as AnyComponent,
+    ResultInput: '' as AnyComponent,
+    RoleEditor: '' as AnyComponent,
+    ActionsPresenter: '' as AnyComponent,
+    TriggerPresenter: '' as AnyComponent,
+    StatePresenter: '' as AnyComponent,
+    ToDoCloseEditor: '' as AnyComponent,
+    ToDoRemoveEditor: '' as AnyComponent,
+    ProcessesCardSection: '' as AnyComponent,
+    RequestsCardSection: '' as AnyComponent,
+    TransitionEditor: '' as AnyComponent,
+    StateEditor: '' as AnyComponent,
+    TransitionRefPresenter: '' as AnyComponent,
+    LogActionPresenter: '' as AnyComponent,
+    NotifierExtension: '' as AnyComponent,
+    CreateCardEditor: '' as AnyComponent,
+    CreateCardPresenter: '' as AnyComponent,
+    AddRelationEditor: '' as AnyComponent,
+    AddRelationPresenter: '' as AnyComponent,
+    CardUpdateEditor: '' as AnyComponent,
+    CardUpdatePresenter: '' as AnyComponent,
+    FieldChangesEditor: '' as AnyComponent,
+    OnEventEditor: '' as AnyComponent,
+    OnEventPresenter: '' as AnyComponent,
+    ToDoSettingPresenter: '' as AnyComponent,
+    TimeEditor: '' as AnyComponent,
+    TimePresenter: '' as AnyComponent,
+    AddTagEditor: '' as AnyComponent,
+    AddTagPresenter: '' as AnyComponent,
+    SubProcessMatchEditor: '' as AnyComponent,
+    SubProcessMatchPresenter: '' as AnyComponent,
+    FunctionSubmenu: '' as AnyComponent,
+    LockSectionEditor: '' as AnyComponent,
+    LockSectionPresenter: '' as AnyComponent,
+    UnLockSectionPresenter: '' as AnyComponent,
+    LockFieldEditor: '' as AnyComponent,
+    LockFieldPresenter: '' as AnyComponent,
+    UnLockFieldPresenter: '' as AnyComponent,
+    CancelToDoEditor: '' as AnyComponent,
+    ToDoValuePresenter: '' as AnyComponent,
+    ActionTypePresenter: '' as AnyComponent,
+    ExecutionRefPresenter: '' as AnyComponent
+  },
+  viewlet: {
+    ExecutionsList: '' as Ref<Viewlet>,
+    ExecutionLogList: '' as Ref<Viewlet>,
+    CardExecutions: '' as Ref<Viewlet>,
+    CardRequests: '' as Ref<Viewlet>
+  },
   class: {
     Process: '' as Ref<Class<Process>>,
     Execution: '' as Ref<Class<Execution>>,
@@ -320,7 +395,179 @@ export default plugin(processId, {
     ActionType: '' as IntlString,
     ApproveAction: '' as IntlString,
     ReviewAction: '' as IntlString,
-    Review: '' as IntlString
+    Review: '' as IntlString,
+    DeleteProcess: '' as IntlString,
+    DeleteProcessConfirm: '' as IntlString,
+    DeleteState: '' as IntlString,
+    DeleteStateConfirm: '' as IntlString,
+    RunProcess: '' as IntlString,
+    CancelProcess: '' as IntlString,
+    Processes: '' as IntlString,
+    Untitled: '' as IntlString,
+    States: '' as IntlString,
+    AddState: '' as IntlString,
+    Rollback: '' as IntlString,
+    NewProcess: '' as IntlString,
+    NewState: '' as IntlString,
+    AddAction: '' as IntlString,
+    CreateProcess: '' as IntlString,
+    UpdateCard: '' as IntlString,
+    CreateToDo: '' as IntlString,
+    NoProcesses: '' as IntlString,
+    MissingRequiredFields: '' as IntlString,
+    NoAttributesForUpdate: '' as IntlString,
+    CustomValue: '' as IntlString,
+    FallbackValue: '' as IntlString,
+    Functions: '' as IntlString,
+    UpperCase: '' as IntlString,
+    LowerCase: '' as IntlString,
+    Trim: '' as IntlString,
+    Prepend: '' as IntlString,
+    Append: '' as IntlString,
+    Replace: '' as IntlString,
+    ReplaceAll: '' as IntlString,
+    Split: '' as IntlString,
+    Cut: '' as IntlString,
+    Filter: '' as IntlString,
+    AllMatchValue: '' as IntlString,
+    FirstMatchValue: '' as IntlString,
+    FirstValue: '' as IntlString,
+    LastValue: '' as IntlString,
+    Random: '' as IntlString,
+    MyProcesses: '' as IntlString,
+    AllProcesses: '' as IntlString,
+    ShowDone: '' as IntlString,
+    Increment: '' as IntlString,
+    Decrement: '' as IntlString,
+    Add: '' as IntlString,
+    Settings: '' as IntlString,
+    Subtract: '' as IntlString,
+    Multiply: '' as IntlString,
+    Divide: '' as IntlString,
+    Modulo: '' as IntlString,
+    Power: '' as IntlString,
+    Sqrt: '' as IntlString,
+    Round: '' as IntlString,
+    Absolute: '' as IntlString,
+    Ceil: '' as IntlString,
+    Floor: '' as IntlString,
+    Min: '' as IntlString,
+    Max: '' as IntlString,
+    Offset: '' as IntlString,
+    Value: '' as IntlString,
+    FirstWorkingDayAfter: '' as IntlString,
+    Insert: '' as IntlString,
+    Remove: '' as IntlString,
+    RemoveFirst: '' as IntlString,
+    RemoveLast: '' as IntlString,
+    FallbackValueError: '' as IntlString,
+    Required: '' as IntlString,
+    ParallelExecutionForbidden: '' as IntlString,
+    StartAutomatically: '' as IntlString,
+    AutomationOnly: '' as IntlString,
+    Continue: '' as IntlString,
+    RequestFromUser: '' as IntlString,
+    EnterValue: '' as IntlString,
+    OnToDoDone: '' as IntlString,
+    OnSubProcessesDone: '' as IntlString,
+    WhenSubProcessMatches: '' as IntlString,
+    WaitUntil: '' as IntlString,
+    WhenCardMatches: '' as IntlString,
+    WhenFieldChanges: '' as IntlString,
+    WhenRequiredFieldsFilled: '' as IntlString,
+    OnEvent: '' as IntlString,
+    Result: '' as IntlString,
+    RequestResult: '' as IntlString,
+    NoResultRequired: '' as IntlString,
+    Transition: '' as IntlString,
+    OnToDoCancelled: '' as IntlString,
+    DeleteTransition: '' as IntlString,
+    DeleteTransitionConfirm: '' as IntlString,
+    AddTransition: '' as IntlString,
+    ToDo: '' as IntlString,
+    CurrentCard: '' as IntlString,
+    Data: '' as IntlString,
+    Transitions: '' as IntlString,
+    OnExecutionStart: '' as IntlString,
+    Replacement: '' as IntlString,
+    Search: '' as IntlString,
+    Separator: '' as IntlString,
+    Start: '' as IntlString,
+    End: '' as IntlString,
+    Started: '' as IntlString,
+    Each: '' as IntlString,
+    CreateCard: '' as IntlString,
+    Done: '' as IntlString,
+    Cancelled: '' as IntlString,
+    ArraySizeEquals: '' as IntlString,
+    ArraySizeGt: '' as IntlString,
+    ArraySizeGte: '' as IntlString,
+    ArraySizeLt: '' as IntlString,
+    ArraySizeLte: '' as IntlString,
+    CurrentUser: '' as IntlString,
+    CurrentDate: '' as IntlString,
+    AddResult: '' as IntlString,
+    For: '' as IntlString,
+    Attribute: '' as IntlString,
+    Context: '' as IntlString,
+    EmptyValue: '' as IntlString,
+    EmptyArray: '' as IntlString,
+    ExecutionInitiator: '' as IntlString,
+    ExecutionStarted: '' as IntlString,
+    RunProcessPermission: '' as IntlString,
+    CancelProcessPermission: '' as IntlString,
+    ForbidRunProcessPermission: '' as IntlString,
+    ForbidCancelProcessPermission: '' as IntlString,
+    CancelToDo: '' as IntlString,
+    RequestApproval: '' as IntlString,
+    IsApproved: '' as IntlString,
+    Approve: '' as IntlString,
+    Reject: '' as IntlString,
+    Reason: '' as IntlString,
+    ApproveRequest: '' as IntlString,
+    OnApproveRequestApproved: '' as IntlString,
+    OnApproveRequestRejected: '' as IntlString,
+    ConfirmApproval: '' as IntlString,
+    ConfirmRejection: '' as IntlString,
+    RejectionReason: '' as IntlString,
+    ProvideRejectionReason: '' as IntlString,
+    FieldIsEmpty: '' as IntlString,
+    Reviewers: '' as IntlString,
+    Approvers: '' as IntlString,
+    LockCard: '' as IntlString,
+    LockSection: '' as IntlString,
+    UnlockCard: '' as IntlString,
+    UnlockSection: '' as IntlString,
+    LockField: '' as IntlString,
+    UnlockField: '' as IntlString,
+    Export: '' as IntlString,
+    ExportWithSlots: '' as IntlString,
+    ExportWithoutSlots: '' as IntlString,
+    Import: '' as IntlString,
+    TextFromIdentifier: '' as IntlString,
+    TextFromNumber: '' as IntlString,
+    TextFromDate: '' as IntlString,
+    TextFromCheckbox: '' as IntlString,
+    TextFromMarkup: '' as IntlString,
+    MarkupFromText: '' as IntlString,
+    NumberFromDate: '' as IntlString,
+    DateFromNumber: '' as IntlString,
+    NumberFromText: '' as IntlString,
+    DateFromText: '' as IntlString,
+    YearFromDate: '' as IntlString,
+    MonthFromDate: '' as IntlString,
+    DayFromDate: '' as IntlString,
+    DateDifference: '' as IntlString,
+    TextFromSelect: '' as IntlString,
+    SelectFromText: '' as IntlString,
+    AskSubclass: '' as IntlString,
+    AskRequired: '' as IntlString,
+    RequiredSlots: '' as IntlString,
+    Bindings: '' as IntlString,
+    NewProcessToDo: '' as IntlString,
+    ConfigLabel: '' as IntlString,
+    ConfigDescription: '' as IntlString,
+    LogAction: '' as IntlString
   },
   error: {
     MethodNotFound: '' as IntlString,
@@ -413,6 +660,8 @@ export default plugin(processId, {
     EnumFromString: '' as Ref<ProcessFunction>,
     DateDifference: '' as Ref<ProcessFunction>,
     ExportProcess: '' as Resource<ExportFunc>,
-    CheckProcessSectionVisibility: '' as Resource<(doc: Card) => Promise<boolean>>
+    CheckProcessSectionVisibility: '' as Resource<(doc: Card) => Promise<boolean>>,
+    ShowDoneQuery: '' as ViewQueryAction,
+    CreateMiddleware: '' as Resource<PresentationMiddlewareCreator>
   }
 })

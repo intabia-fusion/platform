@@ -367,7 +367,7 @@ import { Button } from '@hcengineering/ui/kit'
 - Кит (`ui.icon.*`) - базовые иконки без предметной области: действия (закрыть, добавить, удалить, изменить,
   копировать, скачать, поиск, ещё, настройки, ссылка), навигация (стрелки, шевроны, развернуть), состояния (галочка,
   крестик, предупреждение, информация, замок, глаз), типы атрибутов.
-- Плагин (`<plugin>.icon.*`, спрайт `plugins/<plugin>-assets/assets/icons.svg`) - предметные иконки, которые имеют
+- Плагин (`<plugin>.icon.*`, спрайт `plugins/<plugin>/assets/icons.svg`) - предметные иконки, которые имеют
   смысл только в нём: приложение в навигаторе, объекты (этап, вакансия, опрос), особые состояния. Стандарт тот же.
 - Иконка плагина, которая понадобилась второму плагину, переезжает в кит; иконку чужого плагина не берут.
 - Не иконки: рисунки с логикой (кольцо прогресса статуса с `index`/`count`, раскраска по номеру палитры, спиннер)
@@ -381,7 +381,7 @@ import { Button } from '@hcengineering/ui/kit'
 
 - `ArrowBarToRight` / `ArrowBarToLeft` — стрелка к вертикальной черте; кнопка меню использует направление вправо для открытия и влево для скрытия.
 
-- Новая иконка: символ в `assets/icons.svg`, id в `uis.icon` (`src/plugin.ts`) и строка в `registerIcons`
+- Новая иконка: символ в `assets/icons.svg`, id в `ui.icon` (`foundations/core/packages/platform/src/ui.ts`) и строка в `registerIcons`
   (`src/icons.ts`). Регистрирует спрайт `uiIcons()` рядом с `uiStrings()` в `dev/prod/src/platform.ts` и
   `desktop/src/ui/platform.ts` (webpack отдаёт адрес файла через `require`); Storybook вызывает
   `registerIcons(url)` в `.storybook/preview.ts`. Без регистрации иконка не рисуется - в компонентных тестах
@@ -407,10 +407,9 @@ import { Button } from '@hcengineering/ui/kit'
 - Перенос иконки плагина в кит (её дубликаты): символ кита - рисунок самих дубликатов, подогнанный под сетку, поля и
   линию, а не новый. Код переходит на `ui.icon.*`, компоненты-дубликаты удаляются; компонент, на который ссылается
   модель, остаётся обёрткой над `Icon`. Id плагина, который может лежать в данных (`card.icon.Tag` пишется в созданные теги,
-  `time.icon.Planned` - в документы из триггеров, иконки типов и моделей), не удаляется: его assets-пакет берёт символ
-  из спрайта кита - `const uiIcons = require('@hcengineering/ui/assets/icons.svg')`, `` Tag: `${uiIcons}#check-circle` ``
-  (зависимость `@hcengineering/ui` в `package.json` пакета), а старый символ из спрайта плагина удаляется. Так старые
-  документы показывают иконку кита без миграции. Storybook понимает такую запись (`src/design/setup.ts`).
+  `time.icon.Planned` - в документы из триггеров, иконки типов и моделей), не удаляется: в `src/assets.ts`
+  `loadAssets` связывает его с `ui.icon.*`, например `Tag: { asset: ui.icon.CheckCircle }`. Старый символ
+  удаляется из спрайта плагина. Старые документы показывают иконку кита без миграции.
 - Символ - `<symbol id="..." viewBox="0 0 32 32">` со статичной геометрией и только заливкой: линия - контур
   шириной 2, залитый как фигура, обводок (`stroke`) в спрайте нет. `Icon` рисует символ в
   `<svg class="svg-{size}" viewBox="0 0 32 32" fill="...">`: размер даёт класс, при размере без CSS-правила (`card`)
@@ -474,9 +473,9 @@ pnpm run build-storybook   # статическая сборка в storybook-st
   основными состояниями и черновиками в поле ввода, «Poll Create» с формой создания).
   Компоненты плагина рисуются как есть, на клиенте в памяти (`src/activity/client.ts`: модель из tx классов,
   `ClientConnection` без сервера, свой обработчик голоса). `setup.ts` - загрузчик историй (`loaders`): текущий
-  аккаунт, строки и иконки `*-assets`, ресурсы по id через `addLocation`, хост тостов. Свой плагин: зависимости в
+  аккаунт, строки и иконки `plugins/*/src/assets.ts`, ресурсы по id через `addLocation`, хост тостов. Свой плагин: зависимости в
   `package.json` Storybook, модель нужных классов, `setup` по образцу, корень заголовка историй в `rootSections`
-  (`.storybook/sections.ts`), иначе они попадут во вкладку UI kit. CommonJS `require` картинок в `*-assets`
+  (`.storybook/sections.ts`), иначе они попадут во вкладку UI kit. CommonJS `require` картинок в `plugins/*/src/assets.ts`
   переводит в импорт плагин `assetRequire` в `vite.config.mts`.
 - Хосты попапов и тултипов монтируются один раз в `.storybook/preview.ts`.
 - Проверки: `pnpm svelte-check --to @hcengineering/storybook` (typecheck историй), eslint - через `pnpm format`.

@@ -1,4 +1,5 @@
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -11,18 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {
-  Class,
-  Domain,
-  Ref,
-  type AccountUuid,
-  type AttachedDoc,
-  type Blob,
-  type Doc,
-  type PersonId
-} from '@hcengineering/core'
+import { Class, Domain, Ref, type AttachedDoc, type Doc } from '@hcengineering/core'
 import { Asset, IntlString, plugin, Plugin } from '@hcengineering/platform'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
+import type { DocReaction, PersonRating } from './model'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { Action, ViewAction } from '@hcengineering/view'
 
 // [date, created, updated, deleted, messages, todos, hours]
 export type DateCUD = [/* date */ number, /* created */ number, /* updated */ number, /* deleted */ number]
@@ -46,38 +40,7 @@ export enum ReactionKind {
   RateValue = 3 // A rating value from 0 to 10.
 }
 
-export interface DocReaction extends AttachedDoc {
-  // A reaction type identifier
-  reactionType: ReactionKind
-  value: number // +1, -1, 0..10 etc.
-
-  emoji?: string
-  image?: Ref<Blob>
-}
-
-export interface PersonRating extends Doc {
-  accountId: AccountUuid
-
-  // A current person rating
-  rating: number // Could be re calculated from values.
-
-  // Document authoring statistics
-  months: DateCUD[] // Hold per month authoring stats
-
-  // create/update/delete Hold per domain authoring stats
-  stats: Record<string, [number, number, number]>
-
-  socialIds: Record<PersonId, number>
-
-  // A special stats, stars on account and stars on documents, commentas authored by person
-  starsEarned: number // All author document stars.
-  reactionsEarned: number // All author document reactions
-
-  stars: number // Stars spend
-  reactions: number // Reactions created
-
-  rageOperations?: number
-}
+export type { DocReaction, PersonRating } from './model'
 
 /**
  * @public
@@ -92,6 +55,14 @@ export const DOMAIN_PERSON_RATING = 'rating_person' as Domain
  * @public
  */
 const ratingPlugin = plugin(ratingId, {
+  action: {
+    AddReaction: '' as Ref<Action<Doc, any>>,
+    ToggleStar: '' as Ref<Action<Doc, any>>
+  },
+  actionImpl: {
+    AddReaction: '' as ViewAction,
+    ToggleStar: '' as ViewAction
+  },
   class: {
     DocRating: '' as Ref<Class<DocRating>>,
     PersonRating: '' as Ref<Class<PersonRating>>,
@@ -116,6 +87,7 @@ const ratingPlugin = plugin(ratingId, {
     Reactions: '' as IntlString
   },
   component: {
+    RatingEditor: '' as AnyComponent,
     RatingRing: '' as AnyComponent,
     RatingWidget: '' as AnyComponent,
     DocReactionPresenter: '' as AnyComponent,

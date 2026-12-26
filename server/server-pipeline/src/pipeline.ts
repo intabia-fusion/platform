@@ -78,15 +78,15 @@ import {
 } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
 
-import { RatingMiddleware } from '@hcengineering/server-rating'
-import { ChunterMiddleware } from '@hcengineering/server-chunter'
-import { NotificationMiddleware } from '@hcengineering/server-notification'
-import { TaskMiddleware } from '@hcengineering/server-task'
-import { WorkflowMiddleware } from '@hcengineering/server-workflow'
-import { BoardMiddleware } from '@hcengineering/server-tracker'
+import { RatingMiddleware } from '@hcengineering/server-rating-resources/middleware'
+import { ChunterMiddleware } from '@hcengineering/server-chunter-resources/middleware'
+import { NotificationMiddleware } from '@hcengineering/server-notification-resources/middleware'
+import { TaskMiddleware } from '@hcengineering/server-task-resources/middleware'
+import { WorkflowMiddleware } from '@hcengineering/server-workflow-resources/middleware'
+import { BoardMiddleware } from '@hcengineering/server-tracker-resources/middleware'
 import { LoveMiddleware } from '@hcengineering/server-love-resources'
 import { DriveMiddleware } from '@hcengineering/server-drive-resources'
-import { ActivityMiddleware } from '@hcengineering/server-activity'
+import { ActivityMiddleware } from '@hcengineering/server-activity-resources/middleware'
 
 import { createStorageDataAdapter } from './blobStorage'
 

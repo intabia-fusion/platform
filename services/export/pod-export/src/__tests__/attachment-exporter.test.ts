@@ -25,7 +25,7 @@ import {
   type WorkspaceIds,
   generateId
 } from '@hcengineering/core'
-import core from '@hcengineering/model-core'
+import core from '@hcengineering/core'
 import { type StorageAdapter } from '@hcengineering/server-core'
 import { Buffer } from 'buffer'
 import { AttachmentExporter } from '../workspace/attachment-exporter'

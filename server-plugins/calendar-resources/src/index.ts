@@ -52,23 +52,18 @@ import core, {
   TxUpdateDoc
 } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
-import serverCalendar from '@hcengineering/server-calendar'
+import serverCalendar from '@hcengineering/calendar/server'
 import {
   getAccountBySocialId,
   getPerson,
   getPersonSpaces,
   getSocialIds,
   getSocialStrings
-} from '@hcengineering/server-contact'
+} from '@hcengineering/server-contact-resources/utils'
 import { QueueTopic, TriggerControl } from '@hcengineering/server-core'
 import { generateToken } from '@hcengineering/server-token'
-import {
-  StringPresenterFn,
-  PresenterControl,
-  getDocIdentifier,
-  getDocTitle,
-  getDocUrl
-} from '@hcengineering/server-activity'
+import type { StringPresenterFn, PresenterControl } from '@hcengineering/server-activity-resources/types'
+import { getDocIdentifier, getDocTitle, getDocUrl } from '@hcengineering/server-activity-resources/utils'
 
 /**
  * @public

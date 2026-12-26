@@ -7,7 +7,9 @@
   "files": [
     "lib/**/*",
     "types/**/*",
-    "tsconfig.json"
+    "tsconfig.json",
+    "assets/**/*",
+    "lang/**/*"
   ],
   "author": "Hardcore Engineering Inc.",
   "license": "EPL-2.0",
@@ -37,15 +39,49 @@
     "typed-emitter": "catalog:",
     "eslint-config-standard": "catalog:",
     "eslint-plugin-svelte": "catalog:",
-    "@stylistic/eslint-plugin": "catalog:"
+    "@stylistic/eslint-plugin": "catalog:",
+    "@types/node": "catalog:"
   },
   "dependencies": {
     "@hcengineering/platform": "workspace:^0.7.19",
-    "@hcengineering/ui": "workspace:^0.7.0",
-    "events": "catalog:"
+    "events": "catalog:",
+    "@hcengineering/core": "workspace:^0.7.24",
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/view": "workspace:^0.7.0",
+    "@hcengineering/workbench": "workspace:^0.7.0"
   },
   "repository": "https://github.com/hcengineering/platform",
   "publishConfig": {
     "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./lang/*.json": {
+      "require": "./lang/*.json",
+      "import": "./lang/*.json"
+    },
+    "./assets/*.svg": {
+      "require": "./assets/*.svg",
+      "import": "./assets/*.svg"
+    },
+    "./assets": {
+      "types": "./types/assets.d.ts",
+      "require": "./lib/assets.js",
+      "import": "./lib/assets.js"
+    },
+    "./lang": {
+      "types": "./types/lang.d.ts",
+      "require": "./lib/lang.js",
+      "import": "./lib/lang.js"
+    },
+    "./model": {
+      "types": "./types/model.d.ts",
+      "require": "./lib/model.js",
+      "import": "./lib/model.js"
+    }
   }
 }

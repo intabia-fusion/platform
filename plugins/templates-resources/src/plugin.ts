@@ -14,29 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
-import templates, { templatesId } from '@hcengineering/templates'
-
-export default mergeIds(templatesId, templates, {
-  string: {
-    Cancel: '' as IntlString,
-    Templates: '' as IntlString,
-    TemplatesHeader: '' as IntlString,
-    CreateTemplate: '' as IntlString,
-    ViewTemplate: '' as IntlString,
-    EditTemplate: '' as IntlString,
-    SaveTemplate: '' as IntlString,
-    Suggested: '' as IntlString,
-    SearchTemplate: '' as IntlString,
-    TemplatePlaceholder: '' as IntlString,
-    Field: '' as IntlString,
-    TemplateCategory: '' as IntlString,
-    CreateTemplateCategory: '' as IntlString,
-    Copy: '' as IntlString
-  },
-  component: {
-    Templates: '' as AnyComponent,
-    CreateTemplateCategory: '' as AnyComponent
-  }
-})
+export { default } from '@hcengineering/templates'

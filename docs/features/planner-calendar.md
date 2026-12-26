@@ -8,73 +8,70 @@
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| model-time | `models/time` | Модель ToDo/WorkSlot/ProjectToDo, действия, миграции |
-| time | `plugins/time` | Типы, ресурсы (ids/strings) плагина Планировщик |
+| @hcengineering/time/model | `plugins/time/src/model.ts` | Модель ToDo/WorkSlot/ProjectToDo, действия, миграции |
+| time | `plugins/time`, `plugins/time/src/assets.ts`, `plugins/time/src/lang.ts`, `plugins/time/lang/*.json` | Типы, ресурсы (ids/strings) плагина Планировщик; ресурсы и переводы |
 | time-resources | `plugins/time-resources` | UI планировщика, Team Planner, drag/drop |
-| time-assets | `plugins/time-assets` | Локализация планировщика |
-| server-time | `server-plugins/time` | Типы серверного плагина (триггеры, ToDoFactory) |
+| `@hcengineering/time/server` | `plugins/time/src/server.ts` | Типы серверного плагина (триггеры, ToDoFactory) |
 | server-time-resources | `server-plugins/time-resources` | Серверные триггеры ToDo/WorkSlot/Issue |
-| model-server-time | `models/server-time` | Регистрация серверных триггеров time в модели, `SearchPresenter` ToDo (основной текст - `description`) |
-| model-calendar | `models/calendar` | Модель Calendar/Event/BusySlot/Schedule, миграции |
-| model-server-calendar | `models/server-calendar` | Серверные триггеры calendar, `SearchPresenter` Event (основной текст - `description`) |
-| calendar | `plugins/calendar` | Типы плагина, recurrence/busy-утилиты |
+| `@hcengineering/time/server-model` | `plugins/time/src/server-model.ts` | Регистрация серверных триггеров time в модели, `SearchPresenter` ToDo (основной текст - `description`) |
+| calendar/model | `plugins/calendar/src/model.ts` | Модель Calendar/Event/BusySlot/Schedule, миграции |
+| `@hcengineering/calendar/server-model` | `plugins/calendar/src/server-model.ts` | Серверные триггеры calendar, `SearchPresenter` Event (основной текст - `description`) |
+| calendar | `plugins/calendar`, `plugins/calendar/src/assets.ts`, `plugins/calendar/src/lang.ts`, `plugins/calendar/lang/*.json` | Типы плагина, recurrence/busy-утилиты; ресурсы и переводы |
 | calendar-resources | `plugins/calendar-resources` | UI календаря (DayCalendar, Schedule, CalDAV) |
-| calendar-assets | `plugins/calendar-assets` | Локализация календаря |
 | server-calendar-resources | `server-plugins/calendar-resources` | Триггеры Event, синк BusySlot, очередь Google |
 | calendar (сервис) | `services/calendar/pod-calendar` | Синк с Google Calendar (IncomingSyncManager) |
 | calendar-mailer | `services/calendar/pod-calendar-mailer` | Email-уведомления календаря |
-| model-pulse | `models/pulse` | Модель DocumentPresence/TypingIndicator/WorkspacesNotification |
-| pulse | `plugins/pulse` | Типы плагина Pulse |
+| pulse | `plugins/pulse`, `plugins/pulse/src/model.ts` | Типы и модель DocumentPresence/TypingIndicator/WorkspacesNotification |
 | presence-resources | `plugins/presence-resources` | UI-потребитель presence/typing |
 
 ## Модель данных
 
 | Класс/тип | Смысл | Файл |
 | --- | --- | --- |
-| `TToDo` | Личная/проектная задача, домен `DOMAIN_TIME` (`'time'`) | `models/time/src/index.ts` |
-| `TProjectToDo` | ToDo проекта, `attachedSpace` обязателен (спейс `task.class.Project`) | `models/time/src/index.ts` |
-| `TWorkSlot` | Слот ToDo как календарное событие (`extends TEvent`, `attachedTo: Ref<ToDo>`) | `models/time/src/index.ts` |
-| `TTodoAutomationHelper` | `onDoneTester: Resource<TodoDoneTester>` - реализацию регистрирует только `server-github-model` (`services/github/server-github-model/src/index.ts`), вызовов в коде нет | `models/time/src/index.ts` |
+| `TToDo` | Личная/проектная задача, домен `DOMAIN_TIME` (`'time'`) | `plugins/time/src/model.ts` |
+| `TProjectToDo` | ToDo проекта, `attachedSpace` обязателен (спейс `task.class.Project`) | `plugins/time/src/model.ts` |
+| `TWorkSlot` | Слот ToDo как календарное событие (`extends TEvent`, `attachedTo: Ref<ToDo>`) | `plugins/time/src/model.ts` |
+| `TTodoAutomationHelper` | `onDoneTester: Resource<TodoDoneTester>` - реализацию регистрирует только `@hcengineering/github/server-model` (`services/github/github/src/server-model.ts`), вызовов в коде нет | `plugins/time/src/model.ts` |
 | `ToDoPriority` | `High/Medium/Low/NoPriority/Urgent` | `plugins/time/src/index.ts` |
-| `ToDo.reassignedTo` | `Ref<Person> \| null`, hidden - носитель tx при переназначении (FUSIO-38) | `models/time/src/index.ts` |
-| `TCalendar` / `TExternalCalendar` | Календарь пользователя / внешний (Google/CalDAV), домен `DOMAIN_CALENDAR` (`'calendar'`) | `models/calendar/src/index.ts` |
-| `TEvent` | Событие, домен `DOMAIN_EVENT` (`'event'`); `eventId` - ключ участник-копий | `models/calendar/src/index.ts` |
-| `TReccuringEvent` / `TReccuringInstance` | Мастер серии (RFC5545 `rules`) / материализованное вхождение-оверрайд | `models/calendar/src/index.ts` |
-| `TBusySlot` | Free/busy без содержимого, домен `DOMAIN_BUSY` (`'busy'`), индекс `{person, dueDate}` | `models/calendar/src/index.ts`, индекс |
-| `TSchedule` | Бронируемое расписание (`meetingDuration`, `availability`, `timeZone`) | `models/calendar/src/index.ts` |
+| `ToDo.reassignedTo` | `Ref<Person> \| null`, hidden - носитель tx при переназначении (FUSIO-38) | `plugins/time/src/model.ts` |
+| `TCalendar` / `TExternalCalendar` | Календарь пользователя / внешний (Google/CalDAV), домен `DOMAIN_CALENDAR` (`'calendar'`) | `plugins/calendar/src/model.ts` |
+| `TEvent` | Событие, домен `DOMAIN_EVENT` (`'event'`); `eventId` - ключ участник-копий | `plugins/calendar/src/model.ts` |
+| `TReccuringEvent` / `TReccuringInstance` | Мастер серии (RFC5545 `rules`) / материализованное вхождение-оверрайд | `plugins/calendar/src/model.ts` |
+| `TBusySlot` | Free/busy без содержимого, домен `DOMAIN_BUSY` (`'busy'`), индекс `{person, dueDate}` | `plugins/calendar/src/model.ts`, индекс |
+| `TSchedule` | Бронируемое расписание (`meetingDuration`, `availability`, `timeZone`) | `plugins/calendar/src/model.ts` |
 | `AccessLevel` | `FreeBusyReader/Reader/Writer/Owner` | `plugins/calendar/src/index.ts` |
 | `Visibility` | `'public' \| 'freeBusy' \| 'private'` | `plugins/calendar/src/index.ts` |
-| `TDocumentPresence` | Кто смотрит документ, TTL 10с | `models/pulse/src/index.ts` |
-| `TTypingIndicator` | Индикатор набора, TTL 3с | `models/pulse/src/index.ts` |
-| `TWorkspacesNotification` | Непрочитанное по аккаунту среди воркспейсов, TTL 300с | `models/pulse/src/index.ts` |
+| `DocumentPresence` | Кто смотрит документ, TTL 10с | `plugins/pulse/src/model.ts` |
+| `TypingIndicator` | Индикатор набора, TTL 3с | `plugins/pulse/src/model.ts` |
+| `WorkspacesNotification` | Непрочитанное по аккаунту среди воркспейсов, TTL 300с | `plugins/pulse/src/model.ts` |
 
 ## Как работает
 
-1. **Создание личного ToDo.** Действие `time.action.CreateToDo`/`CreateToDoGlobal` открывает попап `CreateToDoPopup` -> `TToDo` пишется в `PersonSpace` владельца (без `attachedSpace`) -> `models/time/src/index.ts`.
+1. **Создание личного ToDo.** Действие `time.action.CreateToDo`/`CreateToDoGlobal` открывает попап `CreateToDoPopup` -> `TToDo` пишется в `PersonSpace` владельца (без `attachedSpace`) -> `plugins/time/src/model.ts`.
 2. **ToDo из Issue.** Назначение ассайни или перевод Issue в Active/ToDo создаёт `TProjectToDo` в спейсе проекта: `createIssueHandler`/`getCreateToDoTx` -> `server-plugins/time-resources/src/index.ts`. Обратной связи ToDo -> статус Issue больше нет (FUSIO-38, снято: `IssueToDoDone`, `OnToDoRemove`, ветка Won/Lost) - см. `docs/memory/planner-todo-issue-decoupling.md`.
 3. **Переназначение Issue.** `changeIssueAssigneeHandler` (`server-plugins/time-resources/src/index.ts`) не закрывает ToDo старого исполнителя: ставит `reassignedTo = newAssignee`, режет будущие WorkSlot'ы через `trimWorkSlots` по текущему времени; новый ToDo не создаётся, если у нового исполнителя уже есть открытый.
 4. **Закрытие задачи (Won/Lost).** Диалог `time.function.SuggestCloseToDos` (`plugins/time-resources/src/index.ts`, вызывается из `StatusEditor.svelte` и `StatusSelector.svelte` через `getResource`) предлагает закрыть свои открытые ToDo тому, кто закрыл задачу; drag в канбане и workflow-переходы идут мимо диалога - статус Issue ToDo не гасит.
-5. **WorkSlot <-> TimeSpendReport.** `OnWorkSlotCreate/Update/Remove` (`server-plugins/time-resources/src/index.ts`) создают/пересчитывают/удаляют `TimeSpendReport` 1:1 через новое поле `TimeSpendReport.workslot` (`models/tracker/src/types.ts`); удаление ToDo каскадом сносит WorkSlot'ы (коллекция `workslots`), те - отчёты. Split "потрачено/запланировано" на чтении: `splitEventsDuration` (`plugins/time-resources/src/utils.ts`) по слотам, `splitReportedTime` (`plugins/tracker/src/index.ts`) по отчётам.
+5. **WorkSlot <-> TimeSpendReport.** `OnWorkSlotCreate/Update/Remove` (`server-plugins/time-resources/src/index.ts`) создают/пересчитывают/удаляют `TimeSpendReport` 1:1 через новое поле `TimeSpendReport.workslot` (`plugins/tracker/src/model/types.ts`); удаление ToDo каскадом сносит WorkSlot'ы (коллекция `workslots`), те - отчёты. Split "потрачено/запланировано" на чтении: `splitEventsDuration` (`plugins/time-resources/src/utils.ts`) по слотам, `splitReportedTime` (`plugins/tracker/src/index.ts`) по отчётам.
 6. **Создание события календаря.** `onEventCreate` создаёт participant-copies события в `PersonSpace` каждого участника по общему `eventId`, ставит в очередь Google-синка `putEventToQueue`, синхронно синкает `BusySlot` (`syncBusySlot` -> `slotTxes`/`masterSlotTxes`, по одному слоту на участника, только у owner-копии); `onEventMixin` тем же путём реплицирует изменения mixin'ов на participant-copies - `server-plugins/calendar-resources/src/index.ts`.
 7. **Синхронизация с Google Calendar.** `IncomingSyncManager` (`services/calendar/pod-calendar/src/sync.ts`) тянет внешние события, пишет их в персональный спейс через `getPersonSpace`/`resolvePersonSpace`, исходящие изменения уходят через очередь `putEventToQueue`.
 8. **Pulse: набор текста.** ai-bot пишет `TypingIndicator` каждые `TYPING_REFRESH_MS=2000` мс (TTL 3с) - `services/ai-bot/pod-ai-bot/src/workspace/workspaceClient.ts`; `TransientMiddleware` истекает документ раз в секунду, если писать перестали (`foundations/server/packages/middleware/src/transient.ts`).
-9. **Pulse: кросс-воркспейс непрочитанное.** account-service генерирует `WorkspacesNotification` из `accountWorkspaceBadgeStatus` (`server/account-service/src/presence.ts`), шлёт по online-TX-шине; `server-plugins/notification/src/middleware.ts` подменяет `objectSpace` на реальный `PersonSpace` получателя; клиент читает через `workspacesNotificationStore` (`plugins/workbench-resources/src/workbench.ts`).
+9. **Pulse: кросс-воркспейс непрочитанное.** account-service генерирует `WorkspacesNotification` из `accountWorkspaceBadgeStatus` (`server/account-service/src/presence.ts`), шлёт по online-TX-шине; `server-plugins/notification-resources/src/middleware.ts` подменяет `objectSpace` на реальный `PersonSpace` получателя; клиент читает через `workspacesNotificationStore` (`plugins/workbench-resources/src/workbench.ts`).
 
 ## Фичи
 
 ### Планировщик
-- **CRUD ToDo.** `CreateToDo`/`CreateToDoGlobal`/`EditToDo`/`DeleteToDo` (Meta+Backspace) + навигация `GotoTimePlaning`/`GotoTimeTeamPlaning`. - `models/time/src/index.ts`.
-- **ToDo к чужим сущностям.** Mixin `time.mixin.ItemPresenter` на `tracker.Issue`/`document.Document`/ `lead.Lead`/`recruit.Applicant`. - `models/time/src/index.ts`.
-- **Приложение "Планировщик".** `time.app.Me` -> `Me.svelte` -> `PlanView.svelte`, три панели (навигатор/план/календарь). - `models/time/src/index.ts`.
+- **CRUD ToDo.** `CreateToDo`/`CreateToDoGlobal`/`EditToDo`/`DeleteToDo` (Meta+Backspace) + навигация `GotoTimePlaning`/`GotoTimeTeamPlaning`. - `plugins/time/src/model.ts`.
+- **ToDo к чужим сущностям.** Mixin `time.mixin.ItemPresenter` на `tracker.Issue`/`document.Document`/ `lead.Lead`/`recruit.Applicant`. - `plugins/time/src/model.ts`.
+- **Приложение "Планировщик".** `time.app.Me` -> `Me.svelte` -> `PlanView.svelte`, три панели (навигатор/план/календарь). - `plugins/time/src/model.ts`.
 - **Drag/drop ToDo.** Store `dragging` + `ToDoDraggable.svelte`, режимы `ToDosMode`. - `plugins/time-resources/src/dragging.ts`, `plugins/time-resources/src/index.ts`.
 - **Переназначение/закрытие ToDo при работе с Issue (FUSIO-38).** См. "Как работает" п.3-5. - `server-plugins/time-resources/src/index.ts`, `docs/memory/planner-todo-issue-decoupling.md`.
-- **Миграция слотов.** `moveWorkSlotsToTargetSpace` переносит WorkSlot из общего Calendar-спейса в спейс ToDo пачками по 500. - `models/time/src/migration.ts`.
+- **Миграция слотов.** `moveWorkSlotsToTargetSpace` переносит WorkSlot из общего Calendar-спейса в спейс ToDo пачками по 500. - `server-plugins/time-resources/src/migration.ts`.
 
 ### Team Planner (FUSIO-1308)
 - **Группировка занятости по людям.** `groupTeamData` строит `EventPersonMapping` (слоты + события + busy) с `calcOverlap`; `createDayGroups`/`groupsForDay` - кэш на день. - `plugins/time-resources/src/components/team/utils.ts`.
 - **Режимы вида.** `PlannerViewSwitch` переключает `PlannerCalendarMode = 'personal'|'team-calendar'|'team'`; `TeamContent.svelte` - строгие фильтры по проекту+человеку. - `plugins/time-resources/src/index.ts`, `plugins/time-resources/src/components/PlannerViewSwitch.svelte`.
 - **Годовая сетка занятости.** `YearCalendar.svelte` (год x люди на BusySlot), `DayCell.svelte` (рабочий день 8-20), `BusyElement.svelte`. - `plugins/time-resources/src/components/team/calendar/`.
-- **PersonDayWidget.** Виджет воркбенча - день конкретного человека из ячейки командного календаря. - `models/time/src/index.ts`, `plugins/time-resources/src/components/team/PersonDayWidget.svelte`.
+- **PersonDayWidget.** Виджет воркбенча - день конкретного человека из ячейки командного календаря. - `plugins/time/src/model.ts`, `plugins/time-resources/src/components/team/PersonDayWidget.svelte`.
 - **Демо-данные.** CLI `generate-planner-data` (dev/tool) заполняет воркспейс проектами/issues/ToDo/ слотами/событиями по тем же правилам размещения слотов. - `dev/tool/src/plannerData.ts`, `docs/memory/planner-demo-data-tool.md`.
 
 ### Календарь
@@ -82,18 +79,18 @@
 - **Поля времени события.** `EventScheduleFields` используется созданием и редактированием события и формой встречи; дата, часовой пояс и повтор выбираются общими элементами. Ручная форма мастера и редактор расписания встречи используют одинаковые поля и встроенный повтор. - `plugins/calendar-resources/src/components/EventScheduleFields.svelte`.
 
 - **Правка вхождения серии.** `updateReccuringInstance` предлагает изменить это событие, следующие события или всю серию. - `plugins/calendar-resources/src/utils.ts`, `plugins/calendar-resources/src/components/EditEvent.svelte`.
-- **Удаление вхождения серии.** `calendar.action.DeleteRecEvent` (здесь выбор области остался). - `models/calendar/src/index.ts`.
-- **Бронируемое расписание.** `TSchedule` + публичная ссылка `PublicScheduleURL`, `ScheduleEditor.svelte`/ `ScheduleNavSection.svelte`. - `models/calendar/src/index.ts`, `plugins/calendar/src/index.ts`.
+- **Удаление вхождения серии.** `calendar.action.DeleteRecEvent` (здесь выбор области остался). - `plugins/calendar/src/model.ts`.
+- **Бронируемое расписание.** `TSchedule` + публичная ссылка `PublicScheduleURL`, `ScheduleEditor.svelte`/ `ScheduleNavSection.svelte`. - `plugins/calendar/src/model.ts`, `plugins/calendar/src/index.ts`.
 - **Google Calendar.** `calendarIntegrationKind = 'google-calendar'`, `services/calendar/pod-calendar` (`IncomingSyncManager`). - `plugins/calendar/src/index.ts`, `services/calendar/pod-calendar/src/sync.ts`.
 - **CalDAV.** `caldavIntegrationKind = 'caldav'`, `CalDavAccess.svelte` (сервер/аккаунт/пароль). - `plugins/calendar/src/index.ts`, `plugins/calendar-resources/src/components/CalDavAccess.svelte`.
-- **Настройки.** Виджет `calendar.ids.CalendarWidget` (`models/calendar/src/index.ts`), категория `calendar.ids.Settings`.
-- **HULY -> Default.** Миграция `fillCalendarUserAndAccess` переименовывает личный календарь (FUSIO-112). - `models/calendar/src/migration.ts`.
+- **Настройки.** Виджет `calendar.ids.CalendarWidget` (`plugins/calendar/src/model.ts`), категория `calendar.ids.Settings`.
+- **HULY -> Default.** Миграция `fillCalendarUserAndAccess` переименовывает личный календарь (FUSIO-112). - `server-plugins/calendar-resources/src/migration.ts`.
 
 ### Busy-модель (FUSIO-1308)
-- **BusySlot.** Free/busy без содержимого (`title` только для public), домен `DOMAIN_BUSY`. - `models/calendar/src/index.ts`.
+- **BusySlot.** Free/busy без содержимого (`title` только для public), домен `DOMAIN_BUSY`. - `plugins/calendar/src/model.ts`.
 - **busySlotData / getBusyIntervals.** Единая форма записи слота (сервер-триггер и миграция общие) + развёртка в интервалы с мержем перекрытий по человеку. - `plugins/calendar/src/utils.ts`.
 - **Server-триггер синка.** `syncBusySlot`/`slotTxes`/`masterSlotTxes`, `masterOverrides` для переопределённых вхождений серии. - `server-plugins/calendar-resources/src/index.ts`.
-- **Миграция бэкфила.** `fillBusySlots`. - `models/calendar/src/migration.ts`.
+- **Миграция бэкфила.** `fillBusySlots`. - `server-plugins/calendar-resources/src/migration.ts`.
 - **DayCalendar.** Календарь на день с read-only busy-подложкой коллег (тонкие полосы на пересечениях). - `plugins/calendar-resources/src/components/DayCalendar.svelte`.
 - **layout.ts.** `LaidOutSpan`/`layoutColumns` - раскладка перекрывающихся событий по колонкам. - `plugins/calendar-resources/src/layout.ts`.
 
@@ -138,17 +135,17 @@
 
 ## Куда смотреть, если нужно...
 
-- Добавить поле в ToDo -> `models/time/src/index.ts` (класс `TToDo`) + `plugins/time/src/index.ts` (интерфейс `ToDo`).
+- Добавить поле в ToDo -> `plugins/time/src/model.ts` (класс `TToDo`) + `plugins/time/src/index.ts` (интерфейс `ToDo`).
 - Изменить, где живёт слот проектного ToDo -> `getWorkSlotSpace`, `plugins/time-resources/src/utils.ts`.
 - Поменять логику переназначения/закрытия ToDo при смене Issue -> `server-plugins/time-resources/src/index.ts` (`changeIssueAssigneeHandler`, `changeIssueStatusHandler`, `trimWorkSlots`).
 - Поправить пересчёт TimeSpendReport по слоту -> `server-plugins/time-resources/src/index.ts` (`OnWorkSlotCreate/Update/Remove`).
 - Изменить разбивку "потрачено/запланировано" -> `plugins/time-resources/src/utils.ts` (`splitEventsDuration`) и `plugins/tracker/src/index.ts` (`splitReportedTime`).
 - Добавить режим Team Planner -> `PlannerCalendarMode`, `plugins/time-resources/src/index.ts`, `TeamContent.svelte`.
 - Изменить правило повторяемости событий -> `plugins/calendar/src/utils.ts` (`generateRecurringValues`, `getAllEvents`); в быстрой ветке `generateMonthlyValues`/`generateYearlyValues` `byMonthDay` по умолчанию берётся из локального `getDate()`, а сама дата собирается через `Date.UTC` с UTC-геттерами - в не-UTC поясе может разойтись на день.
-- Изменить синк BusySlot -> `server-plugins/calendar-resources/src/index.ts` (`syncBusySlot`, `slotTxes`) + миграция `fillBusySlots` (`models/calendar/src/migration.ts`).
+- Изменить синк BusySlot -> `server-plugins/calendar-resources/src/index.ts` (`syncBusySlot`, `slotTxes`) + миграция `fillBusySlots` (`server-plugins/calendar-resources/src/migration.ts`).
 - Добавить интеграцию внешнего календаря -> `plugins/calendar/src/index.ts` (`IntegrationKind`), `services/calendar/pod-calendar/src/sync.ts` (`IncomingSyncManager`).
-- Изменить TTL/поведение presence -> `models/pulse/src/index.ts` (`core.mixin.TransientTTL`).
-- Найти, кто читает WorkspacesNotification -> `plugins/workbench-resources/src/workbench.ts` (`workspacesNotificationStore`), `server-plugins/notification/src/middleware.ts`.
+- Изменить TTL/поведение presence -> `plugins/pulse/src/model.ts` (`core.mixin.TransientTTL`).
+- Найти, кто читает WorkspacesNotification -> `plugins/workbench-resources/src/workbench.ts` (`workspacesNotificationStore`), `server-plugins/notification-resources/src/middleware.ts`.
 
 ## Настройки и конфигурация
 

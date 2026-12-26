@@ -14,27 +14,33 @@
 // limitations under the License.
 //
 
-import type { Person } from '@hcengineering/contact'
-import {
-  AttachedDoc,
-  Attribute,
-  Class,
-  Doc,
-  Mixin,
-  type Rank,
-  Ref,
-  Space,
-  Status,
-  StatusCategory,
-  Timestamp,
-  SpaceType,
-  SpaceTypeDescriptor,
-  TypedSpace
-} from '@hcengineering/core'
-import type { Asset, IntlString, Plugin, Resource, StatusCode } from '@hcengineering/platform'
+import type {
+  TTask as Task,
+  TKanbanCard as KanbanCard,
+  TTaskTypeDescriptor as TaskTypeDescriptor,
+  TTaskTypeClass as TaskTypeClass,
+  TProjectTypeClass as ProjectTypeClass,
+  TProject as Project,
+  TProjectType as ProjectType,
+  TTaskType as TaskType,
+  TProjectTypeDescriptor as ProjectTypeDescriptor
+} from './model'
+
+import { Attribute, Class, Doc, Mixin, type Rank, Ref, Space, Status, StatusCategory } from '@hcengineering/core'
+import type { Asset, IntlString, Plugin, StatusCode } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import type { AnyComponent, ComponentExtensionId } from '@hcengineering/ui'
-import { Action, IconProps, ViewletDescriptor } from '@hcengineering/view'
+import type { AnyComponent, ComponentExtensionId } from '@hcengineering/platform/ui'
+import type { TagCategory } from '@hcengineering/tags'
+import {
+  Action,
+  IconProps,
+  ViewletDescriptor,
+  type ActionCategory,
+  type ViewAction,
+  type Viewlet,
+  type GetAllValuesFunc,
+  type SortFunc
+} from '@hcengineering/view'
 
 export * from './transfer'
 export * from './utils'
@@ -46,34 +52,17 @@ export interface DocWithRank extends Doc {
   rank: Rank
 }
 
-export interface Project extends TypedSpace {
-  type: Ref<ProjectType>
-}
+export type { TProject as Project } from './model'
 
 /**
  * @public
  */
-export interface Task extends AttachedDoc {
-  kind: Ref<TaskType>
-  status: Ref<Status>
-  isDone?: boolean
-  number: number
-  assignee: Ref<Person> | null
-  dueDate: Timestamp | null
-  comments?: number
-  attachments?: number
-  collaborators?: number
-  labels?: number
-  identifier: string
-  rank: Rank
-}
+export type { TTask as Task } from './model'
 
 /**
  * @public
  */
-export interface KanbanCard extends Class<Doc> {
-  card: AnyComponent
-}
+export type { TKanbanCard as KanbanCard } from './model'
 
 export interface ProjectStatus extends IconProps {
   _id: Ref<Status>
@@ -85,19 +74,7 @@ export interface ProjectStatus extends IconProps {
 /**
  * @public
  */
-export interface TaskTypeDescriptor extends Doc {
-  name: IntlString
-  description: IntlString
-  icon: Asset
-  baseClass: Ref<Class<Task>>
-
-  // If specified, will allow to be created by users, system type overwise
-  allowCreate: boolean
-  statusCategoriesFunc?: Resource<(project: ProjectType) => Ref<StatusCategory>[]>
-  defaultStatusesFunc?: Resource<(project: ProjectType) => Ref<Status>[]>
-
-  openTasks?: Resource<(value: TaskType) => Promise<void>>
-}
+export type { TTaskTypeDescriptor as TaskTypeDescriptor } from './model'
 
 /**
  * @public
@@ -110,87 +87,33 @@ export interface TaskStatusFactory {
 /**
  * @public
  */
-export interface TaskType extends Doc, IconProps {
-  parent: Ref<ProjectType>
-  descriptor: Ref<TaskTypeDescriptor>
-
-  name: string
-  // Specify if task can be used as root (e.g. without parents).
-  isRootTaskType?: boolean
-
-  // Specify if task is allowed to be a subtask of any task type in the project.
-  allowAnyParent?: boolean
-
-  // Specify which task types this task is allowed to be used as subtask of.
-  allowedAsChildOf?: Ref<TaskType>[]
-
-  // Show parent tasks block in task editor
-  showParentTasks?: boolean
-
-  ofClass: Ref<Class<Task>> // Base class for task
-  targetClass: Ref<Class<Task>> // Class or Mixin mixin to hold all user defined attributes.
-
-  // Allowed statuses and ordering
-  statuses: Ref<Status>[]
-  statusClass: Ref<Class<Status>>
-  statusCategories: Ref<StatusCategory>[]
-}
+export type { TTaskType as TaskType } from './model'
 
 /**
  * @public
  *
  * A a mixin for Class bind to taskType.
  */
-export interface TaskTypeClass extends Class<TaskType> {
-  taskType: Ref<TaskType>
-  projectType: Ref<ProjectType>
-}
+export type { TTaskTypeClass as TaskTypeClass } from './model'
 
 /**
  * @public
  *
  * A a mixin for Class bind to taskType.
  */
-export interface ProjectTypeClass extends Class<ProjectType> {
-  projectType: Ref<ProjectType>
-}
+export type { TProjectTypeClass as ProjectTypeClass } from './model'
 
 /**
  * @public
  *
  * Define a user customized project type.
  */
-export interface ProjectType extends SpaceType {
-  descriptor: Ref<ProjectTypeDescriptor>
-  tasks: Ref<TaskType>[]
-  description: string
-
-  // Color and extra options per project type.
-  // All statuses per project has same color.
-  statuses: ProjectStatus[]
-
-  // Order of statuses inside a category; absent: the merged task type order
-  statusOrder?: Ref<Status>[]
-
-  statusRenames?: import('./statusMerge').StatusRenameOperation[]
-
-  // A mixin for project
-  targetClass: Ref<Class<Project>>
-
-  // disable automation workflow
-  classic: boolean
-}
+export type { TProjectType as ProjectType } from './model'
 
 /**
  * @public
  */
-export interface ProjectTypeDescriptor extends SpaceTypeDescriptor {
-  allowedClassic?: boolean
-  allowedTaskTypeDescriptors?: Ref<TaskTypeDescriptor>[] // if undefined we allow all possible
-  defaultTaskType?: { descriptor: Ref<TaskTypeDescriptor>, name: string }
-  baseClass: Ref<Class<Project>>
-  editor?: AnyComponent
-}
+export type { TProjectTypeDescriptor as ProjectTypeDescriptor } from './model'
 
 /**
  * @public
@@ -211,11 +134,27 @@ export const taskId = 'task' as Plugin
  * @public
  */
 const task = plugin(taskId, {
+  category: {
+    Task: '' as Ref<ActionCategory>,
+    TaskTag: '' as Ref<TagCategory>
+  },
+  actionImpl: {
+    EditStatuses: '' as ViewAction,
+    SelectStatus: '' as ViewAction
+  },
+  function: {
+    GetAllStates: '' as GetAllValuesFunc,
+    GetAllTaskTypes: '' as GetAllValuesFunc,
+    StatusSort: '' as SortFunc
+  },
   app: {
     Tasks: '' as Ref<Doc>
   },
   action: {
-    Move: '' as Ref<Action>
+    Move: '' as Ref<Action>,
+    EditStatuses: '' as Ref<Action>,
+    ArchiveState: '' as Ref<Action>,
+    PublicLink: '' as Ref<Action<Doc, any>>
   },
   mixin: {
     KanbanCard: '' as Ref<Mixin<KanbanCard>>,
@@ -252,11 +191,227 @@ const task = plugin(taskId, {
     ProjectType: '' as IntlString,
     Identifier: '' as IntlString,
     TaskTypesDiagram: '' as IntlString,
-    Statuses: '' as IntlString
+    Statuses: '' as IntlString,
+    Description: '' as IntlString,
+    DescriptionPlaceholder: '' as IntlString,
+    ShortDescription: '' as IntlString,
+    ProjectName: '' as IntlString,
+    ProjectNamePlaceholder: '' as IntlString,
+    TaskCreateLabel: '' as IntlString,
+    TaskAssignee: '' as IntlString,
+    TaskNamePlaceholder: '' as IntlString,
+    States: '' as IntlString,
+    DoneStates: '' as IntlString,
+    TodoDescriptionPlaceholder: '' as IntlString,
+    Todos: '' as IntlString,
+    TodoName: '' as IntlString,
+    TaskProject: '' as IntlString,
+    SelectProject: '' as IntlString,
+    TaskTypeName: '' as IntlString,
+    RootTaskType: '' as IntlString,
+    TaskTypeNameAlreadyExists: '' as IntlString,
+    TaskTypeNameEmpty: '' as IntlString,
+    TaskTypeStatusOrderWarning: '' as IntlString,
+    AlignTaskTypeStatusOrder: '' as IntlString,
+    StatusNotInTaskType: '' as IntlString,
+    AssignThisTask: '' as IntlString,
+    TaskUnAssign: '' as IntlString,
+    More: '' as IntlString,
+    UploadDropFilesHere: '' as IntlString,
+    NoTaskForObject: '' as IntlString,
+    Delete: '' as IntlString,
+    TodoState: '' as IntlString,
+    DoneState: '' as IntlString,
+    UndoneState: '' as IntlString,
+    TodoDueDate: '' as IntlString,
+    TodoDescription: '' as IntlString,
+    TodoEdit: '' as IntlString,
+    TodoSave: '' as IntlString,
+    TodoCreate: '' as IntlString,
+    ActiveStates: '' as IntlString,
+    DoneStatesWon: '' as IntlString,
+    DoneStatesLost: '' as IntlString,
+    AllStates: '' as IntlString,
+    NoDoneState: '' as IntlString,
+    ManageStatusesWithin: '' as IntlString,
+    StatusDeleteConfirm: '' as IntlString,
+    StatusDelete: '' as IntlString,
+    CantStatusDelete: '' as IntlString,
+    CantStatusDeleteError: '' as IntlString,
+    RootTaskTooltip: '' as IntlString,
+    NoSubtaskTypesHint: '' as IntlString,
+    NoSubtaskTypesShort: '' as IntlString,
+    NoTaskTypesHint: '' as IntlString,
+    NoTaskTypesAskOwner: '' as IntlString,
+    NoTaskTypesShort: '' as IntlString,
+    GoToSettings: '' as IntlString,
+    SelfRefLegend: '' as IntlString,
+    MergeArrows: '' as IntlString,
+    GroupAny: '' as IntlString,
+    Tasks: '' as IntlString,
+    Task: '' as IntlString,
+    SubTask: '' as IntlString,
+    TaskAndSubTask: '' as IntlString,
+    TaskAndSubTaskDescription: '' as IntlString,
+    AllTime: '' as IntlString,
+    StatusName: '' as IntlString,
+    StatusPopupTitle: '' as IntlString,
+    StatusCreateTitle: '' as IntlString,
+    NameAlreadyExists: '' as IntlString,
+    StatusChange: '' as IntlString,
+    TaskCreated: '' as IntlString,
+    CreateProjectType: '' as IntlString,
+    ClassicProject: '' as IntlString,
+    LastSave: '' as IntlString,
+    Published: '' as IntlString,
+    CountTasks: '' as IntlString,
+    CountProjects: '' as IntlString,
+    ProjectTypeTitle: '' as IntlString,
+    ProcessStates: '' as IntlString,
+    ShowParentTasks: '' as IntlString,
+    Type: '' as IntlString,
+    Group: '' as IntlString,
+    Color: '' as IntlString,
+
+    RenameStatus: '' as IntlString,
+    UpdateTasksStatusRequest: '' as IntlString,
+    TaskTypes: '' as IntlString,
+    Collections: '' as IntlString,
+
+    AllowRootTask: '' as IntlString,
+    AllowRootTaskTooltip: '' as IntlString,
+    AllowedParentTaskTypes: '' as IntlString,
+    StatusNameCategoryConflict: '' as IntlString,
+    StatusNameAlreadyExists: '' as IntlString,
+    StatusesDuplicatesHeader: '' as IntlString,
+    StatusesCategoryConflictHint: '' as IntlString,
+    StatusOpen: '' as IntlString,
+    StatusSaveFailed: '' as IntlString,
+    AddStatusExisting: '' as IntlString,
+    AddExistingStatusTitle: '' as IntlString,
+    AddExistingStatusEmpty: '' as IntlString,
+    AddExistingStatusConfirm: '' as IntlString,
+    MergeStatuses: '' as IntlString,
+    MergePickInto: '' as IntlString,
+    MergePickKeep: '' as IntlString,
+    MergeConfirmTitle: '' as IntlString,
+    MergeConfirmKept: '' as IntlString,
+    MergeConfirmRemoved: '' as IntlString,
+    MergeConfirmTasks: '' as IntlString,
+    MergeConfirmCategoryChange: '' as IntlString,
+    MergeConfirmWorkflows: '' as IntlString,
+    MergeConfirmTaskTypes: '' as IntlString,
+    MergeConfirmNote: '' as IntlString,
+    MergeConflictSelf: '' as IntlString,
+    MergeConflictClash: '' as IntlString,
+    MergeConflictTask: '' as IntlString,
+    ForceStatusTransfer: '' as IntlString,
+    ForceStatusTransferHint: '' as IntlString,
+    MergeStatusesRowAction: '' as IntlString,
+    MergeStatusesSameTaskType: '' as IntlString,
+    StatusesColumnWorkflows: '' as IntlString,
+    MergeStatusesFailed: '' as IntlString,
+    MergeStatusesOpenWorkflow: '' as IntlString,
+    StatusesColumnStatus: '' as IntlString,
+    StatusNameExistsMerge: '' as IntlString,
+    StatusReuseHint: '' as IntlString,
+    StatusUsageNone: '' as IntlString,
+    StatusOrphansTitle: '' as IntlString,
+    StatusOrphanAdd: '' as IntlString,
+    StatusDuplicatesOtherCategories: '' as IntlString,
+    StatusDeleteInUse: '' as IntlString,
+    StatusDeleteInUseProjects: '' as IntlString,
+    StatusChangeRefused: '' as IntlString,
+    StatusDeleteTransferTo: '' as IntlString,
+    StatusDeleteUnused: '' as IntlString,
+    MergeStatusesTitle: '' as IntlString,
+    StatusCategory: '' as IntlString,
+    StatusesCountPartial: '' as IntlString,
+    HierarchyRelations: '' as IntlString,
+    HierarchyWarningNoParentAndNoRoot: '' as IntlString,
+    HierarchyWarningShort: '' as IntlString,
+    SameTypeNesting: '' as IntlString,
+    SelectAll: '' as IntlString,
+    HierarchyParentsOf: '' as IntlString,
+    HierarchyAddParent: '' as IntlString,
+    HierarchyAddChild: '' as IntlString,
+    HierarchyRemoveChild: '' as IntlString,
+    HierarchyRemoveChildConfirm: '' as IntlString,
+    HierarchyShowSchema: '' as IntlString,
+    HierarchyHelpWhat: '' as IntlString,
+    HierarchyHelpRoot: '' as IntlString,
+    HierarchyHelpParents: '' as IntlString,
+    HierarchyHelpExample: '' as IntlString,
+    AllowAnyParent: '' as IntlString,
+    AllowAnyParentSubtask: '' as IntlString,
+    AllowAnyParentTooltip: '' as IntlString,
+    TaskTypeHierarchyTitle: '' as IntlString,
+    ShowDetails: '' as IntlString,
+    HideDetails: '' as IntlString,
+
+    Import: '' as IntlString,
+    Export: '' as IntlString,
+    ExportToFile: '' as IntlString,
+    DeselectAll: '' as IntlString,
+    ExportTaskType: '' as IntlString,
+    ExportMode: '' as IntlString,
+    ExportSingleTaskType: '' as IntlString,
+    ExportSingleTaskTypeDescription: '' as IntlString,
+    ExportHierarchy: '' as IntlString,
+    ExportHierarchyDescription: '' as IntlString,
+    NoConnectedTaskTypes: '' as IntlString,
+    IncludeStatuses: '' as IntlString,
+    IncludeAttributes: '' as IntlString,
+    TargetTaskTypeBadge: '' as IntlString,
+    ParentOf: '' as IntlString,
+    ChildOf: '' as IntlString,
+    ParentOfRelation: '' as IntlString,
+    ChildOfRelation: '' as IntlString,
+    UniversalChildRelation: '' as IntlString,
+    SelectedCount: '' as IntlString,
+    ExportTaskTypeDialogTitle: '' as IntlString,
+    ImportTaskType: '' as IntlString,
+    ImportTaskTypesDialogTitle: '' as IntlString,
+    StepSelectSource: '' as IntlString,
+    StepSelectTaskTypes: '' as IntlString,
+    SelectTaskTypeFile: '' as IntlString,
+    InvalidTaskTypeFile: '' as IntlString,
+    InvalidFileType: '' as IntlString,
+    TaskTypeAlreadyExists: '' as IntlString,
+    ExportedTaskType: '' as IntlString,
+    ImportedTaskType: '' as IntlString,
+    ConnectedTaskTypes: '' as IntlString,
+    Selected: '' as IntlString,
+    CopyToClipboard: '' as IntlString,
+    PasteFromClipboard: '' as IntlString,
+    CopiedToClipboard: '' as IntlString,
+    InvalidFormat: '' as IntlString,
+    ClipboardEmpty: '' as IntlString,
+    ClipboardReadError: '' as IntlString,
+    ImportFromFile: '' as IntlString,
+    ImportFromClipboard: '' as IntlString,
+    FileReadError: '' as IntlString,
+    IncompatibleAttributesWarning: '' as IntlString,
+    PasteJsonPlaceholder: '' as IntlString,
+    OrUploadFile: '' as IntlString,
+    ManageProjects: '' as IntlString,
+    StateBacklog: '' as IntlString,
+    StateActive: '' as IntlString,
+    StateUnstarted: '' as IntlString
   },
   status: {
     StatusExistsInOtherCategory: '' as StatusCode<{ name: string }>,
-    StatusesChangedConcurrently: '' as StatusCode
+    StatusesChangedConcurrently: '' as StatusCode,
+    AssigneeRequired: '' as IntlString,
+    ClipboardCopyError: '' as IntlString,
+    ExportTaskTypeError: '' as IntlString,
+    ImportTaskTypeError: '' as IntlString,
+    InvalidTaskTypeFile: '' as IntlString,
+    InvalidFileType: '' as IntlString,
+    InvalidFormat: '' as IntlString,
+    ClipboardEmpty: '' as IntlString,
+    ClipboardReadError: '' as IntlString,
+    StatusRequestFailed: '' as IntlString
   },
   class: {
     ProjectTypeDescriptor: '' as Ref<Class<ProjectTypeDescriptor>>,
@@ -269,7 +424,9 @@ const task = plugin(taskId, {
   viewlet: {
     Kanban: '' as Ref<ViewletDescriptor>,
     Dashboard: '' as Ref<ViewletDescriptor>,
-    StatusTable: '' as Ref<ViewletDescriptor>
+    StatusTable: '' as Ref<ViewletDescriptor>,
+    TableIssue: '' as Ref<Viewlet>,
+    KanbanIssue: '' as Ref<Viewlet>
   },
   icon: {
     Task: '' as Asset,
@@ -289,7 +446,8 @@ const task = plugin(taskId, {
   },
   space: {
     Sequence: '' as Ref<Space>,
-    Statuses: '' as Ref<Space>
+    Statuses: '' as Ref<Space>,
+    TasksPublic: '' as Ref<Space>
   },
   statusCategory: {
     UnStarted: '' as Ref<StatusCategory>,
@@ -301,7 +459,40 @@ const task = plugin(taskId, {
   },
   component: {
     ProjectTypeSelector: '' as AnyComponent,
-    CreateStatePopup: '' as AnyComponent
+    CreateStatePopup: '' as AnyComponent,
+    TaskKindSelector: '' as AnyComponent,
+    StatusFilter: '' as AnyComponent,
+    TodoStatePresenter: '' as AnyComponent,
+    AssignedTasks: '' as AnyComponent,
+    DueDateEditor: '' as AnyComponent,
+    CreateProjectType: '' as AnyComponent,
+    ProjectTypeGeneralSectionEditor: '' as AnyComponent,
+    ProjectTypeTasksTypeSectionEditor: '' as AnyComponent,
+    ProjectTypeStatusesSectionEditor: '' as AnyComponent,
+    ProjectTypeAutomationsSectionEditor: '' as AnyComponent,
+    TaskTypeEditor: '' as AnyComponent,
+    TaskTypeFilter: '' as AnyComponent,
+    ProjectView: '' as AnyComponent,
+    EditIssue: '' as AnyComponent,
+    TaskPresenter: '' as AnyComponent,
+    KanbanTemplatePresenter: '' as AnyComponent,
+    KanbanCard: '' as AnyComponent,
+    StatePresenter: '' as AnyComponent,
+    StateEditor: '' as AnyComponent,
+    KanbanView: '' as AnyComponent,
+    StatusTableView: '' as AnyComponent,
+    TaskHeader: '' as AnyComponent,
+    Dashboard: '' as AnyComponent,
+    StateRefPresenter: '' as AnyComponent,
+    StatusSelector: '' as AnyComponent,
+    TemplatesIcon: '' as AnyComponent,
+    TypesView: '' as AnyComponent,
+    StateIconPresenter: '' as AnyComponent,
+    TaskTypePresenter: '' as AnyComponent,
+    TaskTypeListPresenter: '' as AnyComponent,
+    ProjectTypePresenter: '' as AnyComponent,
+    TaskTypeClassPresenter: '' as AnyComponent,
+    ProjectTypeClassPresenter: '' as AnyComponent
   },
   ids: {
     ManageProjects: '' as Ref<Doc>

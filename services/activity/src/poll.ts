@@ -32,7 +32,7 @@ import activity, {
   type UserVote,
   type VotePollAction
 } from '@hcengineering/activity'
-import { hashQuizAnswer } from '@hcengineering/server-activity'
+import { hashQuizAnswer } from '@hcengineering/server-activity-resources/middleware'
 
 import { type Client } from './types'
 

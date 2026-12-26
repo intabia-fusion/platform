@@ -36,6 +36,7 @@
     "env-contract": "node ./common/scripts/env-contract.js",
     "check-async-buttons": "node ./common/scripts/check-async-buttons.js",
     "model-version": "node ./common/scripts/show_version.js",
+    "build-model": "pnpm bundle --to @hcengineering/model-all",
     "show-model": "pnpm --filter @hcengineering/model-all run show-model",
     "docker:staging": "pnpm -r --filter='!./foundations/net/**' --filter='!./foundations/hulylake' run docker:staging",
     "docker:push": "pnpm -r --filter='!./foundations/net/**' --filter='!./foundations/hulylake' run docker:push",

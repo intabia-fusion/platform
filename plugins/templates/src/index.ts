@@ -1,5 +1,6 @@
 //
 // Copyright © 2020, 2021 Anticrm Platform Contributors.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,24 +14,16 @@
 // limitations under the License.
 //
 
-import type { Class, Doc, Markup, Ref, Space } from '@hcengineering/core'
+import type { Class, Doc, Ref } from '@hcengineering/core'
 import type { IntlString, Plugin, Resource, Asset } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
+import type { SettingsCategory } from '@hcengineering/view/presentation'
+import type { Action, ActionCategory } from '@hcengineering/view'
+import type { RefInputAction, RefInputActionItem } from '@hcengineering/text-editor'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { MessageTemplate, TemplateCategory, TemplateField, TemplateFieldCategory } from './model'
 
-/**
- * @public
- */
-export type TemplateCategory = Space
-
-/**
- * @public
- */
-export interface MessageTemplate extends Doc {
-  space: Ref<TemplateCategory>
-  title: string
-  message: Markup
-}
+export type { MessageTemplate, TemplateCategory, TemplateField, TemplateFieldCategory } from './model'
 
 /**
  * @public
@@ -53,23 +46,7 @@ export interface TemplateDataProvider {
 /**
  * @public
  */
-export interface TemplateFieldCategory extends Doc {
-  label: IntlString
-}
-
-/**
- * @public
- */
 export declare type TemplateFieldFunc = (provider: TemplateDataProvider) => Promise<string | undefined>
-
-/**
- * @public
- */
-export interface TemplateField extends Doc {
-  category: Ref<TemplateFieldCategory>
-  label: IntlString
-  func: Resource<TemplateFieldFunc>
-}
 
 export const templateFieldRegexp = /\$\{(\S+?)}/gi
 
@@ -79,6 +56,19 @@ export const templateFieldRegexp = /\$\{(\S+?)}/gi
 export const templatesId = 'templates' as Plugin
 
 export default plugin(templatesId, {
+  category: {
+    MessageTemplate: '' as Ref<ActionCategory>
+  },
+  action: {
+    Copy: '' as Ref<Action<Doc, any>>,
+    Move: '' as Ref<Action<Doc, any>>,
+    EditGroup: '' as Ref<Action<Doc, any>>,
+    ShowTemplates: '' as Resource<RefInputAction>
+  },
+  ids: {
+    Templates: '' as Ref<SettingsCategory>,
+    TemplatePopupAction: '' as Ref<RefInputActionItem>
+  },
   class: {
     MessageTemplate: '' as Ref<Class<MessageTemplate>>,
     TemplateCategory: '' as Ref<Class<TemplateCategory>>,
@@ -86,10 +76,31 @@ export default plugin(templatesId, {
     TemplateFieldCategory: '' as Ref<Class<TemplateFieldCategory>>
   },
   component: {
-    TemplatePopup: '' as AnyComponent
+    TemplatePopup: '' as AnyComponent,
+    Templates: '' as AnyComponent,
+    CreateTemplateCategory: '' as AnyComponent,
+    Move: '' as AnyComponent,
+    Copy: '' as AnyComponent,
+    EditGroup: '' as AnyComponent
   },
   string: {
-    Template: '' as IntlString
+    Template: '' as IntlString,
+    Cancel: '' as IntlString,
+    Templates: '' as IntlString,
+    TemplatesHeader: '' as IntlString,
+    CreateTemplate: '' as IntlString,
+    ViewTemplate: '' as IntlString,
+    EditTemplate: '' as IntlString,
+    SaveTemplate: '' as IntlString,
+    Suggested: '' as IntlString,
+    SearchTemplate: '' as IntlString,
+    TemplatePlaceholder: '' as IntlString,
+    Field: '' as IntlString,
+    TemplateCategory: '' as IntlString,
+    CreateTemplateCategory: '' as IntlString,
+    Copy: '' as IntlString,
+    Title: '' as IntlString,
+    Message: '' as IntlString
   },
   space: {
     Templates: '' as Ref<TemplateCategory>

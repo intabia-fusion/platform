@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,14 +14,31 @@
 // limitations under the License.
 //
 
-import type { Plugin } from '@hcengineering/platform'
+import type { Plugin, IntlString, StatusCode } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
-import type { AnyComponent } from '@hcengineering/ui'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 
 /** @public */
 export const onboardId = 'onboard' as Plugin
 
 export default plugin(onboardId, {
+  status: {
+    RequiredField: '' as StatusCode<{ field: string }>,
+    FieldsDoNotMatch: '' as StatusCode<{ field: string, field2: string }>,
+    ConnectingToServer: '' as StatusCode
+  },
+  string: {
+    CreateWorkspace: '' as IntlString,
+    LastName: '' as IntlString,
+    FirstName: '' as IntlString,
+    Workspace: '' as IntlString,
+    FillInProfile: '' as IntlString,
+    SetUpPassword: '' as IntlString,
+    Next: '' as IntlString,
+    Skip: '' as IntlString,
+    SignUpCompleted: '' as IntlString,
+    StartUsingHuly: '' as IntlString
+  },
   component: {
     OnboardApp: '' as AnyComponent
   }

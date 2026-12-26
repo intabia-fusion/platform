@@ -20,8 +20,8 @@ import platformEng from '@hcengineering/platform/lang/en.json'
 import { addStringsLoader, platformId } from '@hcengineering/platform'
 
 import { aiBotId } from '@hcengineering/ai-bot'
-import aiBotEn from '@hcengineering/ai-bot-assets/lang/en.json'
-import aiBotRu from '@hcengineering/ai-bot-assets/lang/ru.json'
+import aiBotEn from '@hcengineering/ai-bot/lang/en.json'
+import aiBotRu from '@hcengineering/ai-bot/lang/ru.json'
 
 export function registerLoaders (): void {
   addStringsLoader(coreId, async (lang: string) => coreEng)

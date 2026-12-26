@@ -53,6 +53,11 @@
       "require": "./lib/index.js",
       "import": "./lib/index.js"
     },
+    "./ui": {
+      "types": "./types/ui.d.ts",
+      "require": "./lib/ui.js",
+      "import": "./lib/ui.js"
+    },
     "./lang/*.json": {
       "require": "./lang/*.json",
       "import": "./lang/*.json"

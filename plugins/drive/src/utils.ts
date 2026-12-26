@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -14,7 +15,7 @@
 //
 
 import { type AttachedData, type Data, type Ref, type TxOperations, generateId } from '@hcengineering/core'
-import { type Location } from '@hcengineering/ui'
+import type { Location } from '@hcengineering/platform/ui'
 
 import drive, { driveId } from './plugin'
 import type { Drive, File, FileVersion, Folder } from './types'

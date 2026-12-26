@@ -12,36 +12,51 @@ Intabia Platform - pnpm-монорепозиторий (TypeScript/Svelte 4, ч�
 
 | Пакет | Путь | Роль |
 | --- | --- | --- |
-| `@hcengineering/model-tracker` | `models/tracker` | Builder: классы `@Model`, миксины, миграции |
+| `@hcengineering/tracker/model` | `plugins/tracker/src/model.ts` | Builder: классы модели и миксины |
 | `@hcengineering/tracker` | `plugins/tracker` | id плагина, TS-интерфейсы (`Issue`, `Project`...), базовые id ресурсов |
 | `@hcengineering/tracker-resources` | `plugins/tracker-resources` | Svelte-компоненты, реализация функций/экшенов |
-| `@hcengineering/tracker-assets` | `plugins/tracker-assets` | `lang/*.json` (12 локалей), `assets/icons.svg` |
-| `@hcengineering/server-tracker` | `server-plugins/tracker` | id серверного плагина, объявление триггеров |
-| `@hcengineering/server-tracker-resources` | `server-plugins/tracker-resources` | Реализация триггеров |
-| `@hcengineering/model-server-tracker` | `models/server-tracker` | Регистрирует триггеры как `Tx` в модели |
+| `@hcengineering/tracker` | `plugins/tracker` | `lang/*.json` (12 локалей), `assets/icons.svg` |
+| `@hcengineering/tracker/server` | `plugins/tracker/src/server.ts` | id серверного плагина, объявление триггеров |
+| `@hcengineering/server-tracker-resources` | `server-plugins/tracker-resources` | Реализация триггеров и миграций |
+| `@hcengineering/tracker/server-model` | `plugins/tracker/src/server-model.ts` | Регистрирует триггеры как `Tx` в модели |
 
-### Модель (`models/tracker`)
+Корневой экспорт плагина предоставляет ID и публичные типы, а экспорт `/model` - классы модели и `createModel`. Модель и её серверные объявления не загружаются автоматически через корневой экспорт. Связывающие регистрации, которые создали бы цикл зависимостей между API, находятся в `models/all/src`.
 
-Builder-функция - `export function createModel (builder: Builder): void` в `models/tracker/src/index.ts`. Классы `@Model` вынесены в `models/tracker/src/types.ts`, например:
+Стрелка показывает зависимость пакета от поставщика.
 
-```ts
-// types.ts
-@Model(tracker.class.Issue, task.class.Task)
-@UX(tracker.string.Issue, tracker.icon.Issue, 'TSK', 'title', ...)
-export class TIssue extends TTask implements Issue {
+```mermaid
+graph TD
+  All["@hcengineering/model-all"] --> Tracker["@hcengineering/tracker"]
+  All --> Document["@hcengineering/document"]
+  TrackerResources["@hcengineering/tracker-resources"] --> Tracker
+  DocumentResources["@hcengineering/document-resources"] --> Document
+  Migrations["@hcengineering/model-migrations"] --> ServerTracker["@hcengineering/server-tracker-resources"]
+  Migrations --> ServerDocument["@hcengineering/server-document-resources"]
+  ServerTracker --> Tracker
+  ServerDocument --> Document
+  Tracker --> Model["@hcengineering/model"]
+  Document --> Model
 ```
 
-Миксины навешиваются через `builder.mixin(...)` внутри `createModel` (например `models/tracker/src/index.ts` добавляет `converter.mixin.MarkdownValueFormatter`), а презентеры - отдельной функцией `definePresenters(builder)` в `models/tracker/src/presenters.ts`. Регистрация приложения в workbench - `builder.createDoc(workbench.class.Application, ...)` в `models/tracker/src/index.ts` (label/icon/navigatorModel).
+`tracker` и `document` содержат API и экспорт `/model`. Пакеты ресурсов реализуют клиентские компоненты, а серверные ресурсы - миграции и триггеры. `model-all` собирает модели и передаёт `document/model` ID действий tracker. Зависимость `document` от `tracker` для этого не нужна. `model-migrations` отдельно собирает миграции из серверных ресурсов.
 
-Миграции - `models/tracker/src/migration.ts`, экспорт `export const trackerOperation: MigrateOperation` с фазами `preMigrate`/`migrate`/`upgrade`, каждый шаг - объект `{ state, func }` внутри `tryMigrate(...)`. Реэкспортируется из `models/tracker/src/index.ts`.
+### Модель (`plugins/tracker/src/model.ts`)
 
-### Три уровня id ресурсов (важно для навигации по коду)
+`createModel (builder: Builder)` регистрирует классы и документы модели. Классы расположены в `plugins/tracker/src/model/types.ts`; например, интерфейс `TIssue` объединён с декорированным абстрактным классом, а связь с базовым классом задаёт декоратор:
 
-1. `plugins/tracker/src/index.ts` - `plugin(trackerId, { class, mixin, component, icon, string, ... })` - базовые id (`tracker.component.Tracker` и т.п.).
-2. `plugins/tracker-resources/src/plugin.ts` - `mergeIds(trackerId, tracker, {...})` - добавляет id компонентов, которые реализует resources-пакет (например `tracker.component.IssuePresenter`).
-3. `models/tracker/src/plugin.ts` - ещё один `mergeIds(...)` поверх предыдущего - id, нужные только при построении модели (viewlet-ы и т.п.).
+Связь с базовым классом задаёт `@Type(tracker.class.Issue, task.class.Task)`.
 
-Реализация ресурсов - `plugins/tracker-resources/src/index.ts` экспортирует `export default async (): Promise<Resources> => ({ component: { IssuePresenter, ... }, function: {...}, ... })`, компоненты импортируются напрямую из `.svelte`-файлов (`import IssuePresenter from './components/issues/IssuePresenter.svelte'`).
+Миксины добавляются через `builder.mixin(...)` в `plugins/tracker/src/model.ts`, а презентеры - функцией `definePresenters` в `plugins/tracker/src/model/presenters.ts`. Регистрация приложения workbench также находится в `model.ts`.
+
+Миграции находятся в `server-plugins/tracker-resources/src/migration.ts` и экспортируются через `@hcengineering/server-tracker-resources/migration`. `models/migrations/src/index.ts` регистрирует их в `migrateOperations`.
+
+### ID ресурсов
+
+1. `plugins/tracker/src/index.ts` содержит ID и публичные интерфейсы плагина.
+2. `plugins/tracker-resources/src/plugin.ts` реэкспортирует ID из `@hcengineering/tracker`.
+3. `plugins/tracker/src/model.ts` использует ID из API плагина при регистрации модели.
+
+Реализация ресурсов - `plugins/tracker-resources/src/index.ts`: функция ресурсов возвращает компоненты и функции, а компоненты импортируются из файлов `.svelte`.
 
 ### Как резолвится ресурс в рантайме
 
@@ -49,7 +64,7 @@ export class TIssue extends TTask implements Issue {
 
 ### Где регистрируется плагин при сборке
 
-Общий билдер модели - `models/all` (пакет `@hcengineering/model-all`). `models/all/src/index.ts` импортирует `createModel as trackerModel` из `@hcengineering/model-tracker` и добавляет его в массив конфигураций билдеров с `label`/`icon`/`enabled: true`; `export default function buildModel (): Builder` в цикле вызывает каждый `createModel`-билдер и создаёт документ `PluginConfiguration`, который включает/выключает приложение в workbench.
+Общий билдер модели - `models/all` (пакет `@hcengineering/model-all`). Отдельный пакет `models/migrations` собирает операции миграции. `models/all/src/index.ts` импортирует `createModel as trackerModel` из `@hcengineering/tracker/model` и добавляет его в массив конфигураций билдеров с `label`/`icon`/`enabled: true`; `export default function buildModel (): Builder` в цикле вызывает каждый `createModel`-билдер и создаёт документ `PluginConfiguration`, который включает/выключает приложение в workbench.
 
 Подключение ресурсов на клиенте - НЕ декларативный конфиг, а рантайм `addLocation` с динамическим `import()`:
 - `dev/prod/src/platform.ts` - `addLocation(trackerId, async () => await import(/* webpackChunkName: "tracker" */ '@hcengineering/tracker-resources'))`
@@ -58,19 +73,19 @@ export class TIssue extends TTask implements Issue {
 
 Отдельного per-plugin webpack.config нет: код-сплиттинг обеспечивается magic comment `webpackChunkName` в динамическом `import()`.
 
-### Серверные триггеры (`server-plugins/tracker(-resources)`)
+### Серверные триггеры (`plugins/tracker/src/server.ts`, `server-plugins/tracker-resources`)
 
-`server-plugins/tracker/src/index.ts` объявляет id триггеров:
+`plugins/tracker/src/server.ts` объявляет id триггеров:
 
 ```ts
 trigger: {
-  OnIssueUpdate: '' as Resource<TriggerFunc>,
-  OnComponentRemove: '' as Resource<TriggerFunc>,
-  OnProjectRemove: '' as Resource<TriggerFunc>
+  OnIssueUpdate: '' as Resource<unknown>,
+  OnComponentRemove: '' as Resource<unknown>,
+  OnProjectRemove: '' as Resource<unknown>
 }
 ```
 
-Реализация - `server-plugins/tracker-resources/src/index.ts` `export async function OnIssueUpdate (txes: Tx[], control: TriggerControl): Promise<Tx[]>` (пересчёт `parents`, идентификаторов и т.п. при изменении Issue). Регистрация как `Tx` в модели - `models/server-tracker/src/index.ts`: `builder.createDoc(serverCore.class.Trigger, core.space.Model, { trigger: serverTracker.trigger.OnIssueUpdate, txMatch: {...} })`.
+Реализация - `server-plugins/tracker-resources/src/index.ts` `export async function OnIssueUpdate (txes: Tx[], control: TriggerControl): Promise<Tx[]>` (пересчёт `parents`, идентификаторов и т.п. при изменении Issue). Регистрация как `Tx` в модели - `plugins/tracker/src/server-model.ts`: `builder.createDoc(serverCore.class.Trigger, core.space.Model, { trigger: serverTracker.trigger.OnIssueUpdate, txMatch: {...} })`.
 
 ## 2. Каталог foundations/*
 
@@ -168,11 +183,11 @@ trigger: {
 
 ## 7. Куда смотреть, если нужно...
 
-- **Добавить класс модели** - `models/<plugin>/src/types.ts` (или `index.ts`), декоратор `@Model(<id>, <parent>)`, зарегистрировать через `builder.createModel(T...)` в `models/<plugin>/src/index.ts` (образец - `models/tracker`).
-- **Добавить миграцию** - `models/<plugin>/src/migration.ts`, экспорт `MigrateOperation` с шагами `preMigrate`/ `migrate`/`upgrade` через `tryMigrate`/`tryUpgrade` (образец - `models/tracker/src/migration.ts`).
-- **Добавить серверный триггер** - id в `server-plugins/<plugin>/src/index.ts` (`trigger: { ... }`), реализация в `server-plugins/<plugin>-resources/src/index.ts`, регистрация `Tx` в `models/server-<plugin>/src/index.ts` через `builder.createDoc(serverCore.class.Trigger, ...)`.
-- **Добавить i18n-ключ** - `plugins/<plugin>-assets/lang/*.json`, ключ добавить сразу во ВСЕ локали каталога (en/ru/de/es/fr/it/ja/pt/pt-br/tr/zh/cs и т.п. - список конкретных локалей смотреть по факту в самом каталоге), отсутствующий ключ в неанглийской локали молча откатится на английский.
-- **Новое приложение в workbench** - `builder.createDoc(workbench.class.Application, core.space.Model, {...})` в `models/<plugin>/src/index.ts` (образец - `models/tracker/src/index.ts`), плюс добавить билдер в общий массив в `models/all/src/index.ts` (import + строка в массиве конфигураций) - без этого приложение не попадёт в `PluginConfiguration` и не появится в списке.
+- **Добавить класс модели** - `plugins/<plugin>/src/model.ts`, декоратор `@Type(<id>, <parent>)`, регистрация через `builder.createModel(...)` (образец - `plugins/pulse/src/model.ts`). Для зависимостей между моделями, создающих цикл API, регистрация находится в `models/all/src`.
+- **Добавить миграцию** - `server-plugins/<plugin>-resources/src/migration.ts`, экспорт `MigrateOperation` с шагами `preMigrate`/`migrate`/`upgrade` через `tryMigrate`/`tryUpgrade` (образец - `server-plugins/tracker-resources/src/migration.ts`). Подключить операцию через экспорт `/migration` в `models/migrations/src/index.ts` с учётом порядка миграций.
+- **Добавить серверный триггер** - ID в `plugins/<plugin>/src/server.ts`, декларация в `plugins/<plugin>/src/server-model.ts` через `builder.createDoc(serverCore.class.Trigger, ...)`, реализация в `server-plugins/<plugin>-resources/src/index.ts`. Общие декларации модели находятся в `@hcengineering/core/server-model`, конкретный `TriggerFunc` - в `@hcengineering/server-core`.
+- **Добавить i18n-ключ** - `plugins/<plugin>/lang/*.json`, ключ добавить сразу во ВСЕ локали каталога (en/ru/de/es/fr/it/ja/pt/pt-br/tr/zh/cs и т.п. - список конкретных локалей смотреть по факту в самом каталоге), отсутствующий ключ в неанглийской локали молча откатится на английский.
+- **Новое приложение в workbench** - `builder.createDoc(workbench.class.Application, core.space.Model, {...})` в `createModel` плагина (образец - `plugins/test-management/src/model.ts`), плюс добавить билдер в общий массив в `models/all/src/index.ts` (import + строка в массиве конфигураций) - без этого приложение не попадёт в `PluginConfiguration` и не появится в списке.
 - **Подключить ресурсы плагина на клиенте** - `addLocation(<pluginId>, () => import('@hcengineering/<plugin>-resources'))` в `dev/prod/src/platform.ts` (веб) и `desktop/src/ui/platform.ts` (Electron); для серверных ресурсов - `server/server-pipeline/src/serverPlugins.ts`.
 - **Новый pod/сервис** - скопировать структуру соседнего пода (`package.json` с `"template": "@hcengineering/node-package"`, `Dockerfile`, `src/__start.ts` или `src/index.ts` как точка входа), добавить `docker:build`-скрипт (шаблон уже прописывает вызов `common/scripts/docker_build.sh <name>`) и добавить сервис в `dev/docker-compose.yaml`.
 - **Разобраться в серверном pipeline** - начать с `foundations/server/packages/core/src/pipeline.ts` (`createPipeline`) и `foundations/server/packages/middleware/src/*.ts` (полный список конкретных middleware).

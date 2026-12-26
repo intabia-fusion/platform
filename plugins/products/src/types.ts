@@ -13,11 +13,6 @@
 // limitations under the License.
 //
 
-import { type Document, ExternalSpace, Project } from '@hcengineering/controlled-documents'
-import { Attachment } from '@hcengineering/attachment'
-import { type CollectionSize, type Ref, Markup } from '@hcengineering/core'
-import { IconProps } from '@hcengineering/view'
-
 /** @public */
 export enum ProductVersionState {
   Active,
@@ -28,19 +23,7 @@ export enum ProductVersionState {
 export const productVersionStates = [ProductVersionState.Active, ProductVersionState.Released]
 
 /** @public */
-export interface Product extends ExternalSpace, IconProps {
-  fullDescription?: Markup
-  attachments?: CollectionSize<Attachment>
-}
+export type { TProduct as Product } from './model'
 
 /** @public */
-export interface ProductVersion extends Project<Product> {
-  major: number
-  minor: number
-  patch: number
-  codename?: string
-  description: Markup
-  state: ProductVersionState
-  parent: Ref<ProductVersion>
-  changeControl?: Ref<Document>
-}
+export type { TProductVersion as ProductVersion } from './model'

@@ -16,7 +16,7 @@
 import type { Meta, StoryObj } from '@storybook/svelte'
 import { getMetadata, setMetadata, unknownStatus } from '@hcengineering/platform'
 import login from '../../../../plugins/login/src/index'
-import registerLoginStrings from '../../../../plugins/login-assets/src/lang'
+import registerLoginStrings from '../../../../plugins/login/src/lang'
 import OtpForm from '../../../../plugins/login-resources/src/components/OtpForm.svelte'
 
 registerLoginStrings()

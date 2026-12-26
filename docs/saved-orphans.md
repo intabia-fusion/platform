@@ -19,10 +19,10 @@
 | Где | Что |
 |---|---|
 | `server-plugins/activity-resources/src/index.ts`, `OnActivityMessageRemoved` | на `TxRemoveDoc` любого `ActivityMessage` (`ChatMessage`, `ThreadMessage`, `DocUpdateMessage`, ...) удаляет `SavedMessage` всех пользователей с этим `attachedTo`. Асинхронный: каскад удаления канала не нагружает запрос пользователя, счётчик Saved обновляется следующим broadcast. Срабатывает и на `removeCollection` ответа в треде, и на сообщения, удалённые каскадом (`OnDocRemoved`, коллекции) |
-| `models/server-activity/src/index.ts`, `server-plugins/activity/src/plugin.ts` | регистрация триггера с `txMatch` по `TxRemoveDoc` + `ActivityMessage` (наследники подхватываются `Triggers.addDerived`) |
+| `plugins/activity/src/server-model.ts`, `plugins/activity/src/server.ts` | регистрация триггера с `txMatch` по `TxRemoveDoc` + `ActivityMessage` (наследники подхватываются `Triggers.addDerived`) |
 | `server-plugins/attachment-resources/src/index.ts`, `OnAttachmentDelete` | существующий триггер удаления вложения заодно удаляет `SavedAttachments` всех пользователей |
-| `models/preference/src/migration.ts`, `removeOrphanPreferences` | обход `preference` курсором пачками по 500: закладки, чей `attachedTo` не найден ни в одном домене цели и её наследников, удаляются. Повторный запуск ничего не меняет |
-| `models/activity/src/migration.ts`, `models/attachment/src/migration.ts` | миграции `remove-orphan-saved-messages-v1` и `remove-orphan-saved-attachments-v1` на `removeOrphanPreferences` |
+| `server-plugins/preference-resources/src/migration.ts`, `removeOrphanPreferences` | обход `preference` курсором пачками по 500: закладки, чей `attachedTo` не найден ни в одном домене цели и её наследников, удаляются. Повторный запуск ничего не меняет |
+| `server-plugins/activity-resources/src/migration.ts`, `server-plugins/attachment-resources/src/migration.ts` | миграции `remove-orphan-saved-messages-v1` и `remove-orphan-saved-attachments-v1` на `removeOrphanPreferences` |
 
 ## Тесты
 

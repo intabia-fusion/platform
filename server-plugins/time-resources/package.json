@@ -42,11 +42,31 @@
     "@hcengineering/core": "workspace:^0.7.24",
     "@hcengineering/platform": "workspace:^0.7.19",
     "@hcengineering/server-core": "workspace:^0.7.18",
-    "@hcengineering/server-notification": "workspace:^0.7.0",
     "@hcengineering/task": "workspace:^0.7.0",
     "@hcengineering/tracker": "workspace:^0.7.0",
-    "@hcengineering/server-time": "workspace:^0.7.0",
     "@hcengineering/text-core": "workspace:^0.7.18",
-    "@hcengineering/time": "workspace:^0.7.0"
+    "@hcengineering/time": "workspace:^0.7.0",
+    "@hcengineering/model": "workspace:^0.7.17",
+    "@hcengineering/tags": "workspace:^0.7.0",
+    "@hcengineering/calendar": "workspace:^0.7.0",
+    "@hcengineering/notification": "workspace:^0.7.0",
+    "@hcengineering/server-notification-resources": "workspace:^0.7.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "require": "./lib/index.js",
+      "import": "./lib/index.js"
+    },
+    "./migration": {
+      "types": "./types/migration.d.ts",
+      "require": "./lib/migration.js",
+      "import": "./lib/migration.js"
+    },
+    "./types": {
+      "types": "./types/types.d.ts",
+      "require": "./lib/types.js",
+      "import": "./lib/types.js"
+    }
   }
 }

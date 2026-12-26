@@ -29,9 +29,9 @@ import core, {
   TxUpdateDoc
 } from '@hcengineering/core'
 import { type TriggerControl } from '@hcengineering/server-core'
-import { getAddCollaboratorsTxes } from '@hcengineering/server-contact'
+import { getAddCollaboratorsTxes } from '@hcengineering/server-core'
 import contact, { formatName } from '@hcengineering/contact'
-import { type PresenterControl, StringPresenterFn } from '@hcengineering/server-activity'
+import { type PresenterControl, StringPresenterFn } from '@hcengineering/server-activity-resources/types'
 
 import {
   getCollaboratorsCached,

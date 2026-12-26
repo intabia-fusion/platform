@@ -49,7 +49,7 @@ import {
   IconPresenterFn,
   Icon,
   AttributePresenterFn
-} from '@hcengineering/server-activity'
+} from '@hcengineering/server-activity-resources/types'
 
 import { formatDuration } from '@hcengineering/tracker'
 

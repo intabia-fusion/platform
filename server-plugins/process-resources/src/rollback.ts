@@ -16,7 +16,7 @@
 import { Card } from '@hcengineering/card'
 import { DocumentUpdate, Tx } from '@hcengineering/core'
 import { ProcessToDo } from '@hcengineering/process'
-import { ProcessControl } from '@hcengineering/server-process'
+import { ProcessControl } from './types'
 
 export function ToDoCloseRollback (context: Record<string, any>, control: ProcessControl): Tx | undefined {
   const todo = context.todo as ProcessToDo

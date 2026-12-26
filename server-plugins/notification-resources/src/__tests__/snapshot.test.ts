@@ -27,8 +27,8 @@ import { type TriggerControl } from '@hcengineering/server-core'
 import plugin from '../index'
 import { OnSpaceAccessChanged, OnSpaceArchived } from '../snapshot'
 
-jest.mock('@hcengineering/server-activity', () => ({
-  ...jest.requireActual('@hcengineering/server-activity'),
+jest.mock('@hcengineering/server-activity-resources/preview', () => ({
+  ...jest.requireActual('@hcengineering/server-activity-resources/preview'),
   hasPreview: () => true
 }))
 

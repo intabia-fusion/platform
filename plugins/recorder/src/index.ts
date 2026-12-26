@@ -15,6 +15,8 @@ import { type Ref } from '@hcengineering/core'
 import { type Drive } from '@hcengineering/drive'
 import { Asset, plugin, Plugin, Resource, Metadata } from '@hcengineering/platform'
 import { type UploadHandler } from '@hcengineering/uploader'
+import type { AnyComponent } from '@hcengineering/platform/ui'
+import type { IntlString } from '@hcengineering/platform'
 
 /**
  * @public
@@ -25,6 +27,43 @@ export const recorderId = 'recorder' as Plugin
  * @public
  */
 const recordPlugin = plugin(recorderId, {
+  component: {
+    RecorderExt: '' as AnyComponent,
+    WorkbenchExtension: '' as AnyComponent
+  },
+  string: {
+    Done: '' as IntlString,
+    Pause: '' as IntlString,
+    Stop: '' as IntlString,
+    Resume: '' as IntlString,
+    Record: '' as IntlString,
+    Cancel: '' as IntlString,
+    Restart: '' as IntlString,
+    CancelRecording: '' as IntlString,
+    CancelRecordingConfirm: '' as IntlString,
+    RestartRecording: '' as IntlString,
+    RestartRecordingConfirm: '' as IntlString,
+    ScreenRecordingName: '' as IntlString,
+    CameraRecordingName: '' as IntlString,
+    ClickToSkip: '' as IntlString,
+    RecordVideo: '' as IntlString,
+    SelectVideoToRecord: '' as IntlString,
+    ShareWithAudio: '' as IntlString,
+    ShareScreen: '' as IntlString,
+    StopSharing: '' as IntlString,
+    CameraSize: '' as IntlString,
+    CameraPos: '' as IntlString,
+    Small: '' as IntlString,
+    Medium: '' as IntlString,
+    Large: '' as IntlString,
+    TopLeft: '' as IntlString,
+    TopRight: '' as IntlString,
+    BottomLeft: '' as IntlString,
+    BottomRight: '' as IntlString,
+    Resolution: '' as IntlString,
+    Original: '' as IntlString,
+    Settings: '' as IntlString
+  },
   icon: {
     Record: '' as Asset,
     Recording: '' as Asset,

@@ -44,7 +44,7 @@
 <Board>
   <PageHeader
     title="Icons"
-    note="Every svg of the platform sources outside the ui kit: sprite symbols of *-assets, <svg> in .svelte, svg files, svg strings in .ts and data URIs in styles. Blocks are plugins (assets and resources together) and packages, icons by name. A tooltip shows the file and line. The kit is on Overview / Icons."
+    note="Every svg of the platform sources outside the ui kit: sprite symbols of plugin assets, <svg> in .svelte, svg files, svg strings in .ts and data URIs in styles. Blocks are plugins (assets and resources together) and packages, icons by name. A tooltip shows the file and line. The kit is on Overview / Icons."
   >
     <svelte:fragment slot="stats">{shown.length} of {icons.length} icons · {sources.length} sources</svelte:fragment>
     <SearchInput

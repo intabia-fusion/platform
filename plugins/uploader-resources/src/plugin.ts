@@ -1,5 +1,6 @@
 //
 // Copyright © 2024-2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,15 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-import { type AnyComponent } from '@hcengineering/ui/src/types'
-import uploader, { uploaderId } from '@hcengineering/uploader'
-
-export default mergeIds(uploaderId, uploader, {
-  component: {
-    FileUploadExt: '' as AnyComponent
-  },
-  string: {
-    UploadingTo: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/uploader'

@@ -4,7 +4,7 @@
 //
 
 import core, { type Doc, type Hierarchy, type Ref, type Space, type TxOperations } from '@hcengineering/core'
-import { type Location } from '@hcengineering/ui'
+import type { Location } from '@hcengineering/platform/ui'
 
 import guest from './index'
 

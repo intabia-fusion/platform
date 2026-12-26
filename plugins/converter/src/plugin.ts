@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -15,8 +16,8 @@
 
 import type { Client, Doc, Mixin, Ref } from '@hcengineering/core'
 import { type Plugin, type Resource, plugin } from '@hcengineering/platform'
-import type { AnyComponent, ComponentExtensionId } from '@hcengineering/ui'
-import type { ComponentPointExtension } from '@hcengineering/presentation'
+import type { AnyComponent, ComponentExtensionId } from '@hcengineering/platform/ui'
+import type { ComponentPointExtension } from '@hcengineering/view/presentation'
 import type { Action, BuildMarkdownTableMetadata, ViewAction } from '@hcengineering/view'
 import type {
   CopyAsMarkdownTableFunction,

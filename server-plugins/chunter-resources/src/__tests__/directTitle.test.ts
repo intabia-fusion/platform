@@ -4,7 +4,7 @@
 
 import type { AccountUuid } from '@hcengineering/core'
 import type { DirectMessage } from '@hcengineering/chunter'
-import type { PresenterControl } from '@hcengineering/server-activity'
+import type { PresenterControl } from '@hcengineering/server-activity-resources/types'
 import { ChannelTitlePresenter, DirectPropsPresenter, DirectTitlePresenter } from '../utils'
 
 const persons = [

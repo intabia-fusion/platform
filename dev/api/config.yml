@@ -32,7 +32,8 @@ roots:
 
 # Packages auto-excluded if they contain *.svelte files or depend on 'svelte'.
 # Any import of an excluded package from a bundled file => build fails.
-excludeScope: []
+excludeScope:
+  - "@hcengineering/model"
 
 # Packages normally excluded (svelte), but we want a selective subset:
 # whitelist some .ts files; transitively copy their in-package ts imports.

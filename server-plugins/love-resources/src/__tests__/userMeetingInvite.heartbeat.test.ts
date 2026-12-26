@@ -33,7 +33,7 @@ import contact, { type Person } from '@hcengineering/contact'
 import love, { type UserMeetingInvite } from '@hcengineering/love'
 import { OnUserMeetingInvite } from '../index'
 
-jest.mock('@hcengineering/server-contact', () => ({
+jest.mock('@hcengineering/server-contact-resources/utils', () => ({
   getAccountBySocialId: jest.fn(async () => null),
   getSocialStrings: jest.fn(async () => [])
 }))

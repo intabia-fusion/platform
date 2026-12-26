@@ -63,6 +63,16 @@
       "types": "./types/index.d.ts",
       "require": "./lib/index.js",
       "import": "./lib/index.js"
+    },
+    "./core": {
+      "types": "./types/core/index.d.ts",
+      "require": "./lib/core/index.js",
+      "import": "./lib/core/index.js"
+    },
+    "./server-core": {
+      "types": "./types/server-core.d.ts",
+      "require": "./lib/server-core.js",
+      "import": "./lib/server-core.js"
     }
   }
 }

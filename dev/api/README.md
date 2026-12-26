@@ -7,6 +7,7 @@ card, chat, task, document, rank, tags, client, client-resources).
 ## Build locally
 
 ```bash
+pnpm bundle
 cd dev/api
 node scripts/build-bundle.js
 cd bundle
@@ -14,9 +15,15 @@ npm ci
 npx tsc
 npm pack
 # => intabia-fusion-api-<version>.tgz
+node ../scripts/check-bundle.js
 ```
 
 Configuration: `dev/api/config.yml` (roots, partials, exclude scope).
+
+Plugin model registration, assets and localization entry points are omitted from the SDK.
+Public plugin types that originate from decorated model classes are reconstructed
+from the declarations emitted by `pnpm bundle`. Model subpaths are private to the
+generated SDK, and their types are available through the normal plugin API exports.
 
 The bundle uses `dev/api/bundle-package-lock.json` to pin its npm dependencies. After changing
 bundle dependencies, regenerate the bundle and update the lock:

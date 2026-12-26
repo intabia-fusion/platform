@@ -157,7 +157,7 @@ describe('TriggersMiddleware synchronous apply', () => {
 
 describe('ReadState trigger integration', () => {
   it('creates a read state through NotificationMiddleware while rejecting client writes', async () => {
-    const notificationPath = '../../../../../../server-plugins/notification/src/middleware'
+    const notificationPath = '../../../../../../server-plugins/notification-resources/src/middleware'
     const chunterResourcesPath = '../../../../../../server-plugins/chunter-resources/src'
     const notificationPackage = '@hcengineering/notification'
     const chunterPackage = '@hcengineering/chunter'

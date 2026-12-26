@@ -1,4 +1,6 @@
-import {
+import core, {
+  type Attribute,
+  type ClassCollaborators,
   type Class,
   type Data,
   type Doc,
@@ -9,6 +11,7 @@ import {
   type IdMap
 } from '@hcengineering/core'
 import { deepEqual } from 'fast-equals'
+import { type Builder, Collection } from './dsl'
 
 function toUndef (value: any): any {
   return value === null ? undefined : value
@@ -93,4 +96,32 @@ export const consoleModelLogger: ModelLogger = {
   error (msg: string, data: any): void {
     console.error(msg, replacer(data))
   }
+}
+
+export function defineCollaborators<T extends Doc> (
+  builder: Builder,
+  _class: Ref<Class<T>>,
+  data: Omit<Data<ClassCollaborators<T>>, 'attachedTo'>
+): void {
+  builder.createDoc<ClassCollaborators<T>>(core.class.ClassCollaborators, core.space.Model, {
+    attachedTo: _class,
+    ...data
+  })
+
+  builder.createDoc(
+    core.class.Attribute,
+    core.space.Model,
+    {
+      name: 'collaborators',
+      attributeOf: _class,
+      type: Collection(core.class.Collaborator),
+      label: core.string.Collaborators,
+      activity: {
+        set: core.string.AddedCollaborator,
+        unset: core.string.RemovedCollaborator
+      },
+      rank: ''
+    },
+    `${_class}_collaborators` as Ref<Attribute<T>>
+  )
 }

@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,8 +14,9 @@
 // limitations under the License.
 //
 
-import type { Plugin, Resource } from '@hcengineering/platform'
+import type { IntlString, Plugin, Resource } from '@hcengineering/platform'
 import { plugin } from '@hcengineering/platform'
+import type { AnyComponent } from '@hcengineering/platform/ui'
 import { type DownloadItem } from './types'
 
 /** @public */
@@ -27,6 +29,24 @@ export const desktopDownloadsPlugin = plugin(desktopDownloadsId, {
   icon: {},
   function: {
     HandleDownloadItem: '' as Resource<DownloadItemHandler>
+  },
+  component: {
+    FileDownloadExt: '' as AnyComponent,
+    WorkbenchExtension: '' as AnyComponent
+  },
+  string: {
+    Downloads: '' as IntlString,
+    Completed: '' as IntlString,
+    Cancelled: '' as IntlString,
+    Interrupted: '' as IntlString,
+    Paused: '' as IntlString,
+    Progressing: '' as IntlString,
+    ShowInFolder: '' as IntlString,
+    OpenFile: '' as IntlString,
+    Open: '' as IntlString,
+    FileMissing: '' as IntlString,
+    OpenFailed: '' as IntlString,
+    OpenExecutable: '' as IntlString
   }
 })
 

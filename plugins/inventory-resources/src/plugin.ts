@@ -14,29 +14,4 @@
 // limitations under the License.
 //
 
-import inventory, { inventoryId } from '@hcengineering/inventory'
-import { type IntlString, mergeIds, type StatusCode } from '@hcengineering/platform'
-
-export default mergeIds(inventoryId, inventory, {
-  status: {
-    CategoryRequired: '' as StatusCode,
-    NameRequired: '' as StatusCode
-  },
-  string: {
-    Categories: '' as IntlString,
-    Category: '' as IntlString,
-    CategoryCreateLabel: '' as IntlString,
-    CreateCategory: '' as IntlString,
-    CreateSubcategory: '' as IntlString,
-    Inventory: '' as IntlString,
-    ProductCreateLabel: '' as IntlString,
-    CreateProduct: '' as IntlString,
-    Products: '' as IntlString,
-    Product: '' as IntlString,
-    SKU: '' as IntlString,
-    Variant: '' as IntlString,
-    Variants: '' as IntlString,
-    NoVariantsForProduct: '' as IntlString,
-    CreateVariant: '' as IntlString
-  }
-})
+export { default } from '@hcengineering/inventory'

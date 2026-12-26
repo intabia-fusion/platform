@@ -1,5 +1,6 @@
 //
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,25 +14,23 @@
 // limitations under the License.
 //
 
+import type {
+  TItemPresenter as ItemPresenter,
+  TWorkSlot as WorkSlot,
+  TToDo as ToDo,
+  TProjectToDo as ProjectToDo,
+  TTodoAutomationHelper as TodoAutomationHelper
+} from './model'
 import type { Asset, Plugin, Resource } from '@hcengineering/platform'
-import {
-  AttachedDoc,
-  Class,
-  CollectionSize,
-  Doc,
-  Hierarchy,
-  Markup,
-  Mixin,
-  Ref,
-  Space,
-  Timestamp,
-  Type
-} from '@hcengineering/core'
+import { Class, type Client, CollectionSize, Doc, Hierarchy, Mixin, Ref, Space, Type } from '@hcengineering/core'
 import { IntlString, plugin } from '@hcengineering/platform'
-import { Event, Visibility } from '@hcengineering/calendar'
-import { AnyComponent } from '@hcengineering/ui'
-import { Employee, Person } from '@hcengineering/contact'
-import type { Rank } from '@hcengineering/rank'
+
+import type { AnyComponent } from '@hcengineering/platform/ui'
+
+import type { Application } from '@hcengineering/workbench'
+import type { TagCategory } from '@hcengineering/tags'
+import type { Action, ActionCategory } from '@hcengineering/view'
+
 import { TxNotificationType } from '@hcengineering/notification'
 
 export * from './analytics'
@@ -44,31 +43,12 @@ export const timeId = 'time' as Plugin
 /**
  * @public
  */
-export interface WorkSlot extends Event {
-  attachedTo: Ref<ToDo>
-  attachedToClass: Ref<Class<ToDo>>
-}
+export type { TWorkSlot as WorkSlot } from './model'
 
 /**
  * @public
  */
-export interface ToDo extends AttachedDoc {
-  attachedTo: Ref<Doc>
-  attachedToClass: Ref<Class<Doc>>
-  workslots: number
-  title: string
-  description: Markup
-  dueDate?: Timestamp | null
-  priority: ToDoPriority
-  visibility: Visibility
-  doneOn: Timestamp | null
-  user: Ref<Employee>
-  // Set when the task went to somebody else; the todo itself is left for its owner to deal with.
-  reassignedTo?: Ref<Person> | null
-  attachedSpace?: Ref<Space>
-  labels?: number
-  rank: Rank
-}
+export type { TToDo as ToDo } from './model'
 
 /**
  * @public
@@ -91,16 +71,12 @@ export enum ToDoPriority {
 /**
  * @public
  */
-export interface ProjectToDo extends ToDo {
-  attachedSpace: Ref<Space>
-}
+export type { TProjectToDo as ProjectToDo } from './model'
 
 /**
  * @public
  */
-export interface ItemPresenter extends Class<Doc> {
-  presenter: AnyComponent
-}
+export type { TItemPresenter as ItemPresenter } from './model'
 
 /**
  * @public
@@ -116,17 +92,38 @@ export type TodoDoneTester = (
 /**
  * A helper class to control classic project todo automation.
  */
-export interface TodoAutomationHelper extends Doc {
-  onDoneTester: Resource<TodoDoneTester>
-}
+export type { TTodoAutomationHelper as TodoAutomationHelper } from './model'
 
 export default plugin(timeId, {
+  app: {
+    Me: '' as Ref<Application>,
+    Team: '' as Ref<Application>
+  },
+  action: {
+    EditToDo: '' as Ref<Action<Doc, any>>,
+    CreateToDo: '' as Ref<Action<Doc, any>>,
+    DeleteToDo: '' as Ref<Action<Doc, any>>,
+    CreateToDoGlobal: '' as Ref<Action<Doc, any>>
+  },
+  category: {
+    Other: '' as Ref<TagCategory>,
+    Time: '' as Ref<ActionCategory>
+  },
   component: {
     Me: '' as AnyComponent,
     Team: '' as AnyComponent,
     EditToDo: '' as AnyComponent,
     PersonDayWidget: '' as AnyComponent,
-    ToDoPresenter: '' as AnyComponent
+    ToDoPresenter: '' as AnyComponent,
+    IssuePresenter: '' as AnyComponent,
+    DocumentPresenter: '' as AnyComponent,
+    ApplicantPresenter: '' as AnyComponent,
+    LeadPresenter: '' as AnyComponent,
+    WorkSlotElement: '' as AnyComponent,
+    EditWorkSlot: '' as AnyComponent,
+    CreateToDoPopup: '' as AnyComponent,
+    NotificationToDoPresenter: '' as AnyComponent,
+    PriorityEditor: '' as AnyComponent
   },
   class: {
     WorkSlot: '' as Ref<Class<WorkSlot>>,
@@ -139,7 +136,8 @@ export default plugin(timeId, {
     ItemPresenter: '' as Ref<Mixin<ItemPresenter>>
   },
   function: {
-    SuggestCloseToDos: '' as Resource<(objectIds: Array<Ref<Doc>>) => Promise<void>>
+    SuggestCloseToDos: '' as Resource<(objectIds: Array<Ref<Doc>>) => Promise<void>>,
+    ToDoTitleProvider: '' as Resource<(client: Client, ref: Ref<Doc>, doc?: Doc) => Promise<string>>
   },
   ids: {
     NotAttached: '' as Ref<Doc>,
@@ -184,7 +182,56 @@ export default plugin(timeId, {
     CloseToDoQuestionMessage: '' as IntlString,
     ReassignedTo: '' as IntlString,
     ToDoReassigned: '' as IntlString,
-    IssueClosedCloseToDo: '' as IntlString
+    IssueClosedCloseToDo: '' as IntlString,
+    Today: '' as IntlString,
+    ToDoColon: '' as IntlString,
+    Tomorrow: '' as IntlString,
+    Yesterday: '' as IntlString,
+    Completed: '' as IntlString,
+    Now: '' as IntlString,
+    Scheduled: '' as IntlString,
+    Schedule: '' as IntlString,
+    WithoutProject: '' as IntlString,
+    TotalGroupTime: '' as IntlString,
+    Tasks: '' as IntlString,
+    WorkItem: '' as IntlString,
+    WorkSlot: '' as IntlString,
+    CreateToDo: '' as IntlString,
+    Inbox: '' as IntlString,
+    All: '' as IntlString,
+    Done: '' as IntlString,
+    ToDos: '' as IntlString,
+    Unplanned: '' as IntlString,
+    Planned: '' as IntlString,
+    AddSlot: '' as IntlString,
+    SetPriority: '' as IntlString,
+    NoPriority: '' as IntlString,
+    LowPriority: '' as IntlString,
+    MediumPriority: '' as IntlString,
+    HighPriority: '' as IntlString,
+    UrgentPriority: '' as IntlString,
+    Low: '' as IntlString,
+    Medium: '' as IntlString,
+    High: '' as IntlString,
+    Urgent: '' as IntlString,
+    AddTo: '' as IntlString,
+    AddTitle: '' as IntlString,
+    MyWork: '' as IntlString,
+    WorkSchedule: '' as IntlString,
+    SummaryDuration: '' as IntlString,
+    TeamPlanner: '' as IntlString,
+    Busy: '' as IntlString,
+    Occupancy: '' as IntlString,
+    ShowEvents: '' as IntlString,
+    ShowActivity: '' as IntlString,
+    Settings: '' as IntlString,
+    MonthCalendar: '' as IntlString,
+    YearCalendar: '' as IntlString,
+    EditToDo: '' as IntlString,
+    GotoTimePlaning: '' as IntlString,
+    GotoTimeTeamPlaning: '' as IntlString,
+    Priority: '' as IntlString,
+    MarkedAsDone: '' as IntlString
   },
   emailTemplate: {
     ToDoCreatedText: '' as IntlString,

@@ -6,7 +6,7 @@ sanity-стенд `http://localhost:8083` (demo-ws/demo-ws-en), а не `--docs`
 `DISABLED_FEATURES` (см. `docs-media` skill, раздел "Что нужно").
 
 Следствие: Настройки -> Уведомления -> Задачи на sanity-стенде показывает 4-й столбец-тумблер
-"Email"/" Email" (модельный документ `notification.class.NotificationProvider` из `models/gmail`
+"Email"/" Email" (модельный документ `notification.class.NotificationProvider` из `plugins/gmail/src/model.ts`
 создаётся независимо от `DISABLED_FEATURES=gmail`, на фронте просто не должен быть виден - но
 виден). На проде (`--docs`/`persona` стенд, `gmail` в `DISABLED_FEATURES`) такого столбца быть не
 должно. Текст страницы `task-tracking/issue-collaborators.mdx` (ru/en) не упоминает Email -
@@ -22,7 +22,7 @@ tracker.issueImport, export, auto-translate, mailboxes) - на sanity-стенд
 
 ## FUSIO-1594 фаза 2 (communication): тот же эффект на Email-провайдере уведомлений
 
-`gmail` в `DISABLED_FEATURES` должен прятать `EmailNotificationProvider` (`models/gmail`) целиком,
+`gmail` в `DISABLED_FEATURES` должен прятать `EmailNotificationProvider` (`plugins/gmail/src/model.ts`) целиком,
 но на sanity-стенде (8083, без `--docs`) он виден: в Настройки -> Уведомления -> Основное есть
 4-я строка "Email" с кнопкой "Настроить", и в каждой группе (`Чат`, `Люди`, ...) у типов
 уведомлений 4 столбца-тумблера (Входящие/Push/Звук/Email) вместо 3. При съёмке

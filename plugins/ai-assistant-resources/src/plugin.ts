@@ -1,5 +1,6 @@
 //
 // Copyright © 2025 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,18 +14,4 @@
 // limitations under the License.
 //
 
-import { type IntlString, mergeIds } from '@hcengineering/platform'
-
-import aiAssistant, { aiAssistantId } from '@hcengineering/ai-assistant'
-
-const additions = {
-  string: {
-    Connect: '' as IntlString,
-    FailedToConnect: '' as IntlString,
-    Configure: '' as IntlString
-  }
-}
-
-const merged: typeof aiAssistant & typeof additions = mergeIds(aiAssistantId, aiAssistant, additions)
-
-export default merged
+export { default } from '@hcengineering/ai-assistant'
