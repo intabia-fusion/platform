@@ -2,9 +2,11 @@
 
 Changelog.
 
-## [Unreleased]
+## [0.8.89] - 2026-12-23
 
-* 🐛 BUG FIXES: · FUSIO-1307: Fix meeting schedules, lists, guest entry and filters ([#719](https://github.com/intabia-fusion/platform/pull/719))
+* 🚀 FEATURES: · FUSIO-2035: Show a countdown before users can request another password recovery code ([#722](https://github.com/hcengineering/platform/issues/722))
+* 🐛 BUG FIXES: · FUSIO-1658: Allow status renaming without a workflow transition ([#718](https://github.com/hcengineering/platform/issues/718)) · FUSIO-1307: Fix meeting schedules, lists, guest entry and filters ([#719](https://github.com/hcengineering/platform/issues/719)) · Prevent clipping of the issue icon in the issue header
+* 🧩 OTHER: · Reduce histogram label cardinality, enable gzip for OTLP metrics and make the export interval configurable in Helm · Fix TypeScript 7.1 compatibility
 * QA scope ([#719](https://github.com/intabia-fusion/platform/pull/719)):
   * Scheduling and calendar: weekday order and weekly recurrence interval (FUSIO-1994, FUSIO-1995), No schedule and Manual settings, opening settings from the list and the Schedule button on the meeting card, and closing settings by clicking outside (FUSIO-2007), all-day recurrence on the correct day across daylight saving changes (FUSIO-2021), schedule column without duplicate meetings (FUSIO-2025).
   * Meeting lists and operation: result totals after creation and deletion, including LiveQuery totals and Show more (FUSIO-2003), duplicate employees across office floors (FUSIO-2015), incomplete General step (FUSIO-2016), readable +more count in dark theme (FUSIO-2018), presence cleanup after deletion (FUSIO-2022), one Join meeting button for an active meeting and joining after rescheduling (FUSIO-2030).
