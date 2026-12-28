@@ -9083,6 +9083,9 @@ importers:
       '@hcengineering/collaboration':
         specifier: workspace:^0.7.17
         version: link:../../foundations/server/packages/collaboration
+      '@hcengineering/contact':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/contact
       '@hcengineering/core':
         specifier: workspace:^0.7.24
         version: link:../../foundations/core/packages/core
@@ -42766,6 +42769,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.24
         version: link:../../foundations/core/packages/core
+      '@hcengineering/document':
+        specifier: workspace:^0.7.0
+        version: link:../../plugins/document
       '@hcengineering/kafka':
         specifier: workspace:^0.7.19
         version: link:../../foundations/server/packages/kafka

@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -71,6 +72,7 @@
   $: typesById = toIdMap(allTypes)
   $: types = typesMap.get(subGroupId ?? group) ?? []
 
+  $: description = client.getModel().findAllSync(notification.class.NotificationGroup, { _id: group })[0]?.description
   $: subGroup = subGroups.find((it) => it._id === subGroupId)
 
   function getStatus (
@@ -212,6 +214,9 @@
     />
     <span class="flex mb-8" />
   {/if}
+  {#if description !== undefined}
+    <p class="description"><Label label={description} /></p>
+  {/if}
   <Grid {column} columnGap={5} rowGap={1.5}>
     {#each sortTypes(types) as type}
       <div class="flex">
@@ -239,6 +244,13 @@
 <style lang="scss">
   .container {
     width: fit-content;
+  }
+
+  .description {
+    margin: 0 0 1rem;
+    color: var(--content-color);
+    font-size: 0.875rem;
+    line-height: 1.4;
   }
 
   .toggle {

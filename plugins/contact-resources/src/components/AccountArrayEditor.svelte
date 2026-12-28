@@ -1,5 +1,6 @@
 <!--
 // Copyright © 2023 Hardcore Engineering Inc.
+// Copyright © 2026 Intabia Fusion.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -33,6 +34,7 @@
   export let kind: ButtonKind = 'link'
   export let size: ButtonSize = 'large'
   export let width: string | undefined = undefined
+  export let allowedAccounts: AccountUuid[] | undefined = undefined
   export let includeItems: Ref<Person>[] = []
   export let excludeItems: Ref<Person>[] = []
   export let emptyLabel: IntlString | undefined = undefined
@@ -106,14 +108,17 @@
   })
 
   $: employees = accounts.map((p) => $employeeRefByAccountUuidStore.get(p)).filter(notEmpty)
+  // Keep existing selections visible so they can be removed even if they are no longer eligible.
+  $: allowedEmployees = allowedAccounts?.map((account) => $employeeRefByAccountUuidStore.get(account)).filter(notEmpty)
+  $: selectableItems = allowedEmployees === undefined ? includeItems : [...employees, ...allowedEmployees]
   $: docQuery =
-    excludeItems.length === 0 && includeItems.length === 0
+    excludeItems.length === 0 && selectableItems.length === 0 && allowedEmployees === undefined
       ? {}
       : {
           _id: {
-            ...(includeItems.length > 0
+            ...(selectableItems.length > 0 || allowedEmployees !== undefined
               ? {
-                  $in: includeItems
+                  $in: selectableItems
                 }
               : {}),
             ...(excludeItems.length > 0

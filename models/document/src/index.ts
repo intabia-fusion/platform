@@ -85,10 +85,10 @@ export class TDocument extends TDoc implements Document, Todoable {
   @Hidden()
   lockedBy?: AccountUuid
 
-  @Prop(Collection(attachment.class.Embedding), attachment.string.Embeddings)
+  @Prop(Collection(attachment.class.Embedding), document.string.EmbeddedFiles)
   embeddings?: number
 
-  @Prop(Collection(attachment.class.Attachment), attachment.string.Attachments, { shortLabel: attachment.string.Files })
+  @Prop(Collection(attachment.class.Attachment), document.string.AttachedFiles)
   attachments?: number
 
   @Prop(Collection(chunter.class.ChatMessage, chunter.string.Comment), chunter.string.Comments)
@@ -492,6 +492,7 @@ function defineDocument (builder: Builder): void {
     {
       label: document.string.DocumentApplication,
       icon: document.icon.DocumentApplication,
+      description: document.string.DocumentNotificationsDescription,
       objectClass: document.class.Document
     },
     document.ids.DocumentNotificationGroup
@@ -504,7 +505,7 @@ function defineDocument (builder: Builder): void {
       hidden: false,
       generated: false,
       notifyAuthor: false,
-      label: document.string.Document,
+      label: document.string.DocumentContent,
       group: document.ids.DocumentNotificationGroup,
       field: 'content',
       messageClass: activity.class.DocUpdateMessage,
@@ -530,7 +531,7 @@ function defineDocument (builder: Builder): void {
     builder,
     document.class.Document,
     document.ids.DocumentNotificationGroup,
-    ['todos'],
+    ['todos', 'content'],
     ['attachments', 'comments']
   )
 
