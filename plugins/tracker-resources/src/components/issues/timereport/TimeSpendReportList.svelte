@@ -39,6 +39,7 @@
   import IssuePresenter from '../IssuePresenter.svelte'
   import EstimationPopup from './EstimationPopup.svelte'
   import PersonReportsPopup from './PersonReportsPopup.svelte'
+  import { indexTimeReports, sumTimeReports } from './reportIndex'
   import IssueStatusPresenter from '../IssueStatusPresenter.svelte'
 
   export let query: DocumentQuery<Issue> = {}
@@ -49,6 +50,7 @@
 
   let issuesDayMap = new Map<number, Ref<Issue>[]>()
   let reports: TimeSpendReport[] = []
+  $: reportIndex = indexTimeReports(reports)
   let authors: PersonId[] = []
 
   $: issueQuery.query(
@@ -206,9 +208,7 @@
   <svelte:fragment slot="person-info" let:person let:leftDay let:rightDay>
     {@const ld = new Date(leftDay).setHours(0, 0, 0, 0)}
     {@const rd = new Date(rightDay).setHours(23, 59, 59, 999)}
-    {@const allReports = reports.filter(
-      (it) => it.employee === person && it.date != null && ld <= it.date && it.date <= rd
-    )}
+    {@const total = sumTimeReports(reportIndex.get(person), ld, rd)}
     <Button
       kind="link"
       on:click={() => {
@@ -216,16 +216,14 @@
       }}
     >
       <svelte:fragment slot="content">
-        <TimePresenter value={allReports.reduce((a, b) => a + b.value, 0)} />
+        <TimePresenter value={total} />
       </svelte:fragment>
     </Button>
   </svelte:fragment>
   <svelte:fragment slot="day" let:day let:person let:height>
     {@const dayFrom = new Date(day).setHours(0, 0, 0, 0)}
     {@const dayTo = new Date(day).setHours(23, 59, 59, 999)}
-    {@const dayReports = reports.filter(
-      (it) => it.employee === person && it.date != null && dayFrom <= it.date && it.date <= dayTo
-    )}
+    {@const dayReports = reportIndex.get(person)?.get(dayFrom) ?? []}
     <!-- {@const personIds = getPersonByPersonRef(person) -->
     {@const taskIds = new Set(dayReports.map((it) => it.attachedTo))}
     {@const dayIssues = Array.from(new Set([...Array.from(taskIds), ...(issuesDayMap.get(dayFrom) ?? [])]))
